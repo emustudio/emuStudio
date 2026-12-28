@@ -2,58 +2,81 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.memory.bytemem.gui;
 
+import net.emustudio.emulib.application.annotations.Annotation;
+import net.emustudio.emulib.application.annotations.Annotations;
 import net.emustudio.emulib.number.Numbers;
+import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.ui.Style;
 import net.emustudio.emulib.ui.TableModel;
 import net.emustudio.plugins.memory.bytemem.MemoryContextImpl;
 import net.jcip.annotations.ThreadSafe;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
- * Cells of one bank, as the CPU would see them if the bank was selected: 16 cells in a row, after the address of the
- * row. Cells show hexadecimal values or characters. ROM cells are muted and cannot be edited; found cells are
- * highlighted.
+ * One page (256 cells) of one bank, as the CPU would see it if the bank was selected: 16 rows with 16 cells after the
+ * address of the row. Cells show hexadecimal values or characters. Found cells, the current instruction, labels, ROM and
+ * banked cells have their own background, in this order. ROM cells cannot be edited.
  */
 @ThreadSafe
 public class MemoryTableModel implements TableModel {
     public static final int CELLS_IN_ROW = 16;
+    public static final int ROWS_IN_PAGE = 16;
+    public static final int CELLS_IN_PAGE = ROWS_IN_PAGE * CELLS_IN_ROW;
     public static final int COLUMN_ADDRESS = 0;
 
     private static final Pattern HEX_DIGITS = Pattern.compile("[0-9a-fA-F]{1,2}");
-    private static final Set<Style> ADDRESS_STYLE = Set.of(Style.MUTED);
-    private static final Set<Style> CELL_STYLE = Set.of(Style.MONOSPACE);
-    private static final Set<Style> ROM_STYLE = Set.of(Style.MONOSPACE, Style.MUTED);
-    private static final Set<Style> FOUND_STYLE = Set.of(Style.MONOSPACE, Style.HIGHLIGHT);
+    private static final Set<Style> CELL_STYLE = Set.of();
+    private static final Set<Style> FOUND_STYLE = Set.of(Style.HIGHLIGHT);
+    private static final Set<Style> INSTRUCTION_STYLE = Set.of(Style.HIGHLIGHT, Style.ERROR, Style.MUTED);
+    private static final Set<Style> LABEL_STYLE = Set.of(Style.HIGHLIGHT, Style.MUTED);
+    private static final Set<Style> ROM_STYLE = Set.of(Style.HIGHLIGHT, Style.ERROR);
+    private static final Set<Style> BANKED_STYLE = Set.of(Style.HIGHLIGHT, Style.WARNING);
 
     private final MemoryContextImpl memory;
+    private final Annotations annotations;
+    private final Optional<CPUContext> cpu;
+    private volatile int page;
     private volatile int bank;
     private volatile boolean ascii;
     private volatile long found = -1; // address << 32 | length
 
-    public MemoryTableModel(MemoryContextImpl memory) {
+    /**
+     * Creates the model.
+     *
+     * @param memory      memory
+     * @param annotations annotations of the memory, for labels
+     * @param cpu         CPU, for the current instruction; empty if the memory does not know the CPU
+     */
+    public MemoryTableModel(MemoryContextImpl memory, Annotations annotations, Optional<CPUContext> cpu) {
         this.memory = Objects.requireNonNull(memory);
+        this.annotations = Objects.requireNonNull(annotations);
+        this.cpu = Objects.requireNonNull(cpu);
     }
 
     /**
-     * Returns the address of a cell.
+     * Returns the address of a cell in the shown page.
      *
      * @param row    row
      * @param column column of the cell (1 - 16)
      * @return address
      */
-    public static int address(int row, int column) {
-        return row * CELLS_IN_ROW + column - 1;
+    public int address(int row, int column) {
+        return page * CELLS_IN_PAGE + row * CELLS_IN_ROW + column - 1;
     }
 
     /**
      * @param address address
-     * @return row of the address
+     * @return row of the address in its page
      */
     public static int row(int address) {
-        return address / CELLS_IN_ROW;
+        return address % CELLS_IN_PAGE / CELLS_IN_ROW;
     }
 
     /**
@@ -96,6 +119,33 @@ public class MemoryTableModel implements TableModel {
             throw new IllegalArgumentException("Value " + trimmed + " does not fit in a byte (-128 - 255)");
         }
         return (byte) value;
+    }
+
+    /**
+     * @return shown page
+     */
+    public int getPage() {
+        return page;
+    }
+
+    /**
+     * Shows another page.
+     *
+     * @param page page
+     * @throws IndexOutOfBoundsException if the page does not exist
+     */
+    public void setPage(int page) {
+        if (page < 0 || page >= getPageCount()) {
+            throw new IndexOutOfBoundsException("Page " + page + " does not exist");
+        }
+        this.page = page;
+    }
+
+    /**
+     * @return number of pages in a bank
+     */
+    public int getPageCount() {
+        return memory.getSize() / CELLS_IN_PAGE;
     }
 
     /**
@@ -154,9 +204,22 @@ public class MemoryTableModel implements TableModel {
         return memory.peekBank(bank, address);
     }
 
+    /**
+     * @param address address
+     * @return names of the labels of the address, separated by commas; empty if it has none
+     */
+    public String getLabels(int address) {
+        if (!hasLabel(address)) {
+            return "";
+        }
+        return annotations.get(address).stream()
+                .filter(annotation -> annotation.getKind() == Annotations.Kind.LABEL)
+                .map(Annotation::getText).distinct().collect(Collectors.joining(", "));
+    }
+
     @Override
     public int getRowCount() {
-        return memory.getSize() / CELLS_IN_ROW;
+        return ROWS_IN_PAGE;
     }
 
     @Override
@@ -166,18 +229,18 @@ public class MemoryTableModel implements TableModel {
 
     @Override
     public String getColumnName(int column) {
-        return (column == COLUMN_ADDRESS) ? "Address" : Numbers.formatHexDigits(column - 1, 4);
+        return (column == COLUMN_ADDRESS) ? "" : Numbers.formatHexDigits(column - 1, 8);
     }
 
     @Override
     public int getColumnLength(int column) {
-        return (column == COLUMN_ADDRESS) ? memory.formatAddress(0).length() : 2;
+        return (column == COLUMN_ADDRESS) ? getText(0, column).length() : 2;
     }
 
     @Override
     public String getText(int row, int column) {
         if (column == COLUMN_ADDRESS) {
-            return memory.formatAddress(row * CELLS_IN_ROW);
+            return Numbers.formatHexDigits(address(row, 1), memory.getAddressBits());
         }
         byte value = getValue(address(row, column));
         return ascii ? Numbers.formatChar(value) : Numbers.formatHexDigits(value, 8);
@@ -186,14 +249,46 @@ public class MemoryTableModel implements TableModel {
     @Override
     public Set<Style> getStyle(int row, int column) {
         if (column == COLUMN_ADDRESS) {
-            return ADDRESS_STYLE;
+            return CELL_STYLE;
         }
         int address = address(row, column);
         long found = this.found;
         if (found >= 0 && address >= (found >>> 32) && address < (found >>> 32) + (int) found) {
             return FOUND_STYLE;
         }
-        return memory.isReadOnly(address) ? ROM_STYLE : CELL_STYLE;
+        if (isCurrentInstruction(address)) {
+            return INSTRUCTION_STYLE;
+        }
+        if (hasLabel(address)) {
+            return LABEL_STYLE;
+        }
+        if (memory.isReadOnly(address)) {
+            return ROM_STYLE;
+        }
+        return isBanked(address) ? BANKED_STYLE : CELL_STYLE;
+    }
+
+    @Override
+    public String getTooltip(int row, int column) {
+        if (column == COLUMN_ADDRESS) {
+            return "";
+        }
+        int address = address(row, column);
+        List<String> lines = new ArrayList<>();
+        if (isCurrentInstruction(address)) {
+            lines.add("Current instruction");
+        }
+        String labels = getLabels(address);
+        if (!labels.isEmpty()) {
+            lines.add("Label: " + labels);
+        }
+        if (memory.isReadOnly(address)) {
+            lines.add("Read-only memory");
+        }
+        if (isBanked(address)) {
+            lines.add("Banked memory");
+        }
+        return String.join("\n", lines);
     }
 
     @Override
@@ -207,5 +302,22 @@ public class MemoryTableModel implements TableModel {
             throw new IllegalArgumentException("The cell is read-only");
         }
         memory.writeBank(bank, address(row, column), parseValue(text, ascii));
+    }
+
+    private boolean isBanked(int address) {
+        return address < memory.getCommonBoundary();
+    }
+
+    // The CPU and labels know only addresses of the selected bank
+    private boolean isMapped(int address) {
+        return !isBanked(address) || bank == memory.getSelectedBank();
+    }
+
+    private boolean isCurrentInstruction(int address) {
+        return cpu.isPresent() && cpu.get().getInstructionLocation() == address && isMapped(address);
+    }
+
+    private boolean hasLabel(int address) {
+        return isMapped(address) && annotations.contains(address, Annotations.Kind.LABEL);
     }
 }

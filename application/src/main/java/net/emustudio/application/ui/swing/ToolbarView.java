@@ -52,7 +52,8 @@ final class ToolbarView extends SwingView<ToolbarWidget> {
                 }
                 toolbar.add(view.component());
                 view.start(this);
-                if (!(view instanceof ButtonView || view instanceof ToggleView)) {
+                // A label is never wider than its text, which can change
+                if (!(view.component() instanceof AbstractButton || view.component() instanceof JLabel)) {
                     view.component().setMaximumSize(view.component().getPreferredSize());
                 }
             }

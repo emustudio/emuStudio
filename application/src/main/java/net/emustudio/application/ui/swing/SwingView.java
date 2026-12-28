@@ -115,7 +115,8 @@ abstract class SwingView<W extends AbstractWidget<?>> implements View {
 
     @Override
     public void focus() {
-        SwingUtilities.invokeLater(() -> {
+        // The component can get the focus only if it is already visible and enabled
+        scheduler.afterChanges(() -> {
             if (!disposed) {
                 focused().requestFocusInWindow();
             }

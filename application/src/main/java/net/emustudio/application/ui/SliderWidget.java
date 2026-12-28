@@ -6,6 +6,7 @@ import net.emustudio.emulib.ui.Slider;
 import net.jcip.annotations.GuardedBy;
 import net.jcip.annotations.ThreadSafe;
 
+import java.net.URL;
 import java.util.Objects;
 import java.util.function.IntConsumer;
 
@@ -21,6 +22,8 @@ public final class SliderWidget extends AbstractWidget<Slider> implements Slider
 
     @GuardedBy("this")
     private int value;
+    @GuardedBy("this")
+    private URL icon;
 
     SliderWidget(AbstractWidget<?> parent, String label, int min, int max) {
         super(Objects.requireNonNull(parent));
@@ -51,6 +54,15 @@ public final class SliderWidget extends AbstractWidget<Slider> implements Slider
     }
 
     @Override
+    public Slider icon(URL image) {
+        synchronized (this) {
+            this.icon = image;
+        }
+        changed();
+        return this;
+    }
+
+    @Override
     public Slider onChange(IntConsumer action) {
         this.onChange = action;
         return this;
@@ -58,6 +70,22 @@ public final class SliderWidget extends AbstractWidget<Slider> implements Slider
 
     public String getLabel() {
         return label;
+    }
+
+    /**
+     * @return icon of the button which opens the slider; null for none
+     */
+    public synchronized URL getIcon() {
+        return icon;
+    }
+
+    /**
+     * Tells whether the slider is in a toolbar.
+     *
+     * @return true in a toolbar
+     */
+    public boolean isInToolbar() {
+        return getParent() instanceof ToolbarWidget;
     }
 
     public int getMin() {

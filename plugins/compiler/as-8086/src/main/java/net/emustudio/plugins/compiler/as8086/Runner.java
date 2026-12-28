@@ -45,6 +45,10 @@ public class Runner {
             System.err.println("Error: expected input file name");
             return 1;
         }
+        if (i + 1 < args.length) {
+            System.err.println("Error: unexpected argument after input file name: " + args[i + 1]);
+            return 1;
+        }
         Assembler8086 compiler = createCompiler();
         Path source = Path.of(args[i]);
         if (output == null) {

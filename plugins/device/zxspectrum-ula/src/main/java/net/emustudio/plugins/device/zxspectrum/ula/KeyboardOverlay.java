@@ -8,7 +8,6 @@ import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.util.List;
 import java.util.Objects;
 
 /**
@@ -18,10 +17,10 @@ import java.util.Objects;
 @Immutable
 public class KeyboardOverlay {
     /**
-     * How much of the picture is visible through the keyboard, in percent.
+     * Transparency of a keyboard which cannot be seen, in percent.
      */
-    public static final List<Integer> TRANSPARENCIES = List.of(0, 20, 40, 60, 80);
-    public static final int DEFAULT_TRANSPARENCY = 20;
+    public static final int MAX_TRANSPARENCY = 100;
+    public static final int DEFAULT_TRANSPARENCY = MAX_TRANSPARENCY;
 
     private final Keyboard keyboard;
     private final int transparency;
@@ -35,7 +34,7 @@ public class KeyboardOverlay {
      * Creates the overlay.
      *
      * @param keyboard     keyboard whose shifts choose the labels
-     * @param transparency one of {@link #TRANSPARENCIES}
+     * @param transparency how much of the picture is visible through the keyboard, 0 - {@value #MAX_TRANSPARENCY} percent
      */
     public KeyboardOverlay(Keyboard keyboard, int transparency) {
         this.keyboard = Objects.requireNonNull(keyboard);
@@ -46,6 +45,26 @@ public class KeyboardOverlay {
         this.labels = pixels(image);
         this.capsShiftLabels = pixels(load("keyboard-caps.png"));
         this.symbolShiftLabels = pixels(load("keyboard-symbol.png"));
+    }
+
+    private KeyboardOverlay(KeyboardOverlay other, int transparency) {
+        this.keyboard = other.keyboard;
+        this.transparency = transparency;
+        this.width = other.width;
+        this.height = other.height;
+        this.labels = other.labels;
+        this.capsShiftLabels = other.capsShiftLabels;
+        this.symbolShiftLabels = other.symbolShiftLabels;
+    }
+
+    /**
+     * Returns the same keyboard with another transparency. It does not load the pictures again.
+     *
+     * @param transparency how much of the picture is visible through the keyboard, 0 - {@value #MAX_TRANSPARENCY} percent
+     * @return new overlay
+     */
+    public KeyboardOverlay withTransparency(int transparency) {
+        return new KeyboardOverlay(this, transparency);
     }
 
     private static BufferedImage load(String name) {
@@ -97,7 +116,7 @@ public class KeyboardOverlay {
     }
 
     private int blend(int argb, int background) {
-        int alpha = (argb >>> 24) * (100 - transparency) / 100; // corners of the keyboard are transparent always
+        int alpha = (argb >>> 24) * (MAX_TRANSPARENCY - transparency) / MAX_TRANSPARENCY; // corners of the keyboard are transparent always
         int result = 0;
         for (int shift = 0; shift <= 16; shift += 8) {
             int over = (argb >>> shift) & 0xFF;

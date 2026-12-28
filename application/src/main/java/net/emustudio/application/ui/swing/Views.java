@@ -40,7 +40,8 @@ final class Views {
         } else if (widget instanceof NumberFieldWidget) {
             return new NumberFieldView((NumberFieldWidget) widget, scheduler);
         } else if (widget instanceof SliderWidget) {
-            return new SliderView((SliderWidget) widget, scheduler);
+            SliderWidget slider = (SliderWidget) widget;
+            return slider.isInToolbar() ? new PopupSliderView(slider, scheduler) : new SliderView(slider, scheduler);
         } else if (widget instanceof ProgressWidget) {
             return new ProgressView((ProgressWidget) widget, scheduler);
         } else if (widget instanceof TextAreaWidget) {

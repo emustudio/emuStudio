@@ -3,12 +3,21 @@
 package net.emustudio.plugins.memory.bytemem.gui;
 
 import net.emustudio.emulib.application.ApplicationApi;
+import net.emustudio.emulib.application.annotations.Annotation;
+import net.emustudio.emulib.application.annotations.AnnotationListener;
+import net.emustudio.emulib.application.annotations.Annotations;
 import net.emustudio.emulib.number.Numbers;
+import net.emustudio.emulib.plugin.cpu.CPU;
+import net.emustudio.emulib.plugin.cpu.CPUContext;
+import net.emustudio.emulib.plugin.cpu.CPUListener;
 import net.emustudio.emulib.plugin.memory.MemoryListener;
 import net.emustudio.emulib.ui.Choice;
 import net.emustudio.emulib.ui.Dialogs;
+import net.emustudio.emulib.ui.GUI;
 import net.emustudio.emulib.ui.Key;
+import net.emustudio.emulib.ui.KeyEvent;
 import net.emustudio.emulib.ui.Label;
+import net.emustudio.emulib.ui.NumberField;
 import net.emustudio.emulib.ui.Panel;
 import net.emustudio.emulib.ui.Style;
 import net.emustudio.emulib.ui.Table;
@@ -21,54 +30,89 @@ import net.emustudio.plugins.memory.bytemem.api.AddressRange;
 
 import java.io.IOException;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
 /**
- * Window with the cells of the memory: one bank at a time, in hexadecimal or as characters. Cells can be edited, found
- * and loaded from images; the memory can be dumped and erased. ROM ranges can be changed until emuStudio is closed.
+ * Window with the cells of the memory: one page of one bank at a time, in hexadecimal or as characters. Arrows at an
+ * edge of the page continue in the next row or page. Cells can be edited, found and loaded from images; the memory can be
+ * dumped and erased. ROM ranges can be changed until emuStudio is closed.
  */
 public class MemoryWindow {
     private static final String TITLE_LOAD = "Load memory image";
     private static final String TITLE_DUMP = "Dump memory";
     private static final String TITLE_GO_TO = "Go to address";
+    private static final int VALUE_LENGTH = 9;
+    private static final int LABEL_LENGTH = 28;
+    private static final int ROM_LINE_LENGTH = 48;
 
+    private final GUI gui;
     private final Dialogs dialogs;
     private final AddressDialog addressDialog;
     private final MemoryContextImpl memory;
     private final MemoryImage image;
     private final MemoryTableModel model;
+    private final Annotations annotations;
+    private final Optional<CPUContext> cpu;
     private final MemoryListener listener = this::memoryChanged;
+    private final AnnotationListener annotationListener = new AnnotationListener() {
+        @Override
+        public void added(Annotation annotation) {
+            annotationChanged(annotation);
+        }
+
+        @Override
+        public void removed(Annotation annotation) {
+            annotationChanged(annotation);
+        }
+    };
+    private final CPUListener cpuListener = new CPUListener() {
+        @Override
+        public void runStateChanged(CPU.RunState state) {
+            table.update();
+        }
+
+        @Override
+        public void internalStateChanged() {
+            table.update();
+        }
+    };
 
     private final Window window;
     private final Table table;
+    private final Panel search;
     private final TextField pattern;
     private final Choice<MemorySearch.Mode> mode;
     private final Label searchResult;
     private final TextField selectedAddress;
-    private final TextField selectedHex;
     private final TextField selectedDec;
     private final TextField selectedOct;
-    private final TextField selectedBin;
     private final TextField selectedChar;
-    private final Label banks;
-    private final Label rom;
+    private final TextField selectedHex;
+    private final TextField selectedBin;
+    private final TextField selectedLabel;
+    private final NumberField page;
+    private final Label cpuBank;
 
     private volatile int selected = -1;
     private volatile int shownCpuBank = -1;
+    private boolean searching; // UI thread only
     private Path directory; // UI thread only
     private boolean listening; // UI thread only
 
-    public MemoryWindow(String title, ApplicationApi applicationApi, MemoryContextImpl memory, MemoryImage image) {
+    public MemoryWindow(String title, ApplicationApi applicationApi, MemoryContextImpl memory, MemoryImage image,
+                        Optional<CPUContext> cpu) {
+        this.gui = applicationApi.getGUI();
         this.dialogs = applicationApi.getDialogs();
-        this.addressDialog = new AddressDialog(applicationApi.getGUI(), memory);
+        this.addressDialog = new AddressDialog(gui, memory);
         this.memory = Objects.requireNonNull(memory);
         this.image = Objects.requireNonNull(image);
-        this.model = new MemoryTableModel(memory);
-        this.window = applicationApi.getGUI().window(title);
+        this.annotations = applicationApi.getAnnotations();
+        this.cpu = Objects.requireNonNull(cpu);
+        this.model = new MemoryTableModel(memory, annotations, cpu);
+        this.window = gui.window(title).onKey(this::keyChanged);
 
         Toolbar toolbar = window.toolbar();
         toolbar.button("Load image", this::loadImage)
@@ -86,10 +130,17 @@ public class MemoryWindow {
                 .icon(MemoryWindow.class.getResource("icons/goto-address.svg"))
                 .shortcut(Key.ctrl('G'))
                 .tooltip("Go to an address");
-        toolbar.button("Find", this::focusSearch)
+        toolbar.button("Find", this::openSearch)
                 .icon(MemoryWindow.class.getResource("icons/find.svg"))
                 .shortcut(Key.ctrl('F'))
                 .tooltip("Find bytes or text");
+        toolbar.button("Find next", () -> find(true))
+                .icon(MemoryWindow.class.getResource("icons/move-down.svg"))
+                .shortcut(Key.of(Key.Code.F3));
+        toolbar.button("Find previous", () -> find(false))
+                .icon(MemoryWindow.class.getResource("icons/move-up.svg"))
+                .shortcut(Key.of(Key.Code.F3).withShift());
+        toolbar.separator();
         toolbar.toggle("ASCII")
                 .icon(MemoryWindow.class.getResource("icons/ascii.svg"))
                 .tooltip("Show cells as characters")
@@ -98,50 +149,52 @@ public class MemoryWindow {
         toolbar.button("Erase", this::erase)
                 .icon(MemoryWindow.class.getResource("icons/erase-memory.svg"))
                 .tooltip("Set all cells to 0, in all banks; ROM is kept");
-        if (memory.getBanksCount() > 1) {
-            List<Integer> bankNumbers = new ArrayList<>();
-            for (int bank = 0; bank < memory.getBanksCount(); bank++) {
-                bankNumbers.add(bank);
-            }
-            toolbar.separator();
-            toolbar.choice("Bank", bankNumbers)
-                    .select(memory.getSelectedBank())
-                    .onChange(this::showBank)
-                    .tooltip("Bank shown in the window. It does not change the bank of the CPU. Addresses from "
-                            + memory.formatAddress(memory.getCommonBoundary()) + " are common to all banks.");
-            model.setBank(memory.getSelectedBank());
-            banks = toolbar.label("");
-        } else {
-            banks = null;
-        }
+        toolbar.separator();
+        toolbar.button("ROM", this::showRom)
+                .icon(MemoryWindow.class.getResource("icons/settings.svg"))
+                .tooltip("Show and change read-only addresses");
+        toolbar.space();
+        searchResult = toolbar.label("");
 
-        Panel search = window.row();
-        pattern = search.textField("Find").length(24)
+        search = window.row().visible(false);
+        pattern = search.textField("Find:").length(24).grow()
                 .tooltip("Bytes separated by spaces (3E 0A, 0x3E 10d), or text")
                 .onEnter(text -> find(true));
         mode = search.choice("as", List.of(MemorySearch.Mode.values())).select(MemorySearch.Mode.BYTES);
-        search.button("Next", () -> find(true)).shortcut(Key.of(Key.Code.F3));
-        search.button("Previous", () -> find(false)).shortcut(Key.of(Key.Code.F3).withShift());
-        searchResult = search.label("").grow();
 
-        table = window.table(model).grow()
-                .tooltip("Hexadecimal digits are hexadecimal; other numbers can have a radix, e.g. 0x3E, 62d, 0b111110");
+        table = window.table(model).grow().style(Style.MONOSPACE);
         table.onSelect(this::select);
 
-        Panel cell = window.section("Selected cell").row();
-        selectedAddress = cell.textField("Address").length(7).editable(false);
-        selectedHex = cell.textField("Hex").length(5).editable(false);
-        selectedDec = cell.textField("Dec").length(4).editable(false);
-        selectedOct = cell.textField("Oct").length(4).editable(false);
-        selectedBin = cell.textField("Bin").length(9).editable(false);
-        selectedChar = cell.textField("Char").length(2).editable(false);
+        int banks = memory.getBanksCount();
+        model.setBank(memory.getSelectedBank());
+        Panel control = window.section("Memory control").row();
+        page = control.numberField("Page number:", 0, model.getPageCount() - 1).onChange(value -> turnTo((int) value));
+        control.label("/");
+        control.label(String.valueOf(model.getPageCount())).style(Style.BOLD);
+        control.numberField("Memory bank:", 0, banks - 1)
+                .value(model.getBank())
+                .enabled(banks > 1)
+                .onChange(value -> showBank((int) value))
+                .tooltip("Bank shown in the window. It does not change the bank of the CPU. Addresses from "
+                        + memory.formatAddress(memory.getCommonBoundary()) + " are common to all banks.");
+        control.label("/");
+        control.label(String.valueOf(banks)).style(Style.BOLD);
+        cpuBank = control.label("").style(Style.MUTED);
 
-        Panel status = window.row();
-        rom = status.label("").grow();
-        status.button("Add ROM...", () -> changeRom(true))
-                .tooltip("Make addresses read-only until emuStudio is closed. Settings define ROM at start.");
-        status.button("Remove ROM...", () -> changeRom(false))
-                .tooltip("Make addresses writable until emuStudio is closed. Settings define ROM at start.");
+        Panel cell = window.section("Selected value").grid(2).gap(6);
+        selectedAddress = valueField(cell, "Address:");
+        Panel numbers = cell.row("Value:");
+        selectedDec = valueField(numbers, "");
+        numbers.label("(dec)");
+        selectedOct = valueField(numbers, "");
+        numbers.label("(oct)");
+        selectedChar = valueField(cell, "Symbol:");
+        numbers = cell.row(" ");
+        selectedHex = valueField(numbers, "");
+        numbers.label("(hex)");
+        selectedBin = valueField(numbers, "");
+        numbers.label("(bin)");
+        selectedLabel = valueField(cell, "Label:").length(LABEL_LENGTH);
 
         window.onClose(this::stopListening);
     }
@@ -152,68 +205,137 @@ public class MemoryWindow {
     public void show() {
         if (!listening) {
             memory.addMemoryListener(listener);
+            annotations.addListener(annotationListener);
+            cpu.ifPresent(context -> context.addCPUListener(cpuListener));
             listening = true;
         }
-        showStatus();
+        showCpuBank();
         showSelected();
         table.update();
         window.show();
+        table.focus();
+    }
+
+    private static TextField valueField(Panel panel, String label) {
+        return panel.textField(label).length(VALUE_LENGTH).editable(false).style(Style.MONOSPACE);
     }
 
     private void stopListening() {
         memory.removeMemoryListener(listener);
+        annotations.removeListener(annotationListener);
+        cpu.ifPresent(context -> context.removeCPUListener(cpuListener));
         listening = false;
     }
 
     private void memoryChanged(int from, int to) {
         table.update();
-        int address = selected;
+        int address = shownAddress();
         if (address >= from && address <= to) {
             showSelected();
         }
         if (memory.getSelectedBank() != shownCpuBank) {
-            showBanks();
+            showCpuBank();
+            showSelected();
+        }
+    }
+
+    private void annotationChanged(Annotation annotation) {
+        table.update();
+        int address = shownAddress();
+        if (address >= annotation.getStart() && address < annotation.getEnd()) {
+            showSelected();
+        }
+    }
+
+    private boolean keyChanged(KeyEvent event) {
+        Key key = event.getKey();
+        if (!event.isPressed() || key.isShift() || key.isCtrl() || key.isAlt()) {
+            return false;
+        }
+        switch (key.getCode()) {
+            case LEFT:
+                return moveBy(-1);
+            case RIGHT:
+                return moveBy(1);
+            case UP:
+                return moveBy(-MemoryTableModel.CELLS_IN_ROW);
+            case DOWN:
+                return moveBy(MemoryTableModel.CELLS_IN_ROW);
+            case PAGE_UP:
+                return turnBy(-1);
+            case PAGE_DOWN:
+                return turnBy(1);
+            case ESCAPE:
+                return closeSearch();
+            default:
+                return false;
+        }
+    }
+
+    /**
+     * Moves the selected cell. The first cell of the memory follows the last one.
+     */
+    private boolean moveBy(int cells) {
+        selectCell((selected < 0) ? shownAddress() : Math.floorMod(selected + cells, memory.getSize()));
+        return true;
+    }
+
+    private boolean turnBy(int pages) {
+        turnTo(Math.floorMod(model.getPage() + pages, model.getPageCount()));
+        return true;
+    }
+
+    /**
+     * Shows a page. The selected cell stays at its place in the window.
+     */
+    private void turnTo(int newPage) {
+        int address = newPage * MemoryTableModel.CELLS_IN_PAGE;
+        if (selected < 0) {
+            showPage(newPage);
+            showSelected();
+        } else {
+            selectCell(address + selected % MemoryTableModel.CELLS_IN_PAGE);
+        }
+    }
+
+    private void showPage(int newPage) {
+        if (newPage != model.getPage()) {
+            model.setPage(newPage);
+            table.update();
+        }
+        if (page.getValue() != newPage) {
+            page.value(newPage);
         }
     }
 
     private void select(int row, int column) {
-        selected = (column == MemoryTableModel.COLUMN_ADDRESS) ? -1 : MemoryTableModel.address(row, column);
+        selected = (row < 0 || column <= MemoryTableModel.COLUMN_ADDRESS) ? -1 : model.address(row, column);
         showSelected();
     }
 
-    private void showSelected() {
+    private int shownAddress() {
         int address = selected;
-        if (address < 0) {
-            selectedAddress.text("");
-            selectedHex.text("");
-            selectedDec.text("");
-            selectedOct.text("");
-            selectedBin.text("");
-            selectedChar.text("");
-            return;
-        }
+        return (address < 0) ? model.address(0, 1) : address;
+    }
+
+    private void showSelected() {
+        int address = shownAddress();
         int value = model.getValue(address) & 0xFF;
-        selectedAddress.text(memory.formatAddress(address));
-        selectedHex.text(Numbers.formatHex(value, 8));
+        selectedAddress.text(Numbers.formatHexDigits(address, memory.getAddressBits()));
         selectedDec.text(Numbers.formatUnsigned(value, 8));
         selectedOct.text(Integer.toOctalString(value));
-        selectedBin.text(Numbers.formatBinary(value, 8));
         selectedChar.text(Numbers.formatChar(value));
+        selectedHex.text(Numbers.formatHexDigits(value, 8));
+        selectedBin.text(Numbers.formatBinary(value, 8));
+        String labels = model.getLabels(address);
+        selectedLabel.text(labels).tooltip(labels);
     }
 
-    private void showStatus() {
-        showBanks();
-        List<AddressRange> ranges = memory.getReadOnlyRanges();
-        String text = "ROM: " + (ranges.isEmpty() ? "none" : ranges.stream()
-                .map(AddressRange::toString).collect(Collectors.joining(", ")));
-        rom.text(text).tooltip(text);
-    }
-
-    private void showBanks() {
-        int cpuBank = memory.getSelectedBank();
-        shownCpuBank = cpuBank;
-        if (banks != null) {
-            banks.text("CPU uses bank " + cpuBank);
+    private void showCpuBank() {
+        int bank = memory.getSelectedBank();
+        shownCpuBank = bank;
+        if (memory.getBanksCount() > 1) {
+            cpuBank.text("CPU uses bank " + bank);
         }
     }
 
@@ -230,20 +352,43 @@ public class MemoryWindow {
     }
 
     private void selectCell(int address) {
+        showPage(address / MemoryTableModel.CELLS_IN_PAGE);
         table.select(MemoryTableModel.row(address), MemoryTableModel.column(address));
         selected = address;
         showSelected();
     }
 
     private void goToAddress() {
-        addressDialog.askAddress(TITLE_GO_TO, "Go to", Math.max(selected, 0)).ifPresent(this::selectCell);
+        addressDialog.askAddress(TITLE_GO_TO, "Go to", shownAddress()).ifPresent(address -> {
+            selectCell(address);
+            table.focus();
+        });
     }
 
-    private void focusSearch() {
+    private void openSearch() {
+        searching = true;
+        search.visible(true);
         pattern.focus();
     }
 
+    private boolean closeSearch() {
+        if (!searching) {
+            return false;
+        }
+        searching = false;
+        search.visible(false);
+        searchResult.text("");
+        model.setFound(0, 0);
+        table.update();
+        table.focus();
+        return true;
+    }
+
     private void find(boolean forward) {
+        if (pattern.getText().isBlank()) {
+            openSearch();
+            return;
+        }
         byte[] sequence;
         try {
             sequence = MemorySearch.parse(pattern.getText(), mode.getSelected().orElse(MemorySearch.Mode.BYTES));
@@ -258,7 +403,7 @@ public class MemoryWindow {
             searchResult.text("Not found").style(Style.ERROR);
         } else {
             model.setFound(address, sequence.length);
-            searchResult.text("Found at " + memory.formatAddress(address)).style();
+            searchResult.text("Found at " + Numbers.formatHexDigits(address, memory.getAddressBits())).style();
             selectCell(address);
         }
         table.update();
@@ -268,13 +413,32 @@ public class MemoryWindow {
         memory.clear();
     }
 
-    private void changeRom(boolean readOnly) {
+    private void showRom() {
+        Window dialog = gui.dialog("Read-only memory");
+        Label ranges = dialog.label(formatRom()).wrap(ROM_LINE_LENGTH);
+        Panel buttons = dialog.row();
+        buttons.button("Add ROM...", () -> changeRom(true, ranges))
+                .tooltip("Make addresses read-only until emuStudio is closed. Settings define ROM at start.");
+        buttons.button("Remove ROM...", () -> changeRom(false, ranges))
+                .tooltip("Make addresses writable until emuStudio is closed. Settings define ROM at start.");
+        buttons.label("").grow();
+        buttons.button("Close", dialog::close).primary();
+        dialog.show();
+    }
+
+    private String formatRom() {
+        List<AddressRange> ranges = memory.getReadOnlyRanges();
+        return ranges.isEmpty() ? "All cells are writable."
+                : ranges.stream().map(AddressRange::toString).collect(Collectors.joining(", "));
+    }
+
+    private void changeRom(boolean readOnly, Label ranges) {
         String title = readOnly ? "Add ROM" : "Remove ROM";
         String note = "The cells will be " + (readOnly ? "read-only" : "writable")
                 + " until emuStudio is closed. Settings define ROM at start.";
-        addressDialog.askRange(title, title, note, Math.max(selected, 0)).ifPresent(range -> {
+        addressDialog.askRange(title, title, note, shownAddress()).ifPresent(range -> {
             memory.setReadOnly(range, readOnly);
-            showStatus();
+            ranges.text(formatRom());
             table.update();
         });
     }

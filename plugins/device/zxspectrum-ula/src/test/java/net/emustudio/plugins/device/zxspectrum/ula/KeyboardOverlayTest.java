@@ -44,8 +44,8 @@ public class KeyboardOverlayTest {
     @Test
     public void testTransparencySetsHowMuchOfPictureIsVisible() {
         int previousRed = -1;
-        for (int transparency : KeyboardOverlay.TRANSPARENCIES) {
-            KeyboardOverlay overlay = new KeyboardOverlay(new Keyboard(), transparency);
+        for (int transparency : new int[]{0, 33, 80, KeyboardOverlay.MAX_TRANSPARENCY}) {
+            KeyboardOverlay overlay = this.overlay.withTransparency(transparency);
             int[] onBlack = new int[700 * 200];
             int[] onRed = new int[700 * 200];
             Arrays.fill(onRed, 0xFF0000);

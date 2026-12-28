@@ -132,7 +132,7 @@ class CommandLineApplication implements ApplicationApi {
 
         @Override
         public Annotation add(int start, int end, Kind kind, String text) {
-            return Annotation.ofUser(start, end, kind, text);
+            return Annotation.ofPlugin(0, start, end, kind, text, null);
         }
 
         @Override

@@ -2,11 +2,16 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.ui.swing;
 
+import net.emustudio.application.ui.GridModel;
 import net.emustudio.application.ui.PluginWindows;
 import net.emustudio.emulib.ui.Key;
 import net.emustudio.emulib.ui.KeyEvent;
 import net.emustudio.emulib.ui.KeyListener;
 import net.emustudio.emulib.ui.Label;
+import net.emustudio.emulib.ui.Panel;
+import net.emustudio.emulib.ui.Slider;
+import net.emustudio.emulib.ui.Style;
+import net.emustudio.emulib.ui.TextField;
 import net.emustudio.emulib.ui.TextScreen;
 import net.emustudio.emulib.ui.Toolbar;
 import net.emustudio.emulib.ui.Window;
@@ -20,6 +25,7 @@ import java.awt.event.FocusEvent;
 import java.awt.event.FocusListener;
 import java.awt.event.InputEvent;
 import java.awt.event.MouseEvent;
+import java.awt.event.MouseWheelEvent;
 import java.awt.event.WindowEvent;
 import java.awt.event.WindowFocusListener;
 import java.util.ArrayList;
@@ -202,6 +208,70 @@ public class SwingDisplayTest {
     }
 
     @Test
+    public void testWindowGetsArrowsWhichWouldLeaveTable() throws Exception {
+        List<Key> keys = new ArrayList<>();
+        Window window = windows.window("Grid").onKey(event -> keys.add(event.getKey()));
+        window.table(new GridModel()).style(Style.MONOSPACE);
+        window.show();
+        java.awt.Window shown = await("Grid");
+
+        OnSwing.run(() -> {
+            JTable table = grid(shown);
+            table.changeSelection(0, 0, false, false);
+
+            assertFalse("The table moves down", display.dispatch(press(table, VK_DOWN, CHAR_UNDEFINED)));
+            assertFalse("The table moves right", display.dispatch(press(table, VK_RIGHT, CHAR_UNDEFINED)));
+            assertTrue(display.dispatch(press(table, VK_UP, CHAR_UNDEFINED)));
+            assertTrue(display.dispatch(press(table, VK_LEFT, CHAR_UNDEFINED)));
+
+            table.changeSelection(1, 1, false, false);
+            assertTrue(display.dispatch(press(table, VK_DOWN, CHAR_UNDEFINED)));
+            assertTrue(display.dispatch(press(table, VK_RIGHT, CHAR_UNDEFINED)));
+        });
+
+        assertEquals(List.of(Key.of(Key.Code.UP), Key.of(Key.Code.LEFT), Key.of(Key.Code.DOWN), Key.of(Key.Code.RIGHT)), keys);
+    }
+
+    @Test
+    public void testWheelTurnsPagesOfTableWithoutScrolling() throws Exception {
+        List<Key> keys = new ArrayList<>();
+        Window window = windows.window("Wheel").onKey(event -> event.isPressed() && keys.add(event.getKey()));
+        window.table(new GridModel()).style(Style.MONOSPACE);
+        window.show();
+        java.awt.Window shown = await("Wheel");
+
+        OnSwing.run(() -> {
+            JScrollPane scroll = OnSwing.findOne(shown, JScrollPane.class);
+            for (int rotation : new int[]{1, -1}) {
+                scroll.dispatchEvent(new MouseWheelEvent(scroll, MouseEvent.MOUSE_WHEEL, 0, 0, 5, 5, 0, false,
+                        MouseWheelEvent.WHEEL_UNIT_SCROLL, 3, rotation));
+            }
+        });
+
+        assertEquals(List.of(Key.of(Key.Code.PAGE_DOWN), Key.of(Key.Code.PAGE_UP)), keys);
+    }
+
+    @Test
+    public void testFieldGetsFocusRightAfterItIsShown() throws Exception {
+        Window window = windows.window("Search");
+        window.button("Button", () -> {
+        });
+        Panel search = window.row().visible(false);
+        TextField pattern = search.textField("Find");
+        window.show();
+        java.awt.Window shown = await("Search");
+
+        search.visible(true);
+        pattern.focus();
+
+        OnSwing.await("focus", () -> OnSwing.findOne(shown, JTextField.class) == shown.getMostRecentFocusOwner());
+    }
+
+    private static JTable grid(java.awt.Window shown) {
+        return OnSwing.find(shown, JTable.class).stream().filter(t -> t.getColumnCount() == 2).findFirst().orElseThrow();
+    }
+
+    @Test
     public void testWindowGetsKeysWhichFocusedWidgetDoesNotUse() throws Exception {
         List<Key> keys = new ArrayList<>();
         Window window = windows.window("Keys").onKey(event -> keys.add(event.getKey()));
@@ -254,6 +324,7 @@ public class SwingDisplayTest {
         });
         toolbar.toggle("Echo");
         toolbar.choice("Font", List.of("small", "large"));
+        toolbar.slider("Volume", 0, 100);
         window.show();
         java.awt.Window shown = await("Toolbar");
 
@@ -262,9 +333,60 @@ public class SwingDisplayTest {
             List<Component> controls = Arrays.stream(bar.getComponents())
                     .filter(c -> c instanceof AbstractButton || c instanceof JComboBox)
                     .collect(Collectors.toList());
-            assertEquals(3, controls.size());
+            assertEquals(4, controls.size());
             controls.forEach(control -> assertFalse(control.toString(), control.isFocusable()));
         });
+    }
+
+    @Test
+    public void testSliderInToolbarOpensInPopup() throws Exception {
+        List<Integer> moves = new CopyOnWriteArrayList<>();
+        Window window = windows.window("Popups");
+        window.pixelScreen(200, 200);
+        Toolbar toolbar = window.toolbar();
+        Slider volume = toolbar.slider("Volume", 0, 100).value(30).onChange(moves::add);
+        toolbar.slider("Opacity", 0, 7);
+        window.show();
+        java.awt.Window shown = await("Popups");
+        List<JButton> buttons = OnSwing.call(() ->
+                OnSwing.find(OnSwing.findOne(shown, JToolBar.class), JButton.class));
+        assertTrue(OnSwing.call(() -> OnSwing.find(shown, JSlider.class)).isEmpty());
+
+        OnSwing.run(() -> {
+            buttons.get(0).doClick();
+            JPopupMenu popup = openPopup();
+            JSlider slider = OnSwing.findOne(popup, JSlider.class);
+            assertEquals(SwingConstants.VERTICAL, slider.getOrientation());
+            assertEquals(30, slider.getValue());
+            assertTrue("It is above the button",
+                    popup.getLocationOnScreen().y < buttons.get(0).getLocationOnScreen().y);
+
+            slider.setValue(80);
+            assertEquals(List.of("Volume", "80%"), texts(popup));
+        });
+        assertEquals(List.of(80), moves);
+        assertEquals(80, volume.getValue());
+
+        volume.value(10);
+        OnSwing.await("moved by the plugin", () -> OnSwing.findOne(openPopup(), JSlider.class).getValue() == 10);
+        assertEquals("Only the user is reported", List.of(80), moves);
+
+        OnSwing.run(() -> {
+            buttons.get(1).doClick();
+            assertEquals("Another popup closes the first one", List.of("Opacity", "0"), texts(openPopup()));
+            buttons.get(1).doClick();
+            assertEquals(0, MenuSelectionManager.defaultManager().getSelectedPath().length);
+        });
+    }
+
+    private static JPopupMenu openPopup() {
+        MenuElement[] path = MenuSelectionManager.defaultManager().getSelectedPath();
+        assertEquals(1, path.length);
+        return (JPopupMenu) path[0];
+    }
+
+    private static List<String> texts(Container container) {
+        return OnSwing.find(container, JLabel.class).stream().map(JLabel::getText).collect(Collectors.toList());
     }
 
     @Test

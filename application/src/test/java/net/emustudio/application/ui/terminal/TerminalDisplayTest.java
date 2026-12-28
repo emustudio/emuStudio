@@ -7,6 +7,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.googlecode.lanterna.input.KeyStroke;
 import com.googlecode.lanterna.input.KeyType;
+import net.emustudio.application.ui.GridModel;
 import net.emustudio.application.ui.PluginWindows;
 import net.emustudio.application.ui.WindowWidget;
 import net.emustudio.application.ui.swing.DemoWindow;
@@ -15,6 +16,8 @@ import net.emustudio.emulib.ui.Key;
 import net.emustudio.emulib.ui.KeyEvent;
 import net.emustudio.emulib.ui.KeyListener;
 import net.emustudio.emulib.ui.Panel;
+import net.emustudio.emulib.ui.Style;
+import net.emustudio.emulib.ui.Table;
 import net.emustudio.emulib.ui.TableModel;
 import net.emustudio.emulib.ui.TextAttributes;
 import net.emustudio.emulib.ui.Toolbar;
@@ -379,6 +382,25 @@ public class TerminalDisplayTest {
         VirtualTerminal.await(() -> "7".equals(cells[1]));
         terminal.awaitText("Memory");
         assertTrue(window.isOpen());
+    }
+
+    @Test
+    public void testArrowsSkipRowTitlesAndLeaveGridToWindow() throws Exception {
+        List<Key> keys = new CopyOnWriteArrayList<>();
+        Window window = windows.window("Memory").onKey(event -> event.isPressed() && keys.add(event.getKey()));
+        Table table = window.table(new GridModel()).style(Style.MONOSPACE);
+        window.show();
+        terminal.awaitText("C2");
+
+        terminal.press(new KeyStroke(KeyType.ArrowDown));
+        VirtualTerminal.await(() -> table.getSelectedColumn() == 1);
+        terminal.press(new KeyStroke(KeyType.ArrowLeft));
+        terminal.press(new KeyStroke(KeyType.ArrowRight));
+        terminal.press(new KeyStroke(KeyType.ArrowRight));
+
+        VirtualTerminal.await(() -> keys.size() == 2);
+        assertEquals(List.of(Key.of(Key.Code.LEFT), Key.of(Key.Code.RIGHT)), keys);
+        assertEquals(2, table.getSelectedColumn());
     }
 
     @Test

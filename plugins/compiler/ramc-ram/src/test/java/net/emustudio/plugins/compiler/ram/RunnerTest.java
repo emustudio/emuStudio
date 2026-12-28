@@ -15,6 +15,7 @@ import java.nio.file.Path;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 public class RunnerTest {
@@ -53,6 +54,16 @@ public class RunnerTest {
     @Test
     public void testNonexistentSourceFileFails() {
         assertEquals(1, Runner.run(folder.getRoot().toPath().resolve("missing.ram").toString()));
+    }
+
+    @Test
+    public void testArgumentsAfterSourceFileFail() throws Exception {
+        Path source = folder.getRoot().toPath().resolve("program.ram");
+        Files.writeString(source, "halt\n", StandardCharsets.UTF_8);
+
+        assertEquals(1, Runner.run(source.toString(), "-o", source.resolveSibling("out.bram").toString()));
+
+        assertFalse(Files.exists(source.resolveSibling("program.bram")));
     }
 
     @Test

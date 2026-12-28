@@ -21,6 +21,7 @@ import net.emustudio.plugins.device.zxspectrum.ula.Screen;
 import net.emustudio.plugins.device.zxspectrum.ula.VideoRecorder;
 
 import java.io.IOException;
+import java.net.URL;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
@@ -32,9 +33,6 @@ import java.util.function.IntConsumer;
 public class UlaWindow {
     private static final String TITLE_RECORD = "Record video";
     private static final FileType VIDEO = new FileType("MP4 video", "mp4");
-    private static final List<Integer> VOLUMES = List.of(0, 25, 50, 75, Beeper.MAX_VOLUME);
-    private static final String KEYS_HELP = "Shift = CAPS SHIFT, Ctrl or Alt = SYMBOL SHIFT, Backspace = DELETE, " +
-            "arrows = CAPS SHIFT + 5 - 8";
 
     private final ApplicationApi applicationApi;
     private final Screen screen;
@@ -45,8 +43,10 @@ public class UlaWindow {
     private final Window window;
     private final PixelScreen pixelScreen;
     private final Toggle record;
+    private final IntConsumer saveTransparency;
     private boolean joystickInterfaceUsed;
     private int transparency;
+    private int savedTransparency;
     private KeyboardOverlay overlay; // null if it is hidden
 
     /**
@@ -61,62 +61,48 @@ public class UlaWindow {
      * @param joystickInterface    keys of the joystick in another device, or null
      * @param beeper               speaker
      * @param recorder             video recorder
-     * @param transparency         transparency of the keyboard overlay, one of {@link KeyboardOverlay#TRANSPARENCIES}
-     * @param onTransparencyChange called when the user selects another transparency
+     * @param transparency         transparency of the keyboard overlay, 0 - {@link KeyboardOverlay#MAX_TRANSPARENCY}
+     * @param saveTransparency     called when the window closes, if the user changed the transparency
      */
     public UlaWindow(String title, ApplicationApi applicationApi, ModelProfile profile, Screen screen,
                      Keyboard keyboard, Joystick joystick, KeyListener joystickInterface, Beeper beeper,
-                     VideoRecorder recorder, int transparency, IntConsumer onTransparencyChange) {
+                     VideoRecorder recorder, int transparency, IntConsumer saveTransparency) {
         this.applicationApi = Objects.requireNonNull(applicationApi);
         this.screen = Objects.requireNonNull(screen);
         this.keyboard = Objects.requireNonNull(keyboard);
         this.joystick = Objects.requireNonNull(joystick);
         this.joystickInterface = joystickInterface;
         this.recorder = Objects.requireNonNull(recorder);
+        this.saveTransparency = Objects.requireNonNull(saveTransparency);
         this.transparency = transparency;
+        this.savedTransparency = transparency;
         this.window = applicationApi.getGUI().window(title + " - " + profile.displayName);
-
-        Toolbar toolbar = window.toolbar();
-        this.record = toolbar.toggle("Record")
-                .icon(UlaWindow.class.getResource("icons/record.svg"))
-                .tooltip("Record the picture and the sound to a video (.mp4)")
-                .onChange(this::setRecording);
-        toolbar.toggle("Keyboard")
-                .icon(UlaWindow.class.getResource("icons/keyboard.svg"))
-                .tooltip("Show the keyboard with labels of the ZX Spectrum")
-                .onChange(this::showKeyboard);
-        toolbar.choice("Transparency", KeyboardOverlay.TRANSPARENCIES)
-                .format(percent -> percent + " %")
-                .select(transparency)
-                .tooltip("How much of the picture is visible through the keyboard")
-                .onChange(percent -> {
-                    this.transparency = percent;
-                    showKeyboard(overlay != null);
-                    onTransparencyChange.accept(percent);
-                });
-        toolbar.separator();
-        toolbar.choice("Volume", VOLUMES)
-                .format(volume -> volume + " %")
-                .select(beeper.getVolume())
-                .onChange(beeper::setVolume);
-        if (profile.joystick != ModelProfile.Joystick.NONE) {
-            toolbar.choice("Arrows and Space", joystickPorts(profile))
-                    .format(port -> joystickName(profile, port))
-                    .select(Joystick.NOT_CONNECTED)
-                    .tooltip("Control the keyboard or a joystick by arrows and Space")
-                    .onChange(this::connectJoystick);
-        }
-        if (joystickInterface != null) {
-            toolbar.toggle("Joystick keys")
-                    .tooltip("Control the joystick of the connected device by the keys from its settings")
-                    .onChange(this::useJoystickInterface);
-        }
 
         KeyListener keys = new Keys();
         this.pixelScreen = window.pixelScreen(screen.getWidth(), screen.getHeight())
                 .grow()
-                .tooltip(KEYS_HELP)
                 .onKey(keys);
+
+        Toolbar toolbar = window.toolbar();
+        toolbar.slider("Keyboard", 0, KeyboardOverlay.MAX_TRANSPARENCY)
+                .icon(icon("keyboard"))
+                .value(KeyboardOverlay.MAX_TRANSPARENCY - transparency)
+                .tooltip("Opacity of the keyboard with labels of the ZX Spectrum; 0 hides it")
+                .onChange(opacity -> setTransparency(KeyboardOverlay.MAX_TRANSPARENCY - opacity));
+        toolbar.slider("Volume", 0, Beeper.MAX_VOLUME)
+                .icon(icon("volume"))
+                .value(beeper.getVolume())
+                .tooltip("Volume of the speaker")
+                .onChange(beeper::setVolume);
+        this.record = toolbar.toggle("Record")
+                .icon(icon("record"), icon("stop"))
+                .tooltip("Record the picture and the sound to a video (.mp4)")
+                .onChange(this::setRecording);
+        if (profile.joystick != ModelProfile.Joystick.NONE || joystickInterface != null) {
+            toolbar.separator();
+            addJoystickControls(toolbar, profile);
+        }
+        setTransparency(transparency);
         window.onKey(keys).onClose(this::closed);
     }
 
@@ -130,6 +116,26 @@ public class UlaWindow {
         screen.redraw();
     }
 
+    private void addJoystickControls(Toolbar toolbar, ModelProfile profile) {
+        if (profile.joystick != ModelProfile.Joystick.NONE) {
+            toolbar.choice("", joystickPorts(profile))
+                    .format(port -> joystickName(profile, port))
+                    .select(Joystick.NOT_CONNECTED)
+                    .tooltip("Control the keyboard or a joystick by arrows and Space")
+                    .onChange(this::connectJoystick);
+        }
+        if (joystickInterface != null) {
+            toolbar.toggle("Joystick")
+                    .icon(icon("joystick"))
+                    .tooltip("Control the joystick of the connected device by the keys from its settings")
+                    .onChange(this::useJoystickInterface);
+        }
+    }
+
+    private static URL icon(String name) {
+        return UlaWindow.class.getResource("icons/" + name + ".svg");
+    }
+
     private static List<Integer> joystickPorts(ModelProfile profile) {
         return profile.joystick == ModelProfile.Joystick.KEMPSTON
                 ? List.of(Joystick.NOT_CONNECTED, 1)
@@ -140,13 +146,19 @@ public class UlaWindow {
         if (port == Joystick.NOT_CONNECTED) {
             return "Keyboard";
         }
-        return profile.joystick == ModelProfile.Joystick.KEMPSTON ? "Kempston joystick" : "Joystick " + port;
+        return profile.joystick == ModelProfile.Joystick.KEMPSTON ? "Kempston" : "Joystick " + port;
     }
 
-    private void showKeyboard(boolean on) {
-        overlay = on ? new KeyboardOverlay(keyboard, transparency) : null;
+    private void setTransparency(int percent) {
+        transparency = percent;
+        if (percent == KeyboardOverlay.MAX_TRANSPARENCY) {
+            overlay = null;
+        } else {
+            overlay = overlay == null
+                    ? new KeyboardOverlay(keyboard, percent)
+                    : overlay.withTransparency(percent);
+        }
         screen.setOverlay(overlay);
-        pixelScreen.focus();
     }
 
     private void connectJoystick(int port) {
@@ -164,6 +176,10 @@ public class UlaWindow {
 
     private void closed() {
         screen.attach(null);
+        if (transparency != savedTransparency) {
+            savedTransparency = transparency;
+            saveTransparency.accept(transparency);
+        }
         record.on(false);
         stopRecording();
     }

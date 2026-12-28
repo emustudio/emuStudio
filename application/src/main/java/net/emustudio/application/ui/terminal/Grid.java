@@ -68,6 +68,7 @@ final class Grid extends AbstractInteractableComponent<Grid> {
     private CellListener onOpen;
     private CellCondition canOpen = (row, column) -> false;
     private boolean wholeRows;
+    private boolean rowHeader;
     private int rows;
     private int columns;
     private String[] names = new String[0];
@@ -107,6 +108,16 @@ final class Grid extends AbstractInteractableComponent<Grid> {
             this.wholeRows = wholeRows;
             invalidate();
         }
+    }
+
+    /**
+     * Makes the first column a header of rows, which cannot be selected. Highlighted values have the color of their
+     * other styles.
+     *
+     * @param rowHeader true if the first column has titles of rows
+     */
+    void setRowHeader(boolean rowHeader) {
+        this.rowHeader = rowHeader;
     }
 
     /**
@@ -180,6 +191,33 @@ final class Grid extends AbstractInteractableComponent<Grid> {
         }
     }
 
+    /**
+     * Tells whether a key would move the selection out of the grid, so the window can use it.
+     */
+    boolean leaves(KeyStroke key) {
+        if (selectedRow < 0 || selectedColumn < 0 || key.isShiftDown()) {
+            return false;
+        }
+        switch (key.getKeyType()) {
+            case ArrowUp:
+            case PageUp:
+                return selectedRow == 0;
+            case ArrowDown:
+            case PageDown:
+                return selectedRow == rows - 1;
+            case ArrowLeft:
+                return !wholeRows && selectedColumn == minColumn();
+            case ArrowRight:
+                return !wholeRows && selectedColumn == columns - 1;
+            default:
+                return false;
+        }
+    }
+
+    private int minColumn() {
+        return rowHeader ? 1 : 0;
+    }
+
     @Override
     protected Result handleKeyStroke(KeyStroke key) {
         if (!usesKey(key) || rows == 0 || columns == 0) {
@@ -198,7 +236,7 @@ final class Grid extends AbstractInteractableComponent<Grid> {
                 column--;
                 break;
             case ArrowRight:
-                column = (selectedColumn < 0) ? 0 : column + 1;
+                column = (selectedColumn < 0) ? minColumn() : column + 1;
                 break;
             case PageUp:
                 row -= Math.max(1, visibleRows - 1);
@@ -218,7 +256,7 @@ final class Grid extends AbstractInteractableComponent<Grid> {
             default:
                 break;
         }
-        moveTo(Math.max(0, Math.min(rows - 1, row)), Math.max(0, Math.min(columns - 1, column)));
+        moveTo(Math.max(0, Math.min(rows - 1, row)), Math.max(minColumn(), Math.min(columns - 1, column)));
         return Result.HANDLED;
     }
 
@@ -226,7 +264,7 @@ final class Grid extends AbstractInteractableComponent<Grid> {
     protected void afterEnterFocus(Interactable.FocusChangeDirection direction, Interactable previouslyInFocus) {
         // The selected cell is the keyboard cursor, so a focused grid needs one
         if (selectedRow < 0 && rows > 0 && columns > 0) {
-            moveTo(topRow, firstColumn);
+            moveTo(topRow, Math.max(minColumn(), firstColumn));
         }
     }
 
@@ -397,7 +435,8 @@ final class Grid extends AbstractInteractableComponent<Grid> {
                 graphics.applyThemeStyle(theme.getNormal());
                 TextColor foreground = TerminalStyles.foreground(style);
                 if (style.contains(Style.HIGHLIGHT)) {
-                    graphics.setBackgroundColor(TerminalStyles.HIGHLIGHT_BACKGROUND);
+                    graphics.setBackgroundColor(rowHeader ? TerminalStyles.valueBackground(style)
+                            : TerminalStyles.HIGHLIGHT_BACKGROUND);
                     graphics.setForegroundColor(TextColor.ANSI.BLACK);
                 } else if (foreground != null) {
                     graphics.setForegroundColor(foreground);

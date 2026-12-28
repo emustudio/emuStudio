@@ -7,6 +7,7 @@ import com.googlecode.lanterna.TextColor;
 import com.googlecode.lanterna.bundle.LanternaThemes;
 import com.googlecode.lanterna.graphics.SimpleTheme;
 import com.googlecode.lanterna.graphics.Theme;
+import net.emustudio.application.Palette;
 import net.emustudio.emulib.ui.Style;
 import net.emustudio.emulib.ui.TextAttributes;
 
@@ -47,6 +48,16 @@ final class TerminalStyles {
             return MUTED;
         }
         return null;
+    }
+
+    /**
+     * Returns the background of a highlighted value in a grid of values, under a black text.
+     *
+     * @param styles styles of the value
+     * @return color
+     */
+    static TextColor valueBackground(Set<Style> styles) {
+        return color(Palette.LIGHT.highlightBackground(styles).getRGB());
     }
 
     /**

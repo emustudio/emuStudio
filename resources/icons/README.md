@@ -16,6 +16,7 @@ Only the icon of windows (`favicon`) is rendered to PNG (22×22 and 44×44 `@2x`
 ## Drawing an icon
 
 - size 20×20, outlines 1.5 wide with round ends, no text, no gradients
+- `close` and `dock` are 16×16 (in the same 20×20 view box), for narrow headers of panels and tabs
 - gray `#6E6E6E` for the shape, one other color for its meaning: blue `#389FD6`, green `#59A869` (run, add),
   red `#DB5860` (delete, stop), yellow `#EDA200`
 

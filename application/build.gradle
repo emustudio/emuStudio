@@ -21,7 +21,7 @@ configurations {
 def bundledPlugins = rootProject.subprojects.findAll { it.parent?.parent?.path == ':plugins' }
 // Plugins which the tests load, by their roles
 def testPlugins = [
-        compiler: ':plugins:compiler:as-8080',
+        compiler: ':plugins:compiler:as-8080-z80', // its main JAR is as-8080
         cpu     : ':plugins:cpu:8080-cpu',
         memory  : ':plugins:memory:byte-mem',
         device  : ':plugins:device:88-sio'
@@ -150,15 +150,21 @@ startScripts {
   }
 }
 
-// Each plugin with a main class gets a launcher. Its classpath includes JARs of the plugins it is compiled against.
+// Most projects make one plugin JAR, but e.g. as-8080-z80 makes two
+def pluginJars = { plugin -> plugin.tasks.withType(Jar) }
+
+// Each plugin JAR with a main class gets a launcher. Its classpath includes JARs of the plugins it is compiled against.
 def launchers = providers.provider {
-  def jarOf = { plugin -> "${plugin.parent.name}/${plugin.tasks.jar.archiveFileName.get()}".toString() }
-  bundledPlugins.findAll { it.tasks.jar.manifest.attributes['Main-Class'] }.collectEntries { plugin ->
+  def pathOf = { plugin, jar -> "${plugin.parent.name}/${jar.archiveFileName.get()}".toString() }
+  bundledPlugins.collectMany { plugin ->
     def dependencies = plugin.configurations.compileOnly.dependencies.withType(ProjectDependency)
-    def jars = [jarOf(plugin)] + dependencies.collect { jarOf(project(it.path)) }
-    def opts = plugin.findProperty('moduleJvmOptions') ?: plugin.name.toUpperCase(Locale.ROOT).replace('-', '_') + '_OPTS'
-    [(plugin.name): [plugin.tasks.jar.manifest.attributes['Main-Class'].toString(), jars, opts]]
-  }
+            .collect { project(it.path) }.collect { pathOf(it, it.tasks.jar) }
+    pluginJars(plugin).findAll { it.manifest.attributes['Main-Class'] }.collect { jar ->
+      def name = jar.archiveBaseName.get()
+      def opts = plugin.findProperty('moduleJvmOptions') ?: name.toUpperCase(Locale.ROOT).replace('-', '_') + '_OPTS'
+      [(name): [jar.manifest.attributes['Main-Class'].toString(), [pathOf(plugin, jar)] + dependencies, opts]]
+    }
+  }.collectEntries()
 }
 
 def generateLaunchers = tasks.register('generateLaunchers') {
@@ -198,11 +204,11 @@ distributions {
 
       from('src/main/files')
 
-      // A plugin JAR goes to the directory of its type. Examples of a compiler go to examples/<computer>, which its
+      // Plugin JARs go to the directory of its type. Examples of a compiler go to examples/<computer>, which its
       // build.gradle sets as ext.examplesDirectory. src/main/files of a plugin go to the root.
       bundledPlugins.each { plugin ->
         into(plugin.parent.name) {
-          from({ plugin.tasks.named('jar') })
+          from({ pluginJars(plugin) })
         }
         if (plugin.parent.name == 'compiler') {
           into({ "examples/${plugin.examplesDirectory}" }) {

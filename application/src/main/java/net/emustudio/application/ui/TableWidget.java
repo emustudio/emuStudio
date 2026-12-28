@@ -138,6 +138,16 @@ public final class TableWidget extends AbstractWidget<Table> implements Table {
         return Callbacks.get(getWindow(), () -> model.getColumnLength(column), 0);
     }
 
+    /**
+     * Tells whether the first column is a header of rows. It is so in a grid of values: a table with style
+     * {@link Style#MONOSPACE} and selectable cells, whose first column has no title.
+     *
+     * @return true if cells of the first column are titles of rows, so they cannot be selected
+     */
+    public boolean hasRowHeader() {
+        return !isWholeRows() && getStyle().contains(Style.MONOSPACE) && getColumnCount() > 1 && getColumnName(0).isEmpty();
+    }
+
     public String getText(int row, int column) {
         return Callbacks.get(getWindow(), () -> model.getText(row, column), "");
     }

@@ -14,6 +14,7 @@ import net.emustudio.emulib.plugin.compiler.ByteCode;
 import net.emustudio.emulib.plugin.compiler.CompiledProgram;
 import net.emustudio.emulib.plugin.compiler.CompilerContext;
 import net.emustudio.emulib.plugin.compiler.ProgramLoader;
+import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.plugin.memory.Memory;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.memory.bytemem.api.AddressRange;
@@ -23,6 +24,7 @@ import net.emustudio.plugins.memory.bytemem.gui.MemoryWindow;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Byte memory of 64 kB or 1 MB, with banks and ROM.
@@ -93,9 +95,17 @@ public class MemoryImpl extends AbstractPlugin implements Memory {
     @Override
     public void showGUI() {
         if (window == null) {
-            window = new MemoryWindow(getDescriptor().getTitle(), applicationApi, context, image);
+            window = new MemoryWindow(getDescriptor().getTitle(), applicationApi, context, image, findCpu());
         }
         window.show();
+    }
+
+    private Optional<CPUContext> findCpu() {
+        try {
+            return applicationApi.getContextPool().get(CPUContext.class);
+        } catch (PluginInitializationException e) {
+            return Optional.empty(); // more CPUs, so there is no current instruction
+        }
     }
 
     private void loadImages() throws PluginInitializationException {

@@ -29,7 +29,8 @@ final class SplitView extends SwingView<SplitWidget> {
         split.setBorder(BorderFactory.createEmptyBorder());
         split.addPropertyChangeListener(JSplitPane.DIVIDER_LOCATION_PROPERTY, e -> {
             int size = space();
-            if (!isUpdating() && !moving && size > 0) {
+            boolean placed = (int) e.getOldValue() >= 0; // otherwise Swing places the divider for the first time
+            if (!isUpdating() && !moving && placed && size > 0) {
                 // Resizes keep the user's ratio, and plugin changes are compared with it
                 ratio = Math.max(0, Math.min(1, split.getDividerLocation() / (double) size));
                 widget.userMoved(ratio);

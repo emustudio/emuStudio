@@ -4,6 +4,8 @@ package net.emustudio.application.ui.swing;
 
 import net.emustudio.application.Palette;
 import net.emustudio.application.ui.TableWidget;
+import net.emustudio.application.ui.WindowWidget;
+import net.emustudio.emulib.ui.Key;
 import net.emustudio.emulib.ui.Style;
 
 import javax.swing.*;
@@ -11,30 +13,41 @@ import javax.swing.border.Border;
 import javax.swing.table.AbstractTableModel;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.JTableHeader;
+import javax.swing.table.TableCellEditor;
 import javax.swing.table.TableCellRenderer;
 import javax.swing.table.TableColumn;
+import javax.swing.text.JTextComponent;
 import java.awt.*;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.awt.event.MouseWheelEvent;
 import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.Set;
 
 /**
  * Table of a plugin model. The model is read again when the plugin calls {@link TableWidget#update()}.
+ * <p>
+ * In a grid of values (see {@link TableWidget#hasRowHeader()}), titles of rows are beside the scrolled table. Columns
+ * share the whole width, and values are in their centers.
  */
 final class TableView extends SwingView<TableWidget> {
     private static final Border PADDING = BorderFactory.createEmptyBorder(0, 4, 0, 4);
     private static final String OPEN = "emustudio.open";
     private static final int VISIBLE_ROWS = 12;
     private static final int FLEXIBLE_WIDTH = 160;
+    private static final int PADDING_WIDTH = 12;
+    private static final int VISIBLE_GRID_ROWS = 19;
+    private static final int GRID_PADDING_WIDTH = 28;
+    private static final int ROW_HEADER_PADDING_WIDTH = 40;
 
     // Read by the adapter while the table is created, so they are initialized first
     private int rows;
     private String[] names = new String[0];
     private int[] lengths = new int[0];
+    private boolean grid;
 
     private final Adapter adapter = new Adapter();
     private final JTable table = new JTable(adapter) {
@@ -42,13 +55,23 @@ final class TableView extends SwingView<TableWidget> {
         public String getToolTipText(MouseEvent e) {
             int row = rowAtPoint(e.getPoint());
             int column = columnAtPoint(e.getPoint());
-            String tooltip = (row < 0 || column < 0) ? "" : widget.getTooltip(row, column);
+            String tooltip = (row < 0 || column < 0) ? "" : widget.getTooltip(row, modelColumn(column));
             return tooltip.isEmpty() ? scroll.getToolTipText() : Parts.text(tooltip);
+        }
+
+        @Override
+        public Component prepareEditor(TableCellEditor editor, int row, int column) {
+            Component component = super.prepareEditor(editor, row, column);
+            if (grid && component instanceof JTextComponent) {
+                ((JTextComponent) component).selectAll(); // a typed value replaces the old one
+            }
+            return component;
         }
     };
     private final JTableHeader header = table.getTableHeader();
+    private final JTable rowHeader = new JTable(new RowTitles());
     private final JScrollPane scroll = new JScrollPane(table);
-    private boolean sized;
+    private Font sizedFont;
     private long updates = -1;
     private long selections = -1;
 
@@ -74,10 +97,16 @@ final class TableView extends SwingView<TableWidget> {
                 int column = table.columnAtPoint(e.getPoint());
                 if (e.getClickCount() == 2 && SwingUtilities.isLeftMouseButton(e) && row >= 0 && column >= 0
                         && !table.isCellEditable(row, column)) {
-                    widget.userOpened(row, column);
+                    widget.userOpened(row, modelColumn(column));
                 }
             }
         });
+        rowHeader.setDefaultRenderer(Object.class, new RowTitleRenderer());
+        rowHeader.setFocusable(false);
+        rowHeader.setRowSelectionAllowed(false);
+        rowHeader.setShowGrid(false);
+        rowHeader.setIntercellSpacing(new Dimension(0, 0));
+        scroll.addMouseWheelListener(this::wheelMoved);
         table.getInputMap(JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT)
                 .put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), OPEN);
         table.getActionMap().put(OPEN, new AbstractAction() {
@@ -85,7 +114,7 @@ final class TableView extends SwingView<TableWidget> {
             public boolean isEnabled() {
                 int row = table.getSelectedRow();
                 // otherwise Enter presses the main button of the window
-                return widget.hasOpenAction() || (row >= 0 && table.isCellEditable(row, selectedColumn()));
+                return widget.hasOpenAction() || (row >= 0 && isEditable(row, selectedColumn()));
             }
 
             @Override
@@ -95,8 +124,8 @@ final class TableView extends SwingView<TableWidget> {
                 if (row < 0 || column < 0) {
                     return;
                 }
-                if (table.isCellEditable(row, column)) {
-                    table.editCellAt(row, column);
+                if (isEditable(row, column)) {
+                    table.editCellAt(row, viewColumn(column));
                     Component editor = table.getEditorComponent();
                     if (editor != null) {
                         editor.requestFocusInWindow();
@@ -162,36 +191,50 @@ final class TableView extends SwingView<TableWidget> {
             newLengths[i] = widget.getColumnLength(i);
         }
         int newRows = widget.getRowCount();
-        if (!sized || !Arrays.equals(names, newNames) || !Arrays.equals(lengths, newLengths)) {
-            sized = true;
+        boolean newGrid = widget.hasRowHeader();
+        if (sizedFont == null || grid != newGrid || !Arrays.equals(names, newNames) || !Arrays.equals(lengths, newLengths)) {
+            grid = newGrid;
             names = newNames;
             lengths = newLengths;
             rows = newRows;
             adapter.fireTableStructureChanged();
+            if (grid) {
+                table.removeColumn(table.getColumnModel().getColumn(0));
+            }
             sizeColumns();
         } else if (rows != newRows) {
             rows = newRows;
             adapter.fireTableDataChanged();
         } else {
             table.repaint();
+            rowHeader.repaint();
             return;
         }
+        rowHeader.revalidate();
+        rowHeader.repaint();
         select(widget.getSelectedRow(), widget.getSelectedColumn(), false);
     }
 
     private void sizeColumns() {
-        FontMetrics metrics = table.getFontMetrics(table.getFont());
+        sizedFont = table.getFont();
+        header.setFont(grid ? sizedFont : UIManager.getFont("TableHeader.font"));
+        FontMetrics metrics = table.getFontMetrics(sizedFont);
         int charWidth = metrics.charWidth('0');
         int width = 0;
         boolean headers = false;
-        for (int i = 0; i < names.length; i++) {
-            TableColumn column = table.getColumnModel().getColumn(i);
+        for (int view = 0; view < table.getColumnCount(); view++) {
+            TableColumn column = table.getColumnModel().getColumn(view);
+            int i = column.getModelIndex();
             headers |= !names[i].isEmpty();
-            if (lengths[i] > 0) {
+            if (grid) {
+                int columnWidth = Math.max(1, lengths[i]) * charWidth + GRID_PADDING_WIDTH;
+                column.setPreferredWidth(columnWidth);
+                width += columnWidth;
+            } else if (lengths[i] > 0) {
                 int headerWidth = header.getDefaultRenderer()
-                        .getTableCellRendererComponent(table, names[i], false, false, -1, i)
+                        .getTableCellRendererComponent(table, names[i], false, false, -1, view)
                         .getPreferredSize().width;
-                int columnWidth = Math.max(lengths[i] * charWidth + 12, headerWidth);
+                int columnWidth = Math.max(lengths[i] * charWidth + PADDING_WIDTH, headerWidth);
                 column.setMinWidth(columnWidth);
                 column.setMaxWidth(columnWidth);
                 column.setPreferredWidth(columnWidth);
@@ -204,13 +247,90 @@ final class TableView extends SwingView<TableWidget> {
         table.setTableHeader(headers ? header : null);
         scroll.setColumnHeaderView(headers ? header : null);
         table.setPreferredScrollableViewportSize(new Dimension(
-                Math.max(width, 120), table.getRowHeight() * VISIBLE_ROWS
+                Math.max(width, 120), table.getRowHeight() * (grid ? VISIBLE_GRID_ROWS : VISIBLE_ROWS)
         ));
+        if (grid) {
+            rowHeader.setFont(sizedFont);
+            rowHeader.setRowHeight(table.getRowHeight());
+            rowHeader.setPreferredScrollableViewportSize(new Dimension(
+                    lengths[0] * charWidth + ROW_HEADER_PADDING_WIDTH, 0
+            ));
+        }
+        scroll.setRowHeaderView(grid ? rowHeader : null);
         scroll.revalidate();
     }
 
-    private void select(int row, int column, boolean scrollTo) {
-        if (row < 0 || column < 0 || row >= table.getRowCount() || column >= table.getColumnCount()) {
+    @Override
+    void applyStyle(Set<Style> style) {
+        super.applyStyle(style);
+        if (sizedFont != null && !sizedFont.equals(table.getFont())) {
+            sizeColumns();
+        }
+    }
+
+    /**
+     * If there is nothing to scroll, the wheel works as keys Page Up and Page Down of the window.
+     */
+    private void wheelMoved(MouseWheelEvent e) {
+        WindowWidget window = widget.getWindow();
+        if (!window.hasKeyListener() || table.getHeight() > scroll.getViewport().getHeight()) {
+            return;
+        }
+        Key key = Key.of((e.getWheelRotation() < 0) ? Key.Code.PAGE_UP : Key.Code.PAGE_DOWN);
+        for (int i = Math.abs(e.getWheelRotation()); i > 0; i--) {
+            window.userKey(new net.emustudio.emulib.ui.KeyEvent(key, net.emustudio.emulib.ui.KeyEvent.NO_CHARACTER, true));
+            window.userKey(new net.emustudio.emulib.ui.KeyEvent(key, net.emustudio.emulib.ui.KeyEvent.NO_CHARACTER, false));
+        }
+    }
+
+    /**
+     * Tells whether a key would move the selection out of the table, so the table does not use it.
+     *
+     * @param table table with the focus
+     * @param e     key
+     * @return true if the window can use the key
+     */
+    static boolean leavesTable(JTable table, KeyEvent e) {
+        int row = table.getSelectedRow();
+        int column = table.getSelectedColumn();
+        if (row < 0 || column < 0 || e.isShiftDown() || e.isControlDown() || e.isAltDown() || e.isMetaDown()) {
+            return false;
+        }
+        switch (e.getKeyCode()) {
+            case KeyEvent.VK_UP:
+            case KeyEvent.VK_KP_UP:
+            case KeyEvent.VK_PAGE_UP:
+                return row == 0;
+            case KeyEvent.VK_DOWN:
+            case KeyEvent.VK_KP_DOWN:
+            case KeyEvent.VK_PAGE_DOWN:
+                return row == table.getRowCount() - 1;
+            case KeyEvent.VK_LEFT:
+            case KeyEvent.VK_KP_LEFT:
+                return column == 0;
+            case KeyEvent.VK_RIGHT:
+            case KeyEvent.VK_KP_RIGHT:
+                return column == table.getColumnCount() - 1;
+            default:
+                return false;
+        }
+    }
+
+    private int modelColumn(int viewColumn) {
+        return (viewColumn < 0) ? viewColumn : table.convertColumnIndexToModel(viewColumn);
+    }
+
+    private int viewColumn(int modelColumn) {
+        return (modelColumn < 0) ? modelColumn : table.convertColumnIndexToView(modelColumn);
+    }
+
+    private boolean isEditable(int row, int modelColumn) {
+        return modelColumn >= 0 && adapter.isCellEditable(row, modelColumn);
+    }
+
+    private void select(int row, int modelColumn, boolean scrollTo) {
+        int column = viewColumn(modelColumn);
+        if (row < 0 || column < 0 || row >= table.getRowCount()) {
             table.clearSelection();
             return;
         }
@@ -227,7 +347,7 @@ final class TableView extends SwingView<TableWidget> {
     }
 
     private int selectedColumn() {
-        int column = table.getSelectedColumn();
+        int column = modelColumn(table.getSelectedColumn());
         return (column < 0 && widget.isWholeRows()) ? 0 : column;
     }
 
@@ -273,6 +393,40 @@ final class TableView extends SwingView<TableWidget> {
     }
 
     /**
+     * The first column of a grid.
+     */
+    private final class RowTitles extends AbstractTableModel {
+
+        @Override
+        public int getRowCount() {
+            return rows;
+        }
+
+        @Override
+        public int getColumnCount() {
+            return 1;
+        }
+
+        @Override
+        public Object getValueAt(int row, int column) {
+            return widget.getText(row, column);
+        }
+    }
+
+    private final class RowTitleRenderer extends DefaultTableCellRenderer {
+
+        @Override
+        public Component getTableCellRendererComponent(JTable table, Object value, boolean selected, boolean focused,
+                                                       int row, int column) {
+            super.getTableCellRendererComponent(table, value, false, false, row, column);
+            setHorizontalAlignment(CENTER);
+            setForeground(header.getForeground());
+            setBackground(header.getBackground());
+            return this;
+        }
+    }
+
+    /**
      * Aligns titles of columns as their cells.
      */
     private final class HeaderRenderer implements TableCellRenderer {
@@ -293,8 +447,11 @@ final class TableView extends SwingView<TableWidget> {
         }
     }
 
-    private int alignment(int column) {
-        return widget.isNumeric(column) ? SwingConstants.TRAILING : SwingConstants.LEADING;
+    private int alignment(int viewColumn) {
+        if (grid) {
+            return SwingConstants.CENTER;
+        }
+        return widget.isNumeric(modelColumn(viewColumn)) ? SwingConstants.TRAILING : SwingConstants.LEADING;
     }
 
     private final class StyledRenderer extends DefaultTableCellRenderer {
@@ -304,9 +461,13 @@ final class TableView extends SwingView<TableWidget> {
                                                        int row, int column) {
             super.getTableCellRendererComponent(table, value, selected, focused, row, column);
             setBorder(PADDING);
-            Set<Style> style = widget.getStyle(row, column);
-            boolean highlight = style.contains(Style.HIGHLIGHT);
-            if (highlight) {
+            Set<Style> style = widget.getStyle(row, modelColumn(column));
+            Color background = table.getBackground();
+            if (style.contains(Style.HIGHLIGHT) && grid) {
+                background = Palette.current().highlightBackground(style);
+                style = Set.of();
+            } else if (style.contains(Style.HIGHLIGHT)) {
+                background = Palette.current().highlightBackground;
                 EnumSet<Style> text = EnumSet.copyOf(style);
                 text.remove(Style.HIGHLIGHT);
                 style = text;
@@ -315,7 +476,7 @@ final class TableView extends SwingView<TableWidget> {
             setFont(SwingStyles.font(table.getFont(), style));
             if (!selected) {
                 setForeground(SwingStyles.foreground(table.getForeground(), style));
-                setBackground(highlight ? Palette.current().highlightBackground : table.getBackground());
+                setBackground(background);
             }
             return this;
         }

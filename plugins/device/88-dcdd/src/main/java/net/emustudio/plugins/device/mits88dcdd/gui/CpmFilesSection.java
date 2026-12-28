@@ -77,20 +77,25 @@ final class CpmFilesSection {
         Optional<CpmFormat> format = getFormat();
         boolean readable = false;
         String text;
+        String cause = "";
         if (!drive.isMounted()) {
             text = name + " has no image";
         } else if (format.isEmpty()) {
-            text = name + " has no known CP/M format; select one in the table";
+            text = name + " has no known CP/M format; enter one in the column \"CP/M format\"";
         } else {
             try {
                 entries = new CpmFiles(drive, format.get()).list();
-                text = name + ", format " + format.get().id + ": " + entries.size() + " file(s)";
+                text = name + ", format " + format.get().id + ": " + entries.size() + (entries.size() == 1 ? " file" : " files")
+                        + (drive.isReadOnly() ? ", read-only" : "");
                 readable = true;
             } catch (IOException | IllegalArgumentException e) {
-                text = name + " cannot be read as a CP/M disk: " + e.getMessage();
+                boolean automatic = settings.getCpmFormat(drive.getIndex()).isEmpty();
+                text = name + " cannot be read in the " + (automatic ? "automatic" : "selected") + " CP/M format "
+                        + format.get().id + "; enter another one in the column \"CP/M format\"";
+                cause = String.valueOf(e.getMessage());
             }
         }
-        info.text(text);
+        info.text(text).tooltip(cause);
         files.items(entries);
         upload.enabled(readable && !drive.isReadOnly());
         updateButtons();

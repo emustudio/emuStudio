@@ -95,9 +95,10 @@ public class DeviceImpl extends AbstractPlugin implements Device {
         } catch (IllegalArgumentException e) {
             throw new PluginInitializationException(BORDER_SIZE + ": " + e.getMessage(), e);
         }
-        if (!KeyboardOverlay.TRANSPARENCIES.contains(getTransparency())) {
+        int transparency = getTransparency();
+        if (transparency < 0 || transparency > KeyboardOverlay.MAX_TRANSPARENCY) {
             throw new PluginInitializationException(
-                    KEYBOARD_TRANSPARENCY + ": must be one of " + KeyboardOverlay.TRANSPARENCIES);
+                    KEYBOARD_TRANSPARENCY + ": must be from 0 to " + KeyboardOverlay.MAX_TRANSPARENCY);
         }
         joystick = new Joystick(newBus);
         beeper = new Beeper(newBus.getProfile(), openAudio(), () -> getFrequencyHz(newBus));

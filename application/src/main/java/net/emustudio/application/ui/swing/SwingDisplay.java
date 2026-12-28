@@ -327,8 +327,13 @@ public final class SwingDisplay implements Display {
      * Tells whether the focused component, or a component around it, does something with the key.
      */
     private static boolean usesKey(Component focus, KeyEvent e, Window window) {
-        if ((focus instanceof JTextComponent && ((JTextComponent) focus).isEditable()) || focus instanceof JTable) {
-            return true;
+        if (focus instanceof JTextComponent && ((JTextComponent) focus).isEditable()) {
+            // Escape cancels editing of a cell and closes a list of choices, but other fields do not use it
+            return e.getKeyCode() != KeyEvent.VK_ESCAPE || focus.getParent() instanceof JTable
+                    || focus.getParent() instanceof JComboBox;
+        }
+        if (focus instanceof JTable) {
+            return e.getKeyCode() != KeyEvent.VK_ESCAPE && !TableView.leavesTable((JTable) focus, e);
         }
         KeyStroke stroke = KeyStroke.getKeyStrokeForEvent(e);
         for (Component c = focus; c != null && c != window; c = c.getParent()) {

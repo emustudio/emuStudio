@@ -10,10 +10,13 @@ import net.emustudio.plugins.device.mits88dcdd.DcddSettings;
 import net.emustudio.plugins.device.mits88dcdd.drive.DiskController;
 import net.emustudio.plugins.device.mits88dcdd.drive.Drive;
 
+import java.nio.file.Path;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 
 /**
  * One row per drive. The geometry and the CP/M format can be edited.
@@ -37,11 +40,19 @@ public class DriveTableModel implements TableModel {
     private final DiskController controller;
     private final DcddSettings settings;
     private final CpmFormatCatalog catalog;
+    private final Runnable onEdit;
 
-    public DriveTableModel(DiskController controller, DcddSettings settings, CpmFormatCatalog catalog) {
+    /**
+     * @param controller controller with the drives
+     * @param settings   settings with CP/M formats of the drives
+     * @param catalog    known CP/M formats
+     * @param onEdit     called after the user changed a cell; files on the image can be readable differently then
+     */
+    public DriveTableModel(DiskController controller, DcddSettings settings, CpmFormatCatalog catalog, Runnable onEdit) {
         this.controller = Objects.requireNonNull(controller);
         this.settings = Objects.requireNonNull(settings);
         this.catalog = Objects.requireNonNull(catalog);
+        this.onEdit = Objects.requireNonNull(onEdit);
     }
 
     @Override
@@ -76,7 +87,7 @@ public class DriveTableModel implements TableModel {
             case COLUMN_DRIVE:
                 return String.valueOf(drive.getLetter());
             case COLUMN_IMAGE:
-                return drive.getImage().map(image -> image + (drive.isReadOnly() ? " (read-only)" : "")).orElse("");
+                return getImageText(drive, Path::getFileName);
             case COLUMN_SECTOR_SIZE:
                 return String.valueOf(drive.getSectorSize());
             case COLUMN_SECTORS_PER_TRACK:
@@ -98,10 +109,15 @@ public class DriveTableModel implements TableModel {
     public String getTooltip(int row, int column) {
         Drive drive = controller.getDrive(row);
         if (column == COLUMN_IMAGE) {
-            return getText(row, column);
+            return getImageText(drive, Function.identity());
         }
-        if (column == COLUMN_CPM_FORMAT && isFormatUnknown(drive)) {
-            return "This CP/M format is not known; its files cannot be accessed";
+        if (column == COLUMN_CPM_FORMAT) {
+            List<String> ids = catalog.getIds();
+            String known = ids.isEmpty() ? "" : "Known CP/M formats: " + String.join(", ", ids)
+                    + ". Leave it empty to use the first format with the geometry of the drive.";
+            return isFormatUnknown(drive)
+                    ? ("This CP/M format is not known; its files cannot be accessed. " + known).trim()
+                    : known;
         }
         return "";
     }
@@ -149,6 +165,11 @@ public class DriveTableModel implements TableModel {
             default:
                 throw new IllegalArgumentException("The cell cannot be edited");
         }
+        onEdit.run();
+    }
+
+    private static String getImageText(Drive drive, Function<Path, Path> shownPath) {
+        return drive.getImage().map(shownPath).map(path -> path + (drive.isReadOnly() ? " (read-only)" : "")).orElse("");
     }
 
     private void setFormat(Drive drive, String text) {

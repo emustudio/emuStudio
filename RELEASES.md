@@ -89,6 +89,7 @@ IBM PC/XT, Space Invaders and Pentagon 128K need ROMs, which emuStudio does not 
 - as-8086: new compiler, assembler of Intel 8086, 8088 and 8087
 - as-8080, as-z80: fix forward references, `if` blocks and sizes of data items
 - as-z80: accept `(ix-n)`, and refuse relative jumps out of range
+- as-8080: syntax errors show what was expected
 - ramc-ram, raspc-rasp: errors, such as undefined labels, show their position in the source
 
 ## CPUs
@@ -113,6 +114,7 @@ IBM PC/XT, Space Invaders and Pentagon 128K need ROMs, which emuStudio does not 
 - altair8800-frontpanel: new device, front panel with lamps and switches; it works only with 8080-cpu
 - 88-dcdd, 88-hdsk: upload, download and delete files of CP/M disk images, and create new images
 - 88-dcdd: drives can be write-protected, and a compiled program can be saved to a CP/M disk image
+- 88-dcdd: the window has two tabs, for drives with their files and for the controller
 - 88-dcdd: CP/M disk formats are in `config/88-dcdd/cpm-formats.yaml`; fix sector skew of the DeRamp formats
 - 88-dcdd: format `cpm2-simh` is for 254-track disks; the format for 77-track disks is now `cpm2-simh-77`
 - 88-sio: can decode the control register of 88-2SIO, which CP/M needs for interrupts

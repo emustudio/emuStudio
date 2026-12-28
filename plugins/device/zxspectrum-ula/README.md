@@ -13,19 +13,20 @@ Connect it only to `zxspectrum-bus`, where the model is set.
 - It interrupts the CPU at the start of each frame.
 - Keys: letters, digits, Enter and Space as on the Spectrum; Shift is CAPS SHIFT; Ctrl and Alt are SYMBOL SHIFT;
   Backspace is DELETE (CAPS SHIFT + 0); arrows are CAPS SHIFT + 5 - 8; punctuation types the symbol with SYMBOL SHIFT.
-- The button *Keyboard* shows a picture of the keyboard over the bottom of the screen. Its labels show what the keys mean
-  alone, with CAPS SHIFT and with SYMBOL SHIFT. The picture is wide, so enlarge the window if `border_size` is less than
-  32. *Transparency* sets how much of the screen is visible through it. Recorded videos do not have it.
+- The toolbar is under the picture. The buttons *Keyboard* and *Volume* open sliders.
+- The slider *Keyboard* sets the opacity of a picture of the keyboard over the bottom of the screen; 0 % hides it. Its
+  labels show what the keys mean alone, with CAPS SHIFT and with SYMBOL SHIFT. The picture is wide, so enlarge the window
+  if `border_size` is less than 32. Recorded videos do not have it.
 - If the model has joystick ports, arrows and Space can control a joystick instead. Choose it in the window.
-- If `kempston-joystick` is connected to the bus, the button *Joystick keys* passes its keys to it instead of the
+- If `kempston-joystick` is connected to the bus, the button *Joystick* passes its keys to it instead of the
   keyboard.
 - The picture and the sound can be recorded to a video (MP4).
 
 Settings:
 
 - `border_size`: width of the border in pixels (0, 16, 32 or 48).
-- `keyboard_transparency`: how many percent of the screen are visible through the picture of the keyboard (0, 20, 40, 60
-  or 80; 20 by default). The window saves it when you choose another one.
+- `keyboard_transparency`: how many percent of the screen are visible through the picture of the keyboard (0 - 100;
+  100 by default, which hides it). The window saves it when you close it.
 - `audio_file`: WAV file where the sound is written. If it is not set, the sound is played; without GUI there is none.
 - `screen_file`: file where the screen (6912 bytes, `.scr`) is written when emuStudio exits.
 

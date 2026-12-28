@@ -74,7 +74,7 @@ class TableView extends TerminalView<TableWidget> {
 
     @Override
     boolean usesKey(KeyStroke key) {
-        return grid.usesKey(key);
+        return grid.usesKey(key) && !grid.leaves(key);
     }
 
     @Override
@@ -100,6 +100,7 @@ class TableView extends TerminalView<TableWidget> {
         long newUpdates = widget.getUpdates();
         if (newUpdates != updates) {
             updates = newUpdates;
+            grid.setRowHeader(widget.hasRowHeader());
             grid.reload();
             grid.select(widget.getSelectedRow(), widget.getSelectedColumn(), false);
         }

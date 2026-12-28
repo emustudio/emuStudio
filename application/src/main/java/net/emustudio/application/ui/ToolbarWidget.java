@@ -5,6 +5,7 @@ package net.emustudio.application.ui;
 import net.emustudio.emulib.ui.Button;
 import net.emustudio.emulib.ui.Choice;
 import net.emustudio.emulib.ui.Label;
+import net.emustudio.emulib.ui.Slider;
 import net.emustudio.emulib.ui.Toggle;
 import net.emustudio.emulib.ui.Toolbar;
 import net.jcip.annotations.GuardedBy;
@@ -40,6 +41,12 @@ public final class ToolbarWidget extends AbstractWidget<Toolbar> implements Tool
     @Override
     public <T> Choice<T> choice(String label, List<T> items) {
         return add(new ChoiceWidget<>(this, label, items));
+    }
+
+    @Override
+    public Slider slider(String text, int min, int max) {
+        ToggleWidget.requireText(text);
+        return add(new SliderWidget(this, text, min, max));
     }
 
     @Override

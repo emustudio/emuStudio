@@ -5,7 +5,9 @@ package net.emustudio.application.ui.swing;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import net.emustudio.application.Palette;
 import net.emustudio.application.ui.Display;
+import net.emustudio.application.ui.GridModel;
 import net.emustudio.application.ui.PluginWindows;
 import net.emustudio.application.ui.SplitWidget;
 import net.emustudio.application.ui.WindowWidget;
@@ -16,6 +18,8 @@ import net.emustudio.emulib.ui.Lamp;
 import net.emustudio.emulib.ui.NumberField;
 import net.emustudio.emulib.ui.Panel;
 import net.emustudio.emulib.ui.Section;
+import net.emustudio.emulib.ui.Style;
+import net.emustudio.emulib.ui.Table;
 import net.emustudio.emulib.ui.TableModel;
 import net.emustudio.emulib.ui.Tabs;
 import net.emustudio.emulib.ui.TextAttributes;
@@ -37,6 +41,7 @@ import java.io.File;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import static org.junit.Assert.assertEquals;
@@ -323,6 +328,26 @@ public class SwingViewsTest {
     }
 
     @Test
+    public void testFirstLayoutKeepsDividerRatioOfPlugin() throws Exception {
+        SplitWidget split = (SplitWidget) window.splitRow();
+        split.ratio(0.5);
+        split.getFirst().label("Much wider than the other panel");
+        split.getSecond().label("x");
+        JPanel panel = draw();
+        JSplitPane pane = OnSwing.call(() -> OnSwing.findOne(panel, JSplitPane.class));
+        int divider = OnSwing.call(pane::getDividerSize);
+
+        OnSwing.run(() -> {
+            pane.setSize(600 + divider, 100);
+            pane.doLayout();
+            // Swing places the divider here, before the event about the new size
+            pane.paint(new BufferedImage(10, 10, BufferedImage.TYPE_INT_RGB).getGraphics());
+        });
+        OnSwing.await("divider in the middle", () -> pane.getDividerLocation() == 300);
+        assertEquals(0.5, split.getRatio(), 0.001);
+    }
+
+    @Test
     public void testStackHasRoomForItsLargestHiddenWidget() throws Exception {
         Panel stack = window.stack();
         stack.label("Small");
@@ -527,6 +552,68 @@ public class SwingViewsTest {
             button.doClick(0);
         });
         assertTrue(toggle.isOn());
+    }
+
+    @Test
+    public void testRowTitlesOfGridAreBesideValues() throws Exception {
+        GridModel model = new GridModel();
+        Table table = window.table(model).style(Style.MONOSPACE);
+        List<String> selected = new ArrayList<>();
+        table.onSelect((row, column) -> selected.add(row + "," + column));
+        JPanel panel = draw();
+
+        OnSwing.run(() -> {
+            JTable values = values(panel);
+            JTable titles = OnSwing.find(panel, JTable.class).stream().filter(t -> t != values).findFirst().orElseThrow();
+
+            assertEquals("C1", values.getColumnName(0));
+            assertEquals("a", values.getValueAt(0, 0));
+            assertEquals("r1", titles.getValueAt(1, 0));
+
+            values.changeSelection(1, 0, false, false);
+            values.setValueAt("x", 1, 0);
+        });
+
+        assertEquals("1,1", selected.get(selected.size() - 1));
+        assertEquals(1, table.getSelectedColumn());
+        assertEquals("x", model.values[1][1]);
+
+        table.select(0, 2);
+        OnSwing.await("selected value", () -> values(panel).getSelectedRow() == 0 && values(panel).getSelectedColumn() == 1);
+    }
+
+    @Test
+    public void testHighlightedValueOfGridHasColorOfItsStyles() throws Exception {
+        GridModel model = new GridModel();
+        window.table(model).style(Style.MONOSPACE);
+        JPanel panel = draw();
+
+        model.style = Set.of(Style.HIGHLIGHT, Style.ERROR);
+
+        OnSwing.run(() -> {
+            JTable values = values(panel);
+            Component cell = values.prepareRenderer(values.getCellRenderer(0, 0), 0, 0);
+            assertEquals(Palette.current().errorBackground, cell.getBackground());
+            assertEquals(values.getForeground(), cell.getForeground());
+        });
+    }
+
+    @Test
+    public void testEmptyLabelInToolbarHasRoomForLaterText() throws Exception {
+        Label status = window.toolbar().label("");
+        JPanel panel = draw();
+
+        status.text("Found");
+
+        OnSwing.await("text", () -> label(panel, "Found") != null);
+        OnSwing.run(() -> {
+            JLabel label = label(panel, "Found");
+            assertEquals(label.getPreferredSize().width, label.getMaximumSize().width);
+        });
+    }
+
+    private static JTable values(Container root) {
+        return OnSwing.find(root, JTable.class).stream().filter(t -> t.getColumnCount() == 2).findFirst().orElseThrow();
     }
 
     private URL picture(String name, Color color) throws Exception {

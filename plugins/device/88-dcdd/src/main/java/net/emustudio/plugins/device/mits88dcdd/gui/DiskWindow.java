@@ -6,6 +6,8 @@ import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.io.cpmfs.CpmFormat;
 import net.emustudio.emulib.io.cpmfs.DriveIO;
 import net.emustudio.emulib.number.Numbers;
+import net.emustudio.emulib.ui.Button;
+import net.emustudio.emulib.ui.Choice;
 import net.emustudio.emulib.ui.Dialogs;
 import net.emustudio.emulib.ui.GUI;
 import net.emustudio.emulib.ui.Key;
@@ -14,6 +16,7 @@ import net.emustudio.emulib.ui.Panel;
 import net.emustudio.emulib.ui.Section;
 import net.emustudio.emulib.ui.Split;
 import net.emustudio.emulib.ui.Table;
+import net.emustudio.emulib.ui.Tabs;
 import net.emustudio.emulib.ui.TextField;
 import net.emustudio.emulib.ui.Toggle;
 import net.emustudio.emulib.ui.Toolbar;
@@ -33,8 +36,9 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Window of the controller: drives with their images, the status of the current drive and options which take effect
- * at once. Images are mounted and unmounted here.
+ * Window of the controller. One tab has drives with their images, which are mounted and unmounted there, and files of
+ * the selected drive. The other one has the status of the drive which the computer uses, and options which take effect
+ * at once.
  */
 @ThreadSafe
 public class DiskWindow {
@@ -47,6 +51,7 @@ public class DiskWindow {
     private final Dialogs dialogs;
     private final Window window;
     private final Table table;
+    private final Button unmount;
     private final Toggle writeProtection;
     private final CpmFilesSection cpmFiles;
     private final TextField currentDrive;
@@ -75,22 +80,26 @@ public class DiskWindow {
         this.dialogs = Objects.requireNonNull(dialogs);
         this.window = gui.window(title);
 
-        Toolbar toolbar = window.toolbar();
+        Tabs tabs = window.tabs().grow();
+        Panel drivesTab = tabs.tab("Drives");
+        Toolbar toolbar = drivesTab.toolbar();
         toolbar.button("Mount...", this::mountSelected)
                 .icon(DiskWindow.class.getResource("icons/mount.svg"))
                 .shortcut(Key.ctrl('O'))
                 .tooltip("Mount a disk image to the selected drive (or double-click the drive)");
-        toolbar.button("Unmount", this::umountSelected)
+        unmount = toolbar.button("Unmount", this::umountSelected)
                 .icon(DiskWindow.class.getResource("icons/unmount.svg"))
                 .tooltip("Unmount the image from the selected drive");
         toolbar.button("New CP/M image...", this::createImage)
+                .icon(DiskWindow.class.getResource("icons/new-disk.svg"))
                 .tooltip("Create an image with an empty CP/M file system and mount it to the selected drive. The CP/M "
                         + "format of the drive is used.");
 
-        Split split = window.splitColumn();
-        split.ratio(0.5);
+        Split split = drivesTab.splitColumn().ratio(0.5).grow();
         Panel drives = split.first();
-        this.table = drives.table(new DriveTableModel(controller, settings, catalog))
+        this.table = drives.table(new DriveTableModel(controller, settings, catalog, () -> selectDrive(selectedDrive)))
+                .wholeRows()
+                .select(selectedDrive, DriveTableModel.COLUMN_DRIVE)
                 .grow()
                 .tooltip("Sector size, sectors per track and CP/M format can be edited. An empty CP/M format means "
                         + "the first format with the geometry of the drive; the formats are used only to access files on the image.");
@@ -99,10 +108,11 @@ public class DiskWindow {
         writeProtection = drives.toggle("Write protection of the selected drive")
                 .tooltip("The image cannot be changed; data written by the computer are ignored")
                 .onChange(this::setWriteProtected);
-        cpmFiles = new CpmFilesSection(split.second().section("CP/M files"), dialogs, settings, catalog,
+        cpmFiles = new CpmFilesSection(split.second().section("CP/M files").grow(), dialogs, settings, catalog,
                 controller.getDrive(selectedDrive));
 
-        Section status = window.section("Current drive");
+        Panel controllerTab = tabs.tab("Controller");
+        Section status = controllerTab.section("Drive used by the computer");
         Panel statusRow = status.row();
         currentDrive = statusRow.textField("Drive").length(5).editable(false);
         status1 = statusRow.textField("Status 1").length(10).editable(false);
@@ -115,14 +125,20 @@ public class DiskWindow {
         headMovable = lampRow.lamp("Head movable (M)");
         writeReady = lampRow.lamp("Write ready (W)");
 
-        Section options = window.section("Options");
-        options.textField("CPU ports").editable(false).text("status " + Numbers.formatHex(settings.getStatusPort(), 8)
+        Section options = controllerTab.section("Options");
+        options.textField("CPU ports").length(40).editable(false).text("status " + Numbers.formatHex(settings.getStatusPort(), 8)
                 + ", control " + Numbers.formatHex(settings.getControlPort(), 8)
                 + ", data " + Numbers.formatHex(settings.getDataPort(), 8));
-        options.toggle("Interrupts supported").on(settings.isInterruptsSupported())
-                .onChange(settings::setInterruptsSupported);
-        options.choice("Interrupt", VECTORS).format(vector -> "RST " + vector).select(settings.getInterruptVector())
-                .onChange(settings::setInterruptVector);
+        Toggle interruptsSupported = options.toggle("Interrupts supported").on(settings.isInterruptsSupported());
+        Choice<Integer> interruptVector = options.choice("Interrupt", VECTORS)
+                .format(vector -> "RST " + vector)
+                .select(settings.getInterruptVector())
+                .onChange(settings::setInterruptVector)
+                .enabled(settings.isInterruptsSupported());
+        interruptsSupported.onChange(supported -> {
+            settings.setInterruptsSupported(supported);
+            interruptVector.enabled(supported);
+        });
 
         controller.setChangeListener(this::update);
         update();
@@ -166,6 +182,7 @@ public class DiskWindow {
         if (row >= 0) {
             selectedDrive = row;
             Drive drive = controller.getDrive(row);
+            unmount.enabled(drive.isMounted());
             writeProtection.on(drive.isWriteProtected());
             cpmFiles.show(drive);
         }
@@ -190,7 +207,7 @@ public class DiskWindow {
         Optional<CpmFormat> format = cpmFiles.getFormat();
         if (format.isEmpty()) {
             dialogs.showError("Drive " + controller.getDrive(row).getLetter()
-                    + " has no known CP/M format; select one in the table", TITLE_CREATE);
+                    + " has no known CP/M format; enter one in the column \"CP/M format\"", TITLE_CREATE);
             return;
         }
         dialogs.saveFile(TITLE_CREATE + " (" + format.get().id + ")", getDirectory(row), IMAGE_TYPES).ifPresent(image -> {

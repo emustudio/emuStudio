@@ -14,6 +14,8 @@ provides:
 requires:
   - context: net.emustudio.emulib.plugin.compiler.CompilerContext
     optional: true
+  - context: net.emustudio.emulib.plugin.cpu.CPUContext
+    optional: true
 
 settings:
   - name: size_kb

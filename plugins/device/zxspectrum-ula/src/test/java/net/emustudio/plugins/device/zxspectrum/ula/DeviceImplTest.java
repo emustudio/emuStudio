@@ -16,6 +16,7 @@ import net.emustudio.emulib.ui.GUI;
 import net.emustudio.emulib.ui.Key;
 import net.emustudio.emulib.ui.KeyEvent;
 import net.emustudio.emulib.ui.KeyListener;
+import net.emustudio.emulib.ui.Slider;
 import net.emustudio.emulib.ui.Toggle;
 import net.emustudio.emulib.ui.Toolbar;
 import net.emustudio.emulib.ui.Window;
@@ -37,6 +38,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 
 import static net.emustudio.plugins.device.zxspectrum.bus.api.ModelProfile.attributeAddress;
 import static org.easymock.EasyMock.*;
@@ -54,7 +56,7 @@ public class DeviceImplTest {
     private final Map<String, Consumer<Object>> onChange = new HashMap<>();
     private PixelScreenStub pixelScreen;
     private Capture<Runnable> windowClosed;
-    private int savedTransparency;
+    private Integer savedTransparency; // null if it was not saved
     private Path audioFile;
     private Path screenFile;
     private Path videoFile;
@@ -75,7 +77,7 @@ public class DeviceImplTest {
     }
 
     private PluginSettings createSettings(int borderSize) {
-        return createSettings(borderSize, 40);
+        return createSettings(borderSize, KeyboardOverlay.MAX_TRANSPARENCY);
     }
 
     private PluginSettings createSettings(int borderSize, int transparency) {
@@ -115,6 +117,8 @@ public class DeviceImplTest {
                 () -> widget(Toggle.class, (String) getCurrentArguments()[0])).anyTimes();
         expect(toolbar.choice(anyString(), anyObject())).andAnswer(
                 () -> widget(Choice.class, (String) getCurrentArguments()[0])).anyTimes();
+        expect(toolbar.slider(anyString(), eq(0), eq(100))).andAnswer(
+                () -> widget(Slider.class, (String) getCurrentArguments()[0])).anyTimes();
 
         windowClosed = newCapture();
         Window window = createNiceMock(Window.class);
@@ -138,7 +142,9 @@ public class DeviceImplTest {
     private <T> T widget(Class<T> type, String name) {
         return (T) Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[]{type}, (proxy, method, arguments) -> {
             if (method.getName().equals("onChange")) {
-                onChange.put(name, (Consumer<Object>) arguments[0]);
+                onChange.put(name, arguments[0] instanceof IntConsumer
+                        ? value -> ((IntConsumer) arguments[0]).accept((Integer) value)
+                        : (Consumer<Object>) arguments[0]);
             }
             return proxy;
         });
@@ -180,8 +186,10 @@ public class DeviceImplTest {
 
     @Test
     public void testWrongTransparencyFails() throws Exception {
-        device = new DeviceImpl(0L, createApi(RunMode.GUI), createSettings(BORDER, 33));
-        assertThrows(PluginInitializationException.class, device::initialize);
+        for (int transparency : new int[]{-1, 101}) {
+            device = new DeviceImpl(0L, createApi(RunMode.GUI), createSettings(BORDER, transparency));
+            assertThrows(PluginInitializationException.class, device::initialize);
+        }
     }
 
     @Test
@@ -324,7 +332,7 @@ public class DeviceImplTest {
         device.showGUI();
         int[] picture = pixelScreen.pixels;
 
-        onChange.get("Keyboard").accept(true);
+        onChange.get("Keyboard").accept(60);
         int[] labels = pixelScreen.pixels;
         assertEquals("The picture is enlarged", 3 * (256 + 2 * BORDER), pixelScreen.width);
         assertEquals(picture[0], pixelScreen.pixel(0, 0));
@@ -340,25 +348,23 @@ public class DeviceImplTest {
         pixelScreen.keyListener.focusLost();
         assertArrayEquals(labels, pixelScreen.pixels);
 
-        onChange.get("Keyboard").accept(false);
+        onChange.get("Keyboard").accept(0);
         assertArrayEquals(picture, pixelScreen.pixels);
     }
 
     @Test
-    public void testTransparencyChangesKeyboardAndIsSaved() throws Exception {
+    public void testOpacityChangesKeyboardAndIsSavedWhenWindowCloses() throws Exception {
         createDevice(RunMode.GUI);
         device.showGUI();
-        int[] picture = pixelScreen.pixels;
 
-        onChange.get("Keyboard").accept(true);
+        onChange.get("Keyboard").accept(60);
         int[] keyboard = pixelScreen.pixels;
-        onChange.get("Transparency").accept(80);
+        onChange.get("Keyboard").accept(20);
         assertFalse(Arrays.equals(keyboard, pixelScreen.pixels));
-        assertEquals(80, savedTransparency);
 
-        onChange.get("Keyboard").accept(false);
-        onChange.get("Transparency").accept(80);
-        assertArrayEquals("Hidden keyboard stays hidden", picture, pixelScreen.pixels);
+        assertNull("Not saved while the slider moves", savedTransparency);
+        windowClosed.getValue().run();
+        assertEquals(80, (int) savedTransparency);
     }
 
     @Test
@@ -370,7 +376,7 @@ public class DeviceImplTest {
         pixelScreen.keyListener.keyChanged(left);
         assertEquals((byte) 0xAF, (byte) port().read(0xF7FE)); // CAPS SHIFT + 5
 
-        onChange.get("Arrows and Space").accept(1);
+        onChange.get("").accept(1);
         assertEquals((byte) 0xBF, (byte) port().read(0xF7FE));
         pixelScreen.keyListener.keyChanged(left);
         assertEquals((byte) 0xBF, (byte) port().read(0xF7FE));
