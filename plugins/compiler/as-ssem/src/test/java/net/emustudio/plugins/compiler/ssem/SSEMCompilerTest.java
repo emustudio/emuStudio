@@ -69,7 +69,7 @@ public class SSEMCompilerTest {
         ApplicationApi applicationApi = createNiceMock(ApplicationApi.class);
         expect(applicationApi.getContextPool()).andReturn(pool).anyTimes();
         expect(applicationApi.getAnnotations()).andReturn(annotations).anyTimes();
-        replay(applicationApi);
+        replay(annotations, applicationApi);
 
         compiler = new SSEMCompiler(0L, applicationApi, CommandLineApplication.NO_SETTINGS);
         compiler.addCompilerListener(new CompilerListener() {
