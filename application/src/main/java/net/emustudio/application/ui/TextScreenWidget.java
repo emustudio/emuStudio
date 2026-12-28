@@ -250,28 +250,6 @@ public final class TextScreenWidget extends AbstractWidget<TextScreen> implement
     }
 
     /**
-     * A picture with an area for the text.
-     */
-    public static final class Background {
-        public final URL image;
-        public final int x;
-        public final int y;
-        public final int width;
-        public final int height;
-
-        private Background(URL image, int x, int y, int width, int height) {
-            if (width < 1 || height < 1) {
-                throw new IllegalArgumentException("The area for the text needs at least 1 pixel");
-            }
-            this.image = Objects.requireNonNull(image);
-            this.x = x;
-            this.y = y;
-            this.width = width;
-            this.height = height;
-        }
-    }
-
-    /**
      * Content of the screen at one time.
      */
     public static final class Snapshot {

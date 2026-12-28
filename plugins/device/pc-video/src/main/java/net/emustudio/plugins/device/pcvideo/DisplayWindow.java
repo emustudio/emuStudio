@@ -8,17 +8,19 @@ import net.emustudio.emulib.ui.PixelScreen;
 import net.emustudio.emulib.ui.Window;
 import net.emustudio.plugins.device.pcvideo.api.XtKeyboardContext;
 
+import java.util.Arrays;
 import java.util.Objects;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Window with the picture, which passes keys to the keyboard.
+ * Window with the picture in the original monitor, which passes keys to the keyboard.
  */
 final class DisplayWindow {
     private static final int REFRESH_MILLIS = 33;
     private static final int CENTER = 50;
+    private static final int KNOB_RADIUS = 24;
 
     private final PcVideo video;
     private final XtKeyboardContext keyboard; // null if there is none
@@ -29,6 +31,7 @@ final class DisplayWindow {
     private final int[] levels = new int[256];
     private volatile int contrast = CENTER;
     private volatile int brightness = CENTER;
+    private volatile boolean powered = true;
     private ScheduledExecutorService refreshing; // null if the window is closed
 
     DisplayWindow(String title, GUI gui, PcVideo video, XtKeyboardContext keyboard) {
@@ -38,10 +41,20 @@ final class DisplayWindow {
         this.window = gui.window(title);
 
         this.screen = window.pixelScreen(video.width(), video.height()).grow();
-        Panel controls = window.row();
+        if (video.isMonochrome()) {
+            screen.background(DisplayWindow.class.getResource("ibm-5151-monitor.png"), 202, 178, 864, 648)
+                    .knob("Contrast", 1267, 639, KNOB_RADIUS, value -> contrast = value)
+                    .knob("Brightness", 1267, 756, KNOB_RADIUS, value -> brightness = value);
+        } else {
+            screen.background(DisplayWindow.class.getResource("ibm-5153-monitor.png"), 198, 148, 912, 684)
+                    .knobSwitch("Power", 1310, 579, KNOB_RADIUS, this::power)
+                    .knob("Contrast", 1310, 686, KNOB_RADIUS, value -> contrast = value)
+                    .knob("Brightness", 1310, 796, KNOB_RADIUS, value -> brightness = value);
+        }
         if (keyboard == null) {
             keyboardPanel = null;
         } else {
+            Panel controls = window.row();
             keyboardPanel = new KeyboardPanel(window.row(), keyboard, screen::focus);
             controls.toggleButton("Keyboard")
                     .icon(DisplayWindow.class.getResource("keyboard.svg"))
@@ -50,8 +63,6 @@ final class DisplayWindow {
             screen.onKey(keyboard);
             window.onKey(keyboard);
         }
-        controls.slider("Contrast", 0, 100).value(CENTER).onChange(value -> contrast = value);
-        controls.slider("Brightness", 0, 100).value(CENTER).onChange(value -> brightness = value);
         window.onClose(this::closed);
     }
 
@@ -89,9 +100,18 @@ final class DisplayWindow {
         keyboardPanel.clearModifiers();
     }
 
+    private void power(boolean on) {
+        powered = on;
+        screen.lamp(1306, 498, 10, on);
+    }
+
     private void refresh() {
-        video.draw(pixels);
-        adjustLevels();
+        if (powered) {
+            video.draw(pixels);
+            adjustLevels();
+        } else {
+            Arrays.fill(pixels, 0);
+        }
         screen.draw(pixels);
     }
 

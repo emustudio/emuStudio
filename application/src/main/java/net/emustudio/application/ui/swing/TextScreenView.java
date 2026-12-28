@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.ui.swing;
 
+import net.emustudio.application.ui.Background;
 import net.emustudio.application.ui.TextScreenWidget;
 import net.emustudio.emulib.ui.TextAttributes;
 import org.slf4j.Logger;
@@ -44,8 +45,8 @@ final class TextScreenView extends SwingView<TextScreenWidget> {
     private TextScreenWidget.Snapshot spare;
     private boolean fontLoaded;
     private URL fontUrl;
-    private TextScreenWidget.Background background;
-    private ImageIcon picture; // null if there is only the text
+    private Background background;
+    private BackgroundPicture picture; // null if there is only the text
     private int left = PAD;
     private int top = PAD;
     private int cellWidth;
@@ -96,10 +97,10 @@ final class TextScreenView extends SwingView<TextScreenWidget> {
             loadFont(newFontUrl);
             resized = true;
         }
-        TextScreenWidget.Background newBackground = widget.getBackground();
+        Background newBackground = widget.getBackground();
         if (newBackground != background) {
             background = newBackground;
-            loadPicture(newBackground);
+            picture = BackgroundPicture.load(newBackground, widget.getWindow());
             resized = true;
         }
         TextScreenWidget.Snapshot next = widget.snapshot(spare);
@@ -159,14 +160,6 @@ final class TextScreenView extends SwingView<TextScreenWidget> {
         ascent = metrics.getAscent();
     }
 
-    private void loadPicture(TextScreenWidget.Background from) {
-        picture = SwingIcons.load(from.image);
-        if (picture.getIconWidth() < 1 || picture.getIconHeight() < 1) {
-            LOGGER.warn("Could not load picture {} of window \"{}\"", from.image, widget.getWindow().getTitle());
-            picture = null;
-        }
-    }
-
     private void placeText(int columns, int rows) {
         int width = columns * cellWidth;
         if (picture == null) {
@@ -180,8 +173,8 @@ final class TextScreenView extends SwingView<TextScreenWidget> {
             cellHeight = Math.max(fontHeight, background.height / rows);
             left = background.x + (background.width - width) / 2;
             top = background.y + (background.height - rows * cellHeight) / 2;
-            screen.setPreferredSize(new Dimension(picture.getIconWidth(), picture.getIconHeight()));
-            screen.setMinimumSize(new Dimension(picture.getIconWidth() / 2, picture.getIconHeight() / 2));
+            screen.setPreferredSize(new Dimension(picture.width, picture.height));
+            screen.setMinimumSize(new Dimension(picture.width / 2, picture.height / 2));
         }
     }
 
@@ -189,15 +182,7 @@ final class TextScreenView extends SwingView<TextScreenWidget> {
      * @return transformation from the content to the component
      */
     private AffineTransform contentTransform() {
-        AffineTransform transform = new AffineTransform();
-        if (picture != null) {
-            double width = picture.getIconWidth();
-            double height = picture.getIconHeight();
-            double scale = Math.min(screen.getWidth() / width, screen.getHeight() / height);
-            transform.translate((screen.getWidth() - width * scale) / 2, (screen.getHeight() - height * scale) / 2);
-            transform.scale(scale, scale);
-        }
-        return transform;
+        return (picture == null) ? new AffineTransform() : picture.transform(screen);
     }
 
     private void blink() {
@@ -301,10 +286,9 @@ final class TextScreenView extends SwingView<TextScreenWidget> {
                 g2.fillRect(0, 0, getWidth(), getHeight());
                 g2.transform(contentTransform());
                 if (picture != null) {
-                    g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
                     // Scaled text needs it also if the desktop has no font hints
                     g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-                    g2.drawImage(picture.getImage(), 0, 0, null);
+                    picture.paint(g2);
                 }
                 if (shown != null) {
                     paintText(g2, shown);

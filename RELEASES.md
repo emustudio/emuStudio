@@ -140,7 +140,7 @@ IBM PC/XT, Space Invaders and Pentagon 128K need ROMs, which emuStudio does not 
 
 - ibm-xt-board: new device, motherboard with the BIOS, keyboard and 8255A; it connects the CPU, memory and adapters
 - pc-pic, pc-pit, pc-dma: new devices, interrupt controller 8259A, timer 8253 and DMA controller 8237A
-- pc-video: new device, CGA or MDA display adapter
+- pc-video: new device, CGA or MDA display adapter; the picture is in an IBM 5153 or IBM 5151 monitor with working knobs
 - pc-floppy: new device, floppy disk controller with four drives
 - pc-disk: new device, fixed disk adapter with two drives; it needs its own ROM
 - pc-serial, pc-parallel: new devices, serial ports COM1 and COM2, and three printer ports

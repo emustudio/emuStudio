@@ -6,7 +6,10 @@ import net.emustudio.emulib.ui.KeyListener;
 import net.emustudio.emulib.ui.PixelScreen;
 import net.emustudio.emulib.ui.Style;
 
+import java.net.URL;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 
 /**
  * Pixel screen which remembers the last picture.
@@ -42,6 +45,26 @@ public class PixelScreenStub implements PixelScreen {
         this.width = width;
         this.height = height;
         this.pixels = new int[width * height];
+    }
+
+    @Override
+    public PixelScreen background(URL image, int x, int y, int width, int height) {
+        return this;
+    }
+
+    @Override
+    public PixelScreen knob(String name, int x, int y, int radius, IntConsumer onChange) {
+        return this;
+    }
+
+    @Override
+    public PixelScreen knobSwitch(String name, int x, int y, int radius, Consumer<Boolean> onChange) {
+        return this;
+    }
+
+    @Override
+    public PixelScreen lamp(int x, int y, int radius, boolean on) {
+        return this;
     }
 
     @Override

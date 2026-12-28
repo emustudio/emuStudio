@@ -15,6 +15,7 @@ import net.emustudio.emulib.ui.Label;
 import net.emustudio.emulib.ui.Lamp;
 import net.emustudio.emulib.ui.NumberField;
 import net.emustudio.emulib.ui.Panel;
+import net.emustudio.emulib.ui.PixelScreen;
 import net.emustudio.emulib.ui.Section;
 import net.emustudio.emulib.ui.TableModel;
 import net.emustudio.emulib.ui.Tabs;
@@ -31,9 +32,12 @@ import org.slf4j.LoggerFactory;
 import javax.imageio.ImageIO;
 import javax.swing.*;
 import java.awt.*;
+import java.awt.event.InputEvent;
 import java.awt.event.MouseEvent;
+import java.awt.event.MouseWheelEvent;
 import java.awt.image.BufferedImage;
 import java.io.File;
+import java.io.IOException;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
@@ -472,29 +476,69 @@ public class SwingViewsTest {
     }
 
     @Test
-    public void testTextIsInAreaOfScaledPicture() throws Exception {
-        BufferedImage green = new BufferedImage(200, 100, BufferedImage.TYPE_INT_RGB);
-        Graphics graphics = green.getGraphics();
-        graphics.setColor(Color.GREEN);
-        graphics.fillRect(0, 0, 200, 100);
-        graphics.dispose();
-        File file = temporaryFolder.newFile("case.png");
-        ImageIO.write(green, "png", file);
+    public void testPixelsFillAreaOfScaledPicture() throws Exception {
+        WindowWidget screens = (WindowWidget) new PluginWindows(new SwingDisplay()).window("Screen");
+        PixelScreen screen = screens.pixelScreen(2, 1).background(picture(200, 100), 100, 10, 80, 80);
+        screen.draw(new int[]{0xFF0000, 0x0000FF});
+        JPanel panel = draw(screens);
 
-        TextScreen screen = window.textScreen(2, 2).background(file.toURI().toURL(), 100, 10, 80, 80);
+        OnSwing.run(() -> {
+            JComponent component = findScreen(panel);
+            BufferedImage drawn = paint(component, 400, 400);
+
+            assertEquals("picture", Color.GREEN.getRGB(), drawn.getRGB(196, 200));
+            assertEquals("above the picture", UIManager.getColor("Panel.background").getRGB(), drawn.getRGB(20, 90));
+            assertEquals("upper left corner", Color.RED.getRGB(), drawn.getRGB(202, 122));
+            assertEquals("lower right corner", Color.BLUE.getRGB(), drawn.getRGB(357, 277));
+            assertEquals("right of the area", Color.GREEN.getRGB(), drawn.getRGB(363, 200));
+        });
+    }
+
+    @Test
+    public void testKnobsAndLampsOfPicture() throws Exception {
+        List<Object> changes = new ArrayList<>();
+        WindowWidget screens = (WindowWidget) new PluginWindows(new SwingDisplay()).window("Screen");
+        PixelScreen screen = screens.pixelScreen(1, 1).background(picture(200, 100), 100, 10, 80, 80);
+        screen.knob("Contrast", 20, 50, 10, changes::add)
+                .knobSwitch("Power", 60, 50, 10, on -> {
+                    changes.add(on);
+                    screen.lamp(60, 20, 5, on);
+                });
+        JPanel panel = draw(screens);
+
+        OnSwing.run(() -> {
+            JComponent component = findScreen(panel);
+            component.setSize(400, 200);
+
+            component.dispatchEvent(mouse(component, MouseEvent.MOUSE_PRESSED, 40, 100));
+            component.dispatchEvent(mouse(component, MouseEvent.MOUSE_DRAGGED, 40, 85));
+            component.dispatchEvent(mouse(component, MouseEvent.MOUSE_DRAGGED, 40, -900));
+            component.dispatchEvent(mouse(component, MouseEvent.MOUSE_RELEASED, 40, -900));
+            component.dispatchEvent(new MouseWheelEvent(component, MouseEvent.MOUSE_WHEEL, 0, 0, 40, 100, 0, false,
+                    MouseWheelEvent.WHEEL_UNIT_SCROLL, 1, 1));
+            component.dispatchEvent(mouse(component, MouseEvent.MOUSE_PRESSED, 120, 100));
+            assertEquals(List.of(60, 100, 95, false), changes);
+            assertEquals("Contrast: 95 %", component.getToolTipText(mouse(component, MouseEvent.MOUSE_MOVED, 40, 100)));
+        });
+        OnSwing.await("dark lamp", () -> new Color(paint(findScreen(panel), 400, 200).getRGB(120, 40)).getGreen() < 100);
+
+        OnSwing.run(() -> findScreen(panel).dispatchEvent(mouse(findScreen(panel), MouseEvent.MOUSE_PRESSED, 120, 100)));
+        OnSwing.await("lamp on", () -> paint(findScreen(panel), 400, 200).getRGB(120, 40) == Color.GREEN.getRGB());
+    }
+
+    @Test
+    public void testTextIsInAreaOfScaledPicture() throws Exception {
+        TextScreen screen = window.textScreen(2, 2).background(picture(200, 100), 100, 10, 80, 80);
         screen.cursorVisible(false);
         screen.put(0, 0, ' ', TextAttributes.DEFAULT.withBackground(0xFF0000));
         JPanel panel = draw();
 
         OnSwing.run(() -> {
-            JComponent component = OnSwing.find(panel, JComponent.class).stream()
-                    .filter(c -> c instanceof SwingDisplay.KeyTarget).findFirst().orElseThrow();
+            JComponent component = findScreen(panel);
             assertEquals(new Dimension(200, 100), component.getPreferredSize());
 
             // Twice as large picture, with 100 free pixels above and below it
-            component.setSize(400, 400);
-            BufferedImage drawn = new BufferedImage(400, 400, BufferedImage.TYPE_INT_RGB);
-            component.paint(drawn.getGraphics());
+            BufferedImage drawn = paint(component, 400, 400);
 
             assertEquals("picture", Color.GREEN.getRGB(), drawn.getRGB(20, 120));
             assertEquals("above the picture", UIManager.getColor("Panel.background").getRGB(), drawn.getRGB(20, 90));
@@ -613,5 +657,35 @@ public class SwingViewsTest {
             }
         }
         return null;
+    }
+
+    /**
+     * @return green PNG picture
+     */
+    private URL picture(int width, int height) throws IOException {
+        BufferedImage green = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+        Graphics graphics = green.getGraphics();
+        graphics.setColor(Color.GREEN);
+        graphics.fillRect(0, 0, width, height);
+        graphics.dispose();
+        File file = temporaryFolder.newFile("case.png");
+        ImageIO.write(green, "png", file);
+        return file.toURI().toURL();
+    }
+
+    private static JComponent findScreen(JPanel panel) {
+        return OnSwing.find(panel, JComponent.class).stream()
+                .filter(c -> c instanceof SwingDisplay.KeyTarget).findFirst().orElseThrow();
+    }
+
+    private static BufferedImage paint(JComponent component, int width, int height) {
+        component.setSize(width, height);
+        BufferedImage drawn = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+        component.paint(drawn.getGraphics());
+        return drawn;
+    }
+
+    private static MouseEvent mouse(JComponent component, int id, int x, int y) {
+        return new MouseEvent(component, id, 0, InputEvent.BUTTON1_DOWN_MASK, x, y, 1, false, MouseEvent.BUTTON1);
     }
 }
