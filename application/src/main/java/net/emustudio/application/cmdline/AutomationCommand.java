@@ -80,7 +80,7 @@ public class AutomationCommand implements Runnable {
             EmulationController controller = new EmulationController();
             AnnotationStore annotations = new AnnotationStore();
             ProgramLoaders programLoaders = new ProgramLoaders(controller::setProgramStart);
-            PluginWindows windows = new PluginWindows(display);
+            PluginWindows windows = new PluginWindows(display, true);
             VirtualComputer computer;
             try {
                 computer = loadComputer(

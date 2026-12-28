@@ -5,6 +5,8 @@ package net.emustudio.application.ui;
 import net.emustudio.emulib.ui.GUI;
 import net.jcip.annotations.GuardedBy;
 import net.jcip.annotations.ThreadSafe;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -17,7 +19,10 @@ import java.util.Set;
  */
 @ThreadSafe
 public class PluginWindows implements GUI {
+    private static final Logger LOGGER = LoggerFactory.getLogger(PluginWindows.class);
+
     private final Display display;
+    private final boolean automation;
 
     @GuardedBy("this")
     private final Set<WindowWidget> open = new HashSet<>();
@@ -28,7 +33,16 @@ public class PluginWindows implements GUI {
      * @param display display which draws the windows
      */
     public PluginWindows(Display display) {
+        this(display, false);
+    }
+
+    /**
+     * @param display    display which draws the windows
+     * @param automation true if there is no user who could close a dialog, so dialogs are not opened
+     */
+    public PluginWindows(Display display, boolean automation) {
         this.display = Objects.requireNonNull(display);
+        this.automation = automation;
     }
 
     @Override
@@ -92,6 +106,10 @@ public class PluginWindows implements GUI {
     }
 
     synchronized boolean opening(WindowWidget window) {
+        if (automation && window.isModal()) {
+            LOGGER.warn("Dialog \"{}\" is not opened in automation", window.getTitle());
+            return false;
+        }
         if (closed || !display.canShowWindows()) {
             return false;
         }
