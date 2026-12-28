@@ -18,70 +18,134 @@
  */
 package net.emustudio.plugins.device.abstracttape;
 
-import net.emustudio.emulib.plugins.annotations.PLUGIN_TYPE;
-import net.emustudio.emulib.plugins.annotations.PluginRoot;
-import net.emustudio.emulib.plugins.device.AbstractDevice;
-import net.emustudio.emulib.runtime.ApplicationApi;
-import net.emustudio.emulib.runtime.ContextAlreadyRegisteredException;
-import net.emustudio.emulib.runtime.InvalidContextException;
-import net.emustudio.emulib.runtime.settings.PluginSettings;
+import net.emustudio.emulib.application.ApplicationApi;
+import net.emustudio.emulib.application.PluginSettings;
+import net.emustudio.emulib.application.RunMode;
+import net.emustudio.emulib.plugin.AbstractPlugin;
+import net.emustudio.emulib.plugin.cpu.CPU;
+import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.plugins.device.abstracttape.api.AbstractTapeContext;
-import net.emustudio.plugins.device.abstracttape.gui.SettingsDialog;
-import net.emustudio.plugins.device.abstracttape.gui.TapeGui;
+import net.emustudio.plugins.device.abstracttape.gui.TapeWindow;
+import net.jcip.annotations.ThreadSafe;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import javax.swing.*;
-import java.util.MissingResourceException;
-import java.util.Objects;
-import java.util.Optional;
-import java.util.ResourceBundle;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
-@PluginRoot(
-        type = PLUGIN_TYPE.DEVICE,
-        title = "Abstract tape"
-)
-@SuppressWarnings("unused")
-public class AbstractTape extends AbstractDevice {
+/**
+ * Tape of abstract machines.
+ * <p>
+ * At each reset, the tape reads its symbols from the input file, if it is set. Each time the emulation stops after
+ * running, the tape saves its symbols to the output file, if it is set. In automation without a graphical interface,
+ * it also writes its symbols to the standard output.
+ */
+@ThreadSafe
+public class AbstractTape extends AbstractPlugin implements Device {
+    public static final String SETTING_INPUT_FILE = "input_file";
+    public static final String SETTING_OUTPUT_FILE = "output_file";
+
     private static final Logger LOGGER = LoggerFactory.getLogger(AbstractTape.class);
 
     private final AbstractTapeContextImpl context;
-    private final boolean guiSupported;
-    private final boolean automaticEmulation;
+    private final Path inputFile;
+    private final Path outputFile;
+    private final ExecutorService saver = Executors.newSingleThreadExecutor(runnable -> {
+        Thread thread = new Thread(runnable, "abstract-tape-saver");
+        thread.setDaemon(true);
+        return thread;
+    });
+    private final AtomicBoolean running = new AtomicBoolean();
+    private TapeWindow window; // UI thread only
 
-    private String guiTitle = super.getTitle();
-    private TapeGui gui;
+    public AbstractTape(long pluginId, ApplicationApi applicationApi, PluginSettings settings) {
+        super(pluginId, applicationApi, settings);
+        this.context = new AbstractTapeContextImpl(getDescriptor().getTitle());
+        this.inputFile = settings.getPath(SETTING_INPUT_FILE).orElse(null);
+        this.outputFile = settings.getPath(SETTING_OUTPUT_FILE).orElse(null);
+        applicationApi.getContextPool().register(AbstractTapeContext.class, context);
+    }
 
-    public AbstractTape(long pluginID, ApplicationApi applicationApi, PluginSettings settings) {
-        super(pluginID, applicationApi, settings);
+    @Override
+    public void initialize() {
+        if (outputFile != null || applicationApi.getRunMode() == RunMode.CLI_AUTO) {
+            applicationApi.getMachineControl().addRunStateListener(this::runStateChanged);
+        }
+    }
 
-        this.guiSupported = !settings.getBoolean(PluginSettings.EMUSTUDIO_NO_GUI, false);
-        this.automaticEmulation = settings.getBoolean(PluginSettings.EMUSTUDIO_AUTO, false);
-        this.context = new AbstractTapeContextImpl(this::setGUITitle);
+    private void runStateChanged(CPU.RunState state) {
+        if (state == CPU.RunState.STATE_RUNNING) {
+            running.set(true);
+        } else if (running.getAndSet(false)) {
+            List<String> lines = context.toLines();
+            if (outputFile != null) {
+                saver.execute(() -> save(lines));
+            }
+            if (applicationApi.getRunMode() == RunMode.CLI_AUTO) {
+                print(lines);
+            }
+        }
+    }
 
+    private void save(List<String> lines) {
         try {
-            applicationApi.getContextPool().register(pluginID, context, AbstractTapeContext.class);
-        } catch (InvalidContextException | ContextAlreadyRegisteredException e) {
-            LOGGER.error("Could not register Abstract tape context", e);
-            applicationApi.getDialogs().showError(
-                    "Could not register abstract tape context. Please see log file for details.", super.getTitle()
-            );
+            Files.write(outputFile, lines, StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            LOGGER.error("Cannot save tape '{}' to {}", context.getTitle(), outputFile, e);
+        }
+    }
+
+    private void print(List<String> lines) {
+        StringBuilder text = new StringBuilder(context.getTitle()).append(":");
+        for (String line : lines) {
+            text.append(' ').append(line.isEmpty() ? "_" : line);
+        }
+        text.append(System.lineSeparator());
+        try {
+            applicationApi.getConsole().out().write(text.toString().getBytes(StandardCharsets.UTF_8));
+        } catch (IOException e) {
+            LOGGER.error("Cannot write tape '{}'", context.getTitle(), e);
         }
     }
 
     @Override
-    public String getVersion() {
-        return getResourceBundle().map(b -> b.getString("version")).orElse("(unknown)");
+    public void reset() {
+        if (inputFile == null) {
+            context.reset();
+            return;
+        }
+        try {
+            context.load(inputFile);
+        } catch (IOException e) {
+            LOGGER.error("Cannot load tape '{}' from {}", context.getTitle(), inputFile, e);
+            context.reset();
+            applicationApi.getDialogs().showError(
+                    "Cannot load tape '" + context.getTitle() + "' from " + inputFile + ": " + e.getMessage(),
+                    getDescriptor().getTitle());
+        }
     }
 
     @Override
-    public String getCopyright() {
-        return getResourceBundle().map(b -> b.getString("copyright")).orElse("(unknown)");
-    }
-
-    @Override
-    public String getDescription() {
-        return "The device represents a tape used by abstract machines";
+    public void destroy() {
+        if (outputFile != null && running.get()) {
+            List<String> lines = context.toLines();
+            saver.execute(() -> save(lines));
+        }
+        saver.shutdown();
+        try {
+            if (!saver.awaitTermination(10, TimeUnit.SECONDS)) {
+                LOGGER.error("Tape '{}' was not saved in time", context.getTitle());
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     @Override
@@ -90,76 +154,19 @@ public class AbstractTape extends AbstractDevice {
     }
 
     @Override
-    public void initialize() {
-        boolean showAtStartup = settings.getBoolean("showAtStartup", false);
-        if (showAtStartup) {
-            showGUI(null);
-        }
-    }
-
-    @Override
-    public void showGUI(JFrame parent) {
-        if (guiSupported) {
-            if (gui == null) {
-                boolean alwaysOnTop = settings.getBoolean("alwaysOnTop", false);
-                gui = new TapeGui(parent, getTitle(), context, alwaysOnTop, applicationApi.getDialogs());
-            }
-            gui.setVisible(true);
-        }
-    }
-
-    @Override
     public boolean isGuiSupported() {
-        return guiSupported;
+        return true;
     }
 
     @Override
-    public String getTitle() {
-        return (guiTitle == null) ? super.getTitle() : guiTitle;
-    }
-
-    public void setGUITitle(String title) {
-        this.guiTitle = Objects.requireNonNull(title);
-        if (gui != null) {
-            gui.setTitle(title);
+    public void showGUI() {
+        if (window == null) {
+            window = new TapeWindow(applicationApi, context);
         }
+        window.show();
     }
 
-    @Override
-    public void destroy() {
-        context.stopLoggingSymbols();
-        if (gui != null) {
-            gui.dispose();
-            gui = null;
-        }
-    }
-
-    @Override
-    public void reset() {
-        context.reset();
-        if (automaticEmulation && !guiSupported) {
-            context.stopLoggingSymbols();
-            context.startLoggingSymbols();
-        }
-    }
-
-    @Override
-    public void showSettings(JFrame parent) {
-        if (guiSupported) {
-            new SettingsDialog(parent, settings, applicationApi.getDialogs(), gui, guiTitle).setVisible(true);
-        }
-    }
-
-    @Override
-    public boolean isShowSettingsSupported() {
-        return guiSupported;
-    }
-
-    private Optional<ResourceBundle> getResourceBundle() {
-        try {
-            return Optional.of(ResourceBundle.getBundle("net.emustudio.plugins.device.abstracttape.version"));
-        } catch (MissingResourceException e) {
-            return Optional.empty();
-        }
+    AbstractTapeContextImpl getContext() {
+        return context;
     }
 }

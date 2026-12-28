@@ -1,0 +1,20 @@
+type: device
+pluginClass: net.emustudio.plugins.device.abstracttape.AbstractTape
+title: Abstract tape
+version: "@project.version@"
+description: Tape of abstract machines, such as RAM or RASP. The CPU decides the role of the tape by the ID of its connection.
+documentationUrl: https://www.emustudio.net/documentation/user/ram/
+copyright: © Copyright 2006-@today.year@, Peter Jakubčo
+category: storage
+
+provides:
+  - context: net.emustudio.plugins.device.abstracttape.api.AbstractTapeContext
+    cellType: net.emustudio.plugins.device.abstracttape.api.TapeSymbol
+
+settings:
+  - name: input_file
+    label: Read the tape from a file at each reset
+    type: file
+  - name: output_file
+    label: Save the tape to a file when the emulation stops
+    type: file

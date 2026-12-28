@@ -73,6 +73,7 @@ include ':plugins:device:ssem-display'
 include ':plugins:memory:byte-mem'
 include ':plugins:compiler:as-8080'
 include ':plugins:compiler:as-z80'
+include ':plugins:device:abstract-tape'
 
 // Small plugins of each type, used by the application tests until the real plugins are back
 include ':test-plugins:compiler'

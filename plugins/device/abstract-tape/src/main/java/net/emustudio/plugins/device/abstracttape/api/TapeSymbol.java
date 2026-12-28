@@ -18,16 +18,19 @@
  */
 package net.emustudio.plugins.device.abstracttape.api;
 
+import net.emustudio.emulib.number.Numbers;
 import net.jcip.annotations.Immutable;
 
 import java.util.Objects;
 
-import static net.emustudio.plugins.device.abstracttape.api.TapeSymbol.Type.NUMBER;
-import static net.emustudio.plugins.device.abstracttape.api.TapeSymbol.Type.STRING;
-
-@SuppressWarnings("unused")
+/**
+ * A symbol on the tape: a number or a string.
+ * <p>
+ * As text, a symbol is a number if {@link Numbers#parseInt(String)} accepts it. Other text is a string. A string
+ * which would read as a number is written in single or double quotes, e.g. {@code '5'}.
+ */
 @Immutable
-public class TapeSymbol {
+public final class TapeSymbol {
     public final static TapeSymbol EMPTY = new TapeSymbol("");
 
     public final int number;
@@ -37,21 +40,33 @@ public class TapeSymbol {
     public TapeSymbol(String string) {
         this.string = Objects.requireNonNullElse(string, "");
         this.number = 0;
-        this.type = STRING;
+        this.type = Type.STRING;
     }
 
     public TapeSymbol(int number) {
         this.number = number;
         this.string = null;
-        this.type = NUMBER;
+        this.type = Type.NUMBER;
     }
 
-    public static TapeSymbol guess(String s) {
+    /**
+     * Reads a symbol from text, as described in the class documentation.
+     *
+     * @param text the text; surrounding whitespace is ignored
+     * @return a number or a string; {@link #EMPTY} for blank text
+     */
+    public static TapeSymbol guess(String text) {
+        String trimmed = text.trim();
+        if (trimmed.length() >= 2 && isQuote(trimmed.charAt(0)) && trimmed.charAt(trimmed.length() - 1) == trimmed.charAt(0)) {
+            return new TapeSymbol(trimmed.substring(1, trimmed.length() - 1));
+        }
+        if (trimmed.isEmpty()) {
+            return EMPTY;
+        }
         try {
-            int value = Integer.decode(s);
-            return new TapeSymbol(value);
+            return new TapeSymbol(Numbers.parseInt(trimmed));
         } catch (NumberFormatException e) {
-            return new TapeSymbol(s);
+            return new TapeSymbol(trimmed);
         }
     }
 
@@ -63,9 +78,25 @@ public class TapeSymbol {
         return new TapeSymbol(s);
     }
 
+    public boolean isEmpty() {
+        return type == Type.STRING && string.isEmpty();
+    }
+
+    /**
+     * Returns text which {@link #guess(String)} reads back as this symbol.
+     *
+     * @return the text; empty for an empty symbol
+     */
+    public String toText() {
+        if (type == Type.NUMBER || isEmpty() || guess(string).equals(this)) {
+            return toString();
+        }
+        return "'" + string + "'";
+    }
+
     @Override
     public String toString() {
-        return (type == NUMBER) ? String.valueOf(number) : string;
+        return (type == Type.NUMBER) ? String.valueOf(number) : string;
     }
 
     @Override
@@ -79,6 +110,10 @@ public class TapeSymbol {
     @Override
     public int hashCode() {
         return Objects.hash(number, string, type);
+    }
+
+    private static boolean isQuote(char c) {
+        return c == '\'' || c == '"';
     }
 
     public enum Type {
