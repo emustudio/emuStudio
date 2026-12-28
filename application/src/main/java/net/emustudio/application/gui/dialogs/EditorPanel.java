@@ -18,12 +18,14 @@
  */
 package net.emustudio.application.gui.dialogs;
 
-import net.emustudio.application.Constants;
+import net.emustudio.application.compilation.ProgramLoaders;
 import net.emustudio.application.gui.actions.CompileAction;
 import net.emustudio.application.gui.actions.editor.*;
+import net.emustudio.application.gui.editor.CompilerOutputPanel;
 import net.emustudio.application.gui.editor.Editor;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.application.gui.ExtendedDialogs;
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.emulib.ui.Dialogs;
 import net.emustudio.application.gui.ToolbarButton;
 import org.fife.rsta.ui.search.FindDialog;
@@ -31,6 +33,9 @@ import org.fife.rsta.ui.search.ReplaceDialog;
 import org.fife.ui.rtextarea.RTextArea;
 
 import javax.swing.*;
+import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Objects;
 
 public class EditorPanel extends JPanel {
@@ -39,6 +44,8 @@ public class EditorPanel extends JPanel {
 
     private final Editor editor;
     private final ExtendedDialogs dialogs;
+    private final Runnable updateTitle;
+    private final CompilerOutputPanel compilerOutput;
 
     private final FindAction findAction;
     private final ReplaceAction replaceAction;
@@ -52,39 +59,33 @@ public class EditorPanel extends JPanel {
 
     private final JSplitPane splitSource = new JSplitPane();
 
-    public EditorPanel(JFrame parent, ExtendedDialogs dialogs, Editor editor, VirtualComputer computer, Runnable updateTitle) {
+    public EditorPanel(JFrame parent, ExtendedDialogs dialogs, Editor editor, VirtualComputer computer,
+                       ProgramLoaders programLoaders, Runnable updateTitle) {
 
         this.editor = Objects.requireNonNull(editor);
         this.dialogs = Objects.requireNonNull(dialogs);
+        this.updateTitle = Objects.requireNonNull(updateTitle);
 
         this.replaceDialog = new ReplaceDialog(parent, editor);
         this.findDialog = new FindDialog(parent, editor);
 
-        JTextArea compilerOutput = new JTextArea();
-        compilerOutput.setColumns(20);
-        compilerOutput.setEditable(false);
-        compilerOutput.setFont(Constants.FONT_MONOSPACED);
-        compilerOutput.setLineWrap(true);
-        compilerOutput.setRows(3);
-        compilerOutput.setWrapStyleWord(true);
+        this.compilerOutput = new CompilerOutputPanel(this::showSource);
+        editor.setIncludeOpener(this::openInclude);
 
         this.saveFileAction = new SaveFileAction(editor, updateTitle);
         this.findAction = new FindAction(findDialog, replaceDialog);
         this.replaceAction = new ReplaceAction(findDialog, replaceDialog);
-        this.newFileAction = new NewFileAction(this::confirmSave, editor, compilerOutput, updateTitle);
-        this.openFileAction = new OpenFileAction(this::confirmSave, editor, compilerOutput, updateTitle);
+        this.newFileAction = new NewFileAction(this::confirmSave, editor, updateTitle);
+        this.openFileAction = new OpenFileAction(this::confirmSave, editor, updateTitle);
         this.compileAction = new CompileAction(
-                computer, dialogs, editor, compilerOutput, updateTitle
+                computer, programLoaders, dialogs, editor, compilerOutput, updateTitle
         );
-
-        JScrollPane compilerPane = new JScrollPane();
-        compilerPane.setViewportView(compilerOutput);
 
         splitSource.setBorder(null);
         splitSource.setOrientation(JSplitPane.VERTICAL_SPLIT);
         splitSource.setOneTouchExpandable(true);
         splitSource.setLeftComponent(editor.getView());
-        splitSource.setRightComponent(compilerPane);
+        splitSource.setRightComponent(compilerOutput);
 
         JToolBar mainToolBar = setupMainToolbar();
         mainToolBar.setRollover(true);
@@ -148,6 +149,38 @@ public class EditorPanel extends JPanel {
     public void dispose() {
         findDialog.dispose();
         replaceDialog.dispose();
+        compilerOutput.dispose();
+    }
+
+    private void showSource(SourceCodePosition position) {
+        if (switchTo(position.getFile())) {
+            editor.setPosition(position.getLine(), position.getColumn());
+            editor.grabFocus();
+        }
+    }
+
+    private void openInclude(Path file) {
+        if (!Files.isRegularFile(file)) {
+            dialogs.showError("Cannot find the included file: " + file, "Open included file");
+        } else if (switchTo(file)) {
+            editor.setPosition(1, 0);
+            editor.grabFocus();
+        }
+    }
+
+    private boolean switchTo(Path file) {
+        boolean edited = editor.getCurrentFile()
+                .map(File::toPath)
+                .filter(current -> CompileAction.isSameFile(current, file))
+                .isPresent();
+        if (edited) {
+            return true;
+        }
+        if (confirmSave() && editor.openFile(file)) {
+            updateTitle.run();
+            return true;
+        }
+        return false;
     }
 
     public final boolean confirmSave() {

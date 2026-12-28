@@ -42,6 +42,7 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.nio.file.Path;
 import java.util.*;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -248,6 +249,17 @@ public class VirtualComputer implements AutoCloseable {
      *                                       if a plugin cannot work. All plugins are destroyed then.
      */
     public void initialize() throws PluginInitializationException {
+        initialize(plugin -> {
+        });
+    }
+
+    /**
+     * Initializes plugins as {@link #initialize()} does.
+     *
+     * @param initialized called after each plugin is initialized, before the next one is
+     * @throws PluginInitializationException as {@link #initialize()}
+     */
+    public void initialize(Consumer<ComputerPlugin> initialized) throws PluginInitializationException {
         try {
             if (runMode.isAutomation()) {
                 requireAutomationSupport();
@@ -255,6 +267,7 @@ public class VirtualComputer implements AutoCloseable {
             for (PluginDescriptor.Type type : INITIALIZATION_ORDER) {
                 for (ComputerPlugin plugin : getPlugins(type)) {
                     initialize(plugin);
+                    initialized.accept(plugin);
                 }
             }
         } catch (PluginInitializationException | RuntimeException e) {

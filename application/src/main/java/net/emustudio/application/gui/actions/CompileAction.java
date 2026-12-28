@@ -18,7 +18,9 @@
  */
 package net.emustudio.application.gui.actions;
 
+import net.emustudio.application.compilation.ProgramLoaders;
 import net.emustudio.application.gui.ExtendedDialogs;
+import net.emustudio.application.gui.editor.CompilerOutputPanel;
 import net.emustudio.application.gui.editor.Editor;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.io.FileType;
@@ -38,19 +40,21 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Saves the edited file and compiles it to a file next to it, with the first output type of the compiler.
+ * Saves the edited file and compiles it to a file next to it, with the first output type of the compiler. After a
+ * successful compilation, the output offers loading the program with each loader which can take it.
  */
 public class CompileAction extends AbstractAction {
     private final static Logger LOGGER = LoggerFactory.getLogger(CompileAction.class);
 
     private final VirtualComputer computer;
+    private final ProgramLoaders programLoaders;
     private final ExtendedDialogs dialogs;
     private final Editor editor;
-    private final JTextArea compilerOutput;
+    private final CompilerOutputPanel compilerOutput;
     private final Runnable updateTitle;
 
-    public CompileAction(VirtualComputer computer, ExtendedDialogs dialogs, Editor editor, JTextArea compilerOutput,
-                         Runnable updateTitle) {
+    public CompileAction(VirtualComputer computer, ProgramLoaders programLoaders, ExtendedDialogs dialogs,
+                         Editor editor, CompilerOutputPanel compilerOutput, Runnable updateTitle) {
         super("Compile",
                 new ImageIcon(Objects.requireNonNull(
                         CompileAction.class.getResource("/net/emustudio/application/gui/dialogs/compile.png")
@@ -58,6 +62,7 @@ public class CompileAction extends AbstractAction {
         );
 
         this.computer = Objects.requireNonNull(computer);
+        this.programLoaders = Objects.requireNonNull(programLoaders);
         this.dialogs = Objects.requireNonNull(dialogs);
         this.editor = Objects.requireNonNull(editor);
         this.compilerOutput = Objects.requireNonNull(compilerOutput);
@@ -81,11 +86,12 @@ public class CompileAction extends AbstractAction {
     }
 
     private void compile(Compiler compiler, Path source) {
-        compilerOutput.setText("");
+        compilerOutput.begin(source);
 
         List<FileType> outputTypes = compiler.getOutputFileTypes();
         if (outputTypes.isEmpty()) {
-            compilerOutput.append("The compiler has no output file type.\n");
+            compilerOutput.addError("The compiler has no output file type.");
+            compilerOutput.finish(null, List.of());
             return;
         }
         Path output = FileType.replaceExtension(
@@ -96,43 +102,42 @@ public class CompileAction extends AbstractAction {
             private boolean positionSet;
 
             @Override
-            public void onStart() {
-                compilerOutput.append("Compiling " + source.getFileName() + "...\n");
-            }
-
-            @Override
             public void onMessage(CompilerMessage message) {
-                compilerOutput.append(message.getType() + ": " + message + "\n");
+                int index = compilerOutput.add(message);
                 if (!positionSet && message.getType() == CompilerMessage.Type.ERROR) {
                     message.getPosition()
                             .filter(position -> isSameFile(position.getFile(), source))
                             .ifPresent(position -> {
                                 editor.setPosition(position.getLine(), position.getColumn());
+                                compilerOutput.select(index);
                                 positionSet = true;
                             });
                 }
             }
-
-            @Override
-            public void onFinish(boolean successful) {
-                compilerOutput.append(successful
-                        ? "Compiled to " + output.getFileName() + ".\n"
-                        : "Compilation failed.\n");
-            }
         };
 
+        boolean successful = false;
         compiler.addCompilerListener(listener);
         try {
-            compiler.compile(source, output);
+            successful = compiler.compile(source, output);
         } catch (RuntimeException e) {
             LOGGER.error("Compiler failed on file {}", source, e);
-            compilerOutput.append("The compiler failed: " + e + "\n");
+            compilerOutput.addError("The compiler failed: " + e);
         } finally {
             compiler.removeCompilerListener(listener);
         }
+
+        if (successful) {
+            compilerOutput.finish(output, programLoaders.getTargets());
+        } else {
+            compilerOutput.finish(null, List.of());
+        }
     }
 
-    private static boolean isSameFile(Path file, Path source) {
-        return file.toAbsolutePath().normalize().equals(source.toAbsolutePath().normalize());
+    /**
+     * @return true if both paths name the same file
+     */
+    public static boolean isSameFile(Path file, Path other) {
+        return file.toAbsolutePath().normalize().equals(other.toAbsolutePath().normalize());
     }
 }

@@ -32,8 +32,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import javax.swing.*;
+import javax.swing.event.HyperlinkEvent;
 import javax.swing.text.BadLocationException;
 import java.awt.*;
+import java.awt.event.InputEvent;
 import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseWheelListener;
@@ -43,6 +45,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.*;
+import java.util.function.Consumer;
 
 import static java.awt.event.InputEvent.CTRL_DOWN_MASK;
 import static net.emustudio.application.Constants.FONT_CODE;
@@ -59,6 +62,7 @@ public class REditor implements Editor {
     private boolean isnew = true;
     private SearchContext lastSearchedContext;
     private BreakpointGutter breakpoints;
+    private Consumer<Path> includeOpener;
 
     public REditor(ExtendedDialogs dialogs) {
         this(dialogs, null);
@@ -115,6 +119,7 @@ public class REditor implements Editor {
             }
         });
         setupSyntaxTheme();
+        setupIncludeLinks();
 
         if (compiler != null) {
             fileTypes = compiler.getSourceFileTypes();
@@ -162,14 +167,32 @@ public class REditor implements Editor {
     public void setPosition(int line, int column) {
         if (line >= 0) {
             try {
-                int position = textPane.getLineStartOffset(Math.max(0, line - 1));
+                int lineIndex = Math.min(Math.max(0, line - 1), textPane.getLineCount() - 1);
+                int start = textPane.getLineStartOffset(lineIndex);
+                int position = start;
                 if (column >= 0) {
-                    position += column;
+                    String text = textPane.getText(start, textPane.getLineEndOffset(lineIndex) - start);
+                    position += charOffset(text.replaceFirst("\\R$", ""), column);
                 }
                 textPane.setCaretPosition(position);
             } catch (BadLocationException ignored) {
             }
         }
+    }
+
+    /**
+     * @return offset in chars of the code point, or the length of the line if the line is shorter
+     */
+    static int charOffset(String line, int codePoints) {
+        if (codePoints >= line.codePointCount(0, line.length())) {
+            return line.length();
+        }
+        return line.offsetByCodePoints(0, codePoints);
+    }
+
+    @Override
+    public void setIncludeOpener(Consumer<Path> opener) {
+        this.includeOpener = opener;
     }
 
     @Override
@@ -321,8 +344,61 @@ public class REditor implements Editor {
         });
     }
 
+    private void setupIncludeLinks() {
+        textPane.setLinkGenerator((area, offset) -> includeAt(offset).map(link -> new LinkGeneratorResult() {
+            @Override
+            public HyperlinkEvent execute() {
+                Consumer<Path> opener = includeOpener;
+                if (opener != null) {
+                    opener.accept(link.file);
+                }
+                return null;
+            }
+
+            @Override
+            public int getSourceOffset() {
+                return link.offset;
+            }
+        }).orElse(null));
+        // without parsers, RSyntaxTextArea does not register itself for tooltips
+        ToolTipManager.sharedInstance().registerComponent(textPane);
+        textPane.setUseFocusableTips(false);
+        textPane.setToolTipSupplier((area, event) -> {
+            int offset = textPane.viewToModel2D(event.getPoint());
+            String key = (Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx() & InputEvent.META_DOWN_MASK) != 0
+                    ? "Cmd" : "Ctrl";
+            return offset < 0 ? null : includeAt(offset)
+                    .map(link -> key + "+click to open " + link.file)
+                    .orElse(null);
+        });
+    }
+
+    private Optional<IncludeLink> includeAt(int offset) {
+        if (includeOpener == null) {
+            return Optional.empty();
+        }
+        Token token = textPane.modelToToken(offset);
+        if (token == null || token.getType() != RTokenMaker.INCLUDE_PATH) {
+            return Optional.empty();
+        }
+        int tokenOffset = token.getOffset();
+        Path editedFile = getCurrentFile().map(File::toPath).orElse(null);
+        return IncludePath.resolve(editedFile, token.getLexeme()).map(file -> new IncludeLink(file, tokenOffset));
+    }
+
+    private static final class IncludeLink {
+        private final Path file;
+        private final int offset;
+
+        private IncludeLink(Path file, int offset) {
+            this.file = file;
+            this.offset = offset;
+        }
+    }
+
     private void setupSyntaxTheme() {
         SyntaxScheme scheme = textPane.getSyntaxScheme();
+        scheme.getStyle(Token.COMMENT_EOL).foreground = Constants.TOKEN_COMMENT;
         scheme.getStyle(Token.COMMENT_MARKUP).foreground = Constants.TOKEN_COMMENT;
         scheme.getStyle(Token.RESERVED_WORD).foreground = Constants.TOKEN_RESERVED;
         scheme.getStyle(Token.IDENTIFIER).foreground = Constants.TOKEN_IDENTIFIER;

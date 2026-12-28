@@ -24,6 +24,7 @@ import ch.qos.logback.core.ConsoleAppender;
 import net.emustudio.application.ApplicationApiImpl;
 import net.emustudio.application.SharedConsole;
 import net.emustudio.application.annotations.AnnotationStore;
+import net.emustudio.application.compilation.ProgramLoaders;
 import net.emustudio.application.debugging.DebuggingImpl;
 import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.gui.ExtendedDialogs;
@@ -87,8 +88,9 @@ public class Utils {
      * Loads and initializes a computer. The controller then controls its CPU, and the computer is reset.
      * In automation, plugins share the standard input and output.
      *
-     * @param annotations annotations of the computer; empty
-     * @param debugging   debugging of the computer; new
+     * @param annotations    annotations of the computer; empty
+     * @param debugging      debugging of the computer; new
+     * @param programLoaders program loaders of the computer; new
      *
      * @return initialized computer
      * @throws InvalidPluginException        if a plugin cannot be loaded or created
@@ -100,7 +102,8 @@ public class Utils {
             ExtendedDialogs dialogs,
             EmulationController controller,
             AnnotationStore annotations,
-            DebuggingImpl debugging
+            DebuggingImpl debugging,
+            ProgramLoaders programLoaders
     ) throws InvalidPluginException, PluginInitializationException {
         RunMode runMode = appSettings.getRunMode();
         SharedConsole console = runMode.isAutomation() ? SharedConsole.standard() : null;
@@ -116,7 +119,8 @@ public class Utils {
             Optional<CPU> cpu = computer.getCPU();
             cpu.ifPresent(c -> computer.findContext(c, CPUContext.class)
                     .ifPresent(context -> debugging.attach(c, context)));
-            computer.initialize();
+            programLoaders.attach(computer);
+            computer.initialize(plugin -> programLoaders.initialized(plugin.getInstance()));
             debugging.finishInitialization();
             cpu.ifPresent(c -> {
                 controller.attach(c, computer.getMemory().orElse(null), computer.getDevices());
@@ -147,10 +151,11 @@ public class Utils {
     }
 
     public static void showMainWindow(VirtualComputer computer, EmulationController controller,
-                                      AnnotationStore annotations, DebuggingImpl debugging, AppSettings appSettings,
+                                      AnnotationStore annotations, DebuggingImpl debugging,
+                                      ProgramLoaders programLoaders, AppSettings appSettings,
                                       ExtendedDialogs dialogs, Optional<Path> inputFile) {
         StudioFrame mainWindow = new StudioFrame(
-                computer, controller, annotations, debugging, appSettings, dialogs, inputFile
+                computer, controller, annotations, debugging, programLoaders, appSettings, dialogs, inputFile
         );
         dialogs.setParent(mainWindow);
         mainWindow.setVisible(true);

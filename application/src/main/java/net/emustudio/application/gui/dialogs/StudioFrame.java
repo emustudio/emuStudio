@@ -19,6 +19,7 @@
 package net.emustudio.application.gui.dialogs;
 
 import net.emustudio.application.annotations.AnnotationStore;
+import net.emustudio.application.compilation.ProgramLoaders;
 import net.emustudio.application.debugging.DebuggingImpl;
 import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.gui.AnnotationOwners;
@@ -64,8 +65,8 @@ public class StudioFrame extends JFrame {
 
 
     public StudioFrame(VirtualComputer computer, EmulationController emulationController, AnnotationStore annotations,
-                       DebuggingImpl debugging, AppSettings appSettings, ExtendedDialogs dialogs,
-                       Optional<Path> fileName) {
+                       DebuggingImpl debugging, ProgramLoaders programLoaders, AppSettings appSettings,
+                       ExtendedDialogs dialogs, Optional<Path> fileName) {
         Objects.requireNonNull(computer);
 
         AnnotationOwners owners = new AnnotationOwners(computer);
@@ -81,7 +82,7 @@ public class StudioFrame extends JFrame {
                 computer, dialogs, emulationController, annotations, debugging, owners
         );
         this.editorPanel = new EditorPanel(
-                this, dialogs, editor, computer, this::updateTitleOfSourceCodePanel
+                this, dialogs, editor, computer, programLoaders, this::updateTitleOfSourceCodePanel
         );
 
         this.saveFileAsAction = new SaveFileAsAction(editor, this::updateTitleOfSourceCodePanel);

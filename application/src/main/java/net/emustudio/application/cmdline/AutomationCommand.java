@@ -19,6 +19,7 @@
 package net.emustudio.application.cmdline;
 
 import net.emustudio.application.annotations.AnnotationStore;
+import net.emustudio.application.compilation.ProgramLoaders;
 import net.emustudio.application.debugging.DebuggingImpl;
 import net.emustudio.application.emulation.Automation;
 import net.emustudio.application.emulation.AutomationException;
@@ -88,10 +89,12 @@ public class AutomationCommand implements Runnable {
 
             EmulationController controller = new EmulationController();
             AnnotationStore annotations = new AnnotationStore();
+            ProgramLoaders programLoaders = new ProgramLoaders(controller::setProgramStart);
             VirtualComputer computer;
             try {
                 computer = loadComputer(
-                        appConfig, computerConfig, dialogs, controller, annotations, new DebuggingImpl(annotations)
+                        appConfig, computerConfig, dialogs, controller, annotations, new DebuggingImpl(annotations),
+                        programLoaders
                 );
             } catch (Exception e) {
                 controller.close();
@@ -101,7 +104,8 @@ public class AutomationCommand implements Runnable {
             }
             try {
                 Automation automation = new Automation(
-                        computer, controller, runner.inputFile, runMode, dialogs, waitForFinishMillis, programLocation
+                        computer, controller, programLoaders, runner.inputFile, runMode, dialogs, waitForFinishMillis,
+                        programLocation
                 );
                 automation.run();
             } finally {

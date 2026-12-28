@@ -18,15 +18,14 @@
  */
 package net.emustudio.application.emulation;
 
+import net.emustudio.application.compilation.ProgramLoaders;
 import net.emustudio.application.gui.dialogs.AutoDialog;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.application.RunMode;
 import net.emustudio.emulib.application.RunStateListener;
 import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.plugin.Plugin;
-import net.emustudio.emulib.plugin.compiler.CompiledProgram;
 import net.emustudio.emulib.plugin.compiler.Compiler;
-import net.emustudio.emulib.plugin.compiler.CompilerContext;
 import net.emustudio.emulib.plugin.compiler.CompilerListener;
 import net.emustudio.emulib.plugin.compiler.CompilerMessage;
 import net.emustudio.emulib.plugin.cpu.CPU;
@@ -37,6 +36,7 @@ import net.emustudio.emulib.ui.Dialogs;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -48,9 +48,10 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 /**
- * Automatic emulation: compiles the input file, resets the computer, runs it and reports the result.
+ * Automatic emulation: compiles the input file, loads the program to the memory, resets the computer, runs it and reports
+ * the result.
  * <p>
- * The CPU starts at the program location if it is given, else at the entry point of the compiled program.
+ * The CPU starts at the program location if it is given, else at the entry point of the loaded program.
  * In {@link RunMode#GUI_AUTO}, windows of all memories and devices which have one are shown first.
  */
 public class Automation implements Runnable {
@@ -60,16 +61,19 @@ public class Automation implements Runnable {
     private final Path inputFile;
     private final VirtualComputer computer;
     private final EmulationController controller;
+    private final ProgramLoaders programLoaders;
     private final RunMode runMode;
     private final Dialogs dialogs;
     private final int waitForFinishMillis;
     private final OptionalInt programLocation;
     private AutoDialog progressGUI;
 
-    public Automation(VirtualComputer computer, EmulationController controller, Path inputFile, RunMode runMode,
-                      Dialogs dialogs, int waitForFinishMillis, OptionalInt programLocation) throws AutomationException {
+    public Automation(VirtualComputer computer, EmulationController controller, ProgramLoaders programLoaders,
+                      Path inputFile, RunMode runMode, Dialogs dialogs, int waitForFinishMillis,
+                      OptionalInt programLocation) throws AutomationException {
         this.computer = Objects.requireNonNull(computer);
         this.controller = Objects.requireNonNull(controller);
+        this.programLoaders = Objects.requireNonNull(programLoaders);
         this.runMode = Objects.requireNonNull(runMode);
         this.dialogs = Objects.requireNonNull(dialogs);
         this.waitForFinishMillis = waitForFinishMillis;
@@ -107,23 +111,25 @@ public class Automation implements Runnable {
                 computer.getDevices().stream().filter(Device::isGuiSupported).forEach(device -> showGui(device, device::showGUI));
             }
 
-            OptionalInt entryPoint = OptionalInt.empty();
             Optional<Compiler> compiler = computer.getCompiler();
             if (compiler.isPresent() && inputFile != null) {
-                entryPoint = autoCompile(compiler.get());
+                autoCompile(compiler.get());
+                autoLoad();
             }
 
             Optional<CPU> cpu = computer.getCPU();
             if (cpu.isPresent()) {
-                OptionalInt start = programLocation.isPresent() ? programLocation : entryPoint;
+                if (programLocation.isPresent()) {
+                    setProgress("Program start location: " + String.format("%04Xh", programLocation.getAsInt()), false);
+                    controller.setProgramStart(programLocation.getAsInt());
+                }
                 setProgress("Resetting computer", false);
                 controller.reset().get();
-                if (start.isPresent()) {
-                    setProgress("Program start location: " + String.format("%04Xh", start.getAsInt()), false);
-                    controller.resetCpu(start.getAsInt()).get();
-                }
                 autoEmulate(cpu.get());
             }
+        } catch (AutomationException e) {
+            LOGGER.error(e.getMessage());
+            dialogs.showError(e.getMessage(), "Emulation automation");
         } catch (Exception e) {
             LOGGER.error("Error during automation", e);
             dialogs.showError("Error during automation. Please consult log file for details.", "Emulation automation");
@@ -151,8 +157,7 @@ public class Automation implements Runnable {
         }
     }
 
-    @SuppressWarnings("unchecked")
-    private OptionalInt autoCompile(Compiler compiler) throws AutomationException {
+    private void autoCompile(Compiler compiler) throws AutomationException {
         setProgress("Compiling input file: " + inputFile, false);
         CompilerListener reporter = new CompilerListener() {
             @Override
@@ -197,11 +202,17 @@ public class Automation implements Runnable {
         } finally {
             compiler.removeCompilerListener(reporter);
         }
+    }
 
-        return computer.findContext(compiler, CompilerContext.class)
-                .flatMap(context -> ((CompilerContext<Object>) context).getCompiledProgram())
-                .map(CompiledProgram::getEntryPoint)
-                .orElse(OptionalInt.empty());
+    private void autoLoad() throws AutomationException {
+        setProgress("Loading the program to the memory", false);
+        try {
+            if (!programLoaders.loadToMemory()) {
+                throw new AutomationException("The memory cannot load the program");
+            }
+        } catch (IOException e) {
+            throw new AutomationException("The program cannot be loaded to the memory: " + e.getMessage());
+        }
     }
 
     private void autoEmulate(CPU cpu) throws Exception {

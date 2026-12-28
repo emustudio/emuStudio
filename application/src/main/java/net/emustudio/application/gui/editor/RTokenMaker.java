@@ -35,6 +35,11 @@ import javax.swing.text.Segment;
  */
 @NotThreadSafe
 public class RTokenMaker extends AbstractTokenMaker {
+    /**
+     * Token type of {@link TokenType#INCLUDE_PATH}; no other token type has it.
+     */
+    public static final int INCLUDE_PATH = Token.LITERAL_STRING_DOUBLE_QUOTE;
+
     private final static Logger LOGGER = LoggerFactory.getLogger(RTokenMaker.class);
     private final LexicalAnalyzer lexer;
 
@@ -63,7 +68,7 @@ public class RTokenMaker extends AbstractTokenMaker {
             case LABEL:
                 return Token.ANNOTATION;
             case INCLUDE_PATH:
-                return Token.LITERAL_STRING_DOUBLE_QUOTE;
+                return INCLUDE_PATH;
             case ERROR:
                 return Token.ERROR_IDENTIFIER;
             default:

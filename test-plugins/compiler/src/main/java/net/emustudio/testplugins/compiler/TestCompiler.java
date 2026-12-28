@@ -20,13 +20,21 @@ import net.emustudio.emulib.plugin.compiler.TokenType;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.List;
 import java.util.OptionalInt;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
- * The source code has one hexadecimal byte per line, with an optional comment after {@code ;}.
+ * The source code has one hexadecimal byte per line, with an optional comment after {@code ;}. A line
+ * {@code include "file"} compiles the file there, relative to the directory of the including file.
  */
 public class TestCompiler extends AbstractCompiler {
+    private static final String INCLUDE = "include";
+    private static final Pattern INCLUDE_LINE = Pattern.compile(INCLUDE + "\\s+\"([^\"]+)\"");
+
     private final DefaultCompilerContext<ByteCode> context = new DefaultCompilerContext<>();
 
     public TestCompiler(long pluginId, ApplicationApi applicationApi, PluginSettings settings) {
@@ -37,26 +45,50 @@ public class TestCompiler extends AbstractCompiler {
     @Override
     protected void compileInternal(Path source, Path output) throws IOException {
         IntelHEX hex = new IntelHEX();
-        int address = 0;
+        compileFile(source, hex, new ArrayDeque<>());
+        if (!hasErrors()) {
+            hex.generate(output);
+            publish(context, new CompiledProgram<>(new ByteCode(hex.getCode()), output, OptionalInt.of(0)));
+        }
+    }
+
+    private void compileFile(Path file, IntelHEX hex, Deque<Path> including) throws IOException {
+        including.push(file.toAbsolutePath().normalize());
         int lineNumber = 0;
-        for (String line : Files.readAllLines(source)) {
+        for (String line : Files.readAllLines(file)) {
             lineNumber++;
             String code = line.split(";", 2)[0].trim();
             if (code.isEmpty()) {
                 continue;
             }
-            SourceCodePosition position = new SourceCodePosition(source, lineNumber, 0);
-            if (!code.matches("[0-9A-Fa-f]{2}")) {
+            SourceCodePosition position = new SourceCodePosition(file, lineNumber, line.indexOf(code.charAt(0)));
+            Matcher include = INCLUDE_LINE.matcher(code);
+            if (include.matches()) {
+                SourceCodePosition pathPosition = new SourceCodePosition(file, lineNumber, line.indexOf('"'));
+                compileInclude(file, include.group(1), pathPosition, hex, including);
+            } else if (!code.matches("[0-9A-Fa-f]{2}")) {
                 error("Expected two hexadecimal digits, but found: " + code, position);
-                continue;
+            } else {
+                int address = hex.getCode().size();
+                hex.add((byte) Integer.parseInt(code, 16));
+                annotate(address, address + 1, Annotations.Kind.SOURCE, line, position);
             }
-            hex.add((byte) Integer.parseInt(code, 16));
-            annotate(address, address + 1, Annotations.Kind.SOURCE, line, position);
-            address++;
         }
-        if (!hasErrors()) {
-            hex.generate(output);
-            publish(context, new CompiledProgram<>(new ByteCode(hex.getCode()), output, OptionalInt.of(0)));
+        including.pop();
+    }
+
+    private void compileInclude(Path file, String name, SourceCodePosition position, IntelHEX hex,
+                                Deque<Path> including) {
+        Path included = file.toAbsolutePath().getParent().resolve(name).normalize();
+        if (including.contains(included)) {
+            error("The file includes itself: " + name, position);
+            return;
+        }
+        try {
+            compileFile(included, hex, including);
+        } catch (IOException e) {
+            including.pop();
+            error("Cannot read the included file: " + name, position);
         }
     }
 
@@ -107,6 +139,17 @@ public class TestCompiler extends AbstractCompiler {
             int start = position;
             if (start == text.length()) {
                 return new Token(TokenType.EOF, start, "");
+            }
+            if (text.startsWith(INCLUDE, start)) {
+                position = start + INCLUDE.length();
+                return new Token(TokenType.PREPROCESSOR, start, INCLUDE);
+            }
+            if (text.charAt(start) == '"') {
+                int close = text.indexOf('"', start + 1);
+                int lineEnd = text.indexOf('\n', start);
+                position = close >= 0 && (lineEnd < 0 || close < lineEnd) ? close + 1
+                        : lineEnd < 0 ? text.length() : lineEnd;
+                return new Token(TokenType.INCLUDE_PATH, start, text.substring(start, position));
             }
             if (text.charAt(start) == ';') {
                 int end = text.indexOf('\n', start);

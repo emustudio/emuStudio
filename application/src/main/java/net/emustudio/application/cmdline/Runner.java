@@ -20,6 +20,7 @@ package net.emustudio.application.cmdline;
 
 import net.emustudio.application.Resources;
 import net.emustudio.application.annotations.AnnotationStore;
+import net.emustudio.application.compilation.ProgramLoaders;
 import net.emustudio.application.debugging.DebuggingImpl;
 import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.gui.ExtendedDialogs;
@@ -124,15 +125,19 @@ public class Runner implements Runnable {
             EmulationController controller = new EmulationController();
             AnnotationStore annotations = new AnnotationStore();
             DebuggingImpl debugging = new DebuggingImpl(annotations);
+            ProgramLoaders programLoaders = new ProgramLoaders(controller::setProgramStart);
             VirtualComputer computer;
             try {
-                computer = loadComputer(appConfig, computerConfig, dialogs, controller, annotations, debugging);
+                computer = loadComputer(
+                        appConfig, computerConfig, dialogs, controller, annotations, debugging, programLoaders
+                );
             } finally {
                 splash.dispose();
             }
 
             showMainWindow(
-                    computer, controller, annotations, debugging, appConfig, dialogs, Optional.ofNullable(inputFile)
+                    computer, controller, annotations, debugging, programLoaders, appConfig, dialogs,
+                    Optional.ofNullable(inputFile)
             );
         } catch (InvalidPluginException | PluginInitializationException e) {
             LOGGER.error("Could not open the computer", e);
