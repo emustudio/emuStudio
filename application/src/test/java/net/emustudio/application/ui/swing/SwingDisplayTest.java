@@ -333,9 +333,12 @@ public class SwingDisplayTest {
         assertEquals(3, closes.get());
         OnSwing.run(() -> assertFalse(shown.isDisplayable()));
 
-        first.show();
-        java.awt.Window reopened = await("Tape 1");
-        OnSwing.run(() -> assertEquals(alone, reopened.getSize()));
+        for (Window window : List.of(first, second)) {
+            window.show();
+            java.awt.Window reopened = await(window == first ? "Tape 1" : "Tape 2");
+            OnSwing.run(() -> assertEquals(alone, reopened.getSize()));
+            window.close();
+        }
     }
 
     @Test
