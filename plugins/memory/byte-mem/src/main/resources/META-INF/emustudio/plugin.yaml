@@ -1,0 +1,47 @@
+type: memory
+pluginClass: net.emustudio.plugins.memory.bytemem.MemoryImpl
+title: Byte memory
+version: "@project.version@"
+description: Operating memory of 64 kB for most 8-bit CPUs, with banks and ROM. One cell is a byte.
+documentationUrl: https://www.emustudio.net/documentation/user/altair8800/byte-mem
+copyright: © Copyright 2006-@today.year@, Peter Jakubčo
+
+provides:
+  - context: net.emustudio.emulib.plugin.memory.MemoryContext
+    cellType: java.lang.Byte
+  - context: net.emustudio.plugins.memory.bytemem.api.ByteMemoryContext
+    cellType: java.lang.Byte
+requires:
+  - context: net.emustudio.emulib.plugin.compiler.CompilerContext
+    optional: true
+
+settings:
+  - name: banks
+    label: Number of banks (1 - 256)
+    type: integer
+    default: 1
+  - name: common_boundary
+    label: Common boundary (first address shared by all banks)
+    type: integer
+    default: 0
+  - name: images
+    label: Images loaded at start
+    type: list
+    itemType: file
+    extensions: [hex, bin, com, out, rom]
+  - name: image_addresses
+    label: Addresses of binary images (in the order of images)
+    type: list
+    itemType: integer
+  - name: image_banks
+    label: Banks of images (in the order of images)
+    type: list
+    itemType: integer
+  - name: rom_starts
+    label: First addresses of ROM ranges
+    type: list
+    itemType: integer
+  - name: rom_ends
+    label: Last addresses of ROM ranges (in the order of first addresses)
+    type: list
+    itemType: integer

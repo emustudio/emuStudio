@@ -70,6 +70,7 @@ include ':plugins:compiler:as-ssem'
 include ':plugins:cpu:ssem-cpu'
 include ':plugins:memory:ssem-mem'
 include ':plugins:device:ssem-display'
+include ':plugins:memory:byte-mem'
 
 // Small plugins of each type, used by the application tests until the real plugins are back
 include ':test-plugins:compiler'
