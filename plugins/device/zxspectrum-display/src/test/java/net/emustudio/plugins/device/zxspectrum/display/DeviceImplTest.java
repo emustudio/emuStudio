@@ -260,8 +260,9 @@ public class DeviceImplTest {
         pixelScreen.keyListener.keyChanged(new KeyEvent(Key.of(Key.Code.S), 's', true));
         assertEquals((byte) 0xFC, (byte) port().read(0xFDFE));
 
-        windowClosed.getValue().run();
+        pixelScreen.keyListener.focusLost();
         assertEquals((byte) 0xFF, (byte) port().read(0xFDFE));
+        windowClosed.getValue().run();
         assertFalse(device.getScreen().isAttached());
 
         device.showGUI();

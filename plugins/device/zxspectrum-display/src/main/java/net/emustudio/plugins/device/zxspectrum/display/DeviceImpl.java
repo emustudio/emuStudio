@@ -190,11 +190,8 @@ public class DeviceImpl extends AbstractPlugin implements Device {
             pixelScreen = window.pixelScreen(current.getWidth(), current.getHeight())
                     .grow()
                     .tooltip(KEYS_HELP)
-                    .onKey(keyboard::keyChanged);
-            window.onKey(keyboard::keyChanged).onClose(() -> {
-                current.attach(null);
-                keyboard.releaseAll();
-            });
+                    .onKey(keyboard);
+            window.onKey(keyboard).onClose(() -> current.attach(null));
         }
         current.attach(pixelScreen);
         window.show();

@@ -177,12 +177,12 @@ public class KeyboardTest {
     }
 
     @Test
-    public void testReleaseAll() {
+    public void testLostFocusReleasesAllKeys() {
         press(Key.Code.SHIFT);
         press(Key.Code.Z, 'z');
         press(Key.Code.SEMICOLON, ';');
 
-        keyboard.releaseAll();
+        keyboard.focusLost();
 
         assertEquals(0xFF, keyboard.read(ALL));
         assertFalse(release(Key.Code.Z));

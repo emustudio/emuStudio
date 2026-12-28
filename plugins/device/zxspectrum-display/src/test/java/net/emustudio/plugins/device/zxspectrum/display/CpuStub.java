@@ -96,6 +96,11 @@ public class CpuStub implements ContextZ80 {
     }
 
     @Override
+    public void setTargetFrequencyKHz(double frequencyKHz) {
+        throw new AssertionError("The ULA does not change the frequency");
+    }
+
+    @Override
     public double getMeasuredFrequencyKHz() {
         return Double.NaN;
     }

@@ -20,6 +20,7 @@ package net.emustudio.plugins.device.zxspectrum.display;
 
 import net.emustudio.emulib.ui.Key;
 import net.emustudio.emulib.ui.KeyEvent;
+import net.emustudio.emulib.ui.KeyListener;
 import net.jcip.annotations.ThreadSafe;
 
 import java.util.EnumMap;
@@ -35,7 +36,7 @@ import java.util.Set;
  * matrix on another thread.
  */
 @ThreadSafe
-public class Keyboard {
+public class Keyboard implements KeyListener {
     public static final int HALF_ROWS = 8;
     public static final int KEYS_IN_HALF_ROW = 5;
 
@@ -115,6 +116,7 @@ public class Keyboard {
      * @param event key event
      * @return true if the key is used by the Spectrum
      */
+    @Override
     public boolean keyChanged(KeyEvent event) {
         Key.Code code = event.getKey().getCode();
         synchronized (this) {
@@ -153,7 +155,7 @@ public class Keyboard {
     /**
      * Releases all keys, e.g. when the window cannot get the releases any more.
      */
-    public void releaseAll() {
+    public void focusLost() {
         synchronized (this) {
             held.clear();
             heldSymbols.clear();
