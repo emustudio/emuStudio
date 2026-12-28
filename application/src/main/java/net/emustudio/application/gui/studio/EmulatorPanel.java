@@ -4,6 +4,7 @@ package net.emustudio.application.gui.studio;
 
 import com.formdev.flatlaf.util.UIScale;
 import net.emustudio.application.annotations.AnnotationStore;
+import net.emustudio.application.debugging.DebuggerState;
 import net.emustudio.application.debugging.DebuggingImpl;
 import net.emustudio.application.debugging.flow.ExecutedJumps;
 import net.emustudio.application.debugging.view.StatusView;
@@ -117,11 +118,12 @@ public class EmulatorPanel extends JPanel {
     private boolean listensToMemory;
 
     /**
-     * @param showSource shows a position in the source code
+     * @param debuggerState saved watches
+     * @param showSource    shows a position in the source code
      */
     public EmulatorPanel(VirtualComputer computer, Dialogs dialogs, GUI gui,
                          EmulationController controller, AnnotationStore annotations, DebuggingImpl debugging,
-                         AnnotationOwners owners, Consumer<SourceCodePosition> showSource) {
+                         DebuggerState debuggerState, AnnotationOwners owners, Consumer<SourceCodePosition> showSource) {
         super(new BorderLayout(0, UIScale.scale(GAP)));
         this.computer = computer;
         this.dialogs = dialogs;
@@ -158,7 +160,9 @@ public class EmulatorPanel extends JPanel {
                 DebugTable.SELECTED_LOCATION, e -> locationListener.accept((Integer) e.getNewValue())
         );
 
-        this.watches = new WatchesView(debugging, Runnable::run);
+        this.watches = new WatchesView(
+                debugging, Runnable::run, debuggerState.getWatches(), debuggerState::setWatches
+        );
         this.targetFrequency = (cpuContext == null) ? null : new TargetFrequency(cpu, cpuContext, dialogs);
         this.status = new StatusPanel(cpu != null, debugging.getStatusEntries(), createTargetFrequency());
         this.recordings = (cpuContext == null) ? null : new Recordings(

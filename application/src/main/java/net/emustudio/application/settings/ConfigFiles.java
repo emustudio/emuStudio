@@ -15,6 +15,7 @@ import java.util.stream.Stream;
 @NotThreadSafe
 public class ConfigFiles {
     private final static String DIR_CONFIG = "config";
+    private final static String DIR_DEBUGGER = "debugger";
     private final static String DIR_CPU = "cpu";
     private final static String DIR_COMPILER = "compiler";
     private final static String DIR_MEMORY = "memory";
@@ -126,11 +127,25 @@ public class ConfigFiles {
         for (int i = 2; Files.exists(configPath); i++) {
             configPath = configDir.resolve(toFileName(computerName, "-" + i));
         }
+        Files.deleteIfExists(getDebuggerStatePath(configPath)); // of a computer whose file was deleted by hand
         return ComputerConfig.create(computerName, configPath);
+    }
+
+    /**
+     * @param configuration configuration of a computer
+     * @return file with watches, breakpoints and annotations of the computer; it does not have to exist
+     */
+    public static Path getDebuggerStatePath(ComputerConfig configuration) {
+        return getDebuggerStatePath(configuration.getPath());
+    }
+
+    private static Path getDebuggerStatePath(Path configPath) {
+        return configPath.resolveSibling(DIR_DEBUGGER).resolve(configPath.getFileName());
     }
 
     public static void removeConfiguration(ComputerConfig configuration) throws IOException {
         Files.deleteIfExists(configuration.getPath());
+        Files.deleteIfExists(getDebuggerStatePath(configuration));
     }
 
     public static void renameConfiguration(ComputerConfig originalConfiguration, String newName) throws IOException {
@@ -141,6 +156,10 @@ public class ConfigFiles {
         }
         try (ComputerConfig newConfig = createConfiguration(originalPath.getParent(), newName)) {
             originalConfiguration.copyTo(newConfig);
+            Path debuggerState = getDebuggerStatePath(originalConfiguration);
+            if (Files.exists(debuggerState)) {
+                Files.move(debuggerState, getDebuggerStatePath(newConfig));
+            }
             originalConfiguration.close();
             removeConfiguration(originalConfiguration);
         }

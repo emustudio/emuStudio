@@ -4,6 +4,7 @@ package net.emustudio.application.gui.studio;
 
 import net.emustudio.application.annotations.AnnotationStore;
 import net.emustudio.application.compilation.ProgramLoaders;
+import net.emustudio.application.debugging.DebuggerState;
 import net.emustudio.application.debugging.DebuggingImpl;
 import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.gui.GuiAction;
@@ -38,6 +39,7 @@ public class StudioFrame extends JFrame {
 
     private final VirtualComputer computer;
     private final EmulationController emulationController;
+    private final DebuggerState debuggerState;
     private final AppSettings appSettings;
     private final Dialogs dialogs;
     private final GUI gui;
@@ -51,17 +53,19 @@ public class StudioFrame extends JFrame {
     private final JTabbedPane tabbedPane = new JTabbedPane();
 
     /**
-     * @param gui     windows of the application, e.g. the list of breakpoints
+     * @param debuggerState watches, breakpoints and annotations of the user; closed with the window
+     * @param gui           windows of the application, e.g. the list of breakpoints
      */
     public StudioFrame(VirtualComputer computer, EmulationController emulationController, AnnotationStore annotations,
-                       DebuggingImpl debugging, ProgramLoaders programLoaders, AppSettings appSettings,
-                       Dialogs dialogs, GUI gui, Optional<Path> fileName) {
+                       DebuggingImpl debugging, DebuggerState debuggerState, ProgramLoaders programLoaders,
+                       AppSettings appSettings, Dialogs dialogs, GUI gui, Optional<Path> fileName) {
         this.computerTitle = "emuStudio [" + computer.getComputerConfig().getName() + "]";
         this.computer = computer;
         this.emulationController = Objects.requireNonNull(emulationController);
         this.appSettings = Objects.requireNonNull(appSettings);
         this.dialogs = Objects.requireNonNull(dialogs);
         this.gui = Objects.requireNonNull(gui);
+        this.debuggerState = Objects.requireNonNull(debuggerState);
 
         AnnotationOwners owners = new AnnotationOwners(computer);
         this.editor = new TabbedEditor(dialogs, computer.getCompiler().orElse(null));
@@ -72,7 +76,7 @@ public class StudioFrame extends JFrame {
         }
 
         this.emulatorPanel = new EmulatorPanel(
-                computer, dialogs, gui, emulationController, annotations, debugging, owners,
+                computer, dialogs, gui, emulationController, annotations, debugging, debuggerState, owners,
                 this::showSource
         );
         this.editorPanel = new EditorPanel(dialogs, gui, editor, computer, programLoaders);
@@ -191,6 +195,7 @@ public class StudioFrame extends JFrame {
 
     private void exit() {
         if (editorPanel.confirmSave()) {
+            debuggerState.close();
             emulationController.close();
             computer.close();
             sourceNavigation.dispose();
