@@ -156,7 +156,7 @@ public class MemoryTableModel implements TableModel {
 
     @Override
     public int getRowCount() {
-        return MemoryContextImpl.SIZE / CELLS_IN_ROW;
+        return memory.getSize() / CELLS_IN_ROW;
     }
 
     @Override
@@ -171,13 +171,13 @@ public class MemoryTableModel implements TableModel {
 
     @Override
     public int getColumnLength(int column) {
-        return (column == COLUMN_ADDRESS) ? 6 : 2;
+        return (column == COLUMN_ADDRESS) ? memory.formatAddress(0).length() : 2;
     }
 
     @Override
     public String getText(int row, int column) {
         if (column == COLUMN_ADDRESS) {
-            return Numbers.formatHex(row * CELLS_IN_ROW, 16);
+            return memory.formatAddress(row * CELLS_IN_ROW);
         }
         byte value = getValue(address(row, column));
         return ascii ? Numbers.formatChar(value) : Numbers.formatHexDigits(value, 8);

@@ -1,0 +1,6 @@
+IBM PC/XT programming examples
+==============================
+
+Open `IBM PC/XT (5160)` with its firmware configured. Open `snake.asm` in the
+editor, compile it, and run the virtual computer. Focus the monitor and press
+Space to start. The source lists the game controls.

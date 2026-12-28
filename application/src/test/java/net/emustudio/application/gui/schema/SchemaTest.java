@@ -24,8 +24,7 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 import static net.emustudio.application.settings.PluginSettingsImplTest.DESCRIPTOR;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.*;
 
 public class SchemaTest {
     @Rule
@@ -99,6 +98,52 @@ public class SchemaTest {
             }
             return file.equals("cpu.jar") ? CPU : TAPE;
         });
+    }
+
+    @Test
+    public void testAddedCpuReplacesTheOldOneAndKeepsItsConnections() {
+        tapeComputer();
+        config.setConnections(List.of(PluginConnection.create("cpu", "in", false, List.of(), "input", "default")));
+        Schema schema = schema();
+
+        schema.addElement(PluginDescriptor.Type.CPU, new Point(100, 100), "new.jar", CPU);
+        schema.save();
+
+        PluginConfig cpu = config.getCPU().orElseThrow();
+        assertEquals("new.jar", cpu.getPluginFile());
+        assertEquals(1, config.getConnections().size());
+        assertEquals(cpu.getPluginId(), config.getConnections().get(0).getFromPluginId());
+        assertEquals("in", config.getConnections().get(0).getToPluginId());
+    }
+
+    @Test
+    public void testAddedDeviceKeepsTheOthers() {
+        tapeComputer();
+        Schema schema = schema();
+
+        schema.addElement(PluginDescriptor.Type.DEVICE, new Point(250, 200), "new.jar", TAPE);
+        schema.save();
+
+        assertEquals(
+                List.of("tape.jar", "tape.jar", "new.jar"),
+                config.getDevices().stream().map(PluginConfig::getPluginFile).collect(Collectors.toList())
+        );
+    }
+
+    @Test
+    public void testStraightSelectionSelectsTheLineItCrosses() {
+        config.setCPU(PluginConfig.create("cpu", PluginDescriptor.Type.CPU, "CPU", "cpu.jar", SchemaPoint.of(100, 100), Config.inMemory()));
+        config.setDevices(List.of(PluginConfig.create(
+                "in", PluginDescriptor.Type.DEVICE, "In", "tape.jar", SchemaPoint.of(500, 100), Config.inMemory()
+        )));
+        config.setConnections(List.of(PluginConnection.create("cpu", "in", false, List.of())));
+        Schema schema = schema();
+        ConnectionLine line = schema.getConnectionLines().get(0);
+
+        schema.select(300, 50, 0, 100);
+        assertTrue(line.isSelected());
+        schema.select(300, 50, 0, 40);
+        assertFalse(line.isSelected());
     }
 
     @Test

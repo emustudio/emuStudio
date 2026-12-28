@@ -30,13 +30,18 @@ import java.util.List;
 public class DeviceImpl extends AbstractPlugin implements Device {
     public static final String MODEL = "model";
     public static final String ROMS = "roms";
+    public static final String TIMING = "timing";
+    private static final String TIMING_BY_MODEL = "model";
+    private static final String TIMING_LATE = "late";
 
     private final ZxSpectrumBusImpl bus;
 
     public DeviceImpl(long pluginId, ApplicationApi applicationApi, PluginSettings settings) {
         super(pluginId, applicationApi, settings);
+        ModelProfile model = settings.getString(MODEL).map(ModelProfile::valueOf).orElse(ModelProfile.ZX_SPECTRUM_48K);
+        String timing = settings.getString(TIMING).orElse(TIMING_BY_MODEL);
         bus = new ZxSpectrumBusImpl(
-                settings.getString(MODEL).map(ModelProfile::valueOf).orElse(ModelProfile.ZX_SPECTRUM_48K));
+                model, timing.equals(TIMING_BY_MODEL) ? model.hasLateTiming() : timing.equals(TIMING_LATE));
 
         ContextPool contextPool = applicationApi.getContextPool();
         contextPool.register(ZxSpectrumBus.class, bus);
@@ -57,9 +62,14 @@ public class DeviceImpl extends AbstractPlugin implements Device {
         }
         List<byte[]> roms = new ArrayList<>();
         for (Path file : settings.getList(ROMS, Path.class).orElse(List.of())) {
-            roms.add(readRom(file));
+            roms.add(readRom(inMedia(file)));
         }
         bus.initialize(contextPool.getOrThrow(ContextZ80.class), memory, roms);
+    }
+
+    // A relative path starts in directory "media" of the emuStudio installation
+    private static Path inMedia(Path path) {
+        return Path.of(System.getProperty("emustudio.home", ""), "media").resolve(path);
     }
 
     private static byte[] readRom(Path file) throws PluginInitializationException {

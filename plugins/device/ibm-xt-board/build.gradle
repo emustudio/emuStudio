@@ -1,0 +1,24 @@
+/* SPDX-FileCopyrightText: 2006-2026 Peter Jakubčo
+   SPDX-License-Identifier: GPL-3.0-or-later */
+// The root build.gradle configures all bundled plugins
+dependencies {
+  compileOnly project(':plugins:cpu:8086-cpu')
+  compileOnly project(':plugins:device:i8087-coprocessor')
+  compileOnly project(':plugins:device:pc-pic')
+  compileOnly project(':plugins:device:pc-pit')
+  compileOnly project(':plugins:device:pc-dma')
+  compileOnly project(':plugins:device:pc-floppy')
+  compileOnly project(':plugins:device:pc-disk')
+  compileOnly project(':plugins:device:pc-video')
+  compileOnly project(':plugins:device:pc-speaker')
+
+  testImplementation project(':plugins:cpu:8086-cpu')
+  testImplementation project(':plugins:device:i8087-coprocessor')
+  testImplementation project(':plugins:device:pc-pic')
+  testImplementation project(':plugins:device:pc-pit')
+  testImplementation project(':plugins:device:pc-dma')
+  testImplementation project(':plugins:device:pc-floppy')
+  testImplementation project(':plugins:device:pc-disk')
+  testImplementation project(':plugins:device:pc-video')
+  testImplementation project(':plugins:device:pc-speaker')
+}

@@ -8,6 +8,9 @@ It is part of [emuStudio](https://www.emustudio.net/).
   reads at that moment (floating bus).
 - Several devices can share a port. It has built-in joystick ports of the model: Kempston, or two ports of
   Didaktik Gama. The joystick is controlled in the window of `zxspectrum-ula`.
+- The ROM of a disk interface can replace the ROM of the computer (`zxspectrum-beta128`).
+- Other devices which can be connected: `kempston-joystick`, `audio-ay3_8910-chip`, `audiotape-player`,
+  `zxspectrum-beta128` and `zxspectrum-plus3-disk`.
 - A tape player plays to the EAR input by writing 0 or 1 to the bus as to a device.
 
 ## Connections
@@ -19,8 +22,11 @@ memory, and other devices to the bus. The CPU must be `z80-cpu`, because the bus
 ## Settings
 
 - `model`: model of the computer.
-- `roms`: ROM files of 16384 bytes, in the order of pages. Models with one ROM can load it to the memory instead; then
-  programs can overwrite it. Other models need all of them.
+- `roms`: ROM files of 16384 bytes, in the order of pages. Relative paths start in `media/` of the emuStudio
+  installation. Models with one ROM can load it to the memory instead; then programs can overwrite it. Other models need
+  all of them.
+- `timing`: `early`, `late` or `model` (default). With the late timing, the ULA reads the screen one cycle later against
+  the interrupt, and the interrupt lasts one cycle longer. `model` means late for the 128K and +2, and early for others.
 
 | `model`                                                                                                          | ROMs | RAM    | kHz    |
 |------------------------------------------------------------------------------------------------------------------|------|--------|--------|
@@ -48,8 +54,11 @@ On the 128K and +2, reading port `7FFDh` changes the paging, as the real hardwar
 
 Test programs of ZX Spectrum were used to check the timing. Known differences:
 
-- Some real computers have "late" timing: contention starts one T-state later. The bus has always the "early" one. The
-  128K version of *ZX Spectrum Timing Tests* expects the late one, so 5 of its tests fail; the 48K version accepts both.
+- Real computers have either "early" or "late" timing; see the setting `timing`. The 128K version of *ZX Spectrum
+  Timing Tests* passes only with the late one. The 48K version passes with the early one; with the late one, 4 of its 71
+  results differ from the values of a real computer (tests 7, 12, 27 and 34). There the interrupt starts exactly when an
+  instruction ends. The emulator always accepts it; the real late 48K seems to accept it only if the instruction ended
+  with an opcode fetch of 4 cycles.
 - On photos of real computers, snow does not appear in the last two columns of the screen; here it does.
 - Snow does not change what a program reads from the floating bus.
 - The floating bus of Amstrad models is not emulated.

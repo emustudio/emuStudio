@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.memory.bytemem;
 
+import net.emustudio.emulib.number.Numbers;
 import net.emustudio.emulib.plugin.memory.AbstractMemoryContext;
 import net.emustudio.plugins.memory.bytemem.api.AddressRange;
 import net.emustudio.plugins.memory.bytemem.api.ByteMemoryContext;
@@ -19,34 +20,52 @@ import java.util.List;
  */
 @ThreadSafe
 public class MemoryContextImpl extends AbstractMemoryContext<Byte> implements ByteMemoryContext {
-    public static final int SIZE = 0x10000;
+    public static final int DEFAULT_SIZE = 0x10000;
     public static final int MAX_BANKS = 256;
 
+    private final int size;
     private final int boundary;
     private final byte[][] banks;
     private final byte[] common;
-    private final long[] rom = new long[SIZE / 64];
+    private final long[] rom;
 
     private volatile byte[] selected;
     private volatile int selectedBank;
 
     /**
-     * Creates the memory.
+     * Creates a memory of 64 kB.
      *
      * @param banksCount     number of banks (1 - 256)
      * @param commonBoundary first address common to all banks (0 - 65536)
      * @throws IllegalArgumentException if a parameter is out of range
      */
     public MemoryContextImpl(int banksCount, int commonBoundary) {
+        this(DEFAULT_SIZE, banksCount, commonBoundary);
+    }
+
+    /**
+     * Creates the memory.
+     *
+     * @param size           number of addresses, a power of 2 from 65536
+     * @param banksCount     number of banks (1 - 256)
+     * @param commonBoundary first address common to all banks (0 - size)
+     * @throws IllegalArgumentException if a parameter is out of range
+     */
+    public MemoryContextImpl(int size, int banksCount, int commonBoundary) {
+        if (size < DEFAULT_SIZE || Integer.bitCount(size) != 1) {
+            throw new IllegalArgumentException("Size must be a power of 2 from " + DEFAULT_SIZE + ", but it is " + size);
+        }
         if (banksCount < 1 || banksCount > MAX_BANKS) {
             throw new IllegalArgumentException("Number of banks must be from 1 to " + MAX_BANKS + ", but it is " + banksCount);
         }
-        if (commonBoundary < 0 || commonBoundary > SIZE) {
-            throw new IllegalArgumentException("Common boundary must be from 0 to " + SIZE + ", but it is " + commonBoundary);
+        if (commonBoundary < 0 || commonBoundary > size) {
+            throw new IllegalArgumentException("Common boundary must be from 0 to " + size + ", but it is " + commonBoundary);
         }
+        this.size = size;
+        this.rom = new long[size / 64];
         this.boundary = commonBoundary;
         this.banks = new byte[banksCount][];
-        this.banks[0] = new byte[SIZE];
+        this.banks[0] = new byte[size];
         for (int bank = 1; bank < banksCount; bank++) {
             this.banks[bank] = new byte[commonBoundary];
         }
@@ -124,7 +143,7 @@ public class MemoryContextImpl extends AbstractMemoryContext<Byte> implements By
 
     @Override
     public int getSize() {
-        return SIZE;
+        return size;
     }
 
     @Override
@@ -170,7 +189,7 @@ public class MemoryContextImpl extends AbstractMemoryContext<Byte> implements By
     public List<AddressRange> getReadOnlyRanges() {
         List<AddressRange> ranges = new ArrayList<>();
         int from = -1;
-        for (int address = 0; address < SIZE; address++) {
+        for (int address = 0; address < size; address++) {
             boolean readOnly = isRom(address);
             if (readOnly && from < 0) {
                 from = address;
@@ -180,7 +199,7 @@ public class MemoryContextImpl extends AbstractMemoryContext<Byte> implements By
             }
         }
         if (from >= 0) {
-            ranges.add(new AddressRange(from, SIZE - 1));
+            ranges.add(new AddressRange(from, size - 1));
         }
         return ranges;
     }
@@ -193,7 +212,7 @@ public class MemoryContextImpl extends AbstractMemoryContext<Byte> implements By
 
     @Override
     public void notifyRawChange(int from, int to) {
-        if (from < 0 || to < from || to >= SIZE) {
+        if (from < 0 || to < from || to >= size) {
             throw new IndexOutOfBoundsException("Range " + from + " - " + to + " is out of the memory");
         }
         notifyMemoryChanged(from, to);
@@ -256,7 +275,7 @@ public class MemoryContextImpl extends AbstractMemoryContext<Byte> implements By
                 }
             }
         }
-        notifyMemoryChanged(0, SIZE - 1);
+        notifyMemoryChanged(0, size - 1);
     }
 
     /**
@@ -267,7 +286,7 @@ public class MemoryContextImpl extends AbstractMemoryContext<Byte> implements By
      * @throws IndexOutOfBoundsException if the range is out of the memory
      */
     public synchronized void setReadOnly(AddressRange range, boolean readOnly) {
-        if (range.getTo() >= SIZE) {
+        if (range.getTo() >= size) {
             throw new IndexOutOfBoundsException("Range " + range + " is out of the memory");
         }
         for (int address = range.getFrom(); address <= range.getTo(); address++) {
@@ -277,6 +296,23 @@ public class MemoryContextImpl extends AbstractMemoryContext<Byte> implements By
                 rom[address >>> 6] &= ~(1L << address);
             }
         }
+    }
+
+    /**
+     * @return number of bits of an address
+     */
+    public int getAddressBits() {
+        return Integer.numberOfTrailingZeros(size);
+    }
+
+    /**
+     * Formats an address as a hexadecimal number.
+     *
+     * @param address address
+     * @return for example {@code 0x0100}; all addresses of the memory have the same length
+     */
+    public String formatAddress(int address) {
+        return Numbers.formatHex(address, getAddressBits());
     }
 
     private boolean isRom(int address) {
@@ -289,10 +325,10 @@ public class MemoryContextImpl extends AbstractMemoryContext<Byte> implements By
         }
     }
 
-    private static void checkRange(int address, int count) {
-        if (address < 0 || count < 0 || address > SIZE - count) {
+    private void checkRange(int address, int count) {
+        if (address < 0 || count < 0 || address > size - count) {
             throw new IndexOutOfBoundsException("Addresses " + address + ".." + (address + count - 1)
-                    + " are out of the memory (0 - " + (SIZE - 1) + ")");
+                    + " are out of the memory (0 - " + (size - 1) + ")");
         }
     }
 }

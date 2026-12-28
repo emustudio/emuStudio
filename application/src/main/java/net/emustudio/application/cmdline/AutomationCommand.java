@@ -27,6 +27,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import picocli.CommandLine;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
 
@@ -47,6 +48,15 @@ public class AutomationCommand implements Runnable {
 
     @CommandLine.Option(names = {"-p", "--program-location"}, description = "address where the CPU starts", paramLabel = "ADDRESS")
     private String programLocation;
+
+    @CommandLine.Option(names = "--format", paramLabel = "FORMAT",
+            description = "output file format of the compiler, given by its extension, e.g. hex or bin")
+    private String outputFormat;
+
+    @CommandLine.Option(names = "--set", paramLabel = "TARGET.KEY=VALUE",
+            description = "plugin setting for this run only (repeatable). TARGET is compiler, cpu, memory or "
+                    + "device:<index, name or ID>; VALUE is a TOML literal")
+    private List<String> settings = List.of();
 
     @Override
     public void run() {
@@ -76,7 +86,7 @@ public class AutomationCommand implements Runnable {
                 System.exit(1);
             }
 
-            ComputerConfig computerConfig = computerConfigOpt.get();
+            ComputerConfig computerConfig = SettingOverrides.apply(computerConfigOpt.get(), settings);
 
             Optional<LoadingDialog> splash = runMode.isGui() ? Optional.of(showSplashScreen(gui)) : Optional.empty();
 
@@ -100,7 +110,7 @@ public class AutomationCommand implements Runnable {
             try {
                 Automation automation = new Automation(
                         computer, controller, programLoaders, runner.inputFile, runMode, gui, dialogs, waitForFinishMillis,
-                        programLocation
+                        programLocation, outputFormat
                 );
                 automation.run();
                 successful = automation.isSuccessful();

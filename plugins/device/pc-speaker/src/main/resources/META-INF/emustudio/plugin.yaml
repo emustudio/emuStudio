@@ -1,0 +1,19 @@
+type: device
+pluginClass: net.emustudio.plugins.device.pcspeaker.DeviceImpl
+title: PC speaker
+version: "@project.version@"
+description: Speaker of IBM PC compatible computers. It plays the sound through the host audio.
+documentationUrl: https://www.emustudio.net/documentation/user/ibmpcxt/pc-speaker
+copyright: © Copyright 2006-@today.year@, Peter Jakubčo
+category: sound
+
+provides:
+  - context: net.emustudio.plugins.device.pcspeaker.api.SpeakerContext
+    label: Speaker
+requires: []
+
+settings:
+  - name: volume
+    label: Volume (0 - 100 %)
+    type: integer
+    default: 100

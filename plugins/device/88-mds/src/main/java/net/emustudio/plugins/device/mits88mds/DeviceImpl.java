@@ -54,9 +54,14 @@ public class DeviceImpl extends AbstractPlugin implements Device {
         attachedPorts.add(port);
     }
 
+    // A relative path starts in directory "media" of the emuStudio installation
+    private static Path inMedia(Path path) {
+        return Path.of(System.getProperty("emustudio.home", ""), "media").resolve(path);
+    }
+
     private void mountImages() {
         for (int drive = 0; drive < MdsController.DRIVE_COUNT; drive++) {
-            Optional<Path> image = mdsSettings.getImage(drive);
+            Optional<Path> image = mdsSettings.getImage(drive).map(DeviceImpl::inMedia);
             if (image.isPresent()) {
                 try {
                     controller.attach(drive, image.get());

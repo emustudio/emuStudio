@@ -2,9 +2,9 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.dialogs;
 
-import net.emustudio.application.gui.schema.Schema;
 import net.emustudio.application.gui.schema.ConnectionLine;
 import net.emustudio.application.gui.schema.Element;
+import net.emustudio.application.gui.schema.Schema;
 import net.emustudio.application.gui.settings.SettingsTable;
 import net.emustudio.application.settings.PluginSettingsImpl;
 import net.emustudio.emulib.plugin.PluginDescriptor;

@@ -2,23 +2,26 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.asZ80.ast.pseudo;
 
-import net.emustudio.plugins.compiler.asZ80.ParsingUtils;
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.plugins.compiler.asZ80.ast.Node;
 import net.emustudio.plugins.compiler.asZ80.visitors.NodeVisitor;
 import org.antlr.v4.runtime.Token;
 
+import java.nio.file.Path;
 import java.util.Objects;
 
 public class PseudoInclude extends Node {
     public final String filename;
 
-    public PseudoInclude(int line, int column, String fileName) {
-        super(line, column);
+    public PseudoInclude(SourceCodePosition position, String fileName) {
+        super(position);
         this.filename = Objects.requireNonNull(fileName);
     }
 
-    public PseudoInclude(Token fileName) {
-        this(fileName.getLine(), fileName.getCharPositionInLine(), ParsingUtils.parseLitString(fileName));
+    public PseudoInclude(Path srcFileName, Token fileName) {
+        super(positionFromToken(srcFileName, fileName));
+        String text = fileName.getText();
+        this.filename = text.substring(1, text.length() - 1);
     }
 
     @Override
@@ -33,7 +36,7 @@ public class PseudoInclude extends Node {
 
     @Override
     protected Node mkCopy() {
-        return new PseudoInclude(line, column, filename);
+        return new PseudoInclude(position, filename);
     }
 
     @Override

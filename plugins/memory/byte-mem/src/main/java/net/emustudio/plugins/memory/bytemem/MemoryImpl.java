@@ -25,9 +25,10 @@ import java.nio.file.Path;
 import java.util.List;
 
 /**
- * Byte memory of 64 kB, with banks and ROM.
+ * Byte memory of 64 kB or 1 MB, with banks and ROM.
  */
 public class MemoryImpl extends AbstractPlugin implements Memory {
+    public static final String SETTING_SIZE = "size_kb";
     public static final String SETTING_BANKS = "banks";
     public static final String SETTING_COMMON_BOUNDARY = "common_boundary";
     public static final String SETTING_IMAGES = "images";
@@ -43,11 +44,12 @@ public class MemoryImpl extends AbstractPlugin implements Memory {
     public MemoryImpl(long pluginId, ApplicationApi applicationApi, PluginSettings settings) {
         super(pluginId, applicationApi, settings);
         this.context = new MemoryContextImpl(
+                settings.getInt(SETTING_SIZE).orElse(MemoryContextImpl.DEFAULT_SIZE / 1024) * 1024,
                 settings.getInt(SETTING_BANKS).orElse(1),
                 settings.getInt(SETTING_COMMON_BOUNDARY).orElse(0)
         );
         this.image = new MemoryImage(context);
-        for (AddressRange range : readRomRanges(settings)) {
+        for (AddressRange range : readRomRanges()) {
             context.setReadOnly(range, true);
         }
         applicationApi.getContextPool().register(MemoryContext.class, context);
@@ -64,7 +66,7 @@ public class MemoryImpl extends AbstractPlugin implements Memory {
         debugging.register(Symbol.value("bank", "Selected bank of the memory", ValueType.number(8),
                 context::getSelectedBank));
         debugging.register(Symbol.function("mem", "Byte of the memory at an address", ValueType.number(8),
-                List.of(ValueType.number(16)), arguments -> context.peek((int) arguments.number(0)) & 0xFF));
+                List.of(ValueType.number(context.getAddressBits())), arguments -> context.peek((int) arguments.number(0)) & 0xFF));
 
         loadImages();
     }
@@ -105,10 +107,10 @@ public class MemoryImpl extends AbstractPlugin implements Memory {
                     + SETTING_IMAGE_BANKS + " must not have more items than " + SETTING_IMAGES);
         }
         for (int i = 0; i < images.size(); i++) {
-            Path file = images.get(i);
+            Path file = inMedia(images.get(i));
             long address = (i < addresses.size()) ? addresses.get(i) : 0;
             long bank = (i < banks.size()) ? banks.get(i) : 0;
-            if (address < 0 || address >= MemoryContextImpl.SIZE) {
+            if (address < 0 || address >= context.getSize()) {
                 throw new PluginInitializationException("Cannot load image " + file + ": address "
                         + Numbers.formatHex(address, 32) + " is out of the memory");
             }
@@ -120,7 +122,12 @@ public class MemoryImpl extends AbstractPlugin implements Memory {
         }
     }
 
-    private static List<AddressRange> readRomRanges(PluginSettings settings) {
+    // A relative path starts in directory "media" of the emuStudio installation
+    private static Path inMedia(Path path) {
+        return Path.of(System.getProperty("emustudio.home", ""), "media").resolve(path);
+    }
+
+    private List<AddressRange> readRomRanges() {
         List<Long> starts = settings.getList(SETTING_ROM_STARTS, Long.class).orElse(List.of());
         List<Long> ends = settings.getList(SETTING_ROM_ENDS, Long.class).orElse(List.of());
         if (starts.size() != ends.size()) {
@@ -131,9 +138,10 @@ public class MemoryImpl extends AbstractPlugin implements Memory {
         for (int i = 0; i < ranges.length; i++) {
             long start = starts.get(i);
             long end = ends.get(i);
-            if (start < 0 || end >= MemoryContextImpl.SIZE || start > end) {
+            if (start < 0 || end >= context.getSize() || start > end) {
                 throw new IllegalArgumentException("ROM range " + Numbers.formatHex(start, 32) + " - "
-                        + Numbers.formatHex(end, 32) + " is not valid; addresses must be from 0x0000 to 0xFFFF");
+                        + Numbers.formatHex(end, 32) + " is not valid; addresses must be from "
+                        + context.formatAddress(0) + " to " + context.formatAddress(context.getSize() - 1));
             }
             ranges[i] = new AddressRange((int) start, (int) end);
         }
@@ -145,7 +153,7 @@ public class MemoryImpl extends AbstractPlugin implements Memory {
         @Override
         public boolean canLoad(CompiledProgram<ByteCode> program) {
             Object payload = program.getPayload();
-            return (payload instanceof ByteCode) && MemoryImage.fits((ByteCode) payload);
+            return (payload instanceof ByteCode) && image.fits((ByteCode) payload);
         }
 
         @Override

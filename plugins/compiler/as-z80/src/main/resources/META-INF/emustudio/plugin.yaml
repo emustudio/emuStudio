@@ -8,3 +8,49 @@ copyright: © Copyright 2006-@today.year@, Peter Jakubčo
 
 provides:
   - context: net.emustudio.emulib.plugin.compiler.CompilerContext
+
+settings:
+  - name: tape_name
+    label: Program name in TAP/TZX files (empty = name of the output file)
+    type: string
+    default: ""
+  - name: tzx_turbo
+    label: Use custom TZX timing (turbo blocks)
+    type: boolean
+    default: false
+  - name: tzx_pause_ms
+    label: Pause after a TZX block (ms)
+    type: integer
+    default: 1000
+  - name: tzx_pilot_pulse
+    label: TZX pilot pulse length (T-states)
+    type: integer
+    default: 2168
+  - name: tzx_pilot_pulses
+    label: TZX number of pilot pulses
+    type: integer
+    default: 3223
+  - name: tzx_sync1_pulse
+    label: TZX first sync pulse length (T-states)
+    type: integer
+    default: 667
+  - name: tzx_sync2_pulse
+    label: TZX second sync pulse length (T-states)
+    type: integer
+    default: 735
+  - name: tzx_zero_pulse
+    label: TZX zero bit pulse length (T-states)
+    type: integer
+    default: 855
+  - name: tzx_one_pulse
+    label: TZX one bit pulse length (T-states)
+    type: integer
+    default: 1710
+  - name: tzx_tone_pulse
+    label: TZX leading tone pulse length (T-states)
+    type: integer
+    default: 2168
+  - name: tzx_tone_pulses
+    label: TZX number of leading tone pulses (0 = no tone)
+    type: integer
+    default: 0

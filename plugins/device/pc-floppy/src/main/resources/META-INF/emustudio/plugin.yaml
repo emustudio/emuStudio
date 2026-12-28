@@ -1,0 +1,64 @@
+type: device
+pluginClass: net.emustudio.plugins.device.pcfloppy.DeviceImpl
+title: PC floppy drives
+version: "@project.version@"
+description: Floppy disk controller NEC uPD765 with four drives for IBM PC compatible computers.
+documentationUrl: https://www.emustudio.net/documentation/user/ibmpcxt/pc-floppy
+copyright: © Copyright 2006-@today.year@, Peter Jakubčo
+category: storage
+
+provides:
+  - context: net.emustudio.plugins.device.pcfloppy.api.FloppyContext
+    label: Floppy disk controller
+requires:
+  - context: net.emustudio.plugins.device.pcdma.api.DmaContext
+    label: DMA controller
+  - context: net.emustudio.plugins.device.pcpic.api.PicContext
+    label: Interrupt controller
+  - context: net.emustudio.emulib.plugin.memory.MemoryContext
+    cellType: java.lang.Byte
+    label: Memory
+
+settings:
+  - name: image_a
+    label: Disk image of drive A mounted at start
+    type: file
+    extensions: [img, dsk, bin, ima, raw]
+  - name: read_only_a
+    label: Drive A is write-protected
+    type: boolean
+    default: true
+  - name: image_b
+    label: Disk image of drive B mounted at start
+    type: file
+    extensions: [img, dsk, bin, ima, raw]
+  - name: read_only_b
+    label: Drive B is write-protected
+    type: boolean
+    default: true
+  - name: image_c
+    label: Disk image of drive C mounted at start
+    type: file
+    extensions: [img, dsk, bin, ima, raw]
+  - name: read_only_c
+    label: Drive C is write-protected
+    type: boolean
+    default: true
+  - name: image_d
+    label: Disk image of drive D mounted at start
+    type: file
+    extensions: [img, dsk, bin, ima, raw]
+  - name: read_only_d
+    label: Drive D is write-protected
+    type: boolean
+    default: true
+  - name: irq
+    label: Interrupt request line
+    type: integer
+    choices: [0, 1, 2, 3, 4, 5, 6, 7]
+    default: 6
+  - name: dma_channel
+    label: DMA channel
+    type: integer
+    choices: [0, 1, 2, 3]
+    default: 2

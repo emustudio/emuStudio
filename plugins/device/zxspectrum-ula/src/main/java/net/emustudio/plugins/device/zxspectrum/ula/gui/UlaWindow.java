@@ -40,10 +40,12 @@ public class UlaWindow {
     private final Screen screen;
     private final Keyboard keyboard;
     private final Joystick joystick;
+    private final KeyListener joystickInterface; // null if there is none
     private final VideoRecorder recorder;
     private final Window window;
     private final PixelScreen pixelScreen;
     private final Toggle record;
+    private boolean joystickInterfaceUsed;
     private int transparency;
     private KeyboardOverlay overlay; // null if it is hidden
 
@@ -55,19 +57,21 @@ public class UlaWindow {
      * @param profile              model of the computer
      * @param screen               picture
      * @param keyboard             keyboard
-     * @param joystick             joystick
+     * @param joystick             joystick in a built-in port
+     * @param joystickInterface    keys of the joystick in another device, or null
      * @param beeper               speaker
      * @param recorder             video recorder
      * @param transparency         transparency of the keyboard overlay, one of {@link KeyboardOverlay#TRANSPARENCIES}
      * @param onTransparencyChange called when the user selects another transparency
      */
     public UlaWindow(String title, ApplicationApi applicationApi, ModelProfile profile, Screen screen,
-                     Keyboard keyboard, Joystick joystick, Beeper beeper, VideoRecorder recorder, int transparency,
-                     IntConsumer onTransparencyChange) {
+                     Keyboard keyboard, Joystick joystick, KeyListener joystickInterface, Beeper beeper,
+                     VideoRecorder recorder, int transparency, IntConsumer onTransparencyChange) {
         this.applicationApi = Objects.requireNonNull(applicationApi);
         this.screen = Objects.requireNonNull(screen);
         this.keyboard = Objects.requireNonNull(keyboard);
         this.joystick = Objects.requireNonNull(joystick);
+        this.joystickInterface = joystickInterface;
         this.recorder = Objects.requireNonNull(recorder);
         this.transparency = transparency;
         this.window = applicationApi.getGUI().window(title + " - " + profile.displayName);
@@ -101,6 +105,11 @@ public class UlaWindow {
                     .select(Joystick.NOT_CONNECTED)
                     .tooltip("Control the keyboard or a joystick by arrows and Space")
                     .onChange(this::connectJoystick);
+        }
+        if (joystickInterface != null) {
+            toolbar.toggle("Joystick keys")
+                    .tooltip("Control the joystick of the connected device by the keys from its settings")
+                    .onChange(this::useJoystickInterface);
         }
 
         KeyListener keys = new Keys();
@@ -143,6 +152,13 @@ public class UlaWindow {
     private void connectJoystick(int port) {
         keyboard.focusLost();
         joystick.connect(port);
+        pixelScreen.focus();
+    }
+
+    private void useJoystickInterface(boolean on) {
+        keyboard.focusLost();
+        joystickInterface.focusLost();
+        joystickInterfaceUsed = on;
         pixelScreen.focus();
     }
 
@@ -193,13 +209,18 @@ public class UlaWindow {
     private class Keys implements KeyListener {
         @Override
         public boolean keyChanged(KeyEvent event) {
-            boolean used = joystick.keyChanged(event) || keyboard.keyChanged(event);
+            boolean used = joystickInterfaceUsed && joystickInterface.keyChanged(event)
+                    || joystick.keyChanged(event)
+                    || keyboard.keyChanged(event);
             updateLabels();
             return used;
         }
 
         @Override
         public void focusLost() {
+            if (joystickInterface != null) {
+                joystickInterface.focusLost();
+            }
             joystick.focusLost();
             keyboard.focusLost();
             updateLabels();

@@ -160,7 +160,7 @@ public final class ViewComputerDialog {
         save.addActionListener(e -> schema.saveSchemaImage());
         JToolBar toolbar = DialogParts.toolbar(SwingConstants.VERTICAL);
         toolbar.add(save);
-        return createTab(toolbar, schema);
+        return createTab(toolbar, DialogParts.schemaView(schema));
     }
 
     private static JComponent createTab(JToolBar toolbar, JComponent content) {

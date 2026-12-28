@@ -28,9 +28,11 @@ final class AddressDialog {
     private static final String ADDRESS_HELP = "For example 0x100 or 256";
 
     private final GUI gui;
+    private final MemoryContextImpl memory;
 
-    AddressDialog(GUI gui) {
+    AddressDialog(GUI gui, MemoryContextImpl memory) {
         this.gui = Objects.requireNonNull(gui);
+        this.memory = Objects.requireNonNull(memory);
     }
 
     /**
@@ -86,19 +88,20 @@ final class AddressDialog {
                 (address == null) ? 0 : parseAddress(address.getText())));
     }
 
-    static int parseAddress(String text) {
+    int parseAddress(String text) {
         try {
             int address = Numbers.parseInt(text.trim());
-            if (address >= 0 && address < MemoryContextImpl.SIZE) {
+            if (address >= 0 && address < memory.getSize()) {
                 return address;
             }
         } catch (NumberFormatException ignored) {
             // the message below explains it better
         }
-        throw new IllegalArgumentException("Address must be from 0x0000 to 0xFFFF");
+        throw new IllegalArgumentException("Address must be from " + memory.formatAddress(0) + " to "
+                + memory.formatAddress(memory.getSize() - 1));
     }
 
-    static AddressRange parseRange(String from, String to) {
+    AddressRange parseRange(String from, String to) {
         int first = parseAddress(from);
         int last = parseAddress(to);
         if (first > last) {
@@ -107,8 +110,8 @@ final class AddressDialog {
         return new AddressRange(first, last);
     }
 
-    private static TextField addressField(Window window, String label, int initial) {
-        return window.textField(label).length(ADDRESS_LENGTH).text(Numbers.formatHex(initial, 16)).tooltip(ADDRESS_HELP);
+    private TextField addressField(Window window, String label, int initial) {
+        return window.textField(label).length(ADDRESS_LENGTH).text(memory.formatAddress(initial)).tooltip(ADDRESS_HELP);
     }
 
     private static <T> Optional<T> ask(Window window, String confirm, Supplier<T> parser) {

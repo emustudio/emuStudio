@@ -1,0 +1,38 @@
+type: device
+pluginClass: net.emustudio.plugins.device.pcparallel.DeviceImpl
+title: PC parallel printer
+version: "@project.version@"
+description: Up to three parallel ports with printers for IBM PC compatible computers.
+documentationUrl: https://www.emustudio.net/documentation/user/ibmpcxt/pc-parallel
+copyright: © Copyright 2006-@today.year@, Peter Jakubčo
+category: communication
+
+provides: []
+requires:
+  - context: net.emustudio.plugins.device.ibmxt.api.XtExpansionContext
+    label: System board
+  - context: net.emustudio.plugins.device.pcpic.api.PicContext
+    label: Interrupt controller
+
+settings:
+  - name: enabled_3bc
+    label: Printer port 3BCh (LPT1 of the monochrome card) is installed
+    type: boolean
+    default: true
+  - name: output_file_3bc
+    label: File for bytes printed to port 3BCh (they are appended)
+    type: file
+  - name: enabled_378
+    label: Printer port 378h is installed
+    type: boolean
+    default: true
+  - name: output_file_378
+    label: File for bytes printed to port 378h (they are appended)
+    type: file
+  - name: enabled_278
+    label: Printer port 278h is installed
+    type: boolean
+    default: true
+  - name: output_file_278
+    label: File for bytes printed to port 278h (they are appended)
+    type: file

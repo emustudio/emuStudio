@@ -52,3 +52,8 @@ settings:
     type: list
     itemType: file
     extensions: [rom, bin]
+  - name: timing
+    label: Timing of the ULA (late - it reads the screen one cycle later)
+    type: string
+    choices: [model, early, late]
+    default: model

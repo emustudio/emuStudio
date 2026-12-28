@@ -1,0 +1,13 @@
+type: device
+pluginClass: net.emustudio.plugins.device.pcpit.DeviceImpl
+title: 8253 PIT
+version: "@project.version@"
+description: Programmable interval timer Intel 8253 with three channels.
+documentationUrl: https://www.emustudio.net/documentation/user/ibmpcxt/pc-pit
+copyright: © Copyright 2006-@today.year@, Peter Jakubčo
+category: other
+
+provides:
+  - context: net.emustudio.plugins.device.pcpit.api.PitContext
+    label: Interval timer
+requires: []

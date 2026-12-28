@@ -1,0 +1,10 @@
+/* SPDX-FileCopyrightText: 2006-2026 Peter Jakubčo
+   SPDX-License-Identifier: GPL-3.0-or-later */
+// The root build.gradle configures all bundled plugins
+dependencies {
+  compileOnly project(':plugins:device:pc-pic')
+  compileOnly project(':plugins:device:pc-dma')
+
+  testImplementation project(':plugins:device:pc-pic')
+  testImplementation project(':plugins:device:pc-dma')
+}

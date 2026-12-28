@@ -2,38 +2,21 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.asZ80.ast.expr;
 
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.plugins.compiler.asZ80.ast.Evaluated;
 import net.emustudio.plugins.compiler.asZ80.ast.NameSpace;
 import net.emustudio.plugins.compiler.asZ80.ast.Node;
 import net.emustudio.plugins.compiler.asZ80.visitors.NodeVisitor;
-import org.antlr.v4.runtime.Token;
 
-import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
-import java.util.function.Function;
-
-import static net.emustudio.plugins.compiler.asZ80.AsZ80Parser.*;
 
 public class ExprUnary extends Node {
-    private final static Map<Integer, Function<Integer, Integer>> unaryOps = Map.of(
-            OP_ADD, x -> x,
-            OP_SUBTRACT, x -> -x,
-            OP_NOT, x -> ~x,
-            OP_NOT_2, x -> ~x
-    );
-    public final int operationCode;
-    private final Function<Integer, Integer> operation;
+    public final UnaryOperator operation;
 
-    public ExprUnary(int line, int column, int op) {
-        super(line, column);
-        this.operationCode = op;
-        this.operation = Objects.requireNonNull(unaryOps.get(op), "Unknown unary operation");
+    public ExprUnary(SourceCodePosition position, UnaryOperator operation) {
+        super(position);
+        this.operation = Objects.requireNonNull(operation, "Unknown unary operation");
         // child is expr
-    }
-
-    public ExprUnary(Token op) {
-        this(op.getLine(), op.getCharPositionInLine(), op.getType());
     }
 
     @Override
@@ -42,20 +25,23 @@ public class ExprUnary extends Node {
     }
 
     @Override
-    public Optional<Evaluated> eval(Optional<Integer> currentAddress, NameSpace env) {
-        return getChild(0)
-                .eval(currentAddress, env)
-                .map(childEval -> new Evaluated(line, column, operation.apply(childEval.value)));
+    public Evaluated eval(Integer currentAddress, NameSpace env) {
+        Evaluated childEval = getChild(0).eval(currentAddress, env);
+        if (childEval == null) {
+            return null;
+        }
+        return new Evaluated(position, operation.apply(childEval.value),
+                operation == UnaryOperator.ADD ? childEval.relocation : childEval.relocation.invariantOperation());
     }
 
     @Override
     protected String toStringShallow() {
-        return "ExprUnary(" + operationCode + ")";
+        return "ExprUnary(" + operation + ")";
     }
 
     @Override
     protected Node mkCopy() {
-        return new ExprUnary(line, column, operationCode);
+        return new ExprUnary(position, operation);
     }
 
     @Override
@@ -64,6 +50,6 @@ public class ExprUnary extends Node {
         if (o == null || getClass() != o.getClass()) return false;
         if (!super.equals(o)) return false;
         ExprUnary exprUnary = (ExprUnary) o;
-        return operationCode == exprUnary.operationCode;
+        return operation == exprUnary.operation;
     }
 }

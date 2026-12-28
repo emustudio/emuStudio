@@ -12,8 +12,11 @@ import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.plugin.memory.AbstractMemoryContext;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.emulib.plugin.memory.MemoryListener;
+import net.emustudio.emulib.ui.KeyListener;
 import net.emustudio.plugins.cpu.zilogZ80.api.ContextZ80;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ModelProfile;
+import net.emustudio.plugins.device.zxspectrum.bus.api.PortDevice;
+import net.emustudio.plugins.device.zxspectrum.bus.api.RomOverlay;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ZxSpectrumBus;
 import net.jcip.annotations.ThreadSafe;
 
@@ -42,6 +45,7 @@ final class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements ZxS
     private static final int NO_CELL = -1;
 
     private final ModelProfile profile;
+    private final int screenDelay;
     private final List<List<DeviceContext<Byte>>> devices = new ArrayList<>(PORTS);
     private final List<PassedCyclesListener> cyclesListeners = new CopyOnWriteArrayList<>();
     private final List<CPUListener> cpuListeners = new CopyOnWriteArrayList<>();
@@ -78,6 +82,8 @@ final class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements ZxS
     private volatile int attachedPorts;
     private volatile int kempston;
     private volatile InternalCyclesListener internalCyclesListener; // can be null
+    private volatile RomOverlay romOverlay; // can be null
+    private volatile KeyListener joystickKeys; // can be null
     private volatile Boolean tapeLevel; // null if no tape player drives the input
 
     private int frameCycle;
@@ -90,8 +96,9 @@ final class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements ZxS
     private final int[] snowCells = {NO_CELL, NO_CELL};
     private final int[] snowRefreshes = new int[2];
 
-    ZxSpectrumBusImpl(ModelProfile profile) {
+    ZxSpectrumBusImpl(ModelProfile profile, boolean lateTiming) {
         this.profile = Objects.requireNonNull(profile);
+        this.screenDelay = lateTiming ? 1 : 0;
         for (int port = 0; port < PORTS; port++) {
             devices.add(new CopyOnWriteArrayList<>());
         }
@@ -124,6 +131,10 @@ final class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements ZxS
         opcodeFetch = true;
         indexPrefix = false;
         Arrays.fill(snowCells, NO_CELL);
+        RomOverlay overlay = romOverlay;
+        if (overlay != null) {
+            overlay.reset();
+        }
         SpectrumMemory current = memory;
         if (current != null) {
             current.reset();
@@ -161,6 +172,11 @@ final class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements ZxS
         return frameCycle;
     }
 
+    @Override
+    public int getScreenCycle() {
+        return frameCycle - screenDelay;
+    }
+
     // Memory
 
     @Override
@@ -170,7 +186,29 @@ final class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements ZxS
 
     @Override
     public Byte peek(int address) {
-        return memory.read(Objects.checkIndex(address, SpectrumMemory.SIZE));
+        Objects.checkIndex(address, SpectrumMemory.SIZE);
+        RomOverlay overlay = romOverlay;
+        return isOverlaid(overlay, address) ? overlay.read(address) : memory.read(address);
+    }
+
+    private static boolean isOverlaid(RomOverlay overlay, int address) {
+        return overlay != null && address < RomOverlay.SIZE && overlay.isActive();
+    }
+
+    @Override
+    public void setRomOverlay(RomOverlay overlay) {
+        romOverlay = overlay;
+        notifyMemoryChanged(0, RomOverlay.SIZE - 1);
+    }
+
+    @Override
+    public boolean isRomOverlaid() {
+        return isOverlaid(romOverlay, 0);
+    }
+
+    @Override
+    public boolean isPagingLocked() {
+        return memory.isPagingLocked();
     }
 
     @Override
@@ -201,6 +239,9 @@ final class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements ZxS
     @Override
     public Byte read(int address) {
         waitForMemory(address);
+        if (opcodeFetch) {
+            switchRomOverlay(address);
+        }
         byte value = peek(address);
         if (opcodeFetch) {
             opcodeFetched(value & 0xFF);
@@ -209,6 +250,17 @@ final class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements ZxS
             count(MEMORY_CYCLES);
         }
         return value;
+    }
+
+    private void switchRomOverlay(int address) {
+        RomOverlay overlay = romOverlay;
+        if (overlay != null) {
+            boolean active = overlay.isActive();
+            overlay.opcodeFetch(address, memory.isBasicRomSelected());
+            if (active != overlay.isActive()) {
+                notifyMemoryChanged(0, RomOverlay.SIZE - 1);
+            }
+        }
     }
 
     /**
@@ -247,7 +299,8 @@ final class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements ZxS
     }
 
     private void writeCell(int address, byte value) {
-        if (memory.write(Objects.checkIndex(address, SpectrumMemory.SIZE), value)) {
+        Objects.checkIndex(address, SpectrumMemory.SIZE);
+        if (!isOverlaid(romOverlay, address) && memory.write(address, value)) {
             notifyMemoryChanged(address, address);
         }
     }
@@ -273,7 +326,7 @@ final class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements ZxS
 
     private void waitForMemory(int address) {
         if (memory.isContended(address)) {
-            addWaitStates(profile.getContention(frameCycle));
+            addWaitStates(profile.getContention(getScreenCycle()));
         }
     }
 
@@ -291,7 +344,7 @@ final class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements ZxS
     private void cpuInternalCycles(int address, int cycles) {
         if (memory.isContended(address)) {
             for (int i = 0; i < cycles; i++) {
-                addWaitStates(profile.getInternalContention(frameCycle));
+                addWaitStates(profile.getInternalContention(getScreenCycle()));
                 count(1);
             }
         } else {
@@ -305,7 +358,7 @@ final class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements ZxS
 
     private void cpuRefreshed(int address) {
         if (profile.hasSnow() && memory.isContended(address)) {
-            int cell = profile.getSnowCell(frameCycle);
+            int cell = profile.getSnowCell(getScreenCycle());
             if (cell != NO_CELL) {
                 int pair = (cell >>> 1) & 1;
                 snowCells[pair] = cell;
@@ -400,12 +453,22 @@ final class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements ZxS
         }
     }
 
+    @Override
+    public void setJoystickKeys(KeyListener keys) {
+        joystickKeys = keys;
+    }
+
+    @Override
+    public KeyListener getJoystickKeys() {
+        return joystickKeys;
+    }
+
     private boolean isKempstonPort(int port) {
         switch (profile.paging) {
             case TIMEX:
                 return (port & 0x20) == 0;
             case PENTAGON:
-                return (port & 0xFF) == 0x1F;
+                return (port & 0xFF) == 0x1F && !isRomOverlaid();
             default:
                 return false;
         }
@@ -416,28 +479,36 @@ final class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements ZxS
         if (value >= 0) {
             return value;
         }
-        if (isKempstonPort(port)) {
-            return kempston;
-        }
         value = IDLE_BUS;
         boolean driven = false;
         for (DeviceContext<Byte> device : devices.get(port & 0xFF)) {
-            if (device.canRead()) {
+            if (canRead(device, port)) {
                 value &= device.read(port);
                 driven = true;
             }
         }
+        if (isKempstonPort(port)) {
+            return driven ? value | kempston : kempston; // another joystick can be connected, too
+        }
         if (driven) {
             return value;
         }
-        int address = profile.getFloatingBusAddress(frameCycle);
+        int address = profile.getFloatingBusAddress(getScreenCycle());
         return address < 0 ? IDLE_BUS : readScreenMemory(address);
+    }
+
+    private static boolean canRead(DeviceContext<Byte> device, int port) {
+        return device.canRead() && (!(device instanceof PortDevice) || ((PortDevice) device).canRead(port));
+    }
+
+    private static boolean canWrite(DeviceContext<Byte> device, int port) {
+        return device.canWrite() && (!(device instanceof PortDevice) || ((PortDevice) device).canWrite(port));
     }
 
     private void writePort(int port, byte value) {
         writePaging(port, value);
         for (DeviceContext<Byte> device : devices.get(port & 0xFF)) {
-            if (device.canWrite()) {
+            if (canWrite(device, port)) {
                 device.write(port, value);
             }
         }
@@ -567,7 +638,7 @@ final class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements ZxS
         }
 
         private void waitForPort(int port) {
-            addWaitStates(profile.getPortContention(frameCycle, port, memory.isContended(port)));
+            addWaitStates(profile.getPortContention(getScreenCycle(), port, memory.isContended(port)));
         }
     }
 

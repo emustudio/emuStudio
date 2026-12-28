@@ -147,6 +147,20 @@ public class DebugTable extends JTable {
         firePropertyChange(SELECTED_LOCATION, old, location);
     }
 
+    /**
+     * Selects an address, and turns the page if it does not show the address.
+     */
+    public void showLocation(int location) {
+        boolean shown = false;
+        for (int row = 0; row < getRowCount() && !shown; row++) {
+            shown = tableModel.isShownAt(row, location);
+        }
+        if (!shown) {
+            tableModel.showLocation(location);
+        }
+        selectLocation(location);
+    }
+
     @Override
     public void changeSelection(int row, int column, boolean toggle, boolean extend) {
         super.changeSelection(row, column, toggle, extend);

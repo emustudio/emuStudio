@@ -18,8 +18,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
-import static net.emustudio.plugins.memory.bytemem.MemoryContextImpl.SIZE;
-
 /**
  * Memory images and compiled programs, which are written into the memory, and dumps of the memory.
  */
@@ -27,9 +25,13 @@ import static net.emustudio.plugins.memory.bytemem.MemoryContextImpl.SIZE;
 public class MemoryImage {
     public static final FileType INTEL_HEX = new FileType("Intel HEX image", "hex");
     public static final FileType BINARY = new FileType("Binary image", FileLoader.Format.BIN.getExtensions().toArray(new String[0]));
+    public static final FileType TAPE = new FileType("ZX Spectrum tape", "tap", "tzx");
     public static final FileType TEXT = new FileType("Human-readable dump", "txt");
-    public static final List<FileType> IMAGE_TYPES = List.of(INTEL_HEX, BINARY);
-    public static final List<FileType> DUMP_TYPES = List.of(INTEL_HEX, BINARY, TEXT);
+    public static final List<FileType> IMAGE_TYPES = List.of(INTEL_HEX, BINARY, TAPE);
+
+    private static final List<FileType> DUMP_TYPES = List.of(INTEL_HEX, BINARY, TEXT);
+    private static final List<FileType> LARGE_DUMP_TYPES = List.of(BINARY, TEXT);
+    private static final int INTEL_HEX_SIZE = 0x10000;
 
     private static final int TEXT_LINE = 16;
 
@@ -40,42 +42,54 @@ public class MemoryImage {
     }
 
     /**
-     * Tells whether an image has its own addresses. Other images are binary, and they are loaded at a given address.
-     *
-     * @param file image
-     * @return true for Intel HEX
+     * @return formats of a dump. Intel HEX has 16-bit addresses, so it is not offered if the memory is larger.
      */
-    public static boolean hasAddresses(Path file) {
-        return FileLoader.Format.fromPath(file).orElse(FileLoader.Format.BIN) == FileLoader.Format.HEX;
+    public List<FileType> getDumpTypes() {
+        return memory.getSize() > INTEL_HEX_SIZE ? LARGE_DUMP_TYPES : DUMP_TYPES;
     }
 
     /**
-     * Writes an image into a bank, including ROM. A binary image is written at the given address; an Intel HEX image at
-     * its own addresses.
+     * Tells whether an image has its own addresses. Other images are binary, and they are loaded at a given address.
      *
-     * @param file    image; Intel HEX if the extension is {@code .hex}, otherwise binary
+     * @param file image
+     * @return true for Intel HEX and tapes
+     */
+    public static boolean hasAddresses(Path file) {
+        return formatOf(file) != FileLoader.Format.BIN;
+    }
+
+    /**
+     * Writes an image into a bank, including ROM. A binary image is written at the given address; an Intel HEX image and
+     * CODE files of a tape at their own addresses.
+     *
+     * @param file    image; Intel HEX if the extension is {@code .hex}, a ZX Spectrum tape if it is {@code .tap} or
+     *                {@code .tzx}, otherwise binary
      * @param bank    bank
      * @param address address of a binary image
      * @throws IOException if the image cannot be read, or it does not fit in the memory; nothing is written then
      */
     public void load(Path file, int bank, int address) throws IOException {
-        FileLoader.Format format = FileLoader.Format.fromPath(file).orElse(FileLoader.Format.BIN);
-        if (format.isTape()) {
-            throw new IOException("A tape cannot be loaded into the memory");
-        }
         if (bank < 0 || bank >= memory.getBanksCount()) {
             throw new IOException("Bank " + bank + " does not exist (0 - " + (memory.getBanksCount() - 1) + ")");
         }
         List<Chunk> chunks = new ArrayList<>();
-        FileLoader.load(file, format, block -> {
-            Chunk chunk = new Chunk(block.getAddress().orElse(address), block.getData());
-            if (!chunk.fits()) {
+        TapeCode.Destination destination = (start, data) -> {
+            Chunk chunk = new Chunk(start, data);
+            if (!chunk.fits(memory.getSize())) {
                 throw new IOException("The image does not fit in the memory: it has " + chunk.data.length
                         + " bytes at " + Numbers.formatHex(chunk.address, 32));
             }
             chunks.add(chunk);
-        });
+        };
+        FileLoader.Format format = formatOf(file);
+        FileLoader.load(file, format, format.isTape()
+                ? new TapeCode(destination)
+                : block -> destination.add(block.getAddress().orElse(address), block.getData()));
         write(bank, chunks);
+    }
+
+    private static FileLoader.Format formatOf(Path file) {
+        return FileLoader.Format.fromPath(file).orElse(FileLoader.Format.BIN);
     }
 
     /**
@@ -84,9 +98,9 @@ public class MemoryImage {
      * @param program compiled program
      * @return true if all its bytes have an address in the memory
      */
-    public static boolean fits(ByteCode program) {
+    public boolean fits(ByteCode program) {
         for (ByteCode.Block block : program.getBlocks()) {
-            if (!new Chunk(block.getAddress(), block.getData()).fits()) {
+            if (!new Chunk(block.getAddress(), block.getData()).fits(memory.getSize())) {
                 return false;
             }
         }
@@ -103,12 +117,12 @@ public class MemoryImage {
         List<Chunk> chunks = new ArrayList<>();
         for (ByteCode.Block block : program.getBlocks()) {
             Chunk chunk = new Chunk(block.getAddress(), block.getData());
-            if (!chunk.fits()) {
-                throw new IOException("The program does not fit in the memory of " + SIZE + " bytes");
+            if (!chunk.fits(memory.getSize())) {
+                throw new IOException("The program does not fit in the memory of " + memory.getSize() + " bytes");
             }
             for (int address = chunk.address; address < chunk.address + chunk.data.length; address++) {
                 if (memory.isReadOnly(address)) {
-                    throw new IOException("The program would overwrite ROM at " + Numbers.formatHex(address, 16));
+                    throw new IOException("The program would overwrite ROM at " + memory.formatAddress(address));
                 }
             }
             chunks.add(chunk);
@@ -124,11 +138,15 @@ public class MemoryImage {
      * @throws IOException if the file cannot be written
      */
     public void dump(Path file, int bank) throws IOException {
-        byte[] cells = new byte[SIZE];
-        for (int address = 0; address < SIZE; address++) {
+        boolean intelHex = INTEL_HEX.matches(file);
+        if (intelHex && memory.getSize() > INTEL_HEX_SIZE) {
+            throw new IOException("Intel HEX can have only 64 kB; choose another format");
+        }
+        byte[] cells = new byte[memory.getSize()];
+        for (int address = 0; address < cells.length; address++) {
             cells[address] = memory.peekBank(bank, address);
         }
-        if (INTEL_HEX.matches(file)) {
+        if (intelHex) {
             IntelHEX hex = new IntelHEX();
             hex.add(cells);
             hex.generate(file);
@@ -145,12 +163,12 @@ public class MemoryImage {
         }
     }
 
-    private static void dumpText(Path file, byte[] cells) throws IOException {
+    private void dumpText(Path file, byte[] cells) throws IOException {
         try (Writer writer = Files.newBufferedWriter(file, StandardCharsets.UTF_8)) {
             StringBuilder line = new StringBuilder();
-            for (int address = 0; address < SIZE; address += TEXT_LINE) {
+            for (int address = 0; address < cells.length; address += TEXT_LINE) {
                 line.setLength(0);
-                line.append(Numbers.formatHexDigits(address, 16)).append(": ");
+                line.append(Numbers.formatHexDigits(address, memory.getAddressBits())).append(": ");
                 for (int i = 0; i < TEXT_LINE; i++) {
                     line.append(Numbers.formatHexDigits(cells[address + i], 8)).append(' ');
                 }
@@ -172,8 +190,8 @@ public class MemoryImage {
             this.data = data;
         }
 
-        private boolean fits() {
-            return address >= 0 && address <= SIZE - data.length;
+        private boolean fits(int memorySize) {
+            return address >= 0 && address <= memorySize - data.length;
         }
     }
 }

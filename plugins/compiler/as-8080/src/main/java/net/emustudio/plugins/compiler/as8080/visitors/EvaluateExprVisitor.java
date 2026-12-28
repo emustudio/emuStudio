@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.as8080.visitors;
 
+import net.emustudio.emulib.plugin.compiler.CompileException;
 import net.emustudio.plugins.compiler.as8080.ast.Evaluated;
 import net.emustudio.plugins.compiler.as8080.ast.Node;
 import net.emustudio.plugins.compiler.as8080.ast.Program;
@@ -14,9 +15,7 @@ import net.emustudio.plugins.compiler.as8080.ast.pseudo.*;
 
 import java.util.*;
 
-import static net.emustudio.plugins.compiler.as8080.CompileError.ambiguousExpression;
-import static net.emustudio.plugins.compiler.as8080.CompileError.expressionIsBiggerThanExpected;
-import static net.emustudio.plugins.compiler.as8080.ParsingUtils.normalizeId;
+import static net.emustudio.plugins.compiler.as8080.CompileError.*;
 
 /**
  * The goal is to replace all Expr* with Evaluated
@@ -33,26 +32,19 @@ import static net.emustudio.plugins.compiler.as8080.ParsingUtils.normalizeId;
  * - no PseudoLabel
  */
 public class EvaluateExprVisitor extends NodeVisitor {
-    private final Set<String> doNotEvaluateVariables = new HashSet<>();
-    private final Set<String> forwardReferences = new HashSet<>();
-    private final Map<String, List<String>> macroArguments = new HashMap<>();
-    private int currentAddress = 0;
-    private int sizeBytes = 0;
-    private boolean doNotEvaluateCurrentAddress = false;
-    private Optional<Evaluated> latestEval;
-    // by identity: nodes on different places can be equal
-    private Set<Node> needMorePassThings = Collections.newSetFromMap(new IdentityHashMap<>());
-    private String currentMacroId;
-    private final List<PseudoLabel> labels = new ArrayList<>();
+    private static final int ADDRESS_SPACE_SIZE = 0x10000;
 
-    /**
-     * Returns the evaluated labels. Their address is set and they are no longer part of the program.
-     *
-     * @return evaluated labels in the order of evaluation
-     */
-    public List<PseudoLabel> getLabels() {
-        return Collections.unmodifiableList(labels);
-    }
+    private final Map<String, Evaluated> firstVariableValues = new HashMap<>();
+    private final Set<String> assignedVariables = new HashSet<>();
+    private final Map<String, List<String>> macroArguments = new HashMap<>();
+    private final Set<PseudoLabel> evaluatedLabels = Collections.newSetFromMap(new IdentityHashMap<>());
+    protected int currentAddress = 0;
+    protected boolean doNotEvaluateCurrentAddress = false;
+    private int sizeBytes = 0;
+    private Evaluated latestEval;
+    // Track unresolved nodes by identity and keep the underlying operand for repeat diagnostics.
+    private Map<Node, Node> unresolved = new IdentityHashMap<>();
+    private String currentMacroId;
 
     @Override
     public void visit(Program node) {
@@ -60,38 +52,28 @@ public class EvaluateExprVisitor extends NodeVisitor {
             this.env = node.env();
         }
 
-        currentAddress = 0;
-        visitChildren(node);
+        visitPass(node);
 
-        Set<Node> oldNeedMorePass;
-        while (!needMorePassThings.isEmpty()) {
-            oldNeedMorePass = needMorePassThings;
-            needMorePassThings = Collections.newSetFromMap(new IdentityHashMap<>());
+        while (!unresolved.isEmpty()) {
+            Map<Node, Node> previous = unresolved;
+            unresolved = new IdentityHashMap<>();
 
-            currentAddress = 0;
-            doNotEvaluateCurrentAddress = false;
-            doNotEvaluateVariables.clear();
-            forwardReferences.clear();
+            visitPass(node);
 
-            visitChildren(node);
-
-            // at least one thing must disappear from "oldNeedMorePass";
-            // doesn't matter if something is added - since the source code is final, also additions must be final.
-            boolean atLeastOneResolved = false;
-            for (Node oldNode : oldNeedMorePass) {
-                if (!needMorePassThings.contains(oldNode)) {
-                    atLeastOneResolved = true;
-                    break;
-                }
-            }
-            if (!atLeastOneResolved) {
-                // there is a cycle
-                for (Node unresolved : needMorePassThings) {
-                    error(ambiguousExpression(unresolved));
-                }
+            if (previous.keySet().stream().allMatch(unresolved::containsKey)) {
+                unresolved.values().forEach(operand -> error(ambiguousExpression(operand)));
                 break;
             }
         }
+    }
+
+    private void visitPass(Program program) {
+        currentAddress = 0;
+        doNotEvaluateCurrentAddress = false;
+        // Unseen variables resolve to their first assignment from the previous pass.
+        firstVariableValues.forEach(env::put);
+        assignedVariables.clear();
+        visitChildren(program);
     }
 
     @Override
@@ -104,67 +86,91 @@ public class EvaluateExprVisitor extends NodeVisitor {
         evaluateData(node, 2);
     }
 
-    private void evaluateData(Node node, int itemSizeBytes) {
+    private void evaluateData(Node node, int operandSize) {
         node.setAddress(currentAddress);
-        for (Node item : node.getChildren()) {
-            sizeBytes = itemSizeBytes; // an instruction as an item changes it
-            item.accept(this);
+        for (Node operand : node.getChildren()) {
+            sizeBytes = operandSize;
+            operand.accept(this);
         }
     }
 
     @Override
     public void visit(DataDS node) {
         node.setAddress(currentAddress);
-        sizeBytes = 0;
-        visitChildren(node);
-        latestEval.ifPresentOrElse(
-                e -> currentAddress += e.value,
-                () -> doNotEvaluateCurrentAddress = true
-        );
+        Evaluated size = resolveOperand(node, 0);
+        if (size == null) {
+            doNotEvaluateCurrentAddress = true;
+        } else if (size.value < 0) {
+            fatalError(directiveError(node, "DS size must be nonnegative"));
+        } else {
+            advance(node, size.value);
+        }
+    }
+
+    private Evaluated resolveOperand(Node node, int index) {
+        Node operand = node.getChild(index);
+        if (operand instanceof Evaluated) {
+            return (Evaluated) operand;
+        }
+
+        Evaluated result = operand.eval(getCurrentAddress(), env);
+        if (result == null) {
+            unresolved.put(operand, operand);
+        } else {
+            result = new Evaluated(operand.position, result.value, result.isAddress, result.relocation);
+            node.replaceChild(operand, List.of(result));
+        }
+        return result;
+    }
+
+    protected void advance(Node node, int bytes) {
+        if (!doNotEvaluateCurrentAddress && bytes > 0) {
+            checkSpan(node, currentAddress, bytes);
+            currentAddress += bytes;
+        }
+    }
+
+    private void checkSpan(Node node, int startAddress, int bytes) {
+        if (startAddress < 0 || (long) startAddress + bytes > ADDRESS_SPACE_SIZE) {
+            fatalError(directiveError(node, "Emission exceeds address 0xFFFF"));
+        }
     }
 
     @Override
     public void visit(PseudoEqu node) {
         sizeBytes = 0; // expected number of bytes will be known on usage (DB, DW, DS, instruction with expr, ORG)
         visitChildren(node);
-        env.put(normalizeId(node.id), latestEval);
+        env.put(node.id.toLowerCase(Locale.ENGLISH), latestEval);
 
         // we don't need to re-evaluate the constant
-        latestEval.ifPresent(e -> node.remove());
+        if (latestEval != null) {
+            node.remove();
+        }
     }
 
     @Override
     public void visit(PseudoSet node) {
-        sizeBytes = 0; // expected number of bytes will be known on usage (DB, DW, DS, instruction with expr, ORG)
-        String normalizedId = normalizeId(node.id);
-        if (!doNotEvaluateVariables.contains(normalizedId)) {
-            visitChildren(node);
-            env.put(normalizedId, latestEval);
-
-            if (forwardReferences.contains(normalizedId)) {
-                // if there are forward references for this ID and the variable is redefined (defined more than once),
-                // the second pass would evaluate the reference with the latest variable redefinition instead of the
-                // first definition which appears after the reference. The reason is that references are evaluated by
-                // looking at env - and env contains previously defined values which are "inherited" in upcoming passes.
-                // So in the second pass env would contain the latest definition from the previous pass.
-                doNotEvaluateVariables.add(normalizedId);
-            }
+        sizeBytes = 0;
+        latestEval = null;
+        visitChildren(node);
+        String id = node.id.toLowerCase(Locale.ENGLISH);
+        env.put(id, latestEval);
+        if (assignedVariables.add(id)) {
+            firstVariableValues.put(id, latestEval);
         }
     }
 
     @Override
     public void visit(PseudoLabel node) {
-        Optional<Evaluated> eval = node.eval(getCurrentAddress(), env);
-        env.put(normalizeId(node.label), eval);
-        eval.ifPresentOrElse(
-                e -> {
-                    // we don't need to re-evaluate label
-                    node.setAddress(e.value);
-                    labels.add(node);
-                    node.exclude();
-                },
-                () -> needMorePassThings.add(node)
-        );
+        if (!evaluatedLabels.contains(node)) {
+            Evaluated eval = node.eval(getCurrentAddress(), env);
+            env.put(node.label.toLowerCase(Locale.ENGLISH), eval);
+            if (eval == null) {
+                defer(node);
+            } else {
+                evaluatedLabels.add(node);
+            }
+        }
         visitChildren(node);
     }
 
@@ -173,10 +179,15 @@ public class EvaluateExprVisitor extends NodeVisitor {
         node.setAddress(currentAddress);
         sizeBytes = 0;
         visitChildren(node);
-        latestEval.ifPresentOrElse(
-                e -> currentAddress = e.value,
-                () -> doNotEvaluateCurrentAddress = true
-        );
+        if (latestEval != null) {
+            if (latestEval.value < 0 || latestEval.value >= ADDRESS_SPACE_SIZE) {
+                fatalError(valueOutOfBounds(node, 0, ADDRESS_SPACE_SIZE - 1));
+            }
+            currentAddress = latestEval.value;
+            doNotEvaluateCurrentAddress = false;
+        } else {
+            doNotEvaluateCurrentAddress = true;
+        }
     }
 
     @Override
@@ -193,7 +204,7 @@ public class EvaluateExprVisitor extends NodeVisitor {
         boolean excludeBlock = expr.filter(p -> p.value == 0).isPresent();
 
         if (includeBlock) {
-            node.removeChild(node.getChild(0)); // the expression
+            node.removeChild(node.getChild(0));
             node.exclude();
             visitChildren(node);
         } else if (excludeBlock) {
@@ -210,7 +221,7 @@ public class EvaluateExprVisitor extends NodeVisitor {
         node.setAddress(currentAddress);
         sizeBytes = node.getExprSizeBytes();
         visitChildren(node);
-        currentAddress++; // opcode
+        advance(node, 1);
     }
 
     @Override
@@ -218,7 +229,7 @@ public class EvaluateExprVisitor extends NodeVisitor {
         node.setAddress(currentAddress);
         sizeBytes = 1;
         visitChildren(node);
-        currentAddress++; // opcode
+        advance(node, 1);
     }
 
     @Override
@@ -226,45 +237,45 @@ public class EvaluateExprVisitor extends NodeVisitor {
         node.setAddress(currentAddress);
         sizeBytes = 2;
         visitChildren(node);
-        currentAddress++; // opcode
+        advance(node, 1);
     }
 
     @Override
     public void visit(InstrNoArgs node) {
         node.setAddress(currentAddress);
-        currentAddress++;
+        advance(node, 1);
     }
 
     @Override
     public void visit(InstrRegReg node) {
         node.setAddress(currentAddress);
-        currentAddress++;
+        advance(node, 1);
     }
 
     @Override
     public void visit(InstrReg node) {
         node.setAddress(currentAddress);
-        currentAddress++;
+        advance(node, 1);
     }
 
     @Override
     public void visit(InstrRegPair node) {
         node.setAddress(currentAddress);
-        currentAddress++;
+        advance(node, 1);
     }
 
     @Override
     public void visit(PseudoMacroCall node) {
         // save old current macro, including its params
         String oldCurrentMacroId = currentMacroId;
-        Map<String, Optional<Evaluated>> oldMacroParams = new HashMap<>();
+        Map<String, Evaluated> oldMacroParams = new HashMap<>();
         if (oldCurrentMacroId != null) {
             for (String macroParameter : macroArguments.get(oldCurrentMacroId)) {
                 oldMacroParams.put(macroParameter, env.get(macroParameter));
             }
         }
 
-        currentMacroId = normalizeId(node.id);
+        currentMacroId = node.id.toLowerCase(Locale.ENGLISH);
         macroArguments.put(currentMacroId, new ArrayList<>());
         visitChildren(node);
 
@@ -286,7 +297,7 @@ public class EvaluateExprVisitor extends NodeVisitor {
 
         node.collectChild(ExprId.class)
                 .ifPresent(exprId -> {
-                    String macroParameter = normalizeId(exprId.id);
+                    String macroParameter = exprId.id.toLowerCase(Locale.ENGLISH);
                     macroArguments.get(currentMacroId).add(macroParameter);
                     env.put(macroParameter, latestEval);
                 });
@@ -294,8 +305,8 @@ public class EvaluateExprVisitor extends NodeVisitor {
 
     @Override
     public void visit(Evaluated node) {
-        latestEval = Optional.of(node);
-        currentAddress += sizeBytes;
+        latestEval = node;
+        advance(node, sizeBytes);
     }
 
     @Override
@@ -321,51 +332,54 @@ public class EvaluateExprVisitor extends NodeVisitor {
     @Override
     public void visit(ExprId node) {
         evalExpr(node);
-        if (latestEval.isEmpty()) {
-            forwardReferences.add(normalizeId(node.id));
-        }
     }
 
     @Override
     public void visit(ExprString node) {
-        // 2-byte sized strings are merged, for simplicity. 1-bytes will be added byte per byte.
-        // hopefully this covers all cases.
-
-        int strLen = node.string.length();
+        int length = node.string.length();
         List<Node> values = new ArrayList<>();
         if (sizeBytes == 2) {
-            if (strLen > sizeBytes) {
-                error(expressionIsBiggerThanExpected(node, sizeBytes, strLen));
+            if (length > sizeBytes) {
+                error(expressionIsBiggerThanExpected(node, sizeBytes, length));
+            }
+            advance(node, sizeBytes);
+            if (length == 0) {
+                throw new CompileException("Expected a one- or two-character string", node.position);
             }
             int result = node.string.charAt(0);
-            if (strLen > 1) {
+            if (length > 1) {
                 result |= (node.string.charAt(1) << 8);
             }
-            values.add(new Evaluated(node.line, node.column, result));
-            currentAddress += sizeBytes;
+            values.add(new Evaluated(node.position, result));
         } else {
-            for (int i = 0; i < strLen; i++) {
-                values.add(new Evaluated(node.line, node.column, node.string.charAt(i)));
-            }
             if (sizeBytes != 0) {
-                currentAddress += strLen;
+                advance(node, length);
+            }
+            for (int i = 0; i < length; i++) {
+                values.add(new Evaluated(node.position, node.string.charAt(i)));
             }
         }
-        latestEval = values.size() == 1 ? Optional.of((Evaluated) values.get(0)) : Optional.empty();
-        node.replaceWith(values);
+        latestEval = values.size() == 1 ? (Evaluated) values.get(0) : null;
+        node.getParent().ifPresent(parent -> parent.replaceChild(node, values));
     }
 
-    private Optional<Integer> getCurrentAddress() {
-        return doNotEvaluateCurrentAddress ? Optional.empty() : Optional.of(currentAddress);
+    protected void defer(Node node) {
+        unresolved.put(node, node);
+    }
+
+    protected Integer getCurrentAddress() {
+        return doNotEvaluateCurrentAddress ? null : currentAddress;
     }
 
     private void evalExpr(Node node) {
-        // The name space gives the same object for each reference to an identifier
-        latestEval = node.eval(getCurrentAddress(), env).map(e -> (Evaluated) e.copy());
-        latestEval.ifPresentOrElse(
-                e -> node.replaceWith(List.of(e)),
-                () -> needMorePassThings.add(node)
-        );
-        currentAddress += sizeBytes;
+        latestEval = node.eval(getCurrentAddress(), env);
+        if (latestEval != null) {
+            // env returns the same object for all references to a name, but each reference has its own size and position
+            latestEval = new Evaluated(node.position, latestEval.value, latestEval.isAddress, latestEval.relocation);
+            node.replaceWith(latestEval);
+        } else {
+            defer(node);
+        }
+        advance(node, sizeBytes);
     }
 }

@@ -2,30 +2,31 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.as8080.parser;
 
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.plugins.compiler.as8080.ast.Program;
 import net.emustudio.plugins.compiler.as8080.ast.data.DataDB;
-import net.emustudio.plugins.compiler.as8080.ast.expr.ExprInfix;
-import net.emustudio.plugins.compiler.as8080.ast.expr.ExprNumber;
-import net.emustudio.plugins.compiler.as8080.ast.expr.ExprUnary;
+import net.emustudio.plugins.compiler.as8080.ast.expr.*;
 import org.junit.Test;
 
-import static net.emustudio.plugins.compiler.as8080.As8080Parser.*;
+import java.nio.file.Path;
+
 import static net.emustudio.plugins.compiler.as8080.Utils.assertTrees;
 import static net.emustudio.plugins.compiler.as8080.Utils.parseProgram;
 
 public class ParseExprTest {
+    private final static SourceCodePosition POSITION = new SourceCodePosition(Path.of(""), 1, 0);
 
     @Test
     public void testPrioritiesAddMul() {
         Program program = parseProgram("db 2+3*4");
         assertTrees(
-                new Program()
-                        .addChild(new DataDB(0, 0)
-                                .addChild(new ExprInfix(0, 0, OP_ADD)
-                                        .addChild(new ExprNumber(0, 0, 2))
-                                        .addChild(new ExprInfix(0, 0, OP_MULTIPLY)
-                                                .addChild(new ExprNumber(0, 0, 3))
-                                                .addChild(new ExprNumber(0, 0, 4))))),
+                new Program(Path.of(""))
+                        .addChild(new DataDB(POSITION)
+                                .addChild(new ExprInfix(POSITION, InfixOperator.ADD)
+                                        .addChild(new ExprNumber(POSITION, 2))
+                                        .addChild(new ExprInfix(POSITION, InfixOperator.MULTIPLY)
+                                                .addChild(new ExprNumber(POSITION, 3))
+                                                .addChild(new ExprNumber(POSITION, 4))))),
                 program
         );
     }
@@ -34,13 +35,13 @@ public class ParseExprTest {
     public void testPrioritiesMulAdd() {
         Program program = parseProgram("db 2*3+4");
         assertTrees(
-                new Program()
-                        .addChild(new DataDB(0, 0)
-                                .addChild(new ExprInfix(0, 0, OP_ADD)
-                                        .addChild(new ExprInfix(0, 0, OP_MULTIPLY)
-                                                .addChild(new ExprNumber(0, 0, 2))
-                                                .addChild(new ExprNumber(0, 0, 3)))
-                                        .addChild(new ExprNumber(0, 0, 4)))),
+                new Program(Path.of(""))
+                        .addChild(new DataDB(POSITION)
+                                .addChild(new ExprInfix(POSITION, InfixOperator.ADD)
+                                        .addChild(new ExprInfix(POSITION, InfixOperator.MULTIPLY)
+                                                .addChild(new ExprNumber(POSITION, 2))
+                                                .addChild(new ExprNumber(POSITION, 3)))
+                                        .addChild(new ExprNumber(POSITION, 4)))),
                 program
         );
     }
@@ -49,15 +50,15 @@ public class ParseExprTest {
     public void testAssociativityPlusMinus() {
         Program program = parseProgram("db 2-3+4-9");
         assertTrees(
-                new Program()
-                        .addChild(new DataDB(0, 0)
-                                .addChild(new ExprInfix(0, 0, OP_SUBTRACT)
-                                        .addChild(new ExprInfix(0, 0, OP_ADD)
-                                                .addChild(new ExprInfix(0, 0, OP_SUBTRACT)
-                                                        .addChild(new ExprNumber(0, 0, 2))
-                                                        .addChild(new ExprNumber(0, 0, 3)))
-                                                .addChild(new ExprNumber(0, 0, 4)))
-                                        .addChild(new ExprNumber(0, 0, 9)))),
+                new Program(Path.of(""))
+                        .addChild(new DataDB(POSITION)
+                                .addChild(new ExprInfix(POSITION, InfixOperator.SUBTRACT)
+                                        .addChild(new ExprInfix(POSITION, InfixOperator.ADD)
+                                                .addChild(new ExprInfix(POSITION, InfixOperator.SUBTRACT)
+                                                        .addChild(new ExprNumber(POSITION, 2))
+                                                        .addChild(new ExprNumber(POSITION, 3)))
+                                                .addChild(new ExprNumber(POSITION, 4)))
+                                        .addChild(new ExprNumber(POSITION, 9)))),
                 program
         );
     }
@@ -66,15 +67,15 @@ public class ParseExprTest {
     public void testAssociativitMulDiv() {
         Program program = parseProgram("db 2/3*4/9");
         assertTrees(
-                new Program()
-                        .addChild(new DataDB(0, 0)
-                                .addChild(new ExprInfix(0, 0, OP_DIVIDE)
-                                        .addChild(new ExprInfix(0, 0, OP_MULTIPLY)
-                                                .addChild(new ExprInfix(0, 0, OP_DIVIDE)
-                                                        .addChild(new ExprNumber(0, 0, 2))
-                                                        .addChild(new ExprNumber(0, 0, 3)))
-                                                .addChild(new ExprNumber(0, 0, 4)))
-                                        .addChild(new ExprNumber(0, 0, 9)))),
+                new Program(Path.of(""))
+                        .addChild(new DataDB(POSITION)
+                                .addChild(new ExprInfix(POSITION, InfixOperator.DIVIDE)
+                                        .addChild(new ExprInfix(POSITION, InfixOperator.MULTIPLY)
+                                                .addChild(new ExprInfix(POSITION, InfixOperator.DIVIDE)
+                                                        .addChild(new ExprNumber(POSITION, 2))
+                                                        .addChild(new ExprNumber(POSITION, 3)))
+                                                .addChild(new ExprNumber(POSITION, 4)))
+                                        .addChild(new ExprNumber(POSITION, 9)))),
                 program
         );
     }
@@ -83,19 +84,19 @@ public class ParseExprTest {
     public void testPrecedencePlusMinusMulDivMod() {
         Program program = parseProgram("db 2+3*4-9/2 mod 3");
         assertTrees(
-                new Program()
-                        .addChild(new DataDB(0, 0)
-                                .addChild(new ExprInfix(0, 0, OP_SUBTRACT)
-                                        .addChild(new ExprInfix(0, 0, OP_ADD)
-                                                .addChild(new ExprNumber(0, 0, 2))
-                                                .addChild(new ExprInfix(0, 0, OP_MULTIPLY)
-                                                        .addChild(new ExprNumber(0, 0, 3))
-                                                        .addChild(new ExprNumber(0, 0, 4))))
-                                        .addChild(new ExprInfix(0, 0, OP_MOD)
-                                                .addChild(new ExprInfix(0, 0, OP_DIVIDE)
-                                                        .addChild(new ExprNumber(0, 0, 9))
-                                                        .addChild(new ExprNumber(0, 0, 2)))
-                                                .addChild(new ExprNumber(0, 0, 3))))),
+                new Program(Path.of(""))
+                        .addChild(new DataDB(POSITION)
+                                .addChild(new ExprInfix(POSITION, InfixOperator.SUBTRACT)
+                                        .addChild(new ExprInfix(POSITION, InfixOperator.ADD)
+                                                .addChild(new ExprNumber(POSITION, 2))
+                                                .addChild(new ExprInfix(POSITION, InfixOperator.MULTIPLY)
+                                                        .addChild(new ExprNumber(POSITION, 3))
+                                                        .addChild(new ExprNumber(POSITION, 4))))
+                                        .addChild(new ExprInfix(POSITION, InfixOperator.MOD)
+                                                .addChild(new ExprInfix(POSITION, InfixOperator.DIVIDE)
+                                                        .addChild(new ExprNumber(POSITION, 9))
+                                                        .addChild(new ExprNumber(POSITION, 2)))
+                                                .addChild(new ExprNumber(POSITION, 3))))),
                 program
         );
     }
@@ -104,21 +105,21 @@ public class ParseExprTest {
     public void testAssociativityEqual() {
         Program program = parseProgram("db 1 + 2 + 2 = 5 = 5 = 6 - 1");
         assertTrees(
-                new Program()
-                        .addChild(new DataDB(0, 0)
-                                .addChild(new ExprInfix(0, 0, OP_EQUAL)
-                                        .addChild(new ExprInfix(0, 0, OP_ADD) // 1 + 2 + 2 associates to left
-                                                .addChild(new ExprInfix(0, 0, OP_ADD)
-                                                        .addChild(new ExprNumber(0, 0, 1))
-                                                        .addChild(new ExprNumber(0, 0, 2)))
-                                                .addChild(new ExprNumber(0, 0, 2)))
-                                        .addChild(new ExprInfix(0, 0, OP_EQUAL)
-                                                .addChild(new ExprNumber(0, 0, 5)) // ... = 5 associates to right
-                                                .addChild(new ExprInfix(0, 0, OP_EQUAL)
-                                                        .addChild(new ExprNumber(0, 0, 5))
-                                                        .addChild(new ExprInfix(0, 0, OP_SUBTRACT) // minus has > precedence than =
-                                                                .addChild(new ExprNumber(0, 0, 6))
-                                                                .addChild(new ExprNumber(0, 0, 1))))))),
+                new Program(Path.of(""))
+                        .addChild(new DataDB(POSITION)
+                                .addChild(new ExprInfix(POSITION, InfixOperator.EQUAL)
+                                        .addChild(new ExprInfix(POSITION, InfixOperator.ADD) // 1 + 2 + 2 associates to left
+                                                .addChild(new ExprInfix(POSITION, InfixOperator.ADD)
+                                                        .addChild(new ExprNumber(POSITION, 1))
+                                                        .addChild(new ExprNumber(POSITION, 2)))
+                                                .addChild(new ExprNumber(POSITION, 2)))
+                                        .addChild(new ExprInfix(POSITION, InfixOperator.EQUAL)
+                                                .addChild(new ExprNumber(POSITION, 5)) // ... = 5 associates to right
+                                                .addChild(new ExprInfix(POSITION, InfixOperator.EQUAL)
+                                                        .addChild(new ExprNumber(POSITION, 5))
+                                                        .addChild(new ExprInfix(POSITION, InfixOperator.SUBTRACT) // minus has > precedence than =
+                                                                .addChild(new ExprNumber(POSITION, 6))
+                                                                .addChild(new ExprNumber(POSITION, 1))))))),
                 program
         );
     }
@@ -127,27 +128,27 @@ public class ParseExprTest {
     public void testAndMulXorDivNotPlusMinus() {
         Program program = parseProgram("db not 1 and 2 or 2 xor 5 = - 5 * 6 shl 4 - 1 shr 2");
         assertTrees(
-                new Program()
-                        .addChild(new DataDB(0, 0)
-                                .addChild(new ExprInfix(0, 0, OP_OR)
-                                        .addChild(new ExprInfix(0, 0, OP_AND)
-                                                .addChild(new ExprUnary(0, 0, OP_NOT)
-                                                        .addChild(new ExprNumber(0, 0, 1)))
-                                                .addChild(new ExprNumber(0, 0, 2)))
-                                        .addChild(new ExprInfix(0, 0, OP_XOR)
-                                                .addChild(new ExprNumber(0, 0, 2))
-                                                .addChild(new ExprInfix(0, 0, OP_EQUAL)
-                                                        .addChild(new ExprNumber(0, 0, 5))
-                                                        .addChild(new ExprInfix(0, 0, OP_SHR)
-                                                                .addChild(new ExprInfix(0, 0, OP_SHL)
-                                                                        .addChild(new ExprInfix(0, 0, OP_MULTIPLY)
-                                                                                .addChild(new ExprUnary(0, 0, OP_SUBTRACT)
-                                                                                        .addChild(new ExprNumber(0, 0, 5)))
-                                                                                .addChild(new ExprNumber(0, 0, 6)))
-                                                                        .addChild(new ExprInfix(0, 0, OP_SUBTRACT)
-                                                                                .addChild(new ExprNumber(0, 0, 4))
-                                                                                .addChild(new ExprNumber(0, 0, 1))))
-                                                                .addChild(new ExprNumber(0, 0, 2))))))),
+                new Program(Path.of(""))
+                        .addChild(new DataDB(POSITION)
+                                .addChild(new ExprInfix(POSITION, InfixOperator.OR)
+                                        .addChild(new ExprInfix(POSITION, InfixOperator.AND)
+                                                .addChild(new ExprUnary(POSITION, UnaryOperator.NOT)
+                                                        .addChild(new ExprNumber(POSITION, 1)))
+                                                .addChild(new ExprNumber(POSITION, 2)))
+                                        .addChild(new ExprInfix(POSITION, InfixOperator.XOR)
+                                                .addChild(new ExprNumber(POSITION, 2))
+                                                .addChild(new ExprInfix(POSITION, InfixOperator.EQUAL)
+                                                        .addChild(new ExprNumber(POSITION, 5))
+                                                        .addChild(new ExprInfix(POSITION, InfixOperator.SHR)
+                                                                .addChild(new ExprInfix(POSITION, InfixOperator.SHL)
+                                                                        .addChild(new ExprInfix(POSITION, InfixOperator.MULTIPLY)
+                                                                                .addChild(new ExprUnary(POSITION, UnaryOperator.SUBTRACT)
+                                                                                        .addChild(new ExprNumber(POSITION, 5)))
+                                                                                .addChild(new ExprNumber(POSITION, 6)))
+                                                                        .addChild(new ExprInfix(POSITION, InfixOperator.SUBTRACT)
+                                                                                .addChild(new ExprNumber(POSITION, 4))
+                                                                                .addChild(new ExprNumber(POSITION, 1))))
+                                                                .addChild(new ExprNumber(POSITION, 2))))))),
                 program
         );
     }
@@ -156,27 +157,27 @@ public class ParseExprTest {
     public void testAndMulXorDivNotPlusMinusWithOperators() {
         Program program = parseProgram("db ~1 & 2 | 2 ^ 5 = -5 * 6 << 4 - 1 >> 2");
         assertTrees(
-                new Program()
-                        .addChild(new DataDB(0, 0)
-                                .addChild(new ExprInfix(0, 0, OP_OR_2)
-                                        .addChild(new ExprInfix(0, 0, OP_AND_2)
-                                                .addChild(new ExprUnary(0, 0, OP_NOT_2)
-                                                        .addChild(new ExprNumber(0, 0, 1)))
-                                                .addChild(new ExprNumber(0, 0, 2)))
-                                        .addChild(new ExprInfix(0, 0, OP_XOR_2)
-                                                .addChild(new ExprNumber(0, 0, 2))
-                                                .addChild(new ExprInfix(0, 0, OP_EQUAL)
-                                                        .addChild(new ExprNumber(0, 0, 5))
-                                                        .addChild(new ExprInfix(0, 0, OP_SHR_2)
-                                                                .addChild(new ExprInfix(0, 0, OP_SHL_2)
-                                                                        .addChild(new ExprInfix(0, 0, OP_MULTIPLY)
-                                                                                .addChild(new ExprUnary(0, 0, OP_SUBTRACT)
-                                                                                        .addChild(new ExprNumber(0, 0, 5)))
-                                                                                .addChild(new ExprNumber(0, 0, 6)))
-                                                                        .addChild(new ExprInfix(0, 0, OP_SUBTRACT)
-                                                                                .addChild(new ExprNumber(0, 0, 4))
-                                                                                .addChild(new ExprNumber(0, 0, 1))))
-                                                                .addChild(new ExprNumber(0, 0, 2))))))),
+                new Program(Path.of(""))
+                        .addChild(new DataDB(POSITION)
+                                .addChild(new ExprInfix(POSITION, InfixOperator.OR)
+                                        .addChild(new ExprInfix(POSITION, InfixOperator.AND)
+                                                .addChild(new ExprUnary(POSITION, UnaryOperator.NOT)
+                                                        .addChild(new ExprNumber(POSITION, 1)))
+                                                .addChild(new ExprNumber(POSITION, 2)))
+                                        .addChild(new ExprInfix(POSITION, InfixOperator.XOR)
+                                                .addChild(new ExprNumber(POSITION, 2))
+                                                .addChild(new ExprInfix(POSITION, InfixOperator.EQUAL)
+                                                        .addChild(new ExprNumber(POSITION, 5))
+                                                        .addChild(new ExprInfix(POSITION, InfixOperator.SHR)
+                                                                .addChild(new ExprInfix(POSITION, InfixOperator.SHL)
+                                                                        .addChild(new ExprInfix(POSITION, InfixOperator.MULTIPLY)
+                                                                                .addChild(new ExprUnary(POSITION, UnaryOperator.SUBTRACT)
+                                                                                        .addChild(new ExprNumber(POSITION, 5)))
+                                                                                .addChild(new ExprNumber(POSITION, 6)))
+                                                                        .addChild(new ExprInfix(POSITION, InfixOperator.SUBTRACT)
+                                                                                .addChild(new ExprNumber(POSITION, 4))
+                                                                                .addChild(new ExprNumber(POSITION, 1))))
+                                                                .addChild(new ExprNumber(POSITION, 2))))))),
                 program
         );
     }
@@ -185,15 +186,15 @@ public class ParseExprTest {
     public void testParenthesis() {
         Program program = parseProgram("db (2 + 3) * (4 - 2)");
         assertTrees(
-                new Program()
-                        .addChild(new DataDB(0, 0)
-                                .addChild(new ExprInfix(0, 0, OP_MULTIPLY)
-                                        .addChild(new ExprInfix(0, 0, OP_ADD)
-                                                .addChild(new ExprNumber(0, 0, 2))
-                                                .addChild(new ExprNumber(0, 0, 3)))
-                                        .addChild(new ExprInfix(0, 0, OP_SUBTRACT)
-                                                .addChild(new ExprNumber(0, 0, 4))
-                                                .addChild(new ExprNumber(0, 0, 2))))),
+                new Program(Path.of(""))
+                        .addChild(new DataDB(POSITION)
+                                .addChild(new ExprInfix(POSITION, InfixOperator.MULTIPLY)
+                                        .addChild(new ExprInfix(POSITION, InfixOperator.ADD)
+                                                .addChild(new ExprNumber(POSITION, 2))
+                                                .addChild(new ExprNumber(POSITION, 3)))
+                                        .addChild(new ExprInfix(POSITION, InfixOperator.SUBTRACT)
+                                                .addChild(new ExprNumber(POSITION, 4))
+                                                .addChild(new ExprNumber(POSITION, 2))))),
                 program
         );
     }

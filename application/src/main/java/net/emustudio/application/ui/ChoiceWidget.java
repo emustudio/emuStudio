@@ -72,6 +72,15 @@ public final class ChoiceWidget<T> extends AbstractWidget<Choice<T>> implements 
     }
 
     /**
+     * Tells whether the choice is in a toolbar.
+     *
+     * @return true in a toolbar
+     */
+    public boolean isInToolbar() {
+        return getParent() instanceof ToolbarWidget;
+    }
+
+    /**
      * Finds the item to select: the wanted one, or the first which can be selected.
      */
     private int selectable(List<T> items, T wanted) {

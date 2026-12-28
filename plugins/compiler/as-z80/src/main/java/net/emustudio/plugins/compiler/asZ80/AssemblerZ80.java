@@ -4,169 +4,38 @@ package net.emustudio.plugins.compiler.asZ80;
 
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.PluginSettings;
-import net.emustudio.emulib.application.annotations.Annotations;
-import net.emustudio.emulib.io.FileType;
-import net.emustudio.emulib.io.IntelHEX;
-import net.emustudio.emulib.number.Numbers;
-import net.emustudio.emulib.plugin.compiler.AbstractCompiler;
-import net.emustudio.emulib.plugin.compiler.ByteCode;
-import net.emustudio.emulib.plugin.compiler.CompiledProgram;
-import net.emustudio.emulib.plugin.compiler.CompilerContext;
-import net.emustudio.emulib.plugin.compiler.DefaultCompilerContext;
 import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
-import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.emulib.plugin.compiler.TokenType;
 import net.emustudio.emulib.plugin.compiler.antlr.AntlrLexer;
-import net.emustudio.emulib.plugin.compiler.antlr.SyntaxErrorListener;
-import net.emustudio.plugins.compiler.asZ80.ast.Node;
-import net.emustudio.plugins.compiler.asZ80.ast.Program;
-import net.emustudio.plugins.compiler.asZ80.ast.pseudo.PseudoLabel;
-import net.emustudio.plugins.compiler.asZ80.visitors.*;
-import org.antlr.v4.runtime.CharStreams;
-import org.antlr.v4.runtime.CommonTokenStream;
+import net.emustudio.plugins.compiler.asZ80.visitors.SourceAssembler;
+import net.emustudio.plugins.compiler.asm.AssemblerCompiler;
+import net.emustudio.plugins.compiler.asm.AssemblyResult;
 import org.antlr.v4.runtime.Vocabulary;
-import org.antlr.v4.runtime.tree.ParseTree;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 /**
  * Zilog Z80 assembler.
- * <p>
- * The output is an Intel HEX file. The compiled program is the code by address; its entry point is the lowest address.
- * Labels, source lines and comments at the end of lines become annotations.
  */
-public class AssemblerZ80 extends AbstractCompiler {
-    private static final List<FileType> SOURCE_FILE_TYPES = List.of(
-            new FileType("Assembler source", "asm"),
-            new FileType("Include file", "inc")
-    );
-    private static final List<FileType> OUTPUT_FILE_TYPES = List.of(new FileType("Intel HEX", "hex"));
+public class AssemblerZ80 extends AssemblerCompiler {
     static final Map<Integer, TokenType> TOKEN_TYPES = createTokenTypes();
-
-    private final DefaultCompilerContext<ByteCode> context = new DefaultCompilerContext<>();
 
     public AssemblerZ80(long pluginId, ApplicationApi applicationApi, PluginSettings settings) {
         super(pluginId, applicationApi, settings);
-        applicationApi.getContextPool().register(CompilerContext.class, context);
     }
 
     @Override
-    protected void compileInternal(Path source, Path output) throws IOException {
-        SyntaxErrorListener errors = new SyntaxErrorListener(source, this::report);
-        AsZ80Lexer lexer = new AsZ80Lexer(CharStreams.fromPath(source, StandardCharsets.UTF_8));
-        lexer.removeErrorListeners();
-        lexer.addErrorListener(errors);
-        AsZ80Parser parser = new AsZ80Parser(new CommonTokenStream(lexer));
-        parser.removeErrorListeners();
-        parser.addErrorListener(errors);
-
-        ParseTree tree = parser.rStart();
-        if (hasErrors()) {
-            return;
-        }
-
-        Program program = new Program();
-        program.setFile(source);
-        new CreateProgramVisitor(program).visit(tree);
-
-        IntelHEX hex = new IntelHEX();
-        EvaluateExprVisitor evaluateExprVisitor = new EvaluateExprVisitor();
-        List<CodeRange> codeRanges = new ArrayList<>();
-        NodeVisitor[] visitors = new NodeVisitor[]{
-                new ExpandIncludesVisitor(),
-                new CheckDeclarationsVisitor(),
-                new ExpandMacrosVisitor(),
-                new SortMacroArgumentsVisitor(),
-                // macro expansion could bring re-definition of declarations, but we cannot check declarations again
-                // until the macro is properly integrated (b/c we could see multiple macro defs on multiple calls)
-                new CheckDeclarationsVisitor(),
-                evaluateExprVisitor,
-                new CheckExprSizesVisitor(),
-                new CollectExprsInOpcodeVisitor(),
-                new GenerateCodeVisitor(hex, (statement, start, end) -> codeRanges.add(new CodeRange(statement, start, end)))
-        };
-
-        try {
-            for (NodeVisitor visitor : visitors) {
-                visitor.visit(program);
-            }
-        } finally {
-            for (CompileError error : program.env().getErrors()) {
-                error(error.msg, error.getPosition().orElse(null));
-            }
-        }
-        if (hasErrors()) {
-            return;
-        }
-
-        hex.generate(output);
-        annotate(evaluateExprVisitor.getLabels(), codeRanges);
-
-        NavigableMap<Integer, Byte> code = hex.getCode();
-        OptionalInt entryPoint = code.isEmpty() ? OptionalInt.empty() : OptionalInt.of(hex.findProgramLocation());
-        publish(context, new CompiledProgram<>(new ByteCode(code), output, entryPoint));
-        info("Output: " + output);
-        entryPoint.ifPresent(start -> info("Program starts at " + Numbers.formatHex(start, 16)));
-    }
-
-    @Override
-    public void initialize() {
-    }
-
-    @Override
-    public void reset() {
-    }
-
-    @Override
-    public void destroy() {
-    }
-
-    @Override
-    public boolean isAutomationSupported() {
-        return true;
-    }
-
-    @Override
-    public List<FileType> getSourceFileTypes() {
-        return SOURCE_FILE_TYPES;
-    }
-
-    @Override
-    public List<FileType> getOutputFileTypes() {
-        return OUTPUT_FILE_TYPES;
+    protected AssemblyResult assemble(Path source, List<Path> includePaths, boolean prl) throws IOException {
+        return new SourceAssembler(includePaths, prl).assemble(source);
     }
 
     @Override
     public LexicalAnalyzer createLexer() {
         return new AntlrLexer(new AsZ80Lexer(null), TOKEN_TYPES);
-    }
-
-    private void annotate(List<PseudoLabel> labels, List<CodeRange> codeRanges) throws IOException {
-        for (PseudoLabel label : labels) {
-            if (label.getAddress() >= 0) {
-                int address = label.getAddress();
-                annotate(address, address + 1, Annotations.Kind.LABEL, label.label, label.getPosition().orElse(null));
-                label.getComment().ifPresent(comment -> annotate(
-                        address, address + 1, Annotations.Kind.COMMENT, comment, label.getPosition().orElse(null)
-                ));
-            }
-        }
-
-        SourceLines sourceLines = new SourceLines();
-        for (CodeRange range : codeRanges) {
-            Optional<SourceCodePosition> position = range.statement.getPosition();
-            if (position.isPresent()) {
-                String text = sourceLines.get(position.get());
-                annotate(range.start, range.end, Annotations.Kind.SOURCE, text, position.get());
-            }
-            range.statement.getComment().ifPresent(comment -> annotate(
-                    range.start, range.start + 1, Annotations.Kind.COMMENT, comment, position.orElse(null)
-            ));
-        }
     }
 
     private static Map<Integer, TokenType> createTokenTypes() {
@@ -202,35 +71,10 @@ public class AssemblerZ80 extends AbstractCompiler {
         types.put(AsZ80Lexer.ID_IDENTIFIER, TokenType.IDENTIFIER);
         types.put(AsZ80Lexer.ID_LABEL, TokenType.LABEL);
         types.put(AsZ80Lexer.INCLUDE_PATH, TokenType.INCLUDE_PATH);
+        types.put(AsZ80Lexer.BINARY_QUOTED, TokenType.LITERAL);
+        types.put(AsZ80Lexer.BINARY_ANGLE, TokenType.LITERAL);
+        types.put(AsZ80Lexer.BINARY_BARE, TokenType.LITERAL);
+        types.put(AsZ80Lexer.BINARY_WS, TokenType.WHITESPACE);
         return types;
-    }
-
-    private static final class CodeRange {
-        private final Node statement;
-        private final int start;
-        private final int end;
-
-        private CodeRange(Node statement, int start, int end) {
-            this.statement = statement;
-            this.start = start;
-            this.end = end;
-        }
-    }
-
-    /**
-     * Lines of source files, read once per file.
-     */
-    private static final class SourceLines {
-        private final Map<Path, String[]> files = new HashMap<>();
-
-        String get(SourceCodePosition position) throws IOException {
-            String[] lines = files.get(position.getFile());
-            if (lines == null) {
-                lines = new String(Files.readAllBytes(position.getFile()), StandardCharsets.UTF_8).split("\n", -1);
-                files.put(position.getFile(), lines);
-            }
-            int index = position.getLine() - 1;
-            return (index < lines.length) ? lines[index].trim() : "";
-        }
     }
 }

@@ -19,7 +19,7 @@ import java.util.List;
 import static org.junit.Assert.*;
 
 public class CpmFilesTest {
-    private static final Path CATALOG = Path.of("src/main/files/examples/altair8800/cpm-formats.yaml");
+    private static final Path CATALOG = Path.of("src/main/files/config/88-dcdd/cpm-formats.yaml");
 
     @Rule
     public TemporaryFolder folder = new TemporaryFolder();

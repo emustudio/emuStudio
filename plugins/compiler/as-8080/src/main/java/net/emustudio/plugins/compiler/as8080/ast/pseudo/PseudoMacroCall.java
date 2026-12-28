@@ -2,27 +2,29 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.as8080.ast.pseudo;
 
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.plugins.compiler.as8080.ast.Node;
-import net.emustudio.plugins.compiler.as8080.visitors.NodeVisitor;
+import net.emustudio.plugins.compiler.as8080.visitors.BaseNodeVisitor;
 import org.antlr.v4.runtime.Token;
 
+import java.nio.file.Path;
 import java.util.Objects;
 
 public class PseudoMacroCall extends Node {
     public final String id;
 
-    public PseudoMacroCall(int line, int column, String id) {
-        super(line, column);
+    public PseudoMacroCall(SourceCodePosition position, String id) {
+        super(position);
         this.id = Objects.requireNonNull(id);
         // children are exprs (arguments)
     }
 
-    public PseudoMacroCall(Token id) {
-        this(id.getLine(), id.getCharPositionInLine(), id.getText());
+    public PseudoMacroCall(Path fileName, Token id) {
+        this(positionFromToken(fileName, id), id.getText());
     }
 
     @Override
-    public void accept(NodeVisitor visitor) {
+    public void accept(BaseNodeVisitor visitor) {
         visitor.visit(this);
     }
 
@@ -33,7 +35,7 @@ public class PseudoMacroCall extends Node {
 
     @Override
     protected Node mkCopy() {
-        return new PseudoMacroCall(line, column, id);
+        return new PseudoMacroCall(position, id);
     }
 
     @Override

@@ -4,6 +4,8 @@ plugins {
   id 'antlr'
 }
 
+ext.examplesDirectory = 'rasp'
+
 // The root build.gradle configures all bundled plugins
 dependencies {
   antlr libs.antlr

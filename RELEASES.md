@@ -1,3 +1,181 @@
+# Version 0.52 (unreleased)
+
+## Before you upgrade
+
+- Plugins for older versions do not work. Plugins now need emuLib 13 and describe themselves in
+  `META-INF/emustudio/plugin.yaml`.
+- Many plugin settings have new names, and lists are TOML arrays. Start from the bundled computer configurations instead
+  of copying old ones.
+- Relative paths of ROMs, disk images, tape images and sound samples in plugin settings start in `media/` of the
+  installation.
+- Examples are in `examples/<computer>`; boot loaders, disk images and tapes are in `media/<computer>`.
+- Compiling no longer loads the program into memory. Click "Load to" in the compiler output. Automation still loads it.
+
+## New virtual computers
+
+- IBM PC/XT (5160)
+- Space Invaders
+- ZX Spectrum 16K, 48K (Issue 2, Issue 3, NTSC, and one with an AY sound chip), +, 128K, +2, +2A, +2B and +3
+- Pentagon 128K, Timex TC2048 and Didaktik Gama '89
+
+IBM PC/XT, Space Invaders and Pentagon 128K need ROMs, which emuStudio does not include. The
+[media guide](application/src/main/files/media/README.md) lists the files and where to copy them.
+
+## Bundled media
+
+- CP/M 2.2 boot disk for Altair 8800, in drive A of both configurations
+- ROMs of ZX Spectrum models, with the permission of Amstrad
+- OpenSE BASIC, a free ROM; Timex TC2048 and Didaktik Gama '89 use it instead of their original ROMs
+- tests of CPU and hardware: z80test, ZEXDOC and ZEXALL, ZX Diagnostics
+- Brainfuck examples `sierpinski.b`, `life.b` and `tictactoe.b` by Daniel B. Cristofani
+
+## Application
+
+- new look (FlatLaf) with a light and a dark theme, see View -> Theme; SVG icons, sharp on HiDPI screens
+- Settings dialog for all plugins of the virtual computer
+- loading a compiled program can be repeated and does not reset the virtual computer
+- peripheral devices of the same kind are named by their role, e.g. "Abstract tape (Input tape)"
+- emuStudio starts from any directory; `--config-dir` and `--plugins-dir`, or `EMUSTUDIO_CONFIG_DIR` and
+  `EMUSTUDIO_PLUGINS_DIR`, select other directories with configurations and plugins
+- fix: wrong size of windows and position of menus in tiling window managers on Linux (e.g. Sway)
+
+### Terminal and automation
+
+- `--no-gui` runs emuStudio in a terminal with a text user interface
+- `automation --no-gui` connects standard input and output to the virtual computer
+- `automation --format FORMAT` selects the output file of the compiler, e.g. `bin`
+- `automation --set TARGET.KEY=VALUE` changes a plugin setting for one run
+- automation returns exit code 0 on success, 1 if the compilation or emulation failed, and 2 for a wrong command line
+
+### Source editor
+
+- a tab for each open file, and a split view of two files or two places of one file
+- multiple carets and column selection
+- find and replace inside the editor window
+- toggle comment, go to line, soft wrap, and custom colors of tokens
+- Ctrl+click on an included file opens it
+- click on a compiler message to go to its position, also in included files
+
+### Schema editor
+
+- drag plugins from a searchable list; a moved plugin pushes the others aside
+- edit settings and connections next to the schema
+- a badge marks plugins with missing or ambiguous connections
+- zoom the schema, also in the dialog for opening a virtual computer (Ctrl+mouse wheel)
+- the dialogs for opening and viewing a virtual computer show settings of its plugins
+
+### Debugger
+
+- recording of executed instructions with changes of registers and memory, device transfers and interrupts
+- watches, which are expressions over registers, memory and labels; changed values are bold
+- arrows show where the CPU jumped; click on an arrow which leads out of the page to show its other end
+- adjacent identical instructions (e.g. a long run of `nop`) can be folded to one row
+- double click on an instruction shows its source code
+- annotations (comments) can be searched, edited and saved to a file; an annotation can cover more addresses and color
+  their rows
+
+## Compilers
+
+- as-8080, as-z80: the extension of the output file selects its format: Intel HEX, BIN, TAP, TZX, or PRL/RSX for CP/M Plus
+- as-8080, as-z80: `save` writes a part of the program to a BIN or TAP file
+- as-8080, as-z80: `disp` and `ent` assemble code for another address than where it is loaded
+- as-8080, as-z80: `dup`/`edup` (or `rept`/`endr`) repeat statements, `align` pads to a boundary, and `assert` checks an
+  expression
+- as-8080, as-z80: `incbin` includes a part of a file, and `ds` can fill the space with given bytes
+- as-8080, as-z80: `name = value`, `==`, `!=`, dots in names and before directives, and more statements on a line
+  separated by `:`
+- as-8080, as-z80: option `-I` adds a directory with included files
+- as-8080, as-z80: division by zero is an error
+- as-8086: new compiler, assembler of Intel 8086, 8088 and 8087
+- as-8080, as-z80: fix forward references, `if` blocks and sizes of data items
+- as-z80: accept `(ix-n)`, and refuse relative jumps out of range
+- ramc-ram, raspc-rasp: errors, such as undefined labels, show their position in the source
+
+## CPUs
+
+- the CPU frequency is the setting `frequency_khz`, and can be changed during emulation
+- 8086-cpu: new CPU, Intel 8086 and 8088
+- 8080-cpu: support the Altair 8800 front panel
+- z80-cpu: devices can add wait states and follow the bus in each cycle, and can cancel an interrupt before the CPU
+  accepts it
+- z80-cpu: fix undocumented flags, MEMPTR, register R and timing of several instructions
+- z80-cpu: an interrupt right after `LD A,I` or `LD A,R` clears flag P/V, as in NMOS Z80
+- z80-cpu: a halted CPU reads the opcode after `HALT`, not `HALT` itself
+- z80-cpu: fix disassembling of `ld r, (ix+d)`
+- ram-cpu: arithmetic with a text stops the CPU instead of being ignored
+
+## Altair 8800 devices
+
+- 88-hdsk: new device, SIMH hard disk or MITS 88-HDSK controller (needs 88-pio)
+- 88-mds: new device, MITS minidisk controller; it uses the same ports as 88-dcdd
+- 88-pio: new device, MITS parallel boards 88-PIO and 88-4PIO
+- 88-ptr-ptp: new device, paper tape reader and punch
+- altair8800-frontpanel: new device, front panel with lamps and switches; it works only with 8080-cpu
+- 88-dcdd, 88-hdsk: upload, download and delete files of CP/M disk images, and create new images
+- 88-dcdd: drives can be write-protected, and a compiled program can be saved to a CP/M disk image
+- 88-dcdd: CP/M disk formats are in `config/88-dcdd/cpm-formats.yaml`; fix sector skew of the DeRamp formats
+- 88-dcdd: format `cpm2-simh` is for 254-track disks; the format for 77-track disks is now `cpm2-simh-77`
+- 88-sio: can decode the control register of 88-2SIO, which CP/M needs for interrupts
+- simh-pseudo: attach, detach and reset PTP and PTR devices; set the CPU frequency; fix clock addresses
+
+## ZX Spectrum devices
+
+- zxspectrum-display was removed, replaced by zxspectrum-bus and zxspectrum-ula
+- zxspectrum-bus: new device, connects the CPU, memory and devices; it emulates 14 models with memory and port
+  contention, the snow effect, and early or late timing of the ULA
+- zxspectrum-ula: new device, picture, sound, keyboard and joysticks; a keyboard overlay shows labels of the keys
+- zxspectrum-beta128: new device, Beta 128 disk interface with TR-DOS; the command `bin/zxspectrum-beta128` works with
+  files in `.trd` disk images
+- zxspectrum-plus3-disk: new device, disk drive of ZX Spectrum +3; `.dsk` disk images are read-only
+- kempston-joystick: new device, controlled by the keyboard, or by a gamepad on Linux; its window shows the movements
+- audio-ay3_8910-chip: new device, sound chip AY-3-8910/8912
+- audiotape-player: new device, plays `.tap` and `.tzx` tape images, by hand or as a list of prepared steps
+
+## IBM PC/XT devices
+
+- ibm-xt-board: new device, motherboard with the BIOS, keyboard and 8255A; it connects the CPU, memory and adapters
+- pc-pic, pc-pit, pc-dma: new devices, interrupt controller 8259A, timer 8253 and DMA controller 8237A
+- pc-video: new device, CGA or MDA display adapter
+- pc-floppy: new device, floppy disk controller with four drives
+- pc-disk: new device, fixed disk adapter with two drives; it needs its own ROM
+- pc-serial, pc-parallel: new devices, serial ports COM1 and COM2, and three printer ports
+- pc-speaker: new device, PC speaker
+- i8087-coprocessor: new device, Intel 8087; it is disabled in the bundled configuration
+
+## Memories
+
+- byte-mem: memory of 1 MB, see the setting `size_kb`
+- byte-mem: load CODE files of ZX Spectrum tapes (TAP and TZX) to the addresses in their headers
+
+## Other devices
+
+- spaceinvaders-display: new device, monitor, controls, shift register and sounds of the arcade cabinet; it can record
+  the picture and sound to a video
+- vt100-terminal: VT100 control sequences, including colors, text effects, tab stops and a scrolling region
+- abstract-tape: read a tape from a file and save it when the emulation stops
+- abstract-tape: windows of tapes dock next to each other and move together; the clip in the header docks or undocks a tape
+
+# Version 0.50
+
+- Added bundled ZX Spectrum 48K + AY and Space Invaders configurations. Supply ROMs as described in the
+  [Spectrum guide](https://www.emustudio.net/documentation/user/zxspectrum48k/) and
+  [Space Invaders guide](https://www.emustudio.net/documentation/user/spaceinvaders/).
+- Updated the source editor with split views, multiple carets, column selection, and inline Find and Replace.
+  [Source editing](https://www.emustudio.net/documentation/user/application/source-editing)
+- Reworked debugger inspection, including compiler source navigation, watches, breakpoints, memory annotations,
+  observed instruction flow, and instruction
+  recordings. [Debugger inspection](https://www.emustudio.net/documentation/user/application/debugger-analysis)
+- Added configuration and plugin roots, explicit automation run results, and file-based input and output for
+  headless automation on bundled computers.
+  [Configuration](https://www.emustudio.net/documentation/user/application/configuration-file),
+  [Automation](https://www.emustudio.net/documentation/user/application/automation)
+- Added a Light and Dark theme selector and improved the virtual computer picker.
+- Migrated bundled plugins to the current emuLib API. Plugin manifests declare other plugin dependencies, compilers
+  supply include links and exact source reads, and CPU plugins use shared lifecycle hooks.
+  [Plugin development guide](https://www.emustudio.net/documentation/developer/plugin_basics/)
+
+[Issues included in 0.50](https://github.com/emustudio/emuStudio/milestone/6?closed=1)
+
 # Version 0.41
 
 All issues for the milestone are listed [here](https://github.com/emustudio/emuStudio/milestone/4?closed=1).
@@ -9,16 +187,6 @@ All issues for the milestone are listed [here](https://github.com/emustudio/emuS
 ## main-module
 
 - new command line
-- new icons (SVG), also for HiDPI screens and dark theme
-- modern look and feel (FlatLaf) with light and dark theme, see View -> Theme
-- new schema editor: plugins are dragged from a searchable list, settings and connections are edited next to the schema; zoom;
-  a moved plugin pushes the others aside
-- new look of the computer information dialog
-- debugger shows where the CPU jumped; click on an arrow which leads out of the page to show its other end
-- debugger can fold adjacent identical instructions (e.g. a long run of `nop`) to one row
-- double click on an instruction in the debugger shows its source code
-- comments (annotations) can be searched, edited, saved to a file and opened below the debugger; an annotation can cover more
-  addresses, and its color (picked in the editor) marks the rows; colors of overlapping annotations are mixed
 - improved automation
 - fixed many bugs
 
@@ -38,7 +206,6 @@ All issues for the milestone are listed [here](https://github.com/emustudio/emuS
 - if port is not active, returns 0xFF on reading
 - rewritten disassembler
 - optimized performance
-- support the Altair 8800 front panel
 
 ## z80-cpu
 
@@ -47,11 +214,6 @@ All issues for the milestone are listed [here](https://github.com/emustudio/emuS
 - all instructions tested fully using z80test, zexall
 - support loading/saving frequency from/to a config file
 - by default 4kHz frequency
-- devices can add wait states and follow what is on the bus in each cycle
-- fix undocumented flags, MEMPTR, register R and timing of several instructions
-- a device can cancel its interrupt before the CPU accepts it
-- an interrupt right after `LD A,I` or `LD A,R` clears flag P/V, as in NMOS Z80
-- a halted CPU reads the opcode after `HALT`, not `HALT` itself
 
 ## adm3A-terminal
 
@@ -72,33 +234,6 @@ All issues for the milestone are listed [here](https://github.com/emustudio/emuS
 - support interrupts
 - rewritten gui
 - fix bugs (#186, #183)
-- upload, download and delete files of CP/M disk images, create new CP/M disk images
-- drives can be write-protected
-
-## 88-hdsk
-
-- new device, hard disks of Altair 8800: SIMH hard disk, or MITS 88-HDSK controller (needs 88-pio)
-- upload, download and delete files of CP/M disk images, create new CP/M disk images
-
-## 88-mds
-
-- new device, MITS minidisk controller; it uses the same ports as 88-dcdd
-
-## 88-pio
-
-- new device, MITS parallel boards 88-PIO and 88-4PIO
-
-## 88-ptr-ptp
-
-- new device, paper tape reader and punch
-
-## abstract-tape
-
-- windows of tapes dock next to each other and move together; a clip in the header undocks a tape, or docks it back
-
-## altair8800-frontpanel
-
-- new device, front panel of Altair 8800 with lamps and switches; it works only with 8080-cpu
 
 ## byte-mem
 
@@ -109,7 +244,7 @@ All issues for the milestone are listed [here](https://github.com/emustudio/emuS
 ## simh-pseudo
 
 - renamed from simhPseudo-z80
-- implemented almost all commands, including attaching/detaching/resetting PTP/PTR devices
+- implemented almost all commands except attaching/detaching/resetting PTP/PTR devices
 
 ## ssem-cpu
 
@@ -128,18 +263,6 @@ All issues for the milestone are listed [here](https://github.com/emustudio/emuS
 
 - new terminal device, used instead of brainduck-terminal
 - implemented some ASCII control codes
-- VT100 control sequences, including colors, text effects, tab stops and a scrolling region
-
-## zxspectrum-bus
-
-- new device, connects the CPU, memory and devices of ZX Spectrum computers (14 models)
-- memory and port contention, including internal cycles of instructions
-- the snow effect
-
-## zxspectrum-ula
-
-- new device, picture, sound, keyboard and joysticks of ZX Spectrum computers
-- keyboard overlay with labels of the ZX Spectrum and adjustable transparency
 
 ## brainduck-terminal
 

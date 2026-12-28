@@ -1,0 +1,153 @@
+# CP/M disk formats for the 88-DCDD floppy controller and its "88-dcdd cpmfs" command.
+#
+# 88-DCDD uses the first format whose sector size and drive sectors per track (dpb.driveSpt) match the drive, unless
+# the drive has its own format selected. Keep the most common format first.
+
+format:
+  # Altair 8" floppy disks for SIMH CP/M 2.2 (254 tracks)
+  #
+  # cpm22.dsk     bundled with emuStudio in media/altair8800/cpm22
+  # cpm2.dsk      https://schorn.ch/cpm/zip/cpm2.zip
+  - id: cpm2-simh
+    sectorSize: 137
+    sectorSkew: 17
+    sectorOps: altair-floppy-mits
+    bcInterpretsAsUnused: false
+    dateFormat: NOT_USED
+    dpb:
+      driveSpt: 32
+      spt: 32
+      bsh: 4          # or blm: 15
+      dsm: 495
+      drm: 255
+      al0: 0xF0
+      al1: 0
+      ofs: 6
+
+  # Altair 8" floppy disks for the original SIMH CP/M 2.2 (77 tracks)
+  #
+  # altcpm.dsk    https://simh.trailing-edge.com/kits/ceoaltair.zip
+  - id: cpm2-simh-77
+    sectorSize: 137
+    sectorSkew: 17
+    sectorOps: altair-floppy-mits
+    bcInterpretsAsUnused: false
+    dateFormat: NOT_USED
+    dpb:
+      driveSpt: 32
+      spt: 32
+      bsh: 3          # or blm: 7
+      dsm: 254
+      drm: 255
+      al0: 0xFF
+      al1: 0
+      ofs: 6
+
+  # Altair 8" floppy for SIMH CP/M 1.4
+  #
+  # cpm1.dsk    https://schorn.ch/cpm/zip/cpm1.zip
+  - id: cpm1-simh
+    sectorSize: 137
+    sectorSkew: 6
+    sectorOps: altair-floppy-mits
+    bcInterpretsAsUnused: false
+    dateFormat: NOT_USED
+    dpb:
+      driveSpt: 32
+      spt: 26
+      bsh: 3          # or blm: 7
+      dsm: 242
+      drm: 63
+      al0: 0xC0
+      al1: 0
+      ofs: 2
+
+  # Altair 8" floppy for SIMH CP/M 3
+  #
+  # cpm3.dsk        https://schorn.ch/cpm/zip/cpm3.zip
+  # z80dos.dsk      https://schorn.ch/cpm/zip/z80dos.zip
+  # zsdos.dsk       https://schorn.ch/cpm/zip/zsdos.zip
+  # superdos.dsk    https://schorn.ch/cpm/zip/superdos.zip
+  # cpm1dev.dsk     https://schorn.ch/cpm/zip/cpm1.zip
+  - id: cpm3-simh
+    sectorSize: 137
+    sectorSkew: 17
+    sectorOps: altair-floppy-mits
+    bcInterpretsAsUnused: false
+    dateFormat: NOT_USED
+    dpb:
+      driveSpt: 32
+      spt: 32
+      bsh: 4          # or blm: 15
+      dsm: 0x07F9
+      drm: 0x03FF
+      al0: 0xF0
+      al1: 0
+      ofs: 6
+
+  # Altair 8" floppy for SIMH CP/M 2.2 with ZSDOS BIOS (https://www.seasip.info/Cpm/dosses.html)
+  #
+  # zsdos.dsk       https://schorn.ch/cpm/zip/zsdos.zip
+  - id: cpm2-zsdos-simh
+    sectorSize: 137
+    sectorSkew: 17
+    sectorOps: altair-floppy-mits
+    bcInterpretsAsUnused: false
+    dateFormat: NATIVE2
+    dpb:
+      driveSpt: 32
+      spt: 32
+      bsh: 4          # or blm: 15
+      dsm: 0x07F9
+      drm: 0x03FF
+      al0: 0xF0
+      al1: 0
+      ofs: 6
+
+  # Altair 8" floppy for DeRamp CP/M 3
+  #
+  # MITS Tapes.dsk           https://deramp.com/downloads/altair/software/8_inch_floppy/CPM/CPM%202.2/Altair%20Cassette%20Disk/MITS%20Tapes.dsk
+  # cpm3_v1.0_48K_disk1.dsk  https://deramp.com/downloads/altair/software/8_inch_floppy/CPM/CPM%203.0/cpm3_v1.0_48K_disk1.dsk
+  # cpm3_v1.0_56k_build.dsk  https://deramp.com/downloads/altair/software/8_inch_floppy/CPM/CPM%203.0/cpm3_v1.0_56k_build.dsk
+  # cpm3_v1.0_56K_disk1.dsk  https://deramp.com/downloads/altair/software/8_inch_floppy/CPM/CPM%203.0/cpm3_v1.0_56K_disk1.dsk
+  # cpm3_v1.0_56k_disk2.dsk  https://deramp.com/downloads/altair/software/8_inch_floppy/CPM/CPM%203.0/cpm3_v1.0_56k_disk2.dsk
+  # CPM22AT11-24K.DSK        https://deramp.com/downloads/altair/software/8_inch_floppy/CPM/CPM%202.2/CPM%202.2AT%20(Altair%20and%20Tarbell%20FDCs%20together)/CPM22AT11-24K.DSK
+  - id: cpm3-altair8-deramp
+    sectorSize: 137
+    # Zero-based BIOS translation table. Sector ops apply the additional skew on tracks 6-76.
+    sectorSkewTable: [0, 8, 16, 24, 2, 10, 18, 26, 4, 12, 20, 28, 6, 14, 22, 30,
+                      1, 9, 17, 25, 3, 11, 19, 27, 5, 13, 21, 29, 7, 15, 23, 31]
+    sectorOps: altair-floppy-deramp
+    bcInterpretsAsUnused: false
+    dateFormat: NOT_USED
+    dpb:
+      driveSpt: 32
+      spt: 32
+      bsh: 4          # or blm: 15
+      exm: 0          # 16K per directory entry, using eight 2K blocks
+      dsm: 149        # max block number (150 blocks of 2K bytes)
+      drm: 63         # max directory entry number (64 entries)
+      al0: 0xC0
+      al1: 0
+      ofs: 2
+
+  # Altair 5.25" minidisk for DeRamp CP/M 2.2
+  #
+  # The minidisk has 35 tracks, 16 sectors per track. Tracks 0-3 are system tracks.
+  #
+  # CPM56K-1.DSK    https://deramp.com/downloads/altair/software/minidisk/CPM%202.2/
+  - id: cpm2-altair-minidisk-deramp
+    sectorSize: 137
+    sectorSkew: 2
+    sectorOps: altair-minidisk-deramp
+    bcInterpretsAsUnused: false
+    dateFormat: NOT_USED
+    dpb:
+      driveSpt: 16
+      spt: 16
+      bsh: 3          # or blm: 7
+      dsm: 61         # max block number (62 blocks of 1K bytes)
+      drm: 31         # max directory entry number (32 entries)
+      al0: 0x80
+      al1: 0
+      ofs: 4

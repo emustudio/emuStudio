@@ -134,6 +134,34 @@ public class DeviceImplTest {
     }
 
     @Test
+    public void testRelativeImageIsInMediaAndSavingKeepsItRelative() throws Exception {
+        Path relative = Path.of("altair8800", "a.dsk");
+        Path image = temporary.newFolder("media", "altair8800").toPath().resolve("a.dsk");
+        Files.createFile(image);
+        Path absolute = temporary.newFile("b.dsk").toPath();
+        settings.with(HdskSettings.IMAGES, List.of(relative, absolute));
+        String home = System.getProperty("emustudio.home");
+        System.setProperty("emustudio.home", temporary.getRoot().toString());
+        try {
+            HdskSettings hdskSettings = new HdskSettings(settings);
+            assertEquals(Optional.of(image), hdskSettings.getImage(0));
+            assertEquals(Optional.of(absolute), hdskSettings.getImage(1));
+            try (HdskController controller = new HdskController(null)) {
+                controller.attach(0, image, true);
+                hdskSettings.save(controller, 0);
+            }
+            assertEquals(List.of(relative, absolute), settings.values.get(HdskSettings.IMAGES));
+            assertEquals(List.of(true), settings.values.get(HdskSettings.READ_ONLY));
+        } finally {
+            if (home == null) {
+                System.clearProperty("emustudio.home");
+            } else {
+                System.setProperty("emustudio.home", home);
+            }
+        }
+    }
+
+    @Test
     public void testSavingADriveKeepsSettingsOfOtherDrives() throws Exception {
         Path missing = Path.of("not-mounted.dsk"); // for example on a removable disk
         settings.with(HdskSettings.IMAGES, List.of(missing));

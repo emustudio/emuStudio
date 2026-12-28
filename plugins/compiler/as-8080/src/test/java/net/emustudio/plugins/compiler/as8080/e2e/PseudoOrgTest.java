@@ -7,11 +7,10 @@ import org.junit.Test;
 
 import java.io.File;
 import java.net.URISyntaxException;
+import java.util.Map;
 import java.util.Objects;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-
 
 public class PseudoOrgTest extends AbstractCompilerTest {
     private String sampleFile;
@@ -19,40 +18,34 @@ public class PseudoOrgTest extends AbstractCompilerTest {
 
     @Before
     public void setup() throws URISyntaxException {
-        sampleFile = new File(Objects.requireNonNull(getClass().getResource("/sample.asm")).toURI()).getAbsolutePath();
-        sample2File = new File(Objects.requireNonNull(getClass().getResource("/sample2.asm")).toURI()).getAbsolutePath();
+        sampleFile = new File(Objects.requireNonNull(getClass().getResource("/sample.asm").toURI())).getAbsolutePath();
+        sample2File = new File(Objects.requireNonNull(getClass().getResource("/sample2.asm").toURI())).getAbsolutePath();
     }
 
 
     @Test
-    public void testORGwithInclude() throws Exception {
+    public void testORGwithInclude() {
         compile(
                 "org 3\n"
                         + "call sample\n"
                         + "include '" + sampleFile + "'\n"
         );
-
-        assertProgram(
-                0, 0, 0, 0xCD, 6, 0, 0x3E, 0, 0xC9
-        );
+        assertProgram(0, 0, 0, 0xCD, 6, 0, 0x3E, 0, 0xC9);
     }
 
     @Test
-    public void testORGwithDoubleInclude() throws Exception {
+    public void testORGwithDoubleInclude() {
         compile(
                 "org 3\n"
                         + "call sample\n"
                         + "include '" + sample2File + "'\n"
                         + "include '" + sampleFile + "'\n"
         );
-
-        assertProgram(
-                0, 0, 0, 0xCD, 0x09, 0, 0x3E, 0, 0xC9, 0x3E, 0, 0xC9
-        );
+        assertProgram(0, 0, 0, 0xCD, 0x09, 0, 0x3E, 0, 0xC9, 0x3E, 0, 0xC9);
     }
 
     @Test
-    public void testORGwithDoubleIncludeAndJMPafter() throws Exception {
+    public void testORGwithDoubleIncludeAndJMPafter() {
         compile(
                 "org 3\n"
                         + "jmp next\n"
@@ -61,28 +54,22 @@ public class PseudoOrgTest extends AbstractCompilerTest {
                         + "next:\n"
                         + "mov a, b\n"
         );
-
-        assertProgram(
-                0, 0, 0, 0xC3, 0x0C, 0, 0x3E, 0, 0xC9, 0x3E, 0, 0xC9, 0x78
-        );
+        assertProgram(0, 0, 0, 0xC3, 0x0C, 0, 0x3E, 0, 0xC9, 0x3E, 0, 0xC9, 0x78);
     }
 
     @Test
-    public void testORGwithDB() throws Exception {
+    public void testORGwithDB() {
         compile(
                 "org 3\n"
                         + "lxi h, text\n"
                         + "text:\n"
                         + "db 'ahoj'"
         );
-
-        assertProgram(
-                0, 0, 0, 0x21, 0x06, 0, 'a', 'h', 'o', 'j'
-        );
+        assertProgram(0, 0, 0, 0x21, 0x06, 0, 'a', 'h', 'o', 'j');
     }
 
     @Test
-    public void testORG() throws Exception {
+    public void testORG() {
         compile(
                 "org 2\n" +
                         "now: mov a,b\n" +
@@ -91,67 +78,44 @@ public class PseudoOrgTest extends AbstractCompilerTest {
                         "jz now\n" +
                         "ler: mov m, a"
         );
-
-        assertProgram(
-                0, 0, 0x78, 0, 0, 0xFE, 0x43, 0xCA, 0x02, 0x00, 0x77
-        );
+        assertProgram(0, 0, 0x78, 0, 0, 0xFE, 0x43, 0xCA, 0x02, 0x00, 0x77);
     }
 
     @Test
-    public void testORGwithJumpBackwards() throws Exception {
+    public void testORGwithJumpBackwards() {
         compile(
                 "sample:\n"
                         + "org 2\n"
                         + "jmp sample"
         );
-
-        assertProgram(
-                0, 0, 0xC3, 0, 0
-        );
+        assertProgram(0, 0, 0xC3, 0, 0);
     }
 
     @Test
-    public void testORGwithJumpForwards() throws Exception {
+    public void testORGwithJumpForwards() {
         compile(
                 "jmp sample\n"
                         + "org 5\n"
                         + "sample:\n"
                         + "mov a, b"
         );
-
-        assertProgram(
-                0xC3, 0x05, 0, 0, 0, 0x78
-        );
+        assertProgram(0xC3, 0x05, 0, 0, 0, 0x78);
     }
 
     @Test
-    public void testORGdoesNotBreakPreviousMemoryContent() throws Exception {
-        compile(
-                "org 2\n" + "now: mov a,b\n"
-        );
-
-        assertProgram(
-                0, 0, 0x78
-        );
-        assertFalse(isInProgram(0));
-        assertFalse(isInProgram(1));
-        assertEquals(2, context.getCompiledProgram().orElseThrow().getEntryPoint().orElseThrow());
+    public void originLeavesSkippedAddressesOutOfTheBuild() {
+        compile("org 2\n" + "now: mov a,b\n");
+        assertEquals(Map.of(2, (byte) 0x78), compiledBytes());
     }
 
     @Test
-    public void testORGthenDSdoNotOverlap() throws Exception {
-        compile(
-                "org 2\nds 2\nmov a,b"
-        );
-        assertProgram(
-                0, 0, 0, 0, 0x78
-        );
+    public void testORGthenDSdoNotOverlap() {
+        compile("org 2\nds 2\nmov a,b");
+        assertProgram(0, 0, 0, 0, 0x78);
     }
 
     @Test(expected = Exception.class)
-    public void testORGisAmbiguous() throws Exception {
-        compile(
-                "org text\nmvi a, 4\ntext: db 4\n"
-        );
+    public void testORGisAmbiguous() {
+        compile("org text\nmvi a, 4\ntext: db 4\n");
     }
 }

@@ -1,0 +1,37 @@
+type: device
+pluginClass: net.emustudio.plugins.device.pcserial.DeviceImpl
+title: PC serial port
+version: "@project.version@"
+description: Asynchronous serial port COM1 or COM2 with UART 8250 for IBM PC compatible computers.
+documentationUrl: https://www.emustudio.net/documentation/user/ibmpcxt/pc-serial
+copyright: © Copyright 2006-@today.year@, Peter Jakubčo
+category: communication
+
+provides: []
+requires:
+  - context: net.emustudio.plugins.device.ibmxt.api.XtExpansionContext
+    label: System board
+  - context: net.emustudio.plugins.device.pcpic.api.PicContext
+    label: Interrupt controller
+  - context: net.emustudio.emulib.plugin.device.DeviceContext
+    cellType: java.lang.Byte
+    label: Terminal
+    optional: true
+
+settings:
+  - name: port
+    label: Serial port
+    type: string
+    choices: [COM1, COM2]
+    default: COM1
+  - name: mode
+    label: What is connected to the port
+    type: string
+    choices: [TERMINAL, FILES, LOOPBACK]
+    default: TERMINAL
+  - name: input_file
+    label: File with bytes to receive (mode FILES)
+    type: file
+  - name: output_file
+    label: File for transmitted bytes (mode FILES)
+    type: file

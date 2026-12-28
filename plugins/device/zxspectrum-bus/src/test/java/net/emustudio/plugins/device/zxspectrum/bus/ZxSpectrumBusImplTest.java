@@ -5,6 +5,8 @@ package net.emustudio.plugins.device.zxspectrum.bus;
 import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ModelProfile;
+import net.emustudio.plugins.device.zxspectrum.bus.api.PortDevice;
+import net.emustudio.plugins.device.zxspectrum.bus.api.RomOverlay;
 import net.emustudio.plugins.memory.bytemem.MemoryContextImpl;
 import org.junit.Test;
 
@@ -36,6 +38,28 @@ public class ZxSpectrumBusImplTest {
 
         bus.write(0x7FFF, (byte) 1); // 10 T-states later, which is 2 in the pattern 6, 5, 4, ...
         assertEquals(6 + 4, cpu.waitStates);
+    }
+
+    @Test
+    public void testLateTimingDelaysContentionAndFloatingBus() throws Exception {
+        bus = new ZxSpectrumBusImpl(ModelProfile.ZX_SPECTRUM_48K, true);
+        initialize();
+        bus.write(0x4000, new Byte[]{0x12});
+        cpu.passCycles(FIRST_CONTENDED);
+        bus.write(0x4000, (byte) 0x12);
+        assertEquals("The first contended cycle is the next one", 0, cpu.waitStates);
+
+        bus.reset();
+        cpu.passCycles(FIRST_CONTENDED + 1);
+        bus.write(0x4000, (byte) 0x12);
+        assertEquals(6, cpu.waitStates);
+
+        bus.reset();
+        cpu.passCycles(FIRST_CONTENDED); // the port is read 3 cycles later
+        assertEquals((byte) 0xFF, (byte) cpu.ports.get(0xFF).read(0x00FF));
+        bus.reset();
+        cpu.passCycles(FIRST_CONTENDED + 1);
+        assertEquals((byte) 0x12, (byte) cpu.ports.get(0xFF).read(0x00FF));
     }
 
     @Test
@@ -252,7 +276,7 @@ public class ZxSpectrumBusImplTest {
 
     @Test
     public void testPortIsSharedByDevices() throws Exception {
-        bus = new ZxSpectrumBusImpl(ModelProfile.ZX_SPECTRUM_48K);
+        bus = new ZxSpectrumBusImpl(ModelProfile.ZX_SPECTRUM_48K, false);
         PortStub first = new PortStub(0xBF);
         PortStub second = new PortStub(0xE5);
         assertTrue(bus.attachDevice(0xFE, first)); // devices can be initialized before the bus
@@ -274,7 +298,7 @@ public class ZxSpectrumBusImplTest {
 
     @Test
     public void testPortTakenOnCpuIsReportedAndOthersAreDetached() {
-        bus = new ZxSpectrumBusImpl(ModelProfile.ZX_SPECTRUM_48K);
+        bus = new ZxSpectrumBusImpl(ModelProfile.ZX_SPECTRUM_48K, false);
         PortStub other = new PortStub(0);
         cpu.attachDevice(0x10, other);
 
@@ -469,7 +493,7 @@ public class ZxSpectrumBusImplTest {
                 () -> create(ModelProfile.ZX_SPECTRUM_48K, rom(0), rom(0)));
         assertThrows(PluginInitializationException.class, () -> new SpectrumMemory(
                 ModelProfile.ZX_SPECTRUM_128K, new MemoryContextImpl(1, 0x10000), List.of(rom(0), rom(0))));
-        assertThrows(PluginInitializationException.class, () -> new ZxSpectrumBusImpl(ModelProfile.ZX_SPECTRUM_48K)
+        assertThrows(PluginInitializationException.class, () -> new ZxSpectrumBusImpl(ModelProfile.ZX_SPECTRUM_48K, false)
                 .initialize(new CpuStub(false), new MemoryContextImpl(1, 0x10000), List.of()));
     }
 
@@ -486,10 +510,128 @@ public class ZxSpectrumBusImplTest {
         assertFalse(bus.isTapeEarDriven());
     }
 
+    @Test
+    public void testPortDeviceSeesOnlyItsPorts() throws Exception {
+        create(ModelProfile.ZX_SPECTRUM_48K);
+        List<Integer> written = new ArrayList<>();
+        bus.attachDevice(0xFD, new PortDevice() {
+            @Override
+            public boolean canRead(int port) {
+                return port == 0xFFFD;
+            }
+
+            @Override
+            public boolean canWrite(int port) {
+                return port == 0xBFFD;
+            }
+
+            @Override
+            public Byte read(int port) {
+                return 5;
+            }
+
+            @Override
+            public void write(int port, Byte value) {
+                written.add(port);
+            }
+        });
+        out(0xFFFD, 1);
+        out(0xBFFD, 1);
+        assertEquals(List.of(0xBFFD), written);
+        assertEquals(5, cpu.ports.get(0xFD).read(0xFFFD).byteValue());
+
+        bus.write(0x5800, (byte) 0x38);
+        bus.write(0x4000, (byte) 0x38);
+        bus.reset();
+        boolean floating = false;
+        for (int i = 0; i < ModelProfile.ZX_SPECTRUM_48K.frameTstates; i += 4) {
+            floating |= cpu.ports.get(0xFD).read(0xBFFD) == 0x38;
+            cpu.passCycles(4);
+        }
+        assertTrue("The floating bus is visible", floating);
+    }
+
+    @Test
+    public void testRomOverlaySwitchesAtOpcodeFetch() throws Exception {
+        create(ModelProfile.ZX_SPECTRUM_48K, rom(1));
+        List<Integer> changes = new ArrayList<>();
+        RomOverlayStub overlay = new RomOverlayStub();
+        bus.setRomOverlay(overlay);
+        bus.addMemoryListener((from, to) -> changes.add(to));
+
+        bus.write(0x8000, new Byte[]{0x3A, 0, 0x3D}); // ld a,(3D00h)
+        changes.clear();
+        bus.read(0x8000);
+        bus.read(0x8001);
+        bus.read(0x8002);
+        bus.read(0x3D00);
+        cpu.passCycles(13);
+        assertFalse("Reading data does not turn it on", overlay.active);
+
+        assertEquals(77, bus.read(0x3D00).byteValue());
+        cpu.passCycles(4);
+        assertEquals(77, bus.peek(0).byteValue());
+        assertEquals(List.of(0x3FFF), changes);
+
+        bus.read(0x8000);
+        cpu.passCycles(4);
+        assertEquals(1, bus.peek(0).byteValue());
+        assertEquals(List.of(0x3FFF, 0x3FFF), changes);
+    }
+
+    @Test
+    public void testRomOverlayProtectsRomInMemory() throws Exception {
+        create(ModelProfile.ZX_SPECTRUM_48K);
+        RomOverlayStub overlay = new RomOverlayStub();
+        bus.setRomOverlay(overlay);
+        overlay.active = true;
+        bus.write(0, (byte) 5);
+        bus.write(0x4000, (byte) 6);
+        assertEquals(6, bus.peek(0x4000).byteValue());
+        overlay.active = false;
+        assertEquals(0, bus.peek(0).byteValue());
+
+        overlay.active = true;
+        bus.reset();
+        assertFalse(overlay.active);
+    }
+
+    @Test
+    public void testRomOverlayKnowsIfBasicRomIsSelected() throws Exception {
+        create(ModelProfile.ZX_SPECTRUM_PLUS_3, rom(0), rom(1), rom(2), rom(3));
+        RomOverlayStub overlay = new RomOverlayStub();
+        bus.setRomOverlay(overlay);
+
+        out(0x7FFD, 0x10);
+        bus.read(0x3D00);
+        assertFalse(overlay.active);
+
+        bus.reset();
+        out(0x1FFD, 4);
+        out(0x7FFD, 0x30);
+        assertTrue(bus.isPagingLocked());
+        bus.read(0x3D00);
+        assertTrue(overlay.active);
+    }
+
+    @Test
+    public void testRomOverlayHidesKempstonJoystickOfPentagon() throws Exception {
+        create(ModelProfile.PENTAGON_128K, rom(0), rom(1));
+        RomOverlayStub overlay = new RomOverlayStub();
+        bus.setRomOverlay(overlay);
+        bus.setJoystickInput(1, 16);
+        assertEquals(16, cpu.ports.get(0x1F).read(0x1F).byteValue());
+        bus.attachDevice(0x1F, new PortStub(0x81));
+        assertEquals("Both joysticks work", (byte) 0x91, cpu.ports.get(0x1F).read(0x1F).byteValue());
+
+        overlay.active = true;
+        assertEquals((byte) 0x81, cpu.ports.get(0x1F).read(0x1F).byteValue());
+    }
+
     private void create(ModelProfile profile, byte[]... roms) throws PluginInitializationException {
         cpu.ports.clear();
         cpu.cyclesListeners.clear();
-        bus = new ZxSpectrumBusImpl(profile);
+        bus = new ZxSpectrumBusImpl(profile, false);
         initialize(roms);
     }
 
@@ -510,6 +652,33 @@ public class ZxSpectrumBusImplTest {
         byte[] rom = new byte[0x4000];
         rom[0] = (byte) firstByte;
         return rom;
+    }
+
+    /**
+     * ROM full of 77, which is active after the CPU fetches an opcode from 3Dxxh.
+     */
+    private static final class RomOverlayStub implements RomOverlay {
+        private boolean active;
+
+        @Override
+        public void opcodeFetch(int address, boolean basicRom) {
+            active = address >>> 8 == 0x3D && basicRom;
+        }
+
+        @Override
+        public boolean isActive() {
+            return active;
+        }
+
+        @Override
+        public byte read(int address) {
+            return 77;
+        }
+
+        @Override
+        public void reset() {
+            active = false;
+        }
     }
 
     private static final class PortStub implements DeviceContext<Byte> {

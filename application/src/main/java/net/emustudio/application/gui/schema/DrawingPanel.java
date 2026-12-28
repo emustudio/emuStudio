@@ -44,8 +44,8 @@ public class DrawingPanel extends JPanel implements MouseListener, MouseMotionLi
             10.0f,
             DASH,
             0.0f);
-    private final static double MIN_ZOOM = 0.01;
-    private final static double MAX_ZOOM = 2.5;
+    final static double MIN_ZOOM = 0.01;
+    final static double MAX_ZOOM = 2.5;
     private final static int MIN_GRID_GAP = 8;
     private final static int MARGIN = 24;
     private final static int BADGE_SIZE = 15;

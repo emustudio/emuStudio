@@ -45,6 +45,8 @@ final class BreakpointGutter {
     private final AnnotationOwners owners;
     // line (from 0) -> lowest address
     private final Map<Integer, Integer> lineAddresses = new HashMap<>();
+    private final AnnotationRefresh annotationListener = new AnnotationRefresh(this::refresh);
+    private boolean disposed;
 
     BreakpointGutter(RTextScrollPane scrollPane, RTextArea textArea, Supplier<Optional<File>> currentFile,
                      AnnotationStore annotations, AnnotationOwners owners) {
@@ -65,7 +67,7 @@ final class BreakpointGutter {
                 });
             }
         }
-        annotations.addListener(new AnnotationRefresh(this::refresh));
+        annotations.addListener(annotationListener);
         refresh();
     }
 
@@ -73,6 +75,9 @@ final class BreakpointGutter {
      * Reads the addresses of lines and marks breakpoints again. Call it after another file is opened.
      */
     void refresh() {
+        if (disposed) {
+            return; // the refresh was scheduled before
+        }
         Gutter gutter = scrollPane.getGutter();
         gutter.removeAllTrackingIcons();
         lineAddresses.clear();
@@ -95,6 +100,12 @@ final class BreakpointGutter {
                 }
             }
         });
+    }
+
+    void dispose() {
+        disposed = true;
+        annotations.removeListener(annotationListener);
+        scrollPane.getGutter().removeAllTrackingIcons();
     }
 
     private void clicked(MouseEvent e) {

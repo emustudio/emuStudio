@@ -2,27 +2,29 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.as8080.ast.pseudo;
 
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.plugins.compiler.as8080.ast.Node;
-import net.emustudio.plugins.compiler.as8080.visitors.NodeVisitor;
+import net.emustudio.plugins.compiler.as8080.visitors.BaseNodeVisitor;
 import org.antlr.v4.runtime.Token;
 
+import java.nio.file.Path;
 import java.util.Objects;
 
 public class PseudoEqu extends Node {
     public final String id;
 
-    public PseudoEqu(int line, int column, String id) {
-        super(line, column);
+    public PseudoEqu(SourceCodePosition position, String id) {
+        super(position);
         this.id = Objects.requireNonNull(id);
         // expr is the only child
     }
 
-    public PseudoEqu(Token id) {
-        this(id.getLine(), id.getCharPositionInLine(), id.getText());
+    public PseudoEqu(Path fileName, Token id) {
+        this(positionFromToken(fileName, id), id.getText());
     }
 
     @Override
-    public void accept(NodeVisitor visitor) {
+    public void accept(BaseNodeVisitor visitor) {
         visitor.visit(this);
     }
 
@@ -33,7 +35,7 @@ public class PseudoEqu extends Node {
 
     @Override
     protected Node mkCopy() {
-        return new PseudoEqu(line, column, id);
+        return new PseudoEqu(position, id);
     }
 
     @Override

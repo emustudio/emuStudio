@@ -123,7 +123,8 @@ public class MainScreenTest {
         button("Step").userPressed();
 
         await(() -> "42".equals(watches.getText(0, 1)) && currentInstruction().equals("hlt"));
-        assertTrue(watches.getStyle(0, 1).contains(Style.BOLD));
+        // The CPU reports its new state sooner than the controller reports that the emulation stopped
+        await(() -> watches.getStyle(0, 1).contains(Style.BOLD));
         assertTrue(button("Step").isEnabled());
     }
 

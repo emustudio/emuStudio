@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.settings;
 
+import net.emustudio.application.settings.ConfigFiles;
 import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.plugin.PluginSetting;
 import net.emustudio.emulib.ui.Button;
@@ -187,7 +188,9 @@ abstract class SettingField {
 
         private Path currentDirectory() {
             try {
-                Path path = Path.of(text.getText().trim()).toAbsolutePath();
+                Path path = Path.of(text.getText().trim());
+                Path media = ConfigFiles.getDefaultBasePath().resolve("media").resolve(path);
+                path = Files.exists(media) && !path.toString().isEmpty() ? media : path.toAbsolutePath();
                 if (Files.isDirectory(path)) {
                     return path;
                 }

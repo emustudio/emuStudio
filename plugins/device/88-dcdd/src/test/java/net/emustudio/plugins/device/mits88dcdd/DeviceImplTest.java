@@ -100,7 +100,7 @@ public class DeviceImplTest {
         Path image = folder.newFile("b.dsk").toPath();
         Files.write(image, new byte[137 * 32]);
         settings.with(DcddSettings.IMAGES, List.of(Path.of(""), image))
-                .with(DcddSettings.CPM_FORMAT_CATALOG, Path.of("src/main/files/examples/altair8800/cpm-formats.yaml"));
+                .with(DcddSettings.CPM_FORMAT_CATALOG, Path.of("src/main/files/config/88-dcdd/cpm-formats.yaml"));
         Capture<DeviceContext<Byte>> status = newCapture();
         expect(cpu.attachDevice(eq(0x08), capture(status))).andReturn(true);
         expect(cpu.attachDevice(anyInt(), anyObject())).andReturn(true).times(2);
@@ -123,6 +123,37 @@ public class DeviceImplTest {
 
         device.destroy();
         verify(compiler, cpu);
+    }
+
+    @Test
+    public void testRelativeImageIsInMediaAndCatalogInInstallation() throws Exception {
+        Path image = folder.newFolder("media", "altair8800").toPath().resolve("a.dsk");
+        Files.write(image, new byte[137 * 32]);
+        settings.with(DcddSettings.IMAGES, List.of(Path.of("altair8800", "a.dsk")));
+        Capture<DeviceContext<Byte>> status = newCapture();
+        expect(cpu.attachDevice(eq(0x08), capture(status))).andReturn(true);
+        expect(cpu.attachDevice(anyInt(), anyObject())).andReturn(true).times(2);
+        cpu.detachDevice(anyInt());
+        expectLastCall().times(3);
+        String home = System.getProperty("emustudio.home");
+        System.setProperty("emustudio.home", folder.getRoot().toString());
+        try {
+            DeviceImpl device = createDevice(null);
+            device.initialize();
+            status.getValue().write(0x08, (byte) 0);
+            assertEquals((byte) 0xA5, (byte) status.getValue().read(0x08));
+            device.destroy();
+            assertEquals(
+                    folder.getRoot().toPath().resolve("config/88-dcdd/cpm-formats.yaml"),
+                    new DcddSettings(settings).getCpmFormatCatalog()
+            );
+        } finally {
+            if (home == null) {
+                System.clearProperty("emustudio.home");
+            } else {
+                System.setProperty("emustudio.home", home);
+            }
+        }
     }
 
     @Test

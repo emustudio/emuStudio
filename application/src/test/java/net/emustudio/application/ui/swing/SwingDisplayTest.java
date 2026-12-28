@@ -8,6 +8,7 @@ import net.emustudio.emulib.ui.KeyEvent;
 import net.emustudio.emulib.ui.KeyListener;
 import net.emustudio.emulib.ui.Label;
 import net.emustudio.emulib.ui.TextScreen;
+import net.emustudio.emulib.ui.Toolbar;
 import net.emustudio.emulib.ui.Window;
 import org.junit.After;
 import org.junit.Before;
@@ -22,10 +23,12 @@ import java.awt.event.MouseEvent;
 import java.awt.event.WindowEvent;
 import java.awt.event.WindowFocusListener;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
 
 import static java.awt.event.KeyEvent.*;
 import static org.junit.Assert.assertEquals;
@@ -41,6 +44,7 @@ import static org.junit.Assume.assumeFalse;
 public class SwingDisplayTest {
     private SwingDisplay display;
     private PluginWindows windows;
+    private JFrame owner;
 
     @Before
     public void setUp() {
@@ -53,6 +57,9 @@ public class SwingDisplayTest {
     public void tearDown() {
         if (windows != null) {
             windows.closeAll();
+        }
+        if (owner != null) {
+            SwingUtilities.invokeLater(owner::dispose);
         }
     }
 
@@ -240,6 +247,27 @@ public class SwingDisplayTest {
     }
 
     @Test
+    public void testToolbarControlsLeaveFocusToTheScreen() throws Exception {
+        Window window = windows.window("Toolbar");
+        Toolbar toolbar = window.toolbar();
+        toolbar.button("Clear", () -> {
+        });
+        toolbar.toggle("Echo");
+        toolbar.choice("Font", List.of("small", "large"));
+        window.show();
+        java.awt.Window shown = await("Toolbar");
+
+        OnSwing.run(() -> {
+            JToolBar bar = OnSwing.findOne(shown, JToolBar.class);
+            List<Component> controls = Arrays.stream(bar.getComponents())
+                    .filter(c -> c instanceof AbstractButton || c instanceof JComboBox)
+                    .collect(Collectors.toList());
+            assertEquals(3, controls.size());
+            controls.forEach(control -> assertFalse(control.toString(), control.isFocusable()));
+        });
+    }
+
+    @Test
     public void testLostFocusReachesScreenAndWindow() throws Exception {
         List<String> got = new CopyOnWriteArrayList<>();
         Window window = windows.window("Focus").onKey(focusRecorder("window", got));
@@ -273,6 +301,7 @@ public class SwingDisplayTest {
 
     @Test
     public void testWindowsOfOneGroupShareSwingWindow() throws Exception {
+        showOwner();
         AtomicInteger closes = new AtomicInteger();
         Window first = tape("Tape 1").onClose(closes::incrementAndGet);
         Window second = tape("Tape 2").onClose(closes::incrementAndGet);
@@ -388,6 +417,17 @@ public class SwingDisplayTest {
             Component owner = KeyboardFocusManager.getCurrentKeyboardFocusManager().getPermanentFocusOwner();
             return owner != null && DockPane.of(owner) == pane;
         });
+    }
+
+    /**
+     * Shows a main window. Tiling window managers choose the size of windows without an owner.
+     */
+    private void showOwner() throws Exception {
+        OnSwing.run(() -> {
+            owner = new JFrame("Main");
+            owner.setVisible(true);
+        });
+        display.setOwner(owner);
     }
 
     private Window tape(String title) {

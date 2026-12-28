@@ -7,7 +7,7 @@ import net.emustudio.emulib.plugin.memory.MemoryContext;
 import java.util.List;
 
 /**
- * Memory of 64 kB of bytes, with banks and read-only ranges (ROM).
+ * Memory of 64 kB or 1 MB of bytes, with banks and read-only ranges (ROM).
  * <p>
  * Banks: addresses below the common boundary are banked, so the CPU sees there the cells of the selected bank. Addresses
  * from the common boundary up are common to all banks, and they are stored in bank 0. The memory has one bank, or the
@@ -24,7 +24,7 @@ public interface ByteMemoryContext extends MemoryContext<Byte> {
     /**
      * Returns the number of addresses.
      *
-     * @return 65536
+     * @return 65536 or 1048576
      */
     int getSize();
 
@@ -38,7 +38,7 @@ public interface ByteMemoryContext extends MemoryContext<Byte> {
     /**
      * Returns the first address which is common to all banks.
      *
-     * @return common boundary (0 - 65536); addresses below it are banked
+     * @return common boundary (0 - size); addresses below it are banked
      */
     int getCommonBoundary();
 
@@ -86,7 +86,7 @@ public interface ByteMemoryContext extends MemoryContext<Byte> {
     /**
      * Returns the cells of a bank, for CPUs which need the fastest access, such as BrainDuck.
      * <p>
-     * The array is the memory itself, not a copy. Bank 0 has 65536 cells and holds also the common addresses. Other banks
+     * The array is the memory itself, not a copy. Bank 0 has {@link #getSize()} cells and holds also the common addresses. Other banks
      * have only the banked addresses, so their length is the common boundary. A raw write ignores ROM and listeners are not
      * notified; call {@link #notifyRawChange(int, int)} afterwards.
      *

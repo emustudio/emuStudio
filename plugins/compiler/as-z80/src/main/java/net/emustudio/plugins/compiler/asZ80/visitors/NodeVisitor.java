@@ -2,18 +2,16 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.asZ80.visitors;
 
-import net.emustudio.emulib.plugin.compiler.CompileException;
 import net.emustudio.plugins.compiler.asZ80.CompileError;
 import net.emustudio.plugins.compiler.asZ80.ast.Evaluated;
 import net.emustudio.plugins.compiler.asZ80.ast.NameSpace;
 import net.emustudio.plugins.compiler.asZ80.ast.Node;
 import net.emustudio.plugins.compiler.asZ80.ast.Program;
-import net.emustudio.plugins.compiler.asZ80.ast.data.DataDB;
-import net.emustudio.plugins.compiler.asZ80.ast.data.DataDS;
-import net.emustudio.plugins.compiler.asZ80.ast.data.DataDW;
+import net.emustudio.plugins.compiler.asZ80.ast.data.*;
 import net.emustudio.plugins.compiler.asZ80.ast.expr.*;
 import net.emustudio.plugins.compiler.asZ80.ast.instr.*;
 import net.emustudio.plugins.compiler.asZ80.ast.pseudo.*;
+import net.emustudio.plugins.compiler.asZ80.exceptions.FatalError;
 
 import java.util.List;
 
@@ -24,14 +22,8 @@ public class NodeVisitor {
         env.error(error);
     }
 
-    /**
-     * Stops the compilation.
-     *
-     * @param error error after which the compiler cannot go on
-     * @throws CompileException always
-     */
     protected void fatalError(CompileError error) {
-        throw new CompileException("Fatal error (cannot continue): " + error.msg, error.getPosition().orElse(null));
+        FatalError.now(error);
     }
 
     public void visit(Node node) {
@@ -42,6 +34,26 @@ public class NodeVisitor {
         if (env == null) {
             this.env = node.env();
         }
+        visitChildren(node);
+    }
+
+    public void visit(DataAlign node) {
+        visitChildren(node);
+    }
+
+    public void visit(DataIncbin node) {
+        visitChildren(node);
+    }
+
+    public void visit(PseudoSave node) {
+        visitChildren(node);
+    }
+
+    public void visit(PseudoAssert node) {
+        visitChildren(node);
+    }
+
+    public void visit(PseudoRepeat node) {
         visitChildren(node);
     }
 
@@ -81,26 +93,6 @@ public class NodeVisitor {
         visitChildren(node);
     }
 
-    public void visit(Instr node) {
-        visitChildren(node);
-    }
-
-    public void visit(InstrCB node) {
-        visitChildren(node);
-    }
-
-    public void visit(InstrED node) {
-        visitChildren(node);
-    }
-
-    public void visit(InstrXD node) {
-        visitChildren(node);
-    }
-
-    public void visit(InstrXDCB node) {
-        visitChildren(node);
-    }
-
     public void visit(PseudoEqu node) {
         visitChildren(node);
     }
@@ -137,15 +129,35 @@ public class NodeVisitor {
         visitChildren(node);
     }
 
-    public void visit(PseudoVar node) {
-        visitChildren(node);
-    }
-
     public void visit(PseudoLabel node) {
         visitChildren(node);
     }
 
     public void visit(Evaluated node) {
+        visitChildren(node);
+    }
+
+    public void visit(Instr node) {
+        visitChildren(node);
+    }
+
+    public void visit(InstrCB node) {
+        visitChildren(node);
+    }
+
+    public void visit(InstrED node) {
+        visitChildren(node);
+    }
+
+    public void visit(InstrXD node) {
+        visitChildren(node);
+    }
+
+    public void visit(InstrXDCB node) {
+        visitChildren(node);
+    }
+
+    public void visit(PseudoVar node) {
         visitChildren(node);
     }
 

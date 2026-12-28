@@ -37,7 +37,7 @@ public class DcddSettings {
     public static final int MAX_SECTOR_SIZE = 0xFFFF;
     public static final int MAX_SECTORS_PER_TRACK = 32; // the status port has 5 bits for the sector number
 
-    static final Path DEFAULT_CPM_FORMAT_CATALOG = Path.of("examples", "altair8800", "cpm-formats.yaml");
+    static final Path DEFAULT_CPM_FORMAT_CATALOG = Path.of("config", "88-dcdd", "cpm-formats.yaml");
 
     private final PluginSettings settings;
     private final int statusPort;
@@ -67,9 +67,9 @@ public class DcddSettings {
         if (statusPort == controlPort || statusPort == dataPort || controlPort == dataPort) {
             throw new PluginInitializationException("88-DCDD needs three different CPU ports");
         }
-        this.cpmFormatCatalog = settings.getPath(CPM_FORMAT_CATALOG)
+        this.cpmFormatCatalog = Path.of(System.getProperty("emustudio.home", "")).resolve(settings.getPath(CPM_FORMAT_CATALOG)
                 .filter(path -> !path.toString().isBlank())
-                .orElse(DEFAULT_CPM_FORMAT_CATALOG);
+                .orElse(DEFAULT_CPM_FORMAT_CATALOG));
         this.interruptsSupported = settings.getBoolean(INTERRUPTS_SUPPORTED).orElse(true);
         this.interruptVector = readInt(INTERRUPT_VECTOR, 7, 0, 7);
 
@@ -103,7 +103,7 @@ public class DcddSettings {
     }
 
     /**
-     * @return YAML file with CP/M disk formats; a relative path is relative to the working directory of emuStudio
+     * @return YAML file with CP/M disk formats; a relative path in the settings starts in the emuStudio installation
      */
     public Path getCpmFormatCatalog() {
         return cpmFormatCatalog;
@@ -130,6 +130,10 @@ public class DcddSettings {
         settings.set(INTERRUPT_VECTOR, interruptVector);
     }
 
+    /**
+     * @param drive drive index
+     * @return image as written in the settings; a relative path starts in directory {@code media}
+     */
     public synchronized Optional<Path> getImage(int drive) {
         return Optional.ofNullable(images[drive]);
     }

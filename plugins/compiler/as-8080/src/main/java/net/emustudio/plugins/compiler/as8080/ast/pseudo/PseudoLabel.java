@@ -2,36 +2,37 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.as8080.ast.pseudo;
 
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.plugins.compiler.as8080.ast.Evaluated;
 import net.emustudio.plugins.compiler.as8080.ast.NameSpace;
 import net.emustudio.plugins.compiler.as8080.ast.Node;
-import net.emustudio.plugins.compiler.as8080.visitors.NodeVisitor;
+import net.emustudio.plugins.compiler.as8080.visitors.BaseNodeVisitor;
 import org.antlr.v4.runtime.Token;
 
+import java.nio.file.Path;
 import java.util.Objects;
-import java.util.Optional;
-
-import static net.emustudio.plugins.compiler.as8080.ParsingUtils.parseLabel;
 
 public class PseudoLabel extends Node {
     public final String label;
 
-    public PseudoLabel(int line, int column, String label) {
-        super(line, column);
+    public PseudoLabel(SourceCodePosition position, String label) {
+        super(position);
         this.label = Objects.requireNonNull(label);
     }
 
-    public PseudoLabel(Token label) {
-        this(label.getLine(), label.getCharPositionInLine(), parseLabel(label));
+    public PseudoLabel(Path fileName, Token label) {
+        super(positionFromToken(fileName, label));
+        String text = label.getText();
+        this.label = text.substring(0, text.length() - 1);
     }
 
     @Override
-    public Optional<Evaluated> eval(Optional<Integer> currentAddress, NameSpace env) {
-        return currentAddress.map(addr -> new Evaluated(line, column, addr));
+    public Evaluated eval(Integer currentAddress, NameSpace env) {
+        return currentAddress != null ? new Evaluated(position, currentAddress, true) : null;
     }
 
     @Override
-    public void accept(NodeVisitor visitor) {
+    public void accept(BaseNodeVisitor visitor) {
         visitor.visit(this);
     }
 
@@ -42,7 +43,7 @@ public class PseudoLabel extends Node {
 
     @Override
     protected Node mkCopy() {
-        return new PseudoLabel(line, column, label);
+        return new PseudoLabel(position, label);
     }
 
     @Override

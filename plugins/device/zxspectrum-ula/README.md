@@ -17,6 +17,8 @@ Connect it only to `zxspectrum-bus`, where the model is set.
   alone, with CAPS SHIFT and with SYMBOL SHIFT. The picture is wide, so enlarge the window if `border_size` is less than
   32. *Transparency* sets how much of the screen is visible through it. Recorded videos do not have it.
 - If the model has joystick ports, arrows and Space can control a joystick instead. Choose it in the window.
+- If `kempston-joystick` is connected to the bus, the button *Joystick keys* passes its keys to it instead of the
+  keyboard.
 - The picture and the sound can be recorded to a video (MP4).
 
 Settings:

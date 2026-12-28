@@ -2,7 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.asZ80.visitors;
 
-import net.emustudio.emulib.io.IntelHEX;
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.plugins.compiler.asZ80.ast.Evaluated;
 import net.emustudio.plugins.compiler.asZ80.ast.Program;
 import net.emustudio.plugins.compiler.asZ80.ast.data.DataDB;
@@ -11,43 +11,47 @@ import net.emustudio.plugins.compiler.asZ80.ast.data.DataDW;
 import net.emustudio.plugins.compiler.asZ80.ast.instr.Instr;
 import net.emustudio.plugins.compiler.asZ80.ast.pseudo.PseudoMacroCall;
 import net.emustudio.plugins.compiler.asZ80.ast.pseudo.PseudoOrg;
+import net.emustudio.plugins.compiler.asm.ProgramImage;
 import org.junit.Test;
 
+import java.nio.file.Path;
 import java.util.Map;
 
 import static net.emustudio.plugins.compiler.asZ80.AsZ80Parser.*;
 import static org.junit.Assert.assertEquals;
 
 public class GenerateCodeVisitorTest {
+    private final static SourceCodePosition POSITION = new SourceCodePosition(Path.of(""), 1, 0);
+
 
     @Test
     public void testCodeGeneration() {
-        Program program = new Program();
+        Program program = new Program(Path.of(""));
         program
-                .addChild(new DataDB(0, 0)
-                        .addChild(new Evaluated(0, 0, 255))
-                        .addChild(new Instr(0, 0, OPCODE_RST, 3, 0, 7)
-                                .addChild(new Evaluated(0, 0, 4))))
-                .addChild(new DataDW(0, 0)
-                        .addChild(new Evaluated(0, 0, 1)))
-                .addChild(new DataDS(0, 0)
-                        .addChild(new Evaluated(0, 0, 5)))
-                .addChild(new PseudoMacroCall(0, 0, "x")
-                        .addChild(new Instr(0, 0, OPCODE_LD, 0, 0, 1)
+                .addChild(new DataDB(POSITION)
+                        .addChild(new Evaluated(POSITION, 255))
+                        .addChild(new Instr(POSITION, OPCODE_RST, 3, 0, 7)
+                                .addChild(new Evaluated(POSITION, 4))))
+                .addChild(new DataDW(POSITION)
+                        .addChild(new Evaluated(POSITION, 1)))
+                .addChild(new DataDS(POSITION)
+                        .addChild(new Evaluated(POSITION, 5)))
+                .addChild(new PseudoMacroCall(POSITION, "x")
+                        .addChild(new Instr(POSITION, OPCODE_LD, 0, 0, 1)
                                 .setSizeBytes(3)
-                                .addChild(new Evaluated(0, 0, 0xFEAB).setSizeBytes(2)))
-                        .addChild(new PseudoMacroCall(0, 0, "y")
-                                .addChild(new Instr(0, 0, OPCODE_LD, 0, 2, 1)
+                                .addChild(new Evaluated(POSITION, 0xFEAB).setSizeBytes(2)))
+                        .addChild(new PseudoMacroCall(POSITION, "y")
+                                .addChild(new Instr(POSITION, OPCODE_LD, 0, 2, 1)
                                         .setSizeBytes(3)
-                                        .addChild(new Evaluated(0, 0, 1).setSizeBytes(2))))
-                        .addChild(new Instr(0, 0, OPCODE_LD, 0, 4, 1)
+                                        .addChild(new Evaluated(POSITION, 1).setSizeBytes(2))))
+                        .addChild(new Instr(POSITION, OPCODE_LD, 0, 4, 1)
                                 .setSizeBytes(3)
-                                .addChild(new Evaluated(0, 0, 0x1234).setSizeBytes(2))));
+                                .addChild(new Evaluated(POSITION, 0x1234).setSizeBytes(2))));
 
-        IntelHEX hex = new IntelHEX();
-        GenerateCodeVisitor visitor = new GenerateCodeVisitor(hex);
+        ProgramImage image = new ProgramImage(false);
+        GenerateCodeVisitor visitor = new GenerateCodeVisitor(image);
         visitor.visit(program);
-        Map<Integer, Byte> code = hex.getCode();
+        Map<Integer, Byte> code = image.getCode();
 
         assertEquals((byte) 255, code.get(0).byteValue());
         assertEquals((byte) 0xc7, code.get(1).byteValue());
@@ -70,26 +74,23 @@ public class GenerateCodeVisitorTest {
     }
 
     @Test
-    public void testPseudoOrg() {
-        Program program = new Program();
+    public void orgCanSeekBackwardWithoutFillingTheGap() {
+        Program program = new Program(Path.of(""));
         program
-                .addChild(new PseudoOrg(0, 0)
-                        .addChild(new Evaluated(0, 0, 5)))
-                .addChild(new Instr(0, 0, OPCODE_CALL, 3, 0, 4)
+                .addChild(new PseudoOrg(POSITION)
+                        .addChild(new Evaluated(POSITION, 5)))
+                .addChild(new Instr(POSITION, OPCODE_CALL, 3, 0, 4)
                         .setSizeBytes(3)
-                        .addChild(new Evaluated(0, 0, 0x400).setSizeBytes(2)))
-                .addChild(new PseudoOrg(0, 0)
-                        .addChild(new Evaluated(0, 0, 0)))
-                .addChild(new Instr(0, 0, OPCODE_EX, 3, 5, 3));
+                        .addChild(new Evaluated(POSITION, 0x400).setSizeBytes(2)))
+                .addChild(new PseudoOrg(POSITION)
+                        .addChild(new Evaluated(POSITION, 0)))
+                .addChild(new Instr(POSITION, OPCODE_EX, 3, 5, 3));
 
-        IntelHEX hex = new IntelHEX();
-        GenerateCodeVisitor visitor = new GenerateCodeVisitor(hex);
+        ProgramImage image = new ProgramImage(false);
+        GenerateCodeVisitor visitor = new GenerateCodeVisitor(image);
+
         visitor.visit(program);
-        Map<Integer, Byte> code = hex.getCode();
 
-        assertEquals((byte) 0xeb, code.get(0).byteValue());
-        assertEquals((byte) 0xc4, code.get(5).byteValue());
-        assertEquals(0, code.get(6).byteValue());
-        assertEquals(4, code.get(7).byteValue());
+        assertEquals(Map.of(0, (byte) 0xEB, 5, (byte) 0xC4, 6, (byte) 0, 7, (byte) 4), image.getCode());
     }
 }

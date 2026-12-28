@@ -2,30 +2,40 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.asZ80.ast.expr;
 
+import net.emustudio.emulib.number.Numbers;
+import net.emustudio.emulib.plugin.compiler.CompileException;
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.plugins.compiler.asZ80.ast.Evaluated;
 import net.emustudio.plugins.compiler.asZ80.ast.NameSpace;
 import net.emustudio.plugins.compiler.asZ80.ast.Node;
 import net.emustudio.plugins.compiler.asZ80.visitors.NodeVisitor;
 import org.antlr.v4.runtime.Token;
 
-import java.util.Optional;
-import java.util.function.Function;
+import java.nio.file.Path;
 
 public class ExprNumber extends Node {
     public final int number;
 
-    public ExprNumber(int line, int column, int number) {
-        super(line, column);
+    public ExprNumber(SourceCodePosition position, int number) {
+        super(position);
         this.number = number;
     }
 
-    public ExprNumber(Token number, Function<Token, Integer> parser) {
-        this(number.getLine(), number.getCharPositionInLine(), parser.apply(number));
+    public ExprNumber(Path fileName, Token number) {
+        this(positionFromToken(fileName, number), parse(positionFromToken(fileName, number), number.getText()));
+    }
+
+    private static int parse(SourceCodePosition position, String number) {
+        try {
+            return Numbers.parseInt(number);
+        } catch (NumberFormatException e) {
+            throw new CompileException("Invalid number (" + e.getMessage() + ")", position, e);
+        }
     }
 
     @Override
-    public Optional<Evaluated> eval(Optional<Integer> currentAddress, NameSpace env) {
-        return Optional.of(new Evaluated(line, column, number));
+    public Evaluated eval(Integer currentAddress, NameSpace env) {
+        return new Evaluated(position, number);
     }
 
     @Override
@@ -40,7 +50,7 @@ public class ExprNumber extends Node {
 
     @Override
     protected Node mkCopy() {
-        return new ExprNumber(line, column, number);
+        return new ExprNumber(position, number);
     }
 
     @Override

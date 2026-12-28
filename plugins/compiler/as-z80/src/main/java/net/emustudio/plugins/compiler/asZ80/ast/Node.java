@@ -4,62 +4,62 @@ package net.emustudio.plugins.compiler.asZ80.ast;
 
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.plugins.compiler.asZ80.visitors.NodeVisitor;
+import org.antlr.v4.runtime.Token;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 public abstract class Node {
-    public final int line;
-    public final int column;
+    public final SourceCodePosition position;
     protected final List<Node> children = new ArrayList<>();
     protected Node parent;
     private int address;
-    private Optional<Integer> maxValue = Optional.empty();
-    private Optional<Integer> sizeBytes = Optional.empty();
-    private Path file;
-    private String comment;
+    private Integer maxValue;
+    private Integer sizeBytes;
 
-    public Node(int line, int column) {
-        this.line = line;
-        this.column = column;
+    public Node(SourceCodePosition position) {
+        this.position = Objects.requireNonNull(position);
+    }
+
+    public static SourceCodePosition positionFromToken(Path fileName, Token token) {
+        return new SourceCodePosition(fileName, token.getLine(), token.getCharPositionInLine());
     }
 
     public void addChildFirst(Node node) {
-        adopt(node);
+        node.parent = this;
         children.add(0, node);
     }
 
     public Node addChild(Node node) {
-        adopt(node);
+        node.parent = this;
         children.add(node);
         return this;
     }
 
     public void addChildAt(int index, Node node) {
-        adopt(node);
+        node.parent = this;
         children.add(index, node);
     }
 
     public void addChildren(List<Node> nodes) {
         for (Node node : nodes) {
-            adopt(node);
+            node.parent = this;
         }
         children.addAll(nodes);
-    }
-
-    private void adopt(Node node) {
-        node.parent = this;
-        if (file != null) {
-            node.setFile(file); // e.g. evaluated expressions
-        }
     }
 
     public List<Node> getChildren() {
         return List.copyOf(children);
     }
 
+    public int getChildrenCount() {
+        return children.size();
+    }
+
+    @SuppressWarnings("unchecked")
     public <T extends Node> Optional<T> collectChild(Class<T> cl) {
         for (Node child : children) {
             if (cl.isInstance(child)) {
@@ -81,17 +81,25 @@ public abstract class Node {
         replaceChild(node, List.of());
     }
 
-    private void replaceChild(Node node, List<Node> replacements) {
-        // nodes on different places can be equal
-        for (int i = 0; i < children.size(); i++) {
-            if (children.get(i) == node) {
+    public void replaceChild(Node node, List<Node> replacements) {
+        for (int index = 0; index < children.size(); index++) {
+            if (children.get(index) == node) {
+                children.remove(index);
                 node.parent = null;
-                children.remove(i);
-                replacements.forEach(this::adopt);
-                children.addAll(i, replacements);
+                for (Node replacement : replacements) {
+                    replacement.parent = this;
+                }
+                children.addAll(index, replacements);
                 return;
             }
         }
+    }
+
+    protected void clearChildren() {
+        for (Node child : children) {
+            child.parent = null;
+        }
+        children.clear();
     }
 
     public Optional<Node> remove() {
@@ -105,56 +113,8 @@ public abstract class Node {
         parent.ifPresent(p -> p.replaceChild(this, getChildren()));
     }
 
-    /**
-     * Puts other nodes to the place of this node in its parent.
-     *
-     * @param replacements nodes which replace this node
-     */
-    public void replaceWith(List<Node> replacements) {
-        getParent().ifPresent(p -> p.replaceChild(this, replacements));
-    }
-
-    /**
-     * Sets the source file of this node and of all its descendants which don't know their source file yet.
-     *
-     * @param file source file
-     */
-    public void setFile(Path file) {
-        if (this.file == null) {
-            this.file = file;
-        }
-        for (Node child : children) {
-            child.setFile(file);
-        }
-    }
-
-    public Optional<Path> getFile() {
-        return Optional.ofNullable(file);
-    }
-
-    /**
-     * Returns the position of this node in the source code.
-     *
-     * @return position; empty if the source file is not known
-     */
-    public Optional<SourceCodePosition> getPosition() {
-        if (file == null || line < 1 || column < 0) {
-            return Optional.empty();
-        }
-        return Optional.of(new SourceCodePosition(file, line, column));
-    }
-
-    /**
-     * Returns the comment at the end of the source line of this node.
-     *
-     * @return comment text without the comment marks
-     */
-    public Optional<String> getComment() {
-        return Optional.ofNullable(comment);
-    }
-
-    public void setComment(String comment) {
-        this.comment = comment;
+    public void replaceWith(Node replacement) {
+        getParent().ifPresent(p -> p.replaceChild(this, List.of(replacement)));
     }
 
     public int getAddress() {
@@ -165,8 +125,8 @@ public abstract class Node {
         this.address = address;
     }
 
-    public Optional<Evaluated> eval(Optional<Integer> currentAddress, NameSpace env) {
-        return Optional.empty();
+    public Evaluated eval(Integer currentAddress, NameSpace env) {
+        return null;
     }
 
     public void accept(NodeVisitor visitor) {
@@ -185,7 +145,7 @@ public abstract class Node {
                 .append(Integer.toHexString(address))
                 .append("> ")
                 .append(toStringShallow())
-                .append(sizeBytes.map(s -> "(size=" + s + ")").orElse(""));
+                .append(sizeBytes != null ? "(size=" + sizeBytes + ")" : "");
 
         for (Node child : children) {
             builder.append("\n").append(child.toString(indent + 2));
@@ -201,9 +161,8 @@ public abstract class Node {
 
     public Node copy() {
         Node copied = mkCopy();
-        maxValue.ifPresent(copied::setMaxValue);
-        copied.file = file;
-        copied.comment = comment;
+        copied.maxValue = maxValue;
+        copied.sizeBytes = sizeBytes;
         for (Node child : children) {
             copied.addChild(child.copy());
         }
@@ -216,18 +175,18 @@ public abstract class Node {
         return !(o == null || getClass() != o.getClass());
     }
 
-    public Optional<Integer> getMaxValue() {
+    public Integer getMaxValue() {
         return maxValue;
     }
 
     public Node setMaxValue(int maxValue) {
         int wasBits = (int) Math.floor(Math.log10(Math.abs(maxValue)) / Math.log10(2)) + 1;
-        this.sizeBytes = Optional.of((int) Math.ceil(wasBits / 8.0));
-        this.maxValue = Optional.of(maxValue);
+        this.sizeBytes = (int) Math.ceil(wasBits / 8.0);
+        this.maxValue = maxValue;
         return this;
     }
 
-    public Optional<Integer> getSizeBytes() {
+    public Integer getSizeBytes() {
         return sizeBytes;
     }
 
@@ -238,8 +197,8 @@ public abstract class Node {
             value |= 0xFF;
         }
 
-        this.sizeBytes = Optional.of(bytes);
-        this.maxValue = Optional.of(value);
+        this.sizeBytes = bytes;
+        this.maxValue = value;
         return this;
     }
 }

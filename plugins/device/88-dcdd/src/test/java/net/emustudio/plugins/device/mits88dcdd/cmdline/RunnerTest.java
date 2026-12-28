@@ -17,7 +17,7 @@ import java.util.Arrays;
 import static org.junit.Assert.*;
 
 public class RunnerTest {
-    private static final String CATALOG = "src/main/files/examples/altair8800/cpm-formats.yaml";
+    private static final String CATALOG = "src/main/files/config/88-dcdd/cpm-formats.yaml";
 
     @Rule
     public TemporaryFolder folder = new TemporaryFolder();
@@ -129,6 +129,17 @@ public class RunnerTest {
                 Arrays.copyOfRange(content, 128, 256),
                 Arrays.copyOfRange(Files.readAllBytes(image), offset, offset + 128)
         );
+    }
+
+    @Test
+    public void testDefaultFormatReadsBundledCpmDisk() throws Exception {
+        Path media = Path.of("../../../application/src/main/files/media/altair8800");
+        Files.copy(media.resolve("cpm22/cpm22.dsk"), image);
+
+        Path copied = folder.getRoot().toPath().resolve("zexall.com");
+        assertCpmfs("cp", "cpm://ZEXALL.COM", copied.toString());
+
+        assertArrayEquals(Files.readAllBytes(media.resolve("zexall/zexall.com")), Files.readAllBytes(copied));
     }
 
     @Test

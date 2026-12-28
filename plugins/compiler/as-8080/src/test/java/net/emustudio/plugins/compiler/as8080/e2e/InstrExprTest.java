@@ -9,8 +9,13 @@ import static org.junit.Assert.*;
 
 public class InstrExprTest extends AbstractCompilerTest {
 
+    @Test(expected = Exception.class)
+    public void testDivisionByZeroReportsError() {
+        compile("MVI A, 1 / 0");
+    }
+
     @Test
-    public void testRST() throws Exception {
+    public void testRST() {
         compile(
                 "JMP EXAMPLE\n" +
                         "RST 00H\n" +
@@ -24,13 +29,13 @@ public class InstrExprTest extends AbstractCompilerTest {
     }
 
     @Test
-    public void testCPI() throws Exception {
+    public void testCPI() {
         compile("cpi '9' + 1");
         assertProgram(0xFE, '9' + 1);
     }
 
     @Test
-    public void testForwardCall() throws Exception {
+    public void testForwardCall() {
         compile("call sample\n" +
                 "label: db 'hello'\n" +
                 "sample: hlt");
@@ -47,5 +52,11 @@ public class InstrExprTest extends AbstractCompilerTest {
             assertTrue(firstError().getText().contains("Division by zero"));
             assertEquals(2, firstError().getPosition().orElseThrow().getLine());
         }
+    }
+
+    @Test
+    public void testTooBigValueIsReportedWhereTheNameIsUsed() {
+        assertThrows(RuntimeException.class, () -> compile("big equ 1000h\nnop\nmvi a, big"));
+        assertEquals(3, firstError().getPosition().orElseThrow().getLine());
     }
 }

@@ -1,0 +1,30 @@
+/* SPDX-FileCopyrightText: 2006-2026 Peter Jakubčo
+   SPDX-License-Identifier: GPL-3.0-or-later */
+plugins {
+  id 'antlr'
+}
+
+ext.examplesDirectory = 'ibm-pc-xt'
+
+// The root build.gradle configures all bundled plugins
+dependencies {
+  antlr libs.antlr
+  compileOnly libs.antlrRuntime
+
+  testImplementation libs.antlrRuntime
+}
+
+// The ANTLR plugin puts the tool on the compile classpath; emuStudio provides only the runtime
+configurations.api.setExtendsFrom([])
+
+generateGrammarSource {
+  maxHeapSize = "128m"
+  arguments += ['-package', 'net.emustudio.plugins.compiler.as8086', '-visitor', '-no-listener']
+  outputDirectory = file("${buildDir}/generated-src/antlr/main/net/emustudio/plugins/compiler/as8086")
+}
+
+jar {
+  manifest {
+    attributes('Main-Class': 'net.emustudio.plugins.compiler.as8086.Runner')
+  }
+}

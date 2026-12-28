@@ -1,0 +1,10 @@
+type: compiler
+pluginClass: net.emustudio.plugins.compiler.as8086.Assembler8086
+title: Intel 8086 Assembler
+version: "@project.version@"
+description: Macro assembler of the Intel 8086 processor
+documentationUrl: https://www.emustudio.net/documentation/user/ibmpcxt/as-8086
+copyright: © Copyright 2006-@today.year@, Peter Jakubčo
+
+provides:
+  - context: net.emustudio.emulib.plugin.compiler.CompilerContext

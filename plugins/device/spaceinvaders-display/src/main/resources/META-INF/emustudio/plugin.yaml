@@ -1,0 +1,39 @@
+type: device
+pluginClass: net.emustudio.plugins.device.spaceinvaders.DeviceImpl
+title: Space Invaders display
+version: "@project.version@"
+description: >-
+  Cabinet of the arcade game Space Invaders: monitor, controls, shift register and sounds. It uses CPU ports 1 - 5, shows
+  the memory 2400h - 3FFFh and interrupts the CPU twice in a frame. The ROMs and the sound samples are not included.
+documentationUrl: https://www.emustudio.net/documentation/user/spaceinvaders/
+copyright: © Copyright 2006-@today.year@, Peter Jakubčo
+category: display
+
+provides: []
+requires:
+  - context: net.emustudio.plugins.cpu.intel8080.api.Context8080
+    label: 8080 CPU
+  - context: net.emustudio.emulib.plugin.memory.MemoryContext
+    cellType: java.lang.Byte
+    label: Byte memory
+
+settings:
+  - name: color_overlay
+    label: Colors as on the cabinet
+    type: boolean
+    default: true
+  - name: sound_samples_directory
+    label: Directory with sound samples (0.wav - 9.wav)
+    type: directory
+    default: space-invaders/sounds
+  - name: input_file
+    label: Controls held in automation (one name per line)
+    type: file
+  - name: audio_file
+    label: Audio file (.wav) written instead of playing the sound
+    type: file
+    extensions: [wav]
+  - name: screen_file
+    label: Screen file (.png) written when emuStudio exits
+    type: file
+    extensions: [png]

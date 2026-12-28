@@ -11,6 +11,11 @@ import static org.junit.Assert.*;
 
 public class InstrExprTest extends AbstractCompilerTest {
 
+    @Test(expected = Exception.class)
+    public void testDivisionByZeroReportsError() {
+        compile("LD A, 1 / 0");
+    }
+
     @Test
     public void testJump() {
         compile(
@@ -113,5 +118,11 @@ public class InstrExprTest extends AbstractCompilerTest {
         assertProgram(
                 0xDD, 0x7E, 0xFB, 0xFD, 0x36, 0xFA, 0x01, 0xDD, 0xCB, 0xFF, 0xC6, 0xFD, 0x34, 0xFE
         );
+    }
+
+    @Test
+    public void testTooBigValueIsReportedWhereTheNameIsUsed() {
+        assertThrows(RuntimeException.class, () -> compile("big equ 1000h\nnop\nld a, big"));
+        assertEquals(3, firstError().getPosition().orElseThrow().getLine());
     }
 }

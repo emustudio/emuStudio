@@ -27,6 +27,11 @@ public final class GuiUtils {
      * Sets the look and feel. Call it before any component is created.
      */
     public static void setupLookAndFeel(AppSettings settings) {
+        // XRender can stall repainting on ARM Linux under XWayland. Java reads the property when AWT starts.
+        if ("Linux".equals(System.getProperty("os.name")) && "aarch64".equals(System.getProperty("os.arch"))
+                && System.getenv("WAYLAND_DISPLAY") != null && System.getProperty("sun.java2d.xrender") == null) {
+            System.setProperty("sun.java2d.xrender", "false");
+        }
         if (settings.getTheme() == AppSettings.Theme.DARK) {
             FlatDarkLaf.setup();
         } else {
