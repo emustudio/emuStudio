@@ -140,10 +140,52 @@ public class DeviceImplTest {
     }
 
     @Test
-    public void testSettingCpuFrequencyIsIgnored() throws Exception {
+    public void testSettingCpuFrequency() throws Exception {
+        cpu.setTargetFrequencyKHz(10000);
+        expectLastCall().once();
+        cpu.setTargetFrequencyKHz(Double.POSITIVE_INFINITY);
+        expectLastCall().once();
         initialize();
-        command(32, 0x10, 0x27, 6);
+        command(32, 0x10, 0x27);
+        command(32, 0, 0);
+        verify(cpu);
+    }
+
+    @Test
+    public void testUnlimitedCpuFrequencyIsZero() throws Exception {
+        expect(cpu.getTargetFrequencyKHz()).andReturn(Double.POSITIVE_INFINITY).anyTimes();
+        initialize();
+        command(31);
+        assertEquals(0, read());
+        assertEquals(0, read());
+    }
+
+    @Test
+    public void testRefusedCpuFrequencyDoesNotStopProgram() throws Exception {
+        cpu.setTargetFrequencyKHz(1);
+        expectLastCall().andThrow(new IllegalArgumentException("too slow"));
+        initialize();
+        command(32, 1, 0, 6);
         assertEquals('S', read());
+    }
+
+    @Test
+    public void testTimerOfUnlimitedCpuUsesMeasuredFrequency() throws Exception {
+        Capture<PassedCyclesListener> listener = newCapture();
+        expect(cpu.getTargetFrequencyKHz()).andReturn(Double.POSITIVE_INFINITY).anyTimes();
+        expect(cpu.getMeasuredFrequencyKHz()).andReturn(Double.NaN).once();
+        expect(cpu.getMeasuredFrequencyKHz()).andReturn(5000.0).once();
+        expect(cpu.isPassedCyclesSupported()).andReturn(true).anyTimes();
+        cpu.addPassedCyclesListener(capture(listener));
+        cpu.signalInterrupt(anyObject());
+        expectLastCall().once();
+        initialize();
+
+        command(23, 1, 0);
+        command(21);
+        listener.getValue().passedCycles(4999);
+        listener.getValue().passedCycles(1);
+        verify(cpu);
     }
 
     @Test

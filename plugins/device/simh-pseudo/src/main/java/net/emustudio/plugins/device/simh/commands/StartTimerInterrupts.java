@@ -77,7 +77,11 @@ public class StartTimerInterrupts implements Command {
         @Override
         public void passedCycles(long passed) {
             cycles += passed;
-            double period = SetTimerDelta.INS.timerDelta * cpu.getTargetFrequencyKHz();
+            double frequency = cpu.getTargetFrequencyKHz();
+            if (Double.isInfinite(frequency)) {
+                frequency = cpu.getMeasuredFrequencyKHz(); // NaN if it is not known yet; no interrupt comes then
+            }
+            double period = SetTimerDelta.INS.timerDelta * frequency;
             if (cycles >= period) {
                 cycles = 0;
                 int address = SetTimerInterruptAdr.INS.timerInterruptHandler;

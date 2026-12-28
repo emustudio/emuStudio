@@ -20,6 +20,9 @@ package net.emustudio.plugins.device.simh.commands;
 
 import java.util.concurrent.atomic.AtomicInteger;
 
+/**
+ * Returns the target frequency of the CPU in kHz; 0 means as fast as possible.
+ */
 public class GetCPUClockFrequency implements Command {
     public final static GetCPUClockFrequency INS = new GetCPUClockFrequency();
     private final AtomicInteger cpuFreq = new AtomicInteger();
@@ -34,7 +37,8 @@ public class GetCPUClockFrequency implements Command {
     public byte read(Control control) {
         byte result;
         if (getClockFrequencyPos == 0) {
-            cpuFreq.set((int) Math.round(control.getCpu().getTargetFrequencyKHz()));
+            double frequency = control.getCpu().getTargetFrequencyKHz();
+            cpuFreq.set(Double.isInfinite(frequency) ? 0 : (int) Math.round(frequency));
             result = (byte) (cpuFreq.get() & 0xff);
             getClockFrequencyPos = 1;
         } else {
