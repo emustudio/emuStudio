@@ -17,39 +17,4 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-import org.apache.tools.ant.filters.ReplaceTokens
-
-plugins {
-  id 'java'
-  id 'com.adarshr.test-logger' version '3.1.0'
-}
-
-dependencies {
-  implementation libs.emuLib
-  implementation libs.slf4JApi
-  implementation libs.jcipAnnotations
-
-  testImplementation libs.junit
-  testImplementation libs.slf4JSimple
-  testImplementation libs.easyMock
-}
-
-jar {
-  archiveVersion = ''
-  manifest {
-    attributes manifestAttributes('')
-  }
-}
-
-processResources {
-  filesMatching("**/*.properties") {
-    filter ReplaceTokens, tokens: [
-            "project.version": project.version,
-            "today.year"     : new Date().format("yyyy")
-    ]
-  }
-}
-
-compileJava.options.encoding = 'UTF-8'
-compileTestJava.options.encoding = 'UTF-8'
-javadoc.options.encoding = 'UTF-8'
+// The root build.gradle configures all bundled plugins

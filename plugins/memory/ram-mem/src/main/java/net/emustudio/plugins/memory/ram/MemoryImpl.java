@@ -18,93 +18,81 @@
  */
 package net.emustudio.plugins.memory.ram;
 
-import net.emustudio.emulib.plugins.annotations.PLUGIN_TYPE;
-import net.emustudio.emulib.plugins.annotations.PluginRoot;
-import net.emustudio.emulib.plugins.memory.AbstractMemory;
-import net.emustudio.emulib.plugins.memory.MemoryContext;
-import net.emustudio.emulib.runtime.ApplicationApi;
-import net.emustudio.emulib.runtime.ContextAlreadyRegisteredException;
-import net.emustudio.emulib.runtime.ContextPool;
-import net.emustudio.emulib.runtime.InvalidContextException;
-import net.emustudio.emulib.runtime.settings.PluginSettings;
+import net.emustudio.emulib.application.ApplicationApi;
+import net.emustudio.emulib.application.PluginSettings;
+import net.emustudio.emulib.plugin.AbstractPlugin;
+import net.emustudio.emulib.plugin.PluginInitializationException;
+import net.emustudio.emulib.plugin.compiler.CompiledProgram;
+import net.emustudio.emulib.plugin.compiler.CompilerContext;
+import net.emustudio.emulib.plugin.compiler.ProgramLoader;
+import net.emustudio.emulib.plugin.memory.Memory;
 import net.emustudio.plugins.memory.ram.api.RamMemoryContext;
-import net.emustudio.plugins.memory.ram.gui.MemoryGui;
+import net.emustudio.plugins.memory.ram.api.RamProgram;
+import net.emustudio.plugins.memory.ram.gui.MemoryWindow;
 
-import javax.swing.*;
-import java.util.MissingResourceException;
-import java.util.Optional;
-import java.util.ResourceBundle;
+import java.io.IOException;
 
-@PluginRoot(type = PLUGIN_TYPE.MEMORY, title = "RAM Program Tape")
-@SuppressWarnings("unused")
-public class MemoryImpl extends AbstractMemory {
-    private final MemoryContextImpl context;
-    private final boolean guiNotSupported;
-    private MemoryGui gui;
+/**
+ * Program memory of the RAM machine. Its cells hold instructions, not bytes.
+ */
+public class MemoryImpl extends AbstractPlugin implements Memory {
+    private final MemoryContextImpl context = new MemoryContextImpl();
+    private MemoryWindow window; // UI thread only
 
-    public MemoryImpl(long pluginID, ApplicationApi applicationApi, PluginSettings settings) {
-        super(pluginID, applicationApi, settings);
-        ContextPool contextPool = applicationApi.getContextPool();
-
-        this.guiNotSupported = settings.getBoolean(PluginSettings.EMUSTUDIO_NO_GUI, false);
-        context = new MemoryContextImpl();
-        try {
-            contextPool.register(pluginID, context, RamMemoryContext.class);
-            contextPool.register(pluginID, context, MemoryContext.class);
-        } catch (InvalidContextException | ContextAlreadyRegisteredException e) {
-            applicationApi.getDialogs().showError("Could not register Program tape context", super.getTitle());
-        }
+    public MemoryImpl(long pluginId, ApplicationApi applicationApi, PluginSettings settings) {
+        super(pluginId, applicationApi, settings);
+        applicationApi.getContextPool().register(RamMemoryContext.class, context);
     }
 
     @Override
-    public String getVersion() {
-        return getResourceBundle().map(b -> b.getString("version")).orElse("(unknown)");
+    @SuppressWarnings("unchecked")
+    public void initialize() throws PluginInitializationException {
+        applicationApi.getContextPool().get(CompilerContext.class)
+                .ifPresent(compiler -> compiler.addProgramLoader("memory", new Loader()));
     }
 
     @Override
-    public String getCopyright() {
-        return getResourceBundle().map(b -> b.getString("copyright")).orElse("(unknown)");
-    }
-
-    @Override
-    public String getDescription() {
-        return "Read-only program tape for abstract RAM machine.";
-    }
-
-    @Override
-    public int getSize() {
-        return context.getSize();
-    }
-
-    @Override
-    public void showSettings(JFrame parent) {
-        if (!guiNotSupported) {
-            if (gui == null) {
-                gui = new MemoryGui(parent, context, applicationApi.getDialogs());
-            }
-            gui.setVisible(true);
-        }
+    public void reset() {
+        // The memory keeps the program
     }
 
     @Override
     public void destroy() {
-        context.destroy();
-        if (gui != null) {
-            gui.dispose();
-            gui = null;
-        }
     }
 
     @Override
-    public boolean isShowSettingsSupported() {
+    public boolean isAutomationSupported() {
         return true;
     }
 
-    private Optional<ResourceBundle> getResourceBundle() {
-        try {
-            return Optional.of(ResourceBundle.getBundle("net.emustudio.plugins.memory.ram.version"));
-        } catch (MissingResourceException e) {
-            return Optional.empty();
+    @Override
+    public boolean isGuiSupported() {
+        return true;
+    }
+
+    @Override
+    public void showGUI() {
+        if (window == null) {
+            window = new MemoryWindow(getDescriptor().getTitle(), applicationApi, context);
+        }
+        window.show();
+    }
+
+    MemoryContextImpl getContext() {
+        return context;
+    }
+
+    private final class Loader implements ProgramLoader<RamProgram> {
+
+        @Override
+        public boolean canLoad(CompiledProgram<RamProgram> program) {
+            Object payload = program.getPayload();
+            return payload instanceof RamProgram;
+        }
+
+        @Override
+        public void load(CompiledProgram<RamProgram> program) throws IOException {
+            context.load(program.getPayload());
         }
     }
 }

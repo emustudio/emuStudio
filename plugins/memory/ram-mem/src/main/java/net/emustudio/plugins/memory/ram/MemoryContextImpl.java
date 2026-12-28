@@ -18,181 +18,200 @@
  */
 package net.emustudio.plugins.memory.ram;
 
-import net.emustudio.emulib.plugins.memory.AbstractMemoryContext;
+import net.emustudio.emulib.plugin.memory.AbstractMemoryContext;
 import net.emustudio.plugins.memory.ram.api.RamInstruction;
 import net.emustudio.plugins.memory.ram.api.RamLabel;
 import net.emustudio.plugins.memory.ram.api.RamMemoryContext;
+import net.emustudio.plugins.memory.ram.api.RamProgram;
 import net.emustudio.plugins.memory.ram.api.RamValue;
+import net.jcip.annotations.GuardedBy;
+import net.jcip.annotations.ThreadSafe;
 
-import java.io.*;
-import java.util.*;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.locks.ReadWriteLock;
-import java.util.concurrent.locks.ReentrantReadWriteLock;
-import java.util.function.Supplier;
+import java.io.IOException;
+import java.io.Writer;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
+@ThreadSafe
 public class MemoryContextImpl extends AbstractMemoryContext<RamInstruction> implements RamMemoryContext {
-    private final Map<Integer, RamInstruction> memory = new HashMap<>();
+    @GuardedBy("this")
+    private final RamInstruction[] cells = new RamInstruction[SIZE];
+    @GuardedBy("this")
     private final Map<Integer, RamLabel> labels = new HashMap<>();
-    private final List<RamValue> inputs = new ArrayList<>();
-    private final ReadWriteLock rwl = new ReentrantReadWriteLock();
-
-    @Override
-    public void clear() {
-        writeLock(() -> {
-            memory.clear();
-            labels.clear();
-            inputs.clear();
-        });
-        notifyMemoryChanged(-1);
-        notifyMemorySizeChanged();
-    }
-
-    @Override
-    public int getSize() {
-        return readLock(memory::size);
-    }
+    @GuardedBy("this")
+    private List<RamValue> inputs = List.of();
+    @GuardedBy("this")
+    private int used;
 
     @Override
     public RamInstruction read(int address) {
-        return readLock(() -> memory.get(address));
+        return peek(address);
     }
 
     @Override
     public RamInstruction[] read(int address, int count) {
-        List<RamInstruction> copy = new ArrayList<>();
-        readLock(() -> {
-            for (int i = address; i < address + count; i++) {
-                copy.add(memory.get(i));
-            }
-        });
-        return copy.toArray(new RamInstruction[0]);
+        checkRange(address, count);
+        synchronized (this) {
+            return Arrays.copyOfRange(cells, address, address + count);
+        }
     }
 
     @Override
     public void write(int address, RamInstruction value) {
-        AtomicBoolean sizeChanged = new AtomicBoolean();
-        writeLock(() -> {
-            sizeChanged.set(!memory.containsKey(address));
-            memory.put(address, value);
-        });
-        if (sizeChanged.get()) {
-            notifyMemorySizeChanged();
-        }
-        notifyMemoryChanged(address);
+        write(address, new RamInstruction[]{value});
     }
 
     @Override
-    public void write(int address, RamInstruction[] values, int count) {
-        AtomicBoolean sizeChanged = new AtomicBoolean();
-        writeLock(() -> {
-            for (int i = 0; i < count; i++) {
-                sizeChanged.set(sizeChanged.get() || !memory.containsKey(address));
-                memory.put(address + i, values[i]);
-            }
-        });
-        if (sizeChanged.get()) {
-            notifyMemorySizeChanged();
+    public void write(int address, RamInstruction[] values) {
+        checkRange(address, values.length);
+        if (values.length == 0) {
+            return;
         }
-        for (int i = 0; i < count; i++) {
-            notifyMemoryChanged(address + i);
+        synchronized (this) {
+            System.arraycopy(values, 0, cells, address, values.length);
+            updateUsed(address + values.length);
+        }
+        notifyMemoryChanged(address, address + values.length - 1);
+    }
+
+    @Override
+    public RamInstruction peek(int address) {
+        checkRange(address, 1);
+        synchronized (this) {
+            return cells[address];
         }
     }
 
     @Override
-    public void setLabels(List<RamLabel> labels) {
-        writeLock(() -> {
-            this.labels.clear();
-            for (RamLabel label : labels) {
-                this.labels.put(label.getAddress(), label);
-            }
-        });
+    public synchronized List<RamValue> getInputs() {
+        return inputs;
     }
 
     @Override
-    public Optional<RamLabel> getLabel(int address) {
+    public synchronized Optional<RamLabel> getLabel(int address) {
         return Optional.ofNullable(labels.get(address));
     }
 
-    @Override
-    public void setInputs(List<RamValue> inputs) {
-        writeLock(() -> {
-            this.inputs.clear();
-            this.inputs.addAll(inputs);
-        });
+    /**
+     * Returns the number of cells up to the last instruction.
+     *
+     * @return address of the last instruction plus one; 0 if the memory is empty
+     */
+    public synchronized int getUsedSize() {
+        return used;
     }
 
-    @SuppressWarnings("unchecked")
-    public void deserialize(String filename) throws IOException, ClassNotFoundException {
-        rwl.writeLock().lock();
-        try {
-            InputStream file = new FileInputStream(filename);
-            InputStream buffer = new BufferedInputStream(file);
-            ObjectInput input = new ObjectInputStream(buffer);
-
-            labels.clear();
-            inputs.clear();
-            memory.clear();
-
-            Map<Integer, String> rawLabels = (Map<Integer, String>) input.readObject();
-            for (Map.Entry<Integer, String> rawLabel : rawLabels.entrySet()) {
-                this.labels.put(rawLabel.getKey(), new RamLabel() {
-                    @Override
-                    public int getAddress() {
-                        return rawLabel.getKey();
-                    }
-
-                    @Override
-                    public String getLabel() {
-                        return rawLabel.getValue();
-                    }
-                });
+    /**
+     * Replaces the content of the memory with a program.
+     *
+     * @param program the program
+     * @throws IOException if the program does not fit in the memory
+     */
+    public void load(RamProgram program) throws IOException {
+        List<RamInstruction> instructions = program.getInstructions();
+        if (instructions.size() > SIZE) {
+            throw new IOException("The program has " + instructions.size() + " instructions, but the memory has only "
+                    + SIZE + " cells");
+        }
+        int changed;
+        synchronized (this) {
+            changed = Math.max(used, instructions.size());
+            Arrays.fill(cells, null);
+            for (int address = 0; address < instructions.size(); address++) {
+                cells[address] = instructions.get(address);
             }
-
-            inputs.addAll((List<RamValue>) input.readObject());
-            memory.putAll((Map<Integer, RamInstruction>) input.readObject());
-
-            input.close();
-        } finally {
-            rwl.writeLock().unlock();
-            notifyMemoryChanged(-1);
-            notifyMemorySizeChanged();
+            labels.clear();
+            for (RamLabel label : program.getLabels()) {
+                labels.put(label.getAddress(), label);
+            }
+            inputs = program.getInputs();
+            used = instructions.size();
+        }
+        if (changed > 0) {
+            notifyMemoryChanged(0, changed - 1);
         }
     }
 
-    public void destroy() {
-        clear();
-    }
-
-    @Override
-    public RamMemory getSnapshot() {
-        return readLock(() -> new RamMemory(labels.values(), memory, inputs));
-    }
-
-    private void writeLock(Runnable r) {
-        rwl.writeLock().lock();
-        try {
-            r.run();
-        } finally {
-            rwl.writeLock().unlock();
+    /**
+     * Returns the content of the memory as a program.
+     *
+     * @return the program
+     * @throws IOException if there is an empty cell before the last instruction
+     */
+    public RamProgram toProgram() throws IOException {
+        List<RamInstruction> instructions = new ArrayList<>();
+        synchronized (this) {
+            for (int address = 0; address < used; address++) {
+                if (cells[address] == null) {
+                    throw new IOException("The memory has an empty cell at address " + address);
+                }
+                instructions.add(cells[address]);
+            }
+            return new RamProgram(instructions, new ArrayList<>(labels.values()), inputs);
         }
     }
 
-    private <T> T readLock(Supplier<T> r) {
-        rwl.readLock().lock();
-        try {
-            return r.get();
-        } finally {
-            rwl.readLock().unlock();
+    /**
+     * Saves the memory as text, one instruction per line.
+     *
+     * @param file the file
+     * @throws IOException if the file cannot be written
+     */
+    public void dumpText(Path file) throws IOException {
+        List<String> lines = new ArrayList<>();
+        synchronized (this) {
+            for (int address = 0; address < used; address++) {
+                RamLabel label = labels.get(address);
+                lines.add(String.format("%05d  %-15s %s", address, (label == null) ? "" : label.getName() + ":",
+                        (cells[address] == null) ? "" : cells[address]).stripTrailing());
+            }
+        }
+        try (Writer writer = Files.newBufferedWriter(file, StandardCharsets.UTF_8)) {
+            for (String line : lines) {
+                writer.write(line);
+                writer.write('\n');
+            }
         }
     }
 
-    private void readLock(Runnable r) {
-        rwl.readLock().lock();
-        try {
-            r.run();
-        } finally {
-            rwl.readLock().unlock();
+    /**
+     * Empties all cells, and forgets the labels and the input.
+     */
+    public void clear() {
+        int changed;
+        synchronized (this) {
+            changed = used;
+            Arrays.fill(cells, null);
+            labels.clear();
+            inputs = List.of();
+            used = 0;
+        }
+        if (changed > 0) {
+            notifyMemoryChanged(0, changed - 1);
+        }
+    }
+
+    @GuardedBy("this")
+    private void updateUsed(int end) {
+        if (end > used) {
+            used = end;
+        }
+        while (used > 0 && cells[used - 1] == null) {
+            used--;
+        }
+    }
+
+    private static void checkRange(int address, int count) {
+        if (address < 0 || count < 0 || address > SIZE - count) {
+            throw new IndexOutOfBoundsException("Addresses " + address + ".." + (address + count - 1)
+                    + " are out of the memory (0 - " + (SIZE - 1) + ")");
         }
     }
 }

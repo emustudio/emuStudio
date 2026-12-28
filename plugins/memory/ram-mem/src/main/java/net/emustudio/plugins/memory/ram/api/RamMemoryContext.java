@@ -18,58 +18,42 @@
  */
 package net.emustudio.plugins.memory.ram.api;
 
-import net.emustudio.emulib.plugins.annotations.PluginContext;
-import net.emustudio.emulib.plugins.memory.MemoryContext;
-import net.jcip.annotations.Immutable;
+import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.jcip.annotations.ThreadSafe;
 
-import java.io.*;
-import java.util.*;
+import java.util.List;
+import java.util.Optional;
 
+/**
+ * Program memory of the RAM machine. A cell holds an instruction, or null if it is empty.
+ * <p>
+ * Besides the instructions, the memory keeps the labels and the input of the loaded program.
+ */
 @ThreadSafe
-@PluginContext
 public interface RamMemoryContext extends MemoryContext<RamInstruction> {
 
+    /**
+     * Number of cells.
+     */
+    int SIZE = 65536;
+
     @Override
-    default Class<RamInstruction> getDataType() {
+    default Class<RamInstruction> getCellType() {
         return RamInstruction.class;
     }
 
+    /**
+     * Returns the symbols which the loaded program wants on the input tape.
+     *
+     * @return the symbols; empty if the program does not say
+     */
+    List<RamValue> getInputs();
+
+    /**
+     * Returns the label of an address.
+     *
+     * @param address the address
+     * @return the label, or empty if the address has none
+     */
     Optional<RamLabel> getLabel(int address);
-
-    void setLabels(List<RamLabel> labels);
-
-    void setInputs(List<RamValue> inputs);
-
-    RamMemory getSnapshot();
-
-    static void serialize(String filename, RamMemory memory) throws IOException {
-        Map<Integer, String> labels = new HashMap<>();
-        for (RamLabel label : memory.labels) {
-            labels.put(label.getAddress(), label.getLabel());
-        }
-
-        OutputStream file = new FileOutputStream(filename);
-        OutputStream buffer = new BufferedOutputStream(file);
-        try (ObjectOutput output = new ObjectOutputStream(buffer)) {
-            output.writeObject(labels);
-            output.writeObject(memory.inputs);
-            output.writeObject(memory.programMemory);
-        }
-    }
-
-    @Immutable
-    class RamMemory {
-        public final List<RamLabel> labels;
-        public final Map<Integer, RamInstruction> programMemory;
-        public final List<RamValue> inputs;
-
-        public RamMemory(Collection<? extends RamLabel> labels,
-                         Map<Integer, RamInstruction> programMemory,
-                         List<? extends RamValue> inputs) {
-            this.labels = List.copyOf(labels);
-            this.programMemory = Map.copyOf(programMemory);
-            this.inputs = List.copyOf(inputs);
-        }
-    }
 }

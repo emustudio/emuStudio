@@ -1,0 +1,14 @@
+type: memory
+pluginClass: net.emustudio.plugins.memory.ram.MemoryImpl
+title: RAM program memory
+version: "@project.version@"
+description: Read-only program memory of the abstract RAM machine. Its cells hold instructions.
+documentationUrl: https://www.emustudio.net/documentation/user/ram/
+copyright: © Copyright 2006-@today.year@, Peter Jakubčo
+
+provides:
+  - context: net.emustudio.plugins.memory.ram.api.RamMemoryContext
+    cellType: net.emustudio.plugins.memory.ram.api.RamInstruction
+requires:
+  - context: net.emustudio.emulib.plugin.compiler.CompilerContext
+    optional: true

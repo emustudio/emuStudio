@@ -18,65 +18,156 @@
  */
 package net.emustudio.plugins.memory.ram.api;
 
-import java.io.Serializable;
+import net.jcip.annotations.Immutable;
+
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 
 /**
- * RAM instruction.
- * It is the type of the "memory cell".
+ * An instruction of the RAM machine. It is the type of a memory cell.
+ * <p>
+ * A jump has a label. HALT has nothing. Other instructions have an operand: a constant (direction {@code =}), a register
+ * number (no direction), or a register with the number of a register (direction {@code *}).
  */
-public interface RamInstruction extends Serializable {
+@Immutable
+public final class RamInstruction {
+    private final Opcode opcode;
+    private final Direction direction;
+    private final RamValue operand;
+    private final RamLabel label;
 
-    /**
-     * Get address of this instruction
-     *
-     * @return address
-     */
-    int getAddress();
-
-    /**
-     * Get opcode of the RAM instruction.
-     *
-     * @return opcode of the instruction
-     */
-    Opcode getOpcode();
-
-    /**
-     * Get direction of the RAM instruction:
-     *
-     * @return direction of the instruction
-     */
-    Direction getDirection();
-
-    /**
-     * Get operand of this RAM instruction, if it has any.
-     * If the operand is a label, here will be the String representation of the label.
-     *
-     * @return instruction operand if the instruction has any.
-     */
-    Optional<RamValue> getOperand();
-
-    /**
-     * Get the label if the operand is a label.
-     *
-     * @return label operand
-     */
-    Optional<RamLabel> getLabel();
-
-    enum Opcode {
-        READ, WRITE, LOAD, STORE, ADD, SUB, MUL, DIV, JMP, JZ, JGTZ, HALT
+    private RamInstruction(Opcode opcode, Direction direction, RamValue operand, RamLabel label) {
+        this.opcode = opcode;
+        this.direction = direction;
+        this.operand = operand;
+        this.label = label;
     }
 
-    enum Direction {
+    /**
+     * Creates an instruction with an operand.
+     *
+     * @param opcode    any opcode except jumps and HALT
+     * @param direction how the operand is used
+     * @param operand   a constant, or a register number
+     * @return the instruction
+     * @throws IllegalArgumentException if the instruction does not take an operand, or the operand is not valid
+     */
+    public static RamInstruction of(Opcode opcode, Direction direction, RamValue operand) {
+        Objects.requireNonNull(direction);
+        Objects.requireNonNull(operand);
+        if (opcode.isJump() || opcode == Opcode.HALT) {
+            throw new IllegalArgumentException(opcode + " does not take an operand");
+        }
+        if (direction == Direction.CONSTANT) {
+            if (opcode == Opcode.READ || opcode == Opcode.STORE) {
+                throw new IllegalArgumentException(opcode + " does not take a constant");
+            }
+        } else if (operand.getType() != RamValue.Type.NUMBER || operand.getNumber() < 0) {
+            throw new IllegalArgumentException("Register number must be a non-negative number: " + operand);
+        }
+        return new RamInstruction(opcode, direction, operand, null);
+    }
+
+    /**
+     * Creates a jump.
+     *
+     * @param opcode JMP, JZ or JGTZ
+     * @param label  where to jump
+     * @return the instruction
+     * @throws IllegalArgumentException if the opcode is not a jump
+     */
+    public static RamInstruction jump(Opcode opcode, RamLabel label) {
+        Objects.requireNonNull(label);
+        if (!opcode.isJump()) {
+            throw new IllegalArgumentException(opcode + " is not a jump");
+        }
+        return new RamInstruction(opcode, Direction.DIRECT, null, label);
+    }
+
+    public static RamInstruction halt() {
+        return new RamInstruction(Opcode.HALT, Direction.DIRECT, null, null);
+    }
+
+    public Opcode getOpcode() {
+        return opcode;
+    }
+
+    public Direction getDirection() {
+        return direction;
+    }
+
+    /**
+     * Returns the operand.
+     *
+     * @return the operand; empty for jumps and HALT
+     */
+    public Optional<RamValue> getOperand() {
+        return Optional.ofNullable(operand);
+    }
+
+    /**
+     * Returns the target of a jump.
+     *
+     * @return the label; empty if the instruction is not a jump
+     */
+    public Optional<RamLabel> getLabel() {
+        return Optional.ofNullable(label);
+    }
+
+    /**
+     * Returns the instruction as in the source code, e.g. {@code load =5}, {@code store *2} or {@code jmp loop}.
+     *
+     * @return the text of the instruction
+     */
+    @Override
+    public String toString() {
+        String mnemonic = opcode.name().toLowerCase(Locale.ROOT);
+        if (label != null) {
+            return mnemonic + " " + label.getName();
+        }
+        if (operand != null) {
+            return mnemonic + " " + direction.value() + operand;
+        }
+        return mnemonic;
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (o == null || getClass() != o.getClass()) return false;
+        RamInstruction that = (RamInstruction) o;
+        return opcode == that.opcode && direction == that.direction
+                && Objects.equals(operand, that.operand) && Objects.equals(label, that.label);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(opcode, direction, operand, label);
+    }
+
+    public enum Opcode {
+        READ, WRITE, LOAD, STORE, ADD, SUB, MUL, DIV, JMP, JZ, JGTZ, HALT;
+
+        public boolean isJump() {
+            return this == JMP || this == JZ || this == JGTZ;
+        }
+    }
+
+    public enum Direction {
         CONSTANT("="), DIRECT(""), INDIRECT("*");
 
         private final String value;
 
         Direction(String value) {
-            this.value = Objects.requireNonNull(value);
+            this.value = value;
         }
 
+        /**
+         * Returns the sign of the direction in the source code.
+         *
+         * @return "=", "" or "*"
+         */
         public String value() {
             return value;
         }

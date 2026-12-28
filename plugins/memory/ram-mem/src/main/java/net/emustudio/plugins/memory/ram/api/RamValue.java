@@ -18,48 +18,87 @@
  */
 package net.emustudio.plugins.memory.ram.api;
 
-import java.io.Serializable;
+import net.jcip.annotations.Immutable;
+
+import java.util.Objects;
 
 /**
- * The "Value" is a polymorphic value.
- * It has the type defined in compile time, but it can be integer or a String.
+ * A constant of a RAM program: a number or a string.
  */
-public interface RamValue extends Serializable {
+@Immutable
+public final class RamValue {
+    private final Type type;
+    private final int number;
+    private final String string;
+
+    private RamValue(Type type, int number, String string) {
+        this.type = type;
+        this.number = number;
+        this.string = string;
+    }
+
+    public static RamValue number(int number) {
+        return new RamValue(Type.NUMBER, number, null);
+    }
+
+    public static RamValue string(String string) {
+        return new RamValue(Type.STRING, 0, Objects.requireNonNull(string));
+    }
+
+    public Type getType() {
+        return type;
+    }
 
     /**
-     * Whether this value is an integer number
+     * Returns the number.
      *
-     * @return true if the value is a number
+     * @return the number
+     * @throws IllegalStateException if the value is a string
      */
-    Type getType();
+    public int getNumber() {
+        if (type != Type.NUMBER) {
+            throw new IllegalStateException("The value is not a number: " + this);
+        }
+        return number;
+    }
 
     /**
-     * Get integer interpretation of this value
+     * Returns the string.
      *
-     * @return integer interpretation of this value
-     * @throws RuntimeException if the value is not a number
+     * @return the string, without quotes
+     * @throws IllegalStateException if the value is a number
      */
-    int getNumberValue();
+    public String getString() {
+        if (type != Type.STRING) {
+            throw new IllegalStateException("The value is not a string: " + this);
+        }
+        return string;
+    }
 
     /**
-     * Get String interpretation of this value
+     * Returns the value as in the source code: a decimal number, or a string in quotes.
      *
-     * @return string interpretation of this value
+     * @return the text of the value
      */
-    String getStringValue();
+    @Override
+    public String toString() {
+        return (type == Type.NUMBER) ? String.valueOf(number) : "'" + string + "'";
+    }
 
-    /**
-     * Get String representation of this value.
-     * It might be useful for displaying the value regardless of type.
-     *
-     * @return string representation of this value
-     */
-    String getStringRepresentation();
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (o == null || getClass() != o.getClass()) return false;
+        RamValue that = (RamValue) o;
+        return type == that.type && number == that.number && Objects.equals(string, that.string);
+    }
 
-    /**
-     * Value type
-     */
-    enum Type {
-        NUMBER, STRING, ID
+    @Override
+    public int hashCode() {
+        return Objects.hash(type, number, string);
+    }
+
+    public enum Type {
+        NUMBER, STRING
     }
 }
