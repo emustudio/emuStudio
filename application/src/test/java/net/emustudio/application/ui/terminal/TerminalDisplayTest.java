@@ -29,6 +29,7 @@ import net.emustudio.application.ui.swing.DemoWindow;
 import net.emustudio.emulib.ui.Button;
 import net.emustudio.emulib.ui.Key;
 import net.emustudio.emulib.ui.KeyEvent;
+import net.emustudio.emulib.ui.KeyListener;
 import net.emustudio.emulib.ui.TableModel;
 import net.emustudio.emulib.ui.TextAttributes;
 import net.emustudio.emulib.ui.Toolbar;
@@ -222,6 +223,56 @@ public class TerminalDisplayTest {
         terminal.press(new KeyStroke(KeyType.F12));
 
         VirtualTerminal.await(() -> "First".equals(activeTitle()));
+    }
+
+    @Test
+    public void testSwitchedWindowReleasesKeysAndLosesFocus() throws Exception {
+        List<String> got = new CopyOnWriteArrayList<>();
+        Window other = windows.window("Other");
+        other.label("Other content");
+        other.show();
+        Window window = windows.window("Screen").onKey(recorder("window", got));
+        window.textScreen(10, 2).onKey(recorder("screen", got));
+        window.show();
+        terminal.awaitText("Screen");
+
+        terminal.type("a");
+        terminal.press(KeyType.F12);
+
+        VirtualTerminal.await(() -> got.contains("window lost"));
+        assertEquals(List.of("screen +A", "screen -A", "screen lost", "window lost"), got);
+    }
+
+    @Test
+    public void testScreenLosesFocusInsideWindowAndWhenItCloses() throws Exception {
+        List<String> got = new CopyOnWriteArrayList<>();
+        Window window = windows.window("Screen").onKey(recorder("window", got));
+        window.textScreen(10, 2).onKey(recorder("screen", got));
+        window.textField("Name");
+        window.show();
+        terminal.awaitText("Name");
+
+        terminal.press(KeyType.Tab);
+        VirtualTerminal.await(() -> got.contains("screen lost"));
+        assertFalse(got.contains("window lost"));
+
+        window.close();
+        VirtualTerminal.await(() -> got.contains("window lost"));
+    }
+
+    private static KeyListener recorder(String name, List<String> events) {
+        return new KeyListener() {
+            @Override
+            public boolean keyChanged(KeyEvent event) {
+                events.add(name + (event.isPressed() ? " +" : " -") + event.getKey());
+                return event.getKey().getCode() != Key.Code.TAB;
+            }
+
+            @Override
+            public void focusLost() {
+                events.add(name + " lost");
+            }
+        };
     }
 
     @Test

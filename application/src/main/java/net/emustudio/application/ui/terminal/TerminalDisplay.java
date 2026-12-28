@@ -22,6 +22,7 @@ import com.googlecode.lanterna.gui2.AsynchronousTextGUIThread;
 import com.googlecode.lanterna.gui2.MultiWindowTextGUI;
 import com.googlecode.lanterna.gui2.SeparateTextGUIThread;
 import com.googlecode.lanterna.gui2.TextGUIThread;
+import com.googlecode.lanterna.gui2.Window;
 import com.googlecode.lanterna.gui2.WindowBasedTextGUI;
 import com.googlecode.lanterna.screen.Screen;
 import net.emustudio.application.ui.Display;
@@ -54,6 +55,7 @@ public final class TerminalDisplay implements Display {
     private final TerminalScheduler scheduler;
     private final Map<WindowWidget, TerminalWindow> windows = new HashMap<>();
     private volatile WindowWidget main;
+    private TerminalWindow active; // UI thread only
     private boolean stopped;
 
     /**
@@ -63,7 +65,13 @@ public final class TerminalDisplay implements Display {
      */
     public TerminalDisplay(Screen screen) {
         this.screen = Objects.requireNonNull(screen);
-        this.gui = new MultiWindowTextGUI(new SeparateTextGUIThread.Factory(), screen);
+        this.gui = new MultiWindowTextGUI(new SeparateTextGUIThread.Factory(), screen) {
+            @Override
+            public void updateScreen() throws IOException {
+                checkActiveWindow();
+                super.updateScreen();
+            }
+        };
         this.thread = (AsynchronousTextGUIThread) gui.getGUIThread();
         thread.setExceptionHandler(new TextGUIThread.ExceptionHandler() {
             @Override
@@ -140,6 +148,9 @@ public final class TerminalDisplay implements Display {
             TerminalWindow terminalWindow = windows.remove(window);
             if (terminalWindow == null) {
                 return;
+            }
+            if (active == terminalWindow) {
+                active = null;
             }
             terminalWindow.closeNow();
             window.closed();
@@ -256,6 +267,20 @@ public final class TerminalDisplay implements Display {
         } catch (IllegalStateException e) {
             if (whenStopped) {
                 action.run();
+            }
+        }
+    }
+
+    /**
+     * Lanterna does not tell when another window becomes active, so it is checked before each drawing.
+     */
+    private void checkActiveWindow() {
+        Window now = gui.getActiveWindow();
+        TerminalWindow previous = active;
+        if (now != previous) {
+            active = (now instanceof TerminalWindow) ? (TerminalWindow) now : null;
+            if (previous != null) {
+                previous.deactivated();
             }
         }
     }

@@ -24,6 +24,7 @@ import com.googlecode.lanterna.TerminalSize;
 import com.googlecode.lanterna.TextColor;
 import com.googlecode.lanterna.gui2.AbstractInteractableComponent;
 import com.googlecode.lanterna.gui2.Component;
+import com.googlecode.lanterna.gui2.Interactable;
 import com.googlecode.lanterna.gui2.InteractableRenderer;
 import com.googlecode.lanterna.gui2.TextGUIGraphics;
 import net.emustudio.application.ui.TextScreenWidget;
@@ -66,6 +67,21 @@ class TextScreenView extends TerminalView<TextScreenWidget> {
         return widget.hasKeyListener();
     }
 
+    /**
+     * Tells the plugin that the screen lost the focus.
+     */
+    void focusLost() {
+        if (!isDisposed()) {
+            widget.userFocusLost();
+        }
+    }
+
+    @Override
+    void dispose() {
+        super.dispose();
+        widget.userFocusLost();
+    }
+
     @Override
     void update() {
         snapshot = widget.snapshot(snapshot);
@@ -80,6 +96,11 @@ class TextScreenView extends TerminalView<TextScreenWidget> {
     }
 
     private final class Screen extends AbstractInteractableComponent<Screen> {
+
+        @Override
+        protected void afterLeaveFocus(FocusChangeDirection direction, Interactable nextInFocus) {
+            focusLost();
+        }
 
         @Override
         protected InteractableRenderer<Screen> createDefaultRenderer() {

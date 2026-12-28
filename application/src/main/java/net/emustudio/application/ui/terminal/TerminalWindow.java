@@ -138,7 +138,28 @@ final class TerminalWindow extends BasicWindow {
         closing = true;
         releaseNow();
         content.dispose();
+        widget.userFocusLost();
         super.close();
+    }
+
+    /**
+     * Called when another window or dialog became active.
+     */
+    void deactivated() {
+        releaseNow();
+        TerminalView<?> focused = focusedView();
+        if (focused instanceof TextScreenView) {
+            ((TextScreenView) focused).focusLost();
+        }
+        widget.userFocusLost();
+    }
+
+    @Override
+    protected void setFocusedInteractable(Interactable toFocus, Interactable.FocusChangeDirection direction) {
+        if (toFocus != getFocusedInteractable()) {
+            releaseNow();
+        }
+        super.setFocusedInteractable(toFocus, direction);
     }
 
     /**
