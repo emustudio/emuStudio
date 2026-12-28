@@ -122,7 +122,6 @@ public class StudioFrame extends JFrame {
     private void resizeComponents() {
         int height = getHeight();
         editorPanel.resizeComponents(height);
-        emulatorPanel.resizeComponents(height);
     }
 
     private void initComponents() {

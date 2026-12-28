@@ -24,6 +24,7 @@ import net.emustudio.application.debugging.DebuggingImpl;
 import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.gui.AnnotationOwners;
 import net.emustudio.application.gui.ExtendedDialogs;
+import net.emustudio.application.gui.PluginNames;
 import net.emustudio.application.gui.debugtable.DebugListing;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
@@ -286,9 +287,12 @@ public final class MainScreen {
                 .ifPresent(memory -> windows.add(new PluginWindow(
                         memory.getDescriptor().getTitle(), memory::showGUI, "Show memory"
                 )));
-        for (Device device : computer.getDevices()) {
+        List<Device> devices = computer.getDevices();
+        List<String> deviceNames = PluginNames.ofDevices(computer);
+        for (int i = 0; i < devices.size(); i++) {
+            Device device = devices.get(i);
             if (device.isGuiSupported()) {
-                windows.add(new PluginWindow(device.getDescriptor().getTitle(), device::showGUI, "Show device"));
+                windows.add(new PluginWindow(deviceNames.get(i), device::showGUI, "Show device"));
             }
         }
         if (windows.isEmpty()) {

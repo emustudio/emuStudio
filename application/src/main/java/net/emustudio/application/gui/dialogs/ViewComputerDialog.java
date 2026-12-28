@@ -27,6 +27,7 @@ import net.emustudio.emulib.plugin.Plugin;
 import net.emustudio.emulib.plugin.PluginDescriptor;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.application.gui.ExtendedDialogs;
+import net.emustudio.application.gui.PluginNames;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -62,9 +63,7 @@ public class ViewComputerDialog extends JDialog {
         lblComputerName.setText(computer.getComputerConfig().getName());
 
         final List<Device> devices = computer.getDevices();
-        for (Device device : devices) {
-            cmbDevice.addItem(device.getDescriptor().getTitle());
-        }
+        PluginNames.ofDevices(computer).forEach(cmbDevice::addItem);
 
         cmbDevice.addActionListener(e -> {
             int i = cmbDevice.getSelectedIndex();

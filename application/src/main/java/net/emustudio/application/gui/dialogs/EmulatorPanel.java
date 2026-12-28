@@ -22,6 +22,7 @@ import net.emustudio.application.annotations.AnnotationStore;
 import net.emustudio.application.debugging.DebuggingImpl;
 import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.gui.AnnotationOwners;
+import net.emustudio.application.gui.PluginNames;
 import net.emustudio.application.gui.AnnotationRefresh;
 import net.emustudio.application.gui.actions.emulator.*;
 import net.emustudio.application.gui.debugtable.AnnotationMenu;
@@ -49,11 +50,9 @@ import java.awt.event.*;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.stream.Collectors;
 
 public class EmulatorPanel extends JPanel {
-    private final static int MIN_PERIPHERAL_PANEL_HEIGHT = 100;
-    private final static int TABS_HEADER_HEIGHT = 30;
+    private final static int MAX_VISIBLE_DEVICES = 6;
 
     private final JToolBar toolDebug = new JToolBar();
     private final JPanel panelPages;
@@ -68,9 +67,7 @@ public class EmulatorPanel extends JPanel {
     private final WatchesPanel watchesPanel;
     private final Recordings recordings;
     private final RecordingPanel recordingPanel;
-    private final JTabbedPane debuggerTabs;
-    private int lastHeight;
-    private int instructionsDividerLocation = -1;
+    private boolean devicesDividerPlaced;
 
     private final StepBackAction stepBackAction;
     private final ResetAction resetAction;
@@ -169,13 +166,10 @@ public class EmulatorPanel extends JPanel {
         instructionsPanel.add(panelPages, BorderLayout.SOUTH);
         JComponent debuggerViews = instructionsPanel;
         if (recordingPanel != null) {
-            debuggerTabs = new JTabbedPane();
+            JTabbedPane debuggerTabs = new JTabbedPane();
             debuggerTabs.addTab("Instructions", instructionsPanel);
             debuggerTabs.addTab("Recording", recordingPanel);
-            debuggerTabs.addChangeListener(e -> debuggerTabChanged());
             debuggerViews = debuggerTabs;
-        } else {
-            debuggerTabs = null;
         }
 
         JPanel debuggerPanel = new JPanel();
@@ -197,10 +191,10 @@ public class EmulatorPanel extends JPanel {
 
         this.showDeviceGuiAction = new ShowDeviceGuiAction(computer, dialogs, lstDevices::getSelectedIndex);
 
+        List<String> deviceNames = PluginNames.ofDevices(computer);
+        lstDevices.setVisibleRowCount(Math.max(2, Math.min(deviceNames.size(), MAX_VISIBLE_DEVICES)));
         lstDevices.setModel(new AbstractListModel<>() {
-            private final List<String> titles = computer.getDevices().stream()
-                    .map(device -> device.getDescriptor().getTitle())
-                    .collect(Collectors.toList());
+            private final List<String> titles = deviceNames;
 
             @Override
             public int getSize() {
@@ -256,8 +250,15 @@ public class EmulatorPanel extends JPanel {
         splitPerDebug.setOrientation(JSplitPane.VERTICAL_SPLIT);
         splitPerDebug.setAutoscrolls(true);
         splitPerDebug.setContinuousLayout(true);
+        splitPerDebug.setResizeWeight(1.0);
         splitPerDebug.setTopComponent(debuggerPanel);
         splitPerDebug.setRightComponent(peripheralPanel);
+        splitPerDebug.addComponentListener(new ComponentAdapter() {
+            @Override
+            public void componentResized(ComponentEvent e) {
+                placeDevicesDivider(peripheralPanel);
+            }
+        });
 
         JSplitPane splitLeftRight = new JSplitPane();
         splitLeftRight.setBorder(BorderFactory.createEmptyBorder(1, 1, 1, 1));
@@ -294,32 +295,19 @@ public class EmulatorPanel extends JPanel {
         updateRunState(emulationController.getRunState());
     }
 
-    public void resizeComponents(int height) {
-        lastHeight = height;
-        if (height <= 0) {
+    /**
+     * Gives the peripheral devices panel its preferred height at first, and later whenever it is smaller; at most
+     * half of the height. The debugger gets the rest and further growth.
+     */
+    private void placeDevicesDivider(JComponent peripheralPanel) {
+        int height = splitPerDebug.getHeight();
+        int preferred = peripheralPanel.getPreferredSize().height;
+        if (height <= 0 || (devicesDividerPlaced && peripheralPanel.getHeight() >= preferred)) {
             return;
         }
-        double rowHeight = debugTable.getRowHeight();
-        double additionalHeight = toolDebug.getHeight() + panelPages.getHeight() + 140
-                + (debuggerTabs != null ? TABS_HEADER_HEIGHT : 0);
-        double heightTogether = additionalHeight + rowHeight * debugTableModel.getRowCount();
-
-        boolean recordingShown = debuggerTabs != null && debuggerTabs.getSelectedComponent() == recordingPanel;
-        if (recordingShown || heightTogether + MIN_PERIPHERAL_PANEL_HEIGHT > height) {
-            heightTogether = Math.max(0, height - MIN_PERIPHERAL_PANEL_HEIGHT);
-        }
-
-        double dividerLocation = Math.min(1.0, heightTogether / (double) height);
-        splitPerDebug.setDividerLocation(dividerLocation);
-    }
-
-    private void debuggerTabChanged() {
-        if (debuggerTabs.getSelectedComponent() == recordingPanel) {
-            instructionsDividerLocation = splitPerDebug.getDividerLocation();
-            resizeComponents(lastHeight);
-        } else if (instructionsDividerLocation >= 0) {
-            splitPerDebug.setDividerLocation(instructionsDividerLocation);
-        }
+        devicesDividerPlaced = true;
+        int devicesHeight = preferred + splitPerDebug.getDividerSize() + splitPerDebug.getInsets().bottom;
+        splitPerDebug.setDividerLocation(Math.max(height / 2, height - devicesHeight));
     }
 
     /**

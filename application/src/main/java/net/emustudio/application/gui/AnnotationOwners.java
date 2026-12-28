@@ -35,9 +35,7 @@ public final class AnnotationOwners {
     private final Map<Long, String> titles;
 
     public AnnotationOwners(VirtualComputer computer) {
-        this(computer.getPlugins().stream().collect(Collectors.toMap(
-                VirtualComputer.ComputerPlugin::getId, plugin -> plugin.getDescriptor().getTitle()
-        )));
+        this(PluginNames.of(computer));
     }
 
     public AnnotationOwners(Map<Long, String> titles) {
