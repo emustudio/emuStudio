@@ -60,7 +60,7 @@ final class PixelScreenView extends SwingView<PixelScreenWidget> {
         resized = false;
         long newFrame = widget.read(frame, this::pixels);
         if (resized) {
-            int scale = Math.max(1, PREFERRED_WIDTH / image.getWidth());
+            int scale = Math.max(1, Math.round((float) PREFERRED_WIDTH / image.getWidth()));
             screen.setPreferredSize(new Dimension(image.getWidth() * scale, image.getHeight() * scale));
             screen.setMinimumSize(new Dimension(image.getWidth(), image.getHeight()));
             screen.revalidate();

@@ -299,9 +299,23 @@ public class SwingViewsTest {
                 .collect(Collectors.toList()));
     }
 
+    @Test
+    public void testPictureOpensAtWholeScaleNearestToPreferredWidth() throws Exception {
+        WindowWidget screens = (WindowWidget) new PluginWindows(new SwingDisplay()).window("Screen");
+        screens.pixelScreen(320, 256);
+        JPanel panel = draw(screens);
+
+        OnSwing.await("picture enlarged twice", () -> OnSwing.find(panel, JComponent.class).stream()
+                .anyMatch(c -> c instanceof SwingDisplay.KeyTarget && new Dimension(640, 512).equals(c.getPreferredSize())));
+    }
+
     private JPanel draw() throws Exception {
+        return draw(window);
+    }
+
+    private JPanel draw(WindowWidget drawn) throws Exception {
         return OnSwing.call(() -> {
-            content = new ContainerView(window, new FrameScheduler());
+            content = new ContainerView(drawn, new FrameScheduler());
             content.start(null);
             return (JPanel) content.component();
         });
