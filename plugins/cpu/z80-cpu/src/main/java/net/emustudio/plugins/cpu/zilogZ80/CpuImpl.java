@@ -229,17 +229,15 @@ public class CpuImpl extends AbstractCPU {
         engine.requestNonMaskableInterrupt();
     }
 
-    int readPort(int port) {
-        int address = port & 0xFF;
-        byte value = context.read(address);
-        reportInput("port", address, value);
+    int readPort(int address) {
+        byte value = context.read(address & 0xFFFF);
+        reportInput("port", address & 0xFF, value);
         return value & 0xFF;
     }
 
-    void writePort(int port, byte value) {
-        int address = port & 0xFF;
-        context.write(address, value);
-        reportOutput("port", address, value);
+    void writePort(int address, byte value) {
+        context.write(address & 0xFFFF, value);
+        reportOutput("port", address & 0xFF, value);
     }
 
     void interruptAccepted(String description) {

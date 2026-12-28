@@ -18,6 +18,7 @@
  */
 package net.emustudio.plugins.cpu.zilogZ80.api;
 
+import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import net.jcip.annotations.ThreadSafe;
 
@@ -34,6 +35,11 @@ import net.jcip.annotations.ThreadSafe;
  *       byte.</li>
  * </ul>
  * Empty data means that nothing is on the data bus, so the CPU reads 0xFF.
+ * <p>
+ * Devices are attached to the port in the low byte of the I/O address, but {@link DeviceContext#read(int)} and
+ * {@link DeviceContext#write(int, Object)} get the whole 16-bit address from the bus. Its high byte is register A for
+ * {@code IN A,(n)} and {@code OUT (n),A}, and register B for the instructions which use register C. A device which needs
+ * only the port number takes {@code address & 0xFF}.
  */
 @ThreadSafe
 public interface ContextZ80 extends Context8080 {

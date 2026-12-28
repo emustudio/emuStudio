@@ -22,6 +22,7 @@ import net.emustudio.emulib.plugin.device.DeviceContext;
 
 public class FakeByteDevice implements DeviceContext<Byte> {
     private byte value;
+    private int lastAddress = -1;
 
     public byte getValue() {
         return value;
@@ -29,6 +30,10 @@ public class FakeByteDevice implements DeviceContext<Byte> {
 
     public void setValue(byte value) {
         this.value = value;
+    }
+
+    public int getLastAddress() {
+        return lastAddress;
     }
 
     @Override
@@ -43,11 +48,13 @@ public class FakeByteDevice implements DeviceContext<Byte> {
 
     @Override
     public Byte read(int address) {
+        lastAddress = address;
         return value;
     }
 
     @Override
     public void write(int address, Byte value) {
+        lastAddress = address;
         this.value = value;
     }
 

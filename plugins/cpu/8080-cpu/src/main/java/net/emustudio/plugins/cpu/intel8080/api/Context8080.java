@@ -32,7 +32,8 @@ public interface Context8080 extends CPUContext {
 
     /**
      * Attaches a device to an I/O port. Instructions IN and OUT then call {@link DeviceContext#read(int)} and
-     * {@link DeviceContext#write(int, Object)} with the port number. An unattached port reads as {@code 0xFF}.
+     * {@link DeviceContext#write(int, Object)} with the port number. The Z80 passes a 16-bit address instead, with the
+     * port number in the low byte. An unattached port reads as {@code 0xFF}.
      *
      * @param port   port number, 0 - 255
      * @param device the device

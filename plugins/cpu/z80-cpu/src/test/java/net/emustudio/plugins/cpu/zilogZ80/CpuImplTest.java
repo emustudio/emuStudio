@@ -271,6 +271,22 @@ public class CpuImplTest {
     }
 
     @Test
+    public void testDevicesGetTheHighAddressByteFromTheBus() {
+        FakeByteDevice device = new FakeByteDevice();
+        assertTrue(fixture.context.attachDevice(0xFE, device));
+        // LD A,7Fh; IN A,(FEh); LD BC,FBFEh; OUT (C),A
+        fixture.setProgram(0, 0x3E, 0x7F, 0xDB, 0xFE, 0x01, 0xFE, 0xFB, PREFIX_ED, 0x79);
+        cpu.reset(0);
+
+        cpu.step();
+        cpu.step();
+        assertEquals(0x7FFE, device.getLastAddress());
+        cpu.step();
+        cpu.step();
+        assertEquals(0xFBFE, device.getLastAddress());
+    }
+
+    @Test
     public void testAcceptedInterruptsAreRecorded() {
         // LD A,20h; LD I,A; EI
         fixture.setProgram(0, LD_SP, STACK & 0xFF, STACK >>> 8, 0x3E, 0x20, PREFIX_ED, 0x47, EI, NOP);

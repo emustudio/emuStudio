@@ -83,15 +83,15 @@ final class ContextZ80Impl extends AbstractCPUContext implements ContextZ80 {
         }
     }
 
-    byte read(int port) {
-        Port attached = ports.get(port);
-        return (attached == null || !attached.readable) ? (byte) 0xFF : attached.device.read(port);
+    byte read(int address) {
+        Port attached = ports.get(address & 0xFF);
+        return (attached == null || !attached.readable) ? (byte) 0xFF : attached.device.read(address);
     }
 
-    void write(int port, byte value) {
-        Port attached = ports.get(port);
+    void write(int address, byte value) {
+        Port attached = ports.get(address & 0xFF);
         if (attached != null && attached.writable) {
-            attached.device.write(port, value);
+            attached.device.write(address, value);
         }
     }
 
