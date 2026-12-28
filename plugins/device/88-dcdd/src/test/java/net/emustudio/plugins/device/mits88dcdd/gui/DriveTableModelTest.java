@@ -28,7 +28,7 @@ public class DriveTableModelTest {
         settings = new TestSettings();
         DcddSettings dcddSettings = new DcddSettings(settings);
         controller = new DiskController(createNiceMock(Context8080.class), dcddSettings);
-        CpmFormatCatalog catalog = CpmFormatCatalog.load(Path.of("src/main/files/examples/altair8800/cpm-formats.yaml"));
+        CpmFormatCatalog catalog = CpmFormatCatalog.load(Path.of("src/main/files/config/88-dcdd/cpm-formats.yaml"));
         model = new DriveTableModel(controller, dcddSettings, catalog);
     }
 

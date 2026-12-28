@@ -2,28 +2,35 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.as8080.ast.pseudo;
 
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.plugins.compiler.as8080.ast.Node;
+import net.emustudio.plugins.compiler.as8080.visitors.BaseNodeVisitor;
 import net.emustudio.plugins.compiler.as8080.visitors.NodeVisitor;
 import org.antlr.v4.runtime.Token;
 
+import java.nio.file.Path;
 import java.util.Objects;
 
 public class PseudoSet extends Node {
     public final String id;
 
-    public PseudoSet(int line, int column, String id) {
-        super(line, column);
+    public PseudoSet(SourceCodePosition position, String id) {
+        super(position);
         this.id = Objects.requireNonNull(id);
         // expr is the only child
     }
 
-    public PseudoSet(Token id) {
-        this(id.getLine(), id.getCharPositionInLine(), id.getText());
+    public PseudoSet(Path fileName, Token id) {
+        this(new SourceCodePosition(fileName, id.getLine(), id.getCharPositionInLine()), id.getText());
     }
 
     @Override
-    public void accept(NodeVisitor visitor) {
-        visitor.visit(this);
+    public void accept(BaseNodeVisitor visitor) {
+        if (visitor instanceof NodeVisitor) {
+            ((NodeVisitor) visitor).visit(this);
+        } else {
+            visitor.visit(this);
+        }
     }
 
     @Override
@@ -33,7 +40,7 @@ public class PseudoSet extends Node {
 
     @Override
     protected Node mkCopy() {
-        return new PseudoSet(line, column, id);
+        return new PseudoSet(position, id);
     }
 
     @Override

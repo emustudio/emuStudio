@@ -64,7 +64,7 @@ public class MemoryWindow {
 
     public MemoryWindow(String title, ApplicationApi applicationApi, MemoryContextImpl memory, MemoryImage image) {
         this.dialogs = applicationApi.getDialogs();
-        this.addressDialog = new AddressDialog(applicationApi.getGUI());
+        this.addressDialog = new AddressDialog(applicationApi.getGUI(), memory);
         this.memory = Objects.requireNonNull(memory);
         this.image = Objects.requireNonNull(image);
         this.model = new MemoryTableModel(memory);
@@ -78,7 +78,9 @@ public class MemoryWindow {
         toolbar.button("Dump", this::dump)
                 .icon(MemoryWindow.class.getResource("icons/save.svg"))
                 .shortcut(Key.ctrl('S'))
-                .tooltip("Save the shown bank as Intel HEX (.hex), binary (.bin) or text (.txt)");
+                .tooltip("Save the shown bank as " + image.getDumpTypes().stream()
+                        .map(type -> type.getDescription() + " (." + type.getExtensions().get(0) + ")")
+                        .collect(Collectors.joining(", ")));
         toolbar.separator();
         toolbar.button("Go to", this::goToAddress)
                 .icon(MemoryWindow.class.getResource("icons/goto-address.svg"))
@@ -106,7 +108,7 @@ public class MemoryWindow {
                     .select(memory.getSelectedBank())
                     .onChange(this::showBank)
                     .tooltip("Bank shown in the window. It does not change the bank of the CPU. Addresses from "
-                            + Numbers.formatHex(memory.getCommonBoundary(), 16) + " are common to all banks.");
+                            + memory.formatAddress(memory.getCommonBoundary()) + " are common to all banks.");
             model.setBank(memory.getSelectedBank());
             banks = toolbar.label("");
         } else {
@@ -191,7 +193,7 @@ public class MemoryWindow {
             return;
         }
         int value = model.getValue(address) & 0xFF;
-        selectedAddress.text(Numbers.formatHex(address, 16));
+        selectedAddress.text(memory.formatAddress(address));
         selectedHex.text(Numbers.formatHex(value, 8));
         selectedDec.text(Numbers.formatUnsigned(value, 8));
         selectedOct.text(Integer.toOctalString(value));
@@ -256,7 +258,7 @@ public class MemoryWindow {
             searchResult.text("Not found").style(Style.ERROR);
         } else {
             model.setFound(address, sequence.length);
-            searchResult.text("Found at " + Numbers.formatHex(address, 16)).style();
+            searchResult.text("Found at " + memory.formatAddress(address)).style();
             selectCell(address);
         }
         table.update();
@@ -302,7 +304,7 @@ public class MemoryWindow {
     }
 
     private void dump() {
-        dialogs.saveFile(TITLE_DUMP, directory, MemoryImage.DUMP_TYPES).ifPresent(file -> {
+        dialogs.saveFile(TITLE_DUMP, directory, image.getDumpTypes()).ifPresent(file -> {
             directory = file.toAbsolutePath().getParent();
             try {
                 image.dump(file, model.getBank());

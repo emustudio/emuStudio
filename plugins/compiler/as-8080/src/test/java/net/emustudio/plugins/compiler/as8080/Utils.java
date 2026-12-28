@@ -77,7 +77,7 @@ public class Utils {
 
     public static Program parseProgram(String programString) {
         ParseTree tree = parse(programString);
-        Program program = new Program();
+        Program program = new Program(Path.of("test.asm"));
         CreateProgramVisitor visitor = new CreateProgramVisitor(program);
         visitor.visit(tree);
         return program;

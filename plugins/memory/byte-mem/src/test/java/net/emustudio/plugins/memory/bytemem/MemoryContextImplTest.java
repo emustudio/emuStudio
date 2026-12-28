@@ -264,4 +264,18 @@ public class MemoryContextImplTest {
         assertThrows(IndexOutOfBoundsException.class, () -> memory.notifyRawChange(0, 0x10000));
         assertThrows(IndexOutOfBoundsException.class, () -> memory.getRawBank(1));
     }
+
+    @Test
+    public void testMemoryCanHaveOneMegabyte() {
+        MemoryContextImpl memory = new MemoryContextImpl(0x100000, 1, 0);
+        memory.write(0xFFFFF, (byte) 7);
+        memory.setReadOnly(new AddressRange(0xF0000, 0xFFFFF), true);
+        memory.write(0xFFFFF, (byte) 8);
+
+        assertEquals(0x100000, memory.getSize());
+        assertEquals(7, (byte) memory.read(0xFFFFF));
+        assertEquals(List.of(new AddressRange(0xF0000, 0xFFFFF)), memory.getReadOnlyRanges());
+        assertThrows(IndexOutOfBoundsException.class, () -> memory.write(0x100000, (byte) 1));
+        assertThrows(IllegalArgumentException.class, () -> new MemoryContextImpl(0x18000, 1, 0));
+    }
 }

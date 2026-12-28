@@ -20,6 +20,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -38,6 +39,7 @@ public final class TerminalDisplay implements Display {
     private final AsynchronousTextGUIThread thread;
     private final TerminalScheduler scheduler;
     private final Map<WindowWidget, TerminalWindow> windows = new HashMap<>();
+    private final CountDownLatch started = new CountDownLatch(1);
     private volatile WindowWidget main;
     private TerminalWindow active; // UI thread only
     private boolean stopped;
@@ -52,6 +54,7 @@ public final class TerminalDisplay implements Display {
         this.gui = new MultiWindowTextGUI(new SeparateTextGUIThread.Factory(), screen) {
             @Override
             public void updateScreen() throws IOException {
+                awaitStarted();
                 checkActiveWindow();
                 super.updateScreen();
             }
@@ -80,6 +83,7 @@ public final class TerminalDisplay implements Display {
         });
         scheduler.afterFrame(() -> windows.values().forEach(TerminalWindow::refreshChrome));
         thread.start();
+        started.countDown();
     }
 
     @Override
@@ -256,6 +260,18 @@ public final class TerminalDisplay implements Display {
             if (whenStopped) {
                 action.run();
             }
+        }
+    }
+
+    /**
+     * Lanterna marks the UI thread as started only after it starts it. If the thread draws the first frame sooner, it
+     * believes that it was stopped, and ends. So the first frame waits.
+     */
+    private void awaitStarted() {
+        try {
+            started.await();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
     }
 

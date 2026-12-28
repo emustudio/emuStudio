@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.settings;
 
+import net.emustudio.emulib.plugin.PluginDescriptor;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -12,6 +13,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
+import java.util.stream.Collectors;
 
 import static net.emustudio.application.settings.ConfigFiles.loadConfigurations;
 import static org.junit.Assert.assertEquals;
@@ -34,6 +36,25 @@ public class ConfigFilesTest {
     public void testLoadConfigurationWithInvalidIndexIsEmpty() throws IOException {
         assertTrue(ConfigFiles.loadConfiguration(Integer.MAX_VALUE).isEmpty());
         assertTrue(ConfigFiles.loadConfiguration(-1).isEmpty());
+    }
+
+    @Test
+    public void testConfigurationsAndPluginsHaveOwnBaseDirectories() throws IOException {
+        Path config = folder.getRoot().toPath().resolve("my/configs");
+        Path plugins = folder.getRoot().toPath().resolve("plugins");
+        ConfigFiles.setBasePaths(config, plugins);
+        try {
+            ConfigFiles.createConfiguration("Altair").close();
+
+            assertTrue(Files.exists(config.resolve("config").resolve("Altair.toml")));
+            assertEquals(List.of("Altair"), ConfigFiles.listConfigurationNames());
+            assertEquals(
+                    plugins.resolve("cpu").resolve("8080-cpu.jar"),
+                    ConfigFiles.getAbsolutePluginPath("8080-cpu.jar", PluginDescriptor.Type.CPU)
+            );
+        } finally {
+            ConfigFiles.setBasePaths(ConfigFiles.getDefaultBasePath(), ConfigFiles.getDefaultBasePath());
+        }
     }
 
     @Test
@@ -74,6 +95,7 @@ public class ConfigFilesTest {
     }
 
     private List<String> names() throws IOException {
-        return loadConfigurations(folder.getRoot().toPath()).stream().map(ComputerConfig::getName).toList();
+        return loadConfigurations(folder.getRoot().toPath()).stream().map(ComputerConfig::getName)
+                .collect(Collectors.toList());
     }
 }

@@ -2,45 +2,46 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.as8080.ast.expr;
 
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.plugins.compiler.as8080.ast.Evaluated;
 import net.emustudio.plugins.compiler.as8080.ast.NameSpace;
 import net.emustudio.plugins.compiler.as8080.ast.Node;
-import net.emustudio.plugins.compiler.as8080.visitors.NodeVisitor;
+import net.emustudio.plugins.compiler.as8080.visitors.BaseNodeVisitor;
 import org.antlr.v4.runtime.Token;
 
+import java.nio.file.Path;
 import java.util.Objects;
-import java.util.Optional;
-
-import static net.emustudio.plugins.compiler.as8080.ParsingUtils.parseLitString;
 
 public class ExprString extends Node {
     public final String string;
 
-    public ExprString(int line, int column, String string) {
-        super(line, column);
+    public ExprString(SourceCodePosition position, String string) {
+        super(position);
         this.string = Objects.requireNonNull(string);
     }
 
-    public ExprString(Token str) {
-        this(str.getLine(), str.getCharPositionInLine(), parseLitString(str));
+    public ExprString(Path fileName, Token str) {
+        super(positionFromToken(fileName, str));
+        String text = str.getText();
+        this.string = text.substring(1, text.length() - 1);
     }
 
     @Override
-    public void accept(NodeVisitor visitor) {
+    public void accept(BaseNodeVisitor visitor) {
         visitor.visit(this);
     }
 
     @Override
     protected Node mkCopy() {
-        return new ExprString(line, column, string);
+        return new ExprString(position, string);
     }
 
     @Override
-    public Optional<Evaluated> eval(Optional<Integer> currentAddress, NameSpace env) {
+    public Evaluated eval(Integer currentAddress, NameSpace env) {
         if (string.length() == 1) {
-            return Optional.of(new Evaluated(line, column, string.charAt(0) & 0xFF));
+            return new Evaluated(position, string.charAt(0) & 0xFF);
         }
-        return Optional.empty();
+        return null;
     }
 
     @Override

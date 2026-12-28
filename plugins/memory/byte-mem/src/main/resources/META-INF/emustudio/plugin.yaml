@@ -2,7 +2,7 @@ type: memory
 pluginClass: net.emustudio.plugins.memory.bytemem.MemoryImpl
 title: Byte memory
 version: "@project.version@"
-description: Operating memory of 64 kB for most 8-bit CPUs, with banks and ROM. One cell is a byte.
+description: Operating memory of 64 kB or 1 MB for most CPUs, with banks and ROM. One cell is a byte.
 documentationUrl: https://www.emustudio.net/documentation/user/altair8800/byte-mem
 copyright: © Copyright 2006-@today.year@, Peter Jakubčo
 
@@ -16,6 +16,11 @@ requires:
     optional: true
 
 settings:
+  - name: size_kb
+    label: Size (kB)
+    type: integer
+    choices: [64, 1024]
+    default: 64
   - name: banks
     label: Number of banks (1 - 256)
     type: integer
@@ -28,7 +33,7 @@ settings:
     label: Images loaded at start
     type: list
     itemType: file
-    extensions: [hex, bin, com, out, rom]
+    extensions: [hex, bin, com, out, rom, tap, tzx]
   - name: image_addresses
     label: Addresses of binary images (in the order of images)
     type: list

@@ -20,6 +20,9 @@ final class ChoiceView extends SwingView<ChoiceWidget<?>> {
         if (label != null) {
             label.setLabelFor(combo);
         }
+        if (widget.isInToolbar()) {
+            combo.setFocusable(false);
+        }
         ChoiceWidget<Object> choice = (ChoiceWidget<Object>) widget;
         combo.setRenderer(new DefaultListCellRenderer() {
             @Override

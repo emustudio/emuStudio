@@ -2,32 +2,32 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.asZ80.ast.expr;
 
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.plugins.compiler.asZ80.ast.Evaluated;
 import net.emustudio.plugins.compiler.asZ80.ast.NameSpace;
 import net.emustudio.plugins.compiler.asZ80.ast.Node;
 import net.emustudio.plugins.compiler.asZ80.visitors.NodeVisitor;
 import org.antlr.v4.runtime.Token;
 
+import java.nio.file.Path;
+import java.util.Locale;
 import java.util.Objects;
-import java.util.Optional;
-
-import static net.emustudio.plugins.compiler.asZ80.ParsingUtils.normalizeId;
 
 public class ExprId extends Node {
     public final String id;
 
-    public ExprId(int line, int column, String id) {
-        super(line, column);
+    public ExprId(SourceCodePosition position, String id) {
+        super(position);
         this.id = Objects.requireNonNull(id);
     }
 
-    public ExprId(Token id) {
-        this(id.getLine(), id.getCharPositionInLine(), id.getText());
+    public ExprId(Path fileName, Token id) {
+        this(positionFromToken(fileName, id), id.getText());
     }
 
     @Override
-    public Optional<Evaluated> eval(Optional<Integer> currentAddress, NameSpace env) {
-        return env.get(normalizeId(id));
+    public Evaluated eval(Integer currentAddress, NameSpace env) {
+        return env.get(id.toLowerCase(Locale.ENGLISH));
     }
 
     @Override
@@ -42,7 +42,7 @@ public class ExprId extends Node {
 
     @Override
     protected Node mkCopy() {
-        return new ExprId(line, column, id);
+        return new ExprId(position, id);
     }
 
     @Override

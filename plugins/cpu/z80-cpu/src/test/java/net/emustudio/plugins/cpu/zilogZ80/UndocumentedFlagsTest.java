@@ -5,6 +5,7 @@ package net.emustudio.plugins.cpu.zilogZ80;
 import org.junit.After;
 import org.junit.Test;
 
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import static net.emustudio.plugins.cpu.zilogZ80.EmulatorEngine.*;
@@ -76,7 +77,8 @@ public class UndocumentedFlagsTest {
 
     private void assertQ(int... program) throws Exception {
         step(program);
-        assertEquals(IntStream.of(program).mapToObj(Integer::toHexString).toList().toString(), engine.flags, engine.Q);
+        assertEquals(IntStream.of(program).mapToObj(Integer::toHexString).collect(Collectors.joining(" ")), engine.flags,
+                engine.Q);
     }
 
     private void step(int... program) throws Exception {

@@ -3,17 +3,22 @@
 package net.emustudio.application.gui.dialogs;
 
 import net.emustudio.application.gui.GuiUtils;
+import net.emustudio.application.gui.schema.SchemaPreviewPanel;
 import net.emustudio.application.ui.swing.SwingIcons;
 import net.emustudio.emulib.plugin.PluginDescriptor;
 
 import javax.swing.*;
 import java.awt.*;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
+import java.awt.event.MouseWheelEvent;
 import java.util.Locale;
 
 /**
  * Swing components which dialogs with a schema have in common.
  */
 final class DialogParts {
+    private static final int FIT_BUTTON_GAP = 8;
 
     private DialogParts() {
     }
@@ -44,6 +49,63 @@ final class DialogParts {
         scroll.getHorizontalScrollBar().setUnitIncrement(unitIncrement);
         scroll.getVerticalScrollBar().setUnitIncrement(unitIncrement);
         return scroll;
+    }
+
+    /**
+     * @return scrollable schema, which Ctrl and the mouse wheel zoom, with a button for showing all of it
+     */
+    static JComponent schemaView(SchemaPreviewPanel schema) {
+        JScrollPane scroll = new JScrollPane(schema) {
+            @Override
+            protected void processMouseWheelEvent(MouseWheelEvent e) {
+                if (e.isControlDown() || e.isMetaDown()) {
+                    schema.zoom(-e.getPreciseWheelRotation(), SwingUtilities.convertPoint(this, e.getPoint(), schema));
+                    e.consume();
+                } else {
+                    super.processMouseWheelEvent(e);
+                }
+            }
+        };
+        scroll.setBorder(BorderFactory.createEmptyBorder());
+        // moving of already painted pixels would move also the button
+        scroll.getViewport().setScrollMode(JViewport.SIMPLE_SCROLL_MODE);
+
+        JButton fit = iconButton("zoom-fit", "Fit the computer schema (Ctrl+0). Zoom with Ctrl+mouse wheel.");
+        fit.getAccessibleContext().setAccessibleName("Fit the computer schema");
+        fit.putClientProperty("JButton.squareSize", true);
+        fit.addActionListener(e -> schema.fit());
+
+        JPanel view = new JPanel(null) {
+            @Override
+            public void doLayout() {
+                scroll.setBounds(0, 0, getWidth(), getHeight());
+                scroll.validate();
+                Rectangle visible = scroll.getViewport().getBounds();
+                Dimension size = fit.getPreferredSize();
+                // schemas rarely have something in this corner
+                fit.setBounds(visible.x + FIT_BUTTON_GAP,
+                        visible.y + visible.height - size.height - FIT_BUTTON_GAP, size.width, size.height);
+            }
+
+            @Override
+            public Dimension getPreferredSize() {
+                return isPreferredSizeSet() ? super.getPreferredSize() : scroll.getPreferredSize();
+            }
+
+            @Override
+            public boolean isOptimizedDrawingEnabled() {
+                return false; // the button is over the schema
+            }
+        };
+        scroll.getViewport().addComponentListener(new ComponentAdapter() {
+            @Override
+            public void componentResized(ComponentEvent e) {
+                view.revalidate(); // scroll bars appeared or disappeared
+            }
+        });
+        view.add(fit);
+        view.add(scroll);
+        return view;
     }
 
     /**

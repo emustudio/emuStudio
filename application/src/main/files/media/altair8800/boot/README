@@ -1,0 +1,13 @@
+Altair 8800 SIMH boot loader
+===========================
+
+- `mdbl.asm` and `mdbl.bin` contain the modified 88-DISK boot loader
+  from SIMH. See `mdbl-LICENSE.txt` for its copyright and license notice.
+
+Altair 88-DCDD Floppy disk images can be downloaded at:
+
+- http://schorn.ch/
+- http://simh.trailing-edge.com/kits/ceoaltair.zip
+- http://simh.trailing-edge.com/kits/psaltair.zip
+- http://altairclone.com/support.htm
+- https://deramp.com/downloads/altair/

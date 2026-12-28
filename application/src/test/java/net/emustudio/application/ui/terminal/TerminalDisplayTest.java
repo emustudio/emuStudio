@@ -25,8 +25,14 @@ import org.junit.Test;
 import org.slf4j.LoggerFactory;
 
 import java.net.URL;
+import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -56,6 +62,26 @@ public class TerminalDisplayTest {
     public void tearDown() {
         windows.closeAll();
         display.stop();
+    }
+
+    @Test
+    public void testDisplayAlwaysStarts() throws Exception {
+        // On a busy computer, the first frame can be drawn before Lanterna marks its thread as started
+        int threads = 8 * Runtime.getRuntime().availableProcessors();
+        ExecutorService executor = Executors.newFixedThreadPool(threads);
+        try {
+            List<Callable<Void>> starts = Collections.nCopies(20 * threads, () -> {
+                TerminalDisplay started = new VirtualTerminal().display;
+                started.sync();
+                started.stop();
+                return null;
+            });
+            for (Future<Void> start : executor.invokeAll(starts, 30, TimeUnit.SECONDS)) {
+                start.get();
+            }
+        } finally {
+            executor.shutdownNow();
+        }
     }
 
     @Test

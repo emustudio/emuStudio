@@ -202,6 +202,43 @@ public class DeviceImplTest {
     }
 
     @Test
+    public void testLateTimingDelaysThePicture() throws Exception {
+        createDevice(RunMode.CLI_AUTO);
+        int early = findDrawingCycle();
+        bus.screenDelay = 1;
+        assertEquals(early + 1, findDrawingCycle());
+    }
+
+    @Test
+    public void testLateTimingHoldsTheInterruptOneCycleLonger() throws Exception {
+        createDevice(RunMode.CLI_AUTO);
+        bus.screenDelay = 1;
+        bus.passCycles(MODEL.frameTstates - 1);
+
+        bus.passCycles(MODEL.interruptTstates + 1);
+        assertEquals(1, bus.interrupts);
+        assertEquals(0, bus.cancelledInterrupts);
+        bus.passCycles(1);
+        assertEquals(1, bus.interrupts);
+        assertEquals(1, bus.cancelledInterrupts);
+    }
+
+    private int findDrawingCycle() {
+        PixelScreenStub pixels = new PixelScreenStub(256 + 2 * BORDER, 192 + 2 * BORDER);
+        device.getScreen().attach(pixels);
+        for (int cycle = MODEL.firstPixelTstate - 8; ; cycle++) {
+            bus.write(attributeAddress(0, 0), 0);
+            bus.passCycles(MODEL.frameTstates - bus.frameCycle + cycle);
+            bus.write(attributeAddress(0, 0), 0b00_111_000);
+            bus.passCycles(MODEL.lineTstates);
+            device.getScreen().show();
+            if (pixels.pixel(BORDER, BORDER) == 0) {
+                return cycle;
+            }
+        }
+    }
+
+    @Test
     public void testEachFrameAdvancesFlash() throws Exception {
         createDevice(RunMode.CLI_AUTO);
 

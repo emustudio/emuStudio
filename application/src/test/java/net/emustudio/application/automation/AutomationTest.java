@@ -29,6 +29,7 @@ import static net.emustudio.application.virtualcomputer.TestPlugins.apiFactory;
 import static net.emustudio.application.virtualcomputer.TestPlugins.computer;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
@@ -106,6 +107,26 @@ public class AutomationTest {
         assertFalse(automation.isSuccessful());
     }
 
+    @Test
+    public void testOutputFormatSelectsTheOutputFile() throws Exception {
+        ProgramLoaders loaders = initialize(true);
+
+        automation(loaders, source(STORE_PROGRAM), OptionalInt.empty(), "BIN").run();
+
+        assertTrue(Files.exists(folder.getRoot().toPath().resolve("program.bin")));
+        assertFalse(Files.exists(folder.getRoot().toPath().resolve("program.hex")));
+        assertEquals(0x2A, (byte) memory().read(0x10));
+    }
+
+    @Test
+    public void testUnusableOutputFormatIsRefused() throws Exception {
+        ProgramLoaders loaders = initialize(true);
+        Path source = source(STORE_PROGRAM);
+
+        assertThrows(AutomationException.class, () -> automation(loaders, source, OptionalInt.empty(), "wav"));
+        assertThrows(AutomationException.class, () -> automation(loaders, null, OptionalInt.empty(), "bin"));
+    }
+
     /**
      * @param ownLoaders whether the loaders learn which plugin added them
      */
@@ -124,7 +145,12 @@ public class AutomationTest {
     }
 
     private Automation automation(ProgramLoaders loaders, Path source, OptionalInt programLocation) throws Exception {
-        return new Automation(computer, controller, loaders, source, RunMode.CLI_AUTO, new PluginWindows(Display.NONE), dialogs, 5000, programLocation);
+        return automation(loaders, source, programLocation, null);
+    }
+
+    private Automation automation(ProgramLoaders loaders, Path source, OptionalInt programLocation, String format)
+            throws Exception {
+        return new Automation(computer, controller, loaders, source, RunMode.CLI_AUTO, new PluginWindows(Display.NONE), dialogs, 5000, programLocation, format);
     }
 
     private Path source(List<String> lines) throws Exception {

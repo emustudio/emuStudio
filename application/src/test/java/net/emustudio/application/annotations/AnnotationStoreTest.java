@@ -217,10 +217,11 @@ public class AnnotationStoreTest {
 
     private static long allocatedBy(AnnotationStore store) {
         com.sun.management.ThreadMXBean threads = (com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean();
+        long threadId = Thread.currentThread().getId();
         sink += containsMany(store);
-        long before = threads.getCurrentThreadAllocatedBytes();
+        long before = threads.getThreadAllocatedBytes(threadId);
         sink += containsMany(store);
-        return threads.getCurrentThreadAllocatedBytes() - before;
+        return threads.getThreadAllocatedBytes(threadId) - before;
     }
 
     private static int containsMany(AnnotationStore store) {

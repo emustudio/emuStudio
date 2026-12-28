@@ -39,8 +39,20 @@ public final class HdskSettings {
         return controllerType;
     }
 
+    /**
+     * @param drive drive index
+     * @return image to mount; a relative path starts in directory {@code media} of the emuStudio installation
+     */
     Optional<Path> getImage(int drive) {
+        return getStoredImage(drive).map(HdskSettings::inMedia);
+    }
+
+    private Optional<Path> getStoredImage(int drive) {
         return getItem(IMAGES, Path.class, drive).filter(path -> !path.toString().isBlank());
+    }
+
+    private static Path inMedia(Path path) {
+        return Path.of(System.getProperty("emustudio.home", ""), "media").resolve(path);
     }
 
     boolean isReadOnly(int drive) {
@@ -64,7 +76,10 @@ public final class HdskSettings {
      * @param drive  index of the drive to save
      */
     public void save(DriveController drives, int drive) {
-        setItem(IMAGES, Path.class, drive, drives.getImage(drive).orElse(NO_IMAGE), NO_IMAGE);
+        Optional<Path> image = drives.getImage(drive);
+        if (!image.equals(getImage(drive))) { // otherwise a relative path would become absolute
+            setItem(IMAGES, Path.class, drive, image.orElse(NO_IMAGE), NO_IMAGE);
+        }
         setItem(READ_ONLY, Boolean.class, drive, drives.isReadOnly(drive), false);
         if (drives.isGeometryEditable()) {
             setItem(SECTOR_SIZES, Long.class, drive, (long) drives.getSectorSize(drive),

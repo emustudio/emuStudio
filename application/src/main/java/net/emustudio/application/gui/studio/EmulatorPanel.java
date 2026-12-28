@@ -107,6 +107,11 @@ public class EmulatorPanel extends JPanel {
     private Button step;
     private Toggle fold;
 
+    private final CPUContext cpuContext; // null if there is no CPU
+    private int followedLocation = -1;
+    private IntConsumer locationListener = location -> {
+    };
+
     private final MemoryContext<?> memoryContext;
     private final MemoryListener memoryListener;
     private boolean listensToMemory;
@@ -129,6 +134,7 @@ public class EmulatorPanel extends JPanel {
         CPUContext cpuContext = Optional.ofNullable(cpu)
                 .flatMap(c -> computer.findContext(c, CPUContext.class))
                 .orElse(null);
+        this.cpuContext = cpuContext;
         boolean breakpointsSupported = cpuContext != null && cpu.isBreakpointSupported();
 
         List<DebuggingImpl.Column> columns = debugging.getDebugColumns();
@@ -148,6 +154,9 @@ public class EmulatorPanel extends JPanel {
             );
         }
         annotations.addListener(new AnnotationRefresh(this::refresh));
+        debugTable.addPropertyChangeListener(
+                DebugTable.SELECTED_LOCATION, e -> locationListener.accept((Integer) e.getNewValue())
+        );
 
         this.watches = new WatchesView(debugging, Runnable::run);
         this.targetFrequency = (cpuContext == null) ? null : new TargetFrequency(cpu, cpuContext, dialogs);
@@ -212,6 +221,33 @@ public class EmulatorPanel extends JPanel {
         }
         controller.addRunStateListener(runState -> SwingUtilities.invokeLater(() -> updateRunState(runState)));
         updateRunState(controller.getRunState());
+    }
+
+    /**
+     * @param listener receives the address which the user selects in the debugger, and the address of the current
+     *                 instruction when it changes in a stopped CPU while the debugger is visible
+     */
+    void setLocationListener(IntConsumer listener) {
+        this.locationListener = Objects.requireNonNull(listener);
+    }
+
+    /**
+     * Selects an address in the debugger. It does nothing when the debugger does not follow the CPU.
+     */
+    void showLocation(int location) {
+        if (cpuContext != null && debugTable.isEnabled()) {
+            debugTable.showLocation(location);
+        }
+    }
+
+    private void followInstruction() {
+        int location = (cpuContext == null) ? -1 : cpuContext.getInstructionLocation();
+        if (location != followedLocation) {
+            followedLocation = location;
+            if (isShowing()) {
+                locationListener.accept(location);
+            }
+        }
     }
 
     /**
@@ -435,6 +471,9 @@ public class EmulatorPanel extends JPanel {
             status.refresh();
             watches.refresh();
             refreshTargetFrequency();
+            if (controller.getRunState() != CPU.RunState.STATE_RUNNING) {
+                followInstruction();
+            }
         }
     }
 

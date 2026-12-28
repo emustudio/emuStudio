@@ -2,24 +2,28 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.as8080.ast.instr;
 
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.plugins.compiler.as8080.ast.Node;
+import net.emustudio.plugins.compiler.as8080.visitors.BaseNodeVisitor;
 import net.emustudio.plugins.compiler.as8080.visitors.NodeVisitor;
 import org.antlr.v4.runtime.Token;
+
+import java.nio.file.Path;
 
 public class InstrRegReg extends Node {
     public final int opcode; // MOV only
     public final int srcReg;
     public final int dstReg;
 
-    public InstrRegReg(int line, int column, int opcode, int dst, int src) {
-        super(line, column);
+    public InstrRegReg(SourceCodePosition position, int opcode, int dst, int src) {
+        super(position);
         this.opcode = opcode;
         this.srcReg = src;
         this.dstReg = dst;
     }
 
-    public InstrRegReg(Token opcode, Token dst, Token src) {
-        this(opcode.getLine(), opcode.getCharPositionInLine(), opcode.getType(), dst.getType(), src.getType());
+    public InstrRegReg(Path fileName, Token opcode, Token dst, Token src) {
+        this(new SourceCodePosition(fileName, opcode.getLine(), opcode.getCharPositionInLine()), opcode.getType(), dst.getType(), src.getType());
     }
 
     public byte eval() {
@@ -29,8 +33,12 @@ public class InstrRegReg extends Node {
     }
 
     @Override
-    public void accept(NodeVisitor visitor) {
-        visitor.visit(this);
+    public void accept(BaseNodeVisitor visitor) {
+        if (visitor instanceof NodeVisitor) {
+            ((NodeVisitor) visitor).visit(this);
+        } else {
+            visitor.visit(this);
+        }
     }
 
     @Override
@@ -40,7 +48,7 @@ public class InstrRegReg extends Node {
 
     @Override
     protected Node mkCopy() {
-        return new InstrRegReg(line, column, opcode, dstReg, srcReg);
+        return new InstrRegReg(position, opcode, dstReg, srcReg);
     }
 
     @Override

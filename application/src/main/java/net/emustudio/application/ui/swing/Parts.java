@@ -119,6 +119,13 @@ final class Parts {
             SwingKeys.toKeyStroke(key).ifPresent(stroke -> keys.put(stroke, SHORTCUT));
             button.getActionMap().put(SHORTCUT, new AbstractAction() {
                 @Override
+                public boolean isEnabled() {
+                    // Docked windows can have the same shortcut; a disabled action leaves the key to the others
+                    DockPane pane = DockPane.of(button);
+                    return pane == null || pane.isActive();
+                }
+
+                @Override
                 public void actionPerformed(ActionEvent e) {
                     if (button.isEnabled() && button.isShowing()) {
                         button.doClick(0);

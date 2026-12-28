@@ -1,0 +1,70 @@
+name = "Space Invaders"
+
+[MEMORY]
+schemaPoint = "100,240"
+path = "byte-mem.jar"
+name = "byte-mem"
+id = "66d7906b-1815-470f-8473-07f49c6dbf0f"
+type = "MEMORY"
+
+[MEMORY.settings]
+# Programs cannot write to the ROM and to the same place in the other 16 kB blocks
+rom_starts = [0, 0x4000, 0x8000, 0xC000]
+rom_ends = [0x1FFF, 0x5FFF, 0x9FFF, 0xDFFF]
+# ROMs are not distributed with emuStudio. Copy your own files to media/space-invaders and remove "#":
+#images = ["space-invaders/invaders.h", "space-invaders/invaders.g", "space-invaders/invaders.f", "space-invaders/invaders.e"]
+#image_addresses = [0, 0x800, 0x1000, 0x1800]
+
+[COMPILER]
+schemaPoint = "100,380"
+path = "as-8080.jar"
+settings = { }
+name = "as-8080"
+id = "be00bc93-ef40-422d-b891-acf141b294aa"
+type = "COMPILER"
+
+[CPU]
+schemaPoint = "280,240"
+path = "8080-cpu.jar"
+name = "8080-cpu"
+id = "916ec602-826f-4150-bb24-b8016b1f38a7"
+type = "CPU"
+
+[CPU.settings]
+frequency_khz = 1996.8
+
+[[DEVICE]]
+schemaPoint = "280,80"
+path = "spaceinvaders-display.jar"
+name = "spaceinvaders-display"
+id = "543fbb19-f066-40ba-a4c7-8a845b5500ef"
+type = "DEVICE"
+
+[DEVICE.settings]
+# Samples of the sounds (0.wav - 9.wav) are not distributed with emuStudio. Copy your own files to this
+# directory in media/.
+sound_samples_directory = "space-invaders/sounds"
+
+[[connections]]
+bidirectional = true
+from = "be00bc93-ef40-422d-b891-acf141b294aa"
+to = "66d7906b-1815-470f-8473-07f49c6dbf0f"
+points = []
+
+[[connections]]
+bidirectional = true
+from = "66d7906b-1815-470f-8473-07f49c6dbf0f"
+to = "916ec602-826f-4150-bb24-b8016b1f38a7"
+points = []
+
+[[connections]]
+bidirectional = true
+from = "543fbb19-f066-40ba-a4c7-8a845b5500ef"
+to = "916ec602-826f-4150-bb24-b8016b1f38a7"
+points = []
+
+[[connections]]
+bidirectional = true
+from = "543fbb19-f066-40ba-a4c7-8a845b5500ef"
+to = "66d7906b-1815-470f-8473-07f49c6dbf0f"
+points = ["100,80"]

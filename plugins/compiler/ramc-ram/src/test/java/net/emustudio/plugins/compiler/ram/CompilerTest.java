@@ -283,7 +283,7 @@ public class CompilerTest {
                 count++;
             }
         }
-        assertEquals(7, count);
+        assertEquals(8, count);
     }
 
     @Test

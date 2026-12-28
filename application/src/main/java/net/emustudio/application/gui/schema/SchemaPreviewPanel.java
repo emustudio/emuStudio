@@ -10,6 +10,9 @@ import org.slf4j.LoggerFactory;
 import javax.imageio.ImageIO;
 import javax.swing.*;
 import java.awt.*;
+import java.awt.event.ActionEvent;
+import java.awt.event.InputEvent;
+import java.awt.event.KeyEvent;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
@@ -20,15 +23,20 @@ import java.util.Optional;
 import java.util.concurrent.ExecutionException;
 
 /**
- * Shows a schema of a computer. A schema bigger than the panel is shown smaller.
+ * Shows a schema of a computer. All of the schema is visible until the user zooms it; then it can be scrolled if the
+ * panel is in a scroll pane.
  */
-public class SchemaPreviewPanel extends JPanel {
+public class SchemaPreviewPanel extends JPanel implements Scrollable {
     private final static Logger LOGGER = LoggerFactory.getLogger(SchemaPreviewPanel.class);
+    private final static double ZOOM_STEP = 1.25;
+    private final static int SCROLL_UNIT = 24;
 
     private final Dialogs dialogs;
 
     private Schema schema;
     private File lastImageFile;
+    private boolean fitted = true;
+    private double zoom = 1; // the biggest zoom if the schema is fitted
 
     public SchemaPreviewPanel(Schema schema, Dialogs dialogs) {
         this.dialogs = Objects.requireNonNull(dialogs);
@@ -36,6 +44,21 @@ public class SchemaPreviewPanel extends JPanel {
 
         setDoubleBuffered(true);
         setOpaque(true);
+        bindKeys("zoom-in", () -> zoom(1, visibleCenter()), KeyEvent.VK_PLUS, KeyEvent.VK_EQUALS, KeyEvent.VK_ADD);
+        bindKeys("zoom-out", () -> zoom(-1, visibleCenter()), KeyEvent.VK_MINUS, KeyEvent.VK_SUBTRACT);
+        bindKeys("zoom-fit", this::fit, KeyEvent.VK_0, KeyEvent.VK_NUMPAD0);
+    }
+
+    private void bindKeys(String name, Runnable action, int... keyCodes) {
+        for (int keyCode : keyCodes) {
+            getInputMap(WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(keyCode, InputEvent.CTRL_DOWN_MASK), name);
+        }
+        getActionMap().put(name, new AbstractAction() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                action.run();
+            }
+        });
     }
 
     @Override
@@ -44,9 +67,107 @@ public class SchemaPreviewPanel extends JPanel {
         setBackground(SchemaPalette.current().background);
     }
 
+    /**
+     * Shows all of a schema, not bigger than in its original size.
+     *
+     * @param schema schema; null to show nothing
+     */
     public void setSchema(Schema schema) {
         this.schema = schema;
+        fit(1);
+    }
+
+    /**
+     * Fits the schema to the visible area, also after the size of the area changes.
+     */
+    public void fit() {
+        fit(DrawingPanel.MAX_ZOOM);
+    }
+
+    private void fit(double maxZoom) {
+        fitted = true;
+        zoom = maxZoom;
+        revalidate();
         repaint();
+    }
+
+    /**
+     * Zooms the schema.
+     *
+     * @param steps  number of steps; negative to make the schema smaller
+     * @param anchor point of this panel; the part of the schema which is there stays at the same place of the screen
+     */
+    public void zoom(double steps, Point anchor) {
+        if (schema == null) {
+            return;
+        }
+        Rectangle bounds = measureSchema();
+        double oldScale = getScale(bounds);
+        double schemaX = (anchor.x - (getWidth() - bounds.width * oldScale) / 2) / oldScale;
+        double schemaY = (anchor.y - (getHeight() - bounds.height * oldScale) / 2) / oldScale;
+
+        fitted = false;
+        zoom = Math.max(DrawingPanel.MIN_ZOOM, Math.min(DrawingPanel.MAX_ZOOM, oldScale * Math.pow(ZOOM_STEP, steps)));
+        revalidate();
+        repaint();
+
+        if (getParent() instanceof JViewport) {
+            JViewport viewport = (JViewport) getParent();
+            Point position = viewport.getViewPosition();
+            viewport.getParent().validate(); // the new size of this panel and of the visible area
+            double x = (getWidth() - bounds.width * zoom) / 2 + schemaX * zoom - (anchor.x - position.x);
+            double y = (getHeight() - bounds.height * zoom) / 2 + schemaY * zoom - (anchor.y - position.y);
+            viewport.setViewPosition(new Point(
+                    (int) Math.round(Math.max(0, Math.min(getWidth() - viewport.getWidth(), x))),
+                    (int) Math.round(Math.max(0, Math.min(getHeight() - viewport.getHeight(), y)))
+            ));
+        }
+    }
+
+    private Point visibleCenter() {
+        Rectangle visible = getVisibleRect();
+        return new Point((int) visible.getCenterX(), (int) visible.getCenterY());
+    }
+
+    private double getScale(Rectangle bounds) {
+        return fitted
+                ? Math.min(zoom, Math.min((double) getWidth() / bounds.width, (double) getHeight() / bounds.height))
+                : zoom;
+    }
+
+    @Override
+    public Dimension getPreferredSize() {
+        if (schema == null || isPreferredSizeSet()) {
+            return super.getPreferredSize();
+        }
+        Rectangle bounds = measureSchema();
+        double scale = fitted ? 1 : zoom;
+        return new Dimension((int) Math.ceil(bounds.width * scale), (int) Math.ceil(bounds.height * scale));
+    }
+
+    @Override
+    public Dimension getPreferredScrollableViewportSize() {
+        return getPreferredSize();
+    }
+
+    @Override
+    public int getScrollableUnitIncrement(Rectangle visible, int orientation, int direction) {
+        return SCROLL_UNIT;
+    }
+
+    @Override
+    public int getScrollableBlockIncrement(Rectangle visible, int orientation, int direction) {
+        return orientation == SwingConstants.VERTICAL ? visible.height : visible.width;
+    }
+
+    @Override
+    public boolean getScrollableTracksViewportWidth() {
+        return fitted || getParent().getWidth() > getPreferredSize().width;
+    }
+
+    @Override
+    public boolean getScrollableTracksViewportHeight() {
+        return fitted || getParent().getHeight() > getPreferredSize().height;
     }
 
     @Override
@@ -54,7 +175,8 @@ public class SchemaPreviewPanel extends JPanel {
         super.paintComponent(g);
         if (schema != null) {
             Graphics2D graphics = (Graphics2D) g.create();
-            drawSchema(graphics, measureSchema(graphics), getWidth(), getHeight());
+            Rectangle bounds = measureSchema(graphics);
+            drawSchema(graphics, bounds, getWidth(), getHeight(), getScale(bounds));
             graphics.dispose();
         }
     }
@@ -72,15 +194,12 @@ public class SchemaPreviewPanel extends JPanel {
             ).ifPresent(path -> {
                 lastImageFile = path.toFile();
 
-                Graphics2D measuring = new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB).createGraphics();
-                Rectangle bounds = measureSchema(measuring);
-                measuring.dispose();
-
+                Rectangle bounds = measureSchema();
                 BufferedImage bi = new BufferedImage(bounds.width, bounds.height, BufferedImage.TYPE_INT_RGB);
                 Graphics2D graphics = bi.createGraphics();
                 graphics.setColor(getBackground());
                 graphics.fillRect(0, 0, bounds.width, bounds.height);
-                drawSchema(graphics, bounds, bounds.width, bounds.height);
+                drawSchema(graphics, bounds, bounds.width, bounds.height, 1);
                 graphics.dispose();
                 writeImage(bi, lastImageFile);
             });
@@ -111,6 +230,15 @@ public class SchemaPreviewPanel extends JPanel {
         }.execute();
     }
 
+    private Rectangle measureSchema() {
+        Graphics2D measuring = new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB).createGraphics();
+        try {
+            return measureSchema(measuring);
+        } finally {
+            measuring.dispose();
+        }
+    }
+
     /**
      * @return area of the schema with margins
      */
@@ -128,8 +256,7 @@ public class SchemaPreviewPanel extends JPanel {
         return bounds;
     }
 
-    private void drawSchema(Graphics2D graphics, Rectangle bounds, int width, int height) {
-        double scale = Math.min(1, Math.min((double) width / bounds.width, (double) height / bounds.height));
+    private void drawSchema(Graphics2D graphics, Rectangle bounds, int width, int height, double scale) {
         graphics.translate((width - bounds.width * scale) / 2, (height - bounds.height * scale) / 2);
         graphics.scale(scale, scale);
         graphics.translate(-bounds.x, -bounds.y);

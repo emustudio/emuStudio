@@ -252,15 +252,16 @@ public class DeviceImplTest {
         expect(choice.onChange(anyObject())).andReturn(choice).anyTimes();
         replay(choice);
         Toolbar toolbar = createNiceMock(Toolbar.class);
+        expect(toolbar.grow()).andReturn(toolbar).anyTimes();
         expect(toolbar.button(eq("Clear screen"), capture(clear))).andReturn(button).once();
         expect(toolbar.toggle("Half duplex")).andReturn(toggle).once();
         expect(toolbar.<DeviceImpl.Font>choice(eq("Font"), anyObject())).andReturn(choice).once();
         replay(toolbar);
         Panel row = createMock(Panel.class);
         expect(row.lamp("Waiting for input")).andReturn(lamp).once();
+        expect(row.toolbar()).andReturn(toolbar).once();
         replay(row);
         Window window = createMock(Window.class);
-        expect(window.toolbar()).andReturn(toolbar).once();
         expect(window.textScreen(Display.COLUMNS, Display.ROWS)).andReturn(screen).once();
         expect(window.onKey(anyObject())).andReturn(window).once();
         expect(window.row()).andReturn(row).once();

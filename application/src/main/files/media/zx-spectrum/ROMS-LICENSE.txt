@@ -1,0 +1,32 @@
+ROMs of ZX Spectrum computers
+=============================
+
+Amstrad have kindly given their permission for the redistribution of their copyrighted material but retain that copyright.
+
+This applies to these files:
+
+  48.rom                       (C) 1982 Sinclair Research Ltd.          ZX Spectrum 16K, 48K and Spectrum+
+  128-0.rom, 128-1.rom         (C) 1986, 1982 Sinclair Research Ltd.    ZX Spectrum 128K
+  plus2-0.rom, plus2-1.rom     (C) Amstrad plc                          ZX Spectrum +2
+  plus3-0.rom - plus3-3.rom    (C) 1982, 1986, 1987 Amstrad plc         ZX Spectrum +2A, +2B and +3
+
+The ROMs are not free software, and the license of emuStudio (GNU GPL) does not apply to them. You can copy them for use
+with emulators. You must not sell them, and you must not change their copyright messages.
+
+The permission was posted by Cliff Lawson of Amstrad plc to the newsgroups comp.sys.sinclair and comp.sys.amstrad.8bit on
+31 August 1999:
+
+  "1) What exactly do you have to do to use Sinclair ROMs in an emulator, such as acknowledgements etc?"
+
+  Amstrad are happy for emulator writers to include images of our copyrighted code as long as the (c)opyright messages are
+  not altered and we appreciate it if the program/manual includes a note to the effect that "Amstrad have kindly given
+  their permission for the redistribution of their copyrighted material but retain that copyright".
+
+  "2) Can you charge a shareware fee for an emulator that uses the Sinclair ROMs?"
+
+  No. No one should be charging for the ROM code because (as a result of the point above) there are loads of freely
+  available images anyway. [...] Naturally I imagine that some emulator writers want to charge a shareware fee for the
+  code they have written and we have absolutely no problem with that as long as they aren't, in any sense, charging for
+  the parts of the code that are (c)Amstrad and (c)Sinclair.
+
+The files come from the Debian package spectrum-roms 20081224-5: https://packages.debian.org/sid/spectrum-roms

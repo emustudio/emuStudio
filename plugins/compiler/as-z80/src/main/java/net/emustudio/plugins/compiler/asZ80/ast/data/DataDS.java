@@ -2,16 +2,53 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.asZ80.ast.data;
 
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.plugins.compiler.asZ80.ast.Node;
 import net.emustudio.plugins.compiler.asZ80.visitors.NodeVisitor;
+
+import java.util.ArrayList;
+import java.util.BitSet;
+import java.util.List;
 
 /**
  * "Data Store" node. Inserts some space.
  * Child is an expression which must not use forward references and must not be negative.
  */
 public class DataDS extends Node {
-    public DataDS(int line, int column) {
-        super(line, column);
+    private final BitSet relocations = new BitSet();
+    private final List<SourceCodePosition> unknownEscapes = new ArrayList<>();
+    private byte[] initializers = new byte[0];
+
+    public DataDS(SourceCodePosition position) {
+        super(position);
+    }
+
+    public void addUnknownEscape(SourceCodePosition position) {
+        unknownEscapes.add(position);
+    }
+
+    public List<SourceCodePosition> unknownEscapes() {
+        return List.copyOf(unknownEscapes);
+    }
+
+    public byte[] initializers() {
+        return initializers;
+    }
+
+    public void relocateInitializer(int index) {
+        relocations.set(index);
+    }
+
+    public boolean hasRelocatableInitializers() {
+        return !relocations.isEmpty();
+    }
+
+    public boolean relocatesInitializer(int index) {
+        return relocations.get(index);
+    }
+
+    public void setInitializers(byte[] initializers) {
+        this.initializers = initializers;
     }
 
     @Override
@@ -21,6 +58,8 @@ public class DataDS extends Node {
 
     @Override
     protected Node mkCopy() {
-        return new DataDS(line, column);
+        DataDS copy = new DataDS(position);
+        copy.unknownEscapes.addAll(unknownEscapes);
+        return copy;
     }
 }

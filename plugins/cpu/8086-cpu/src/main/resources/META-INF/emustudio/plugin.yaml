@@ -1,0 +1,27 @@
+type: cpu
+pluginClass: net.emustudio.plugins.cpu.intel8086.CpuImpl
+title: Intel 8086/8088 CPU
+version: "@project.version@"
+description: Emulator of Intel 8088 and 8086 CPUs with the prefetch queue and bus timing
+documentationUrl: https://www.emustudio.net/documentation/user/ibmpcxt/8086-cpu
+copyright: © Copyright 2006-@today.year@, Peter Jakubčo
+
+provides:
+  - context: net.emustudio.emulib.plugin.cpu.CPUContext
+  - context: net.emustudio.plugins.cpu.intel8086.api.Context8086
+requires:
+  - context: net.emustudio.emulib.plugin.memory.MemoryContext
+    cellType: java.lang.Byte
+  - context: net.emustudio.plugins.cpu.intel8086.api.Context8086$Bus
+    optional: true
+
+settings:
+  - name: model
+    label: Model
+    type: string
+    choices: ["8088", "8086"]
+    default: "8088"
+  - name: frequency_khz
+    label: CPU frequency (kHz)
+    type: float
+    default: 4773

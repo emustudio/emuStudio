@@ -8,7 +8,9 @@ import net.emustudio.emulib.plugin.cpu.CPUListener;
 import net.emustudio.emulib.plugin.cpu.Decoder;
 import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.plugin.memory.MemoryListener;
+import net.emustudio.emulib.ui.KeyListener;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ModelProfile;
+import net.emustudio.plugins.device.zxspectrum.bus.api.RomOverlay;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ZxSpectrumBus;
 
 import java.util.List;
@@ -29,6 +31,7 @@ public class BusStub implements ZxSpectrumBus {
     final Map<Integer, Integer> snow = new ConcurrentHashMap<>(); // line * 32 + column -> pixels and attribute
     volatile CPU.RunState runState = CPU.RunState.STATE_STOPPED_BREAK;
     int frameCycle;
+    int screenDelay;
     int interrupts;
     int cancelledInterrupts;
     Boolean tapeEar; // null = not driven
@@ -56,6 +59,11 @@ public class BusStub implements ZxSpectrumBus {
     @Override
     public int getFrameCycle() {
         return frameCycle;
+    }
+
+    @Override
+    public int getScreenCycle() {
+        return frameCycle - screenDelay;
     }
 
     @Override
@@ -89,6 +97,31 @@ public class BusStub implements ZxSpectrumBus {
     @Override
     public void setJoystickInput(int joystick, int directions) {
         joysticks.put(joystick, directions);
+    }
+
+    @Override
+    public void setJoystickKeys(KeyListener keys) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public KeyListener getJoystickKeys() {
+        return null;
+    }
+
+    @Override
+    public void setRomOverlay(RomOverlay overlay) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public boolean isRomOverlaid() {
+        return false;
+    }
+
+    @Override
+    public boolean isPagingLocked() {
+        return false;
     }
 
     @Override

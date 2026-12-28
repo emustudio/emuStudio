@@ -84,7 +84,7 @@ final class SpectrumMemory {
         if (address >= BANK_SIZE || isTimexExtension(address, state)) {
             return UNDRIVEN;
         }
-        return roms.isEmpty() ? memory.peek(address) : roms.get((state >>> 4) & 1 | (state >>> 9) & 2)[address];
+        return roms.isEmpty() ? memory.peek(address) : roms.get(romPage(state))[address];
     }
 
     /**
@@ -130,6 +130,17 @@ final class SpectrumMemory {
             bank = ramBank(refreshAddress, state) & 5 | ((state & 8) == 0 ? 0 : 2);
         }
         return readRam(bank * BANK_SIZE + snowAddress);
+    }
+
+    /**
+     * Tells whether the ROM page with 48K BASIC is selected. It is always the last one.
+     */
+    boolean isBasicRomSelected() {
+        return romPage(paging) == profile.romPages - 1;
+    }
+
+    boolean isPagingLocked() {
+        return (paging & PAGING_LOCK) != 0;
     }
 
     boolean isContended(int address) {
@@ -179,7 +190,7 @@ final class SpectrumMemory {
             paging = gama.getRamPage();
         } else if (isTimexPort(port)) {
             paging = value << 8;
-        } else if ((state & PAGING_LOCK) != 0) {
+        } else if (isPagingLocked()) {
             return false;
         } else if (profile.paging == Paging.AMSTRAD && (port & 0xF002) == 0x1000) {
             paging = state & 0xFF | value << 8;
@@ -207,6 +218,10 @@ final class SpectrumMemory {
             default:
                 return false;
         }
+    }
+
+    private int romPage(int state) {
+        return ((state >>> 4) & 1 | (state >>> 9) & 2) & (profile.romPages - 1);
     }
 
     private byte readRam(int ram) {

@@ -2,24 +2,26 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.as8080.ast;
 
-import net.emustudio.plugins.compiler.as8080.visitors.NodeVisitor;
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
+import net.emustudio.plugins.compiler.as8080.visitors.BaseNodeVisitor;
 
+import java.nio.file.Path;
 import java.util.Objects;
 
 public class Program extends Node {
     private final NameSpace env;
 
-    public Program(int line, int column, NameSpace env) {
-        super(line, column);
+    public Program(SourceCodePosition position, NameSpace env) {
+        super(position);
         this.env = Objects.requireNonNull(env);
     }
 
-    public Program(NameSpace env) {
-        this(0, 0, env);
+    public Program(Path fileName, NameSpace env) {
+        this(new SourceCodePosition(fileName, 1, 0), env);
     }
 
-    public Program() {
-        this(new NameSpace());
+    public Program(Path fileName) {
+        this(fileName, new NameSpace());
     }
 
     public NameSpace env() {
@@ -27,12 +29,12 @@ public class Program extends Node {
     }
 
     @Override
-    public void accept(NodeVisitor visitor) {
+    public void accept(BaseNodeVisitor visitor) {
         visitor.visit(this);
     }
 
     @Override
     protected Node mkCopy() {
-        return new Program(line, column, env);
+        return new Program(position, env);
     }
 }

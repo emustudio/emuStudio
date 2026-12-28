@@ -34,6 +34,7 @@ import java.util.OptionalInt;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.stream.Collectors;
 
 /**
  * Automatic emulation: compiles the input file, loads the program to the memory, resets the computer, runs it and reports
@@ -54,15 +55,19 @@ public class Automation implements Runnable {
     private final Dialogs dialogs;
     private final int waitForFinishMillis;
     private final OptionalInt programLocation;
+    private final Path outputFile;
     private AutoDialog progressGUI;
     private volatile boolean successful;
 
     /**
-     * @param gui shows the progress in {@link RunMode#GUI_AUTO}
+     * @param inputFile    source file to compile, or null for none
+     * @param gui          shows the progress in {@link RunMode#GUI_AUTO}
+     * @param outputFormat extension of the compiler output file, or null for the default one
+     * @throws AutomationException if the input file does not exist, or the output format cannot be used
      */
     public Automation(VirtualComputer computer, EmulationController controller, ProgramLoaders programLoaders,
                       Path inputFile, RunMode runMode, GUI gui, Dialogs dialogs, int waitForFinishMillis,
-                      OptionalInt programLocation) throws AutomationException {
+                      OptionalInt programLocation, String outputFormat) throws AutomationException {
         this.computer = Objects.requireNonNull(computer);
         this.controller = Objects.requireNonNull(controller);
         this.programLoaders = Objects.requireNonNull(programLoaders);
@@ -75,6 +80,7 @@ public class Automation implements Runnable {
             throw new AutomationException("Input file not found");
         }
         this.inputFile = inputFile;
+        this.outputFile = findOutputFile(outputFormat);
 
         if (runMode.isGui()) {
             progressGUI = new AutoDialog(gui, controller);
@@ -162,6 +168,27 @@ public class Automation implements Runnable {
         }
     }
 
+    private Path findOutputFile(String format) throws AutomationException {
+        Optional<Compiler> compiler = computer.getCompiler();
+        if (inputFile == null || compiler.isEmpty()) {
+            if (format != null) {
+                throw new AutomationException("The output format needs an input file and a computer with a compiler");
+            }
+            return null;
+        }
+        List<String> formats = compiler.get().getOutputFileTypes().stream()
+                .flatMap(type -> type.getExtensions().stream())
+                .collect(Collectors.toList());
+        String extension = formats.stream()
+                .filter(candidate -> format == null || candidate.equalsIgnoreCase(format))
+                .findFirst()
+                .orElseThrow(() -> new AutomationException(format == null
+                        ? "Compiler has no output file type"
+                        : "Compiler does not support output format '" + format + "', only " + String.join(", ", formats)
+                ));
+        return FileType.replaceExtension(inputFile, compiler.get().getSourceFileTypes(), extension);
+    }
+
     private void autoCompile(Compiler compiler) throws AutomationException {
         setProgress("Compiling input file: " + inputFile, false);
         CompilerListener reporter = new CompilerListener() {
@@ -190,14 +217,6 @@ public class Automation implements Runnable {
                 LOGGER.info("Compilation finished.");
             }
         };
-
-        List<FileType> outputTypes = compiler.getOutputFileTypes();
-        if (outputTypes.isEmpty()) {
-            throw new AutomationException("Compiler has no output file type");
-        }
-        Path outputFile = FileType.replaceExtension(
-                inputFile, compiler.getSourceFileTypes(), outputTypes.get(0).getExtensions().get(0)
-        );
 
         compiler.addCompilerListener(reporter);
         try {

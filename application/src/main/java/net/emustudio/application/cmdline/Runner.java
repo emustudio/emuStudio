@@ -56,6 +56,13 @@ public class Runner implements Runnable {
     @CommandLine.Option(names = "--no-gui", defaultValue = "false", scope = CommandLine.ScopeType.INHERIT,
             description = "no windows: a text UI in the terminal, or console input/output with automation")
     public boolean noGui;
+    @CommandLine.Option(names = "--config-dir", scope = CommandLine.ScopeType.INHERIT, paramLabel = "DIR",
+            description = "directory with emuStudio.toml and config/ (default: EMUSTUDIO_CONFIG_DIR, or the installation)")
+    Path configDirectory;
+    @CommandLine.Option(names = "--plugins-dir", scope = CommandLine.ScopeType.INHERIT, paramLabel = "DIR",
+            description = "directory with compiler/, cpu/, memory/ and device/ (default: EMUSTUDIO_PLUGINS_DIR, or the "
+                    + "installation)")
+    Path pluginsDirectory;
 
     public static void main(String[] args) {
         int exitCode = createCommandLine().execute(args);
@@ -66,7 +73,26 @@ public class Runner implements Runnable {
     }
 
     static CommandLine createCommandLine() {
-        return new CommandLine(new Runner()).registerConverter(Path.class, Path::of);
+        return createCommandLine(new Runner());
+    }
+
+    static CommandLine createCommandLine(Runner runner) {
+        return new CommandLine(runner)
+                .registerConverter(Path.class, Path::of)
+                .setExecutionStrategy(parsed -> {
+                    ConfigFiles.setBasePaths(
+                            resolveDirectory(runner.configDirectory, System.getenv("EMUSTUDIO_CONFIG_DIR")),
+                            resolveDirectory(runner.pluginsDirectory, System.getenv("EMUSTUDIO_PLUGINS_DIR"))
+                    );
+                    return new CommandLine.RunLast().execute(parsed);
+                });
+    }
+
+    static Path resolveDirectory(Path option, String environment) {
+        if (option != null) {
+            return option;
+        }
+        return (environment == null || environment.isBlank()) ? ConfigFiles.getDefaultBasePath() : Path.of(environment);
     }
 
     @Override

@@ -1,0 +1,6 @@
+SSEM programming examples
+=========================
+
+Open `SSEM (Baby)`. Open `addition.ssem` in the editor, compile it, and run the
+virtual computer. The program adds the values on lines 29 and 30 and stores the
+sum on line 31.

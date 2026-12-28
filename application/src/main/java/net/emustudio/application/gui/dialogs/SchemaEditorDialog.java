@@ -3,11 +3,11 @@
 package net.emustudio.application.gui.dialogs;
 
 import com.formdev.flatlaf.FlatClientProperties;
+import net.emustudio.application.gui.schema.ConnectionLine;
 import net.emustudio.application.gui.schema.DrawingPanel;
 import net.emustudio.application.gui.schema.DrawingPanel.Tool;
-import net.emustudio.application.gui.schema.Schema;
-import net.emustudio.application.gui.schema.ConnectionLine;
 import net.emustudio.application.gui.schema.Element;
+import net.emustudio.application.gui.schema.Schema;
 import net.emustudio.application.gui.settings.SettingsDialog;
 import net.emustudio.application.settings.PluginSettingsImpl;
 import net.emustudio.application.ui.swing.SwingContent;

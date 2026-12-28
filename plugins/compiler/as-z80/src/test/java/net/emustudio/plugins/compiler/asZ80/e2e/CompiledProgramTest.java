@@ -7,58 +7,38 @@ import net.emustudio.emulib.plugin.compiler.ByteCode;
 import net.emustudio.emulib.plugin.compiler.CompiledProgram;
 import net.emustudio.emulib.plugin.compiler.CompilerMessage;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
-import org.junit.Before;
 import org.junit.Test;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 
-import static org.easymock.EasyMock.*;
 import static org.junit.Assert.*;
 
 public class CompiledProgramTest extends AbstractCompilerTest {
-    private final List<Added> added = new ArrayList<>();
 
-    private static final class Added {
-        final int start;
-        final int end;
-        final Annotations.Kind kind;
-        final String text;
-        final SourceCodePosition source;
+    @Test
+    public void errorsOfAllStatementsAreReportedTogether() {
+        assertThrows(RuntimeException.class, () -> compile("ld a, unknown\ndup 2\njp nope\nedup\nmissingMacro 1"));
 
-        Added(Object[] arguments) {
-            this.start = (Integer) arguments[0];
-            this.end = (Integer) arguments[1];
-            this.kind = (Annotations.Kind) arguments[2];
-            this.text = (String) arguments[3];
-            this.source = (SourceCodePosition) arguments[4];
-        }
-
-        @Override
-        public String toString() {
-            return kind + "[" + start + "," + end + ") '" + text + "' " + source;
-        }
+        assertEquals(List.of(1, 3, 5), messages.stream()
+                .filter(message -> message.getType() == CompilerMessage.Type.ERROR)
+                .map(message -> message.getPosition().orElseThrow().getLine())
+                .collect(Collectors.toList()));
     }
 
-    @Before
-    public void recordAnnotations() {
-        annotations = createNiceMock(Annotations.class);
-        expect(annotations.add(anyInt(), anyInt(), anyObject(), anyString(), anyObject())).andAnswer(() -> {
-            added.add(new Added(getCurrentArguments()));
-            return null;
-        }).anyTimes();
-        replay(annotations);
+    @Test
+    public void commentsOfDirectivesAreAtTheBytesTheyEmit() {
+        compile("dup 2, i\ndb i ; index\nedup\nalign 4 ; pad\ndisp 8000h\nmoved: nop ; moved\nent");
+
+        assertEquals(List.of("0-1 index", "2-3 pad", "4-5 moved"), annotations(Annotations.Kind.COMMENT).stream()
+                .map(annotation -> annotation.start + "-" + annotation.end + " " + annotation.text)
+                .collect(Collectors.toList()));
     }
 
-    private List<Added> annotations(Annotations.Kind kind) {
-        return added.stream().filter(a -> a.kind == kind).collect(Collectors.toList());
-    }
-
-    private static void assertAnnotation(Added annotation, int start, int end, String text, Path file, int line) {
+    private static void assertAnnotation(Annotation annotation, int start, int end, String text, Path file, int line) {
         assertEquals(annotation.toString(), start, annotation.start);
         assertEquals(annotation.toString(), end, annotation.end);
         assertEquals(annotation.toString(), text, annotation.text);
@@ -96,7 +76,7 @@ public class CompiledProgramTest extends AbstractCompilerTest {
         assertThrows(Exception.class, () -> compile("jp nowhere\n"));
 
         assertTrue(context.getCompiledProgram().isEmpty());
-        assertTrue(added.isEmpty());
+        assertTrue(annotations().isEmpty());
     }
 
     @Test
@@ -108,20 +88,20 @@ public class CompiledProgramTest extends AbstractCompilerTest {
                 "  jp loop\n" +
                 "text: db 'ab' /* text */\n");
 
-        List<Added> labels = annotations(Annotations.Kind.LABEL);
+        List<Annotation> labels = annotations(Annotations.Kind.LABEL);
         assertEquals(labels.toString(), 3, labels.size());
         assertAnnotation(labels.get(0), 0x10, 0x11, "start", source, 3);
         assertAnnotation(labels.get(1), 0x12, 0x13, "loop", source, 4);
         assertAnnotation(labels.get(2), 0x15, 0x16, "text", source, 6);
 
-        List<Added> lines = annotations(Annotations.Kind.SOURCE);
+        List<Annotation> lines = annotations(Annotations.Kind.SOURCE);
         assertEquals(lines.toString(), 3, lines.size());
         assertAnnotation(lines.get(0), 0x10, 0x12, "start: ld a, 1 ; load one", source, 3);
         assertEquals(7, lines.get(0).source.getColumn());
         assertAnnotation(lines.get(1), 0x12, 0x15, "jp loop", source, 5);
         assertAnnotation(lines.get(2), 0x15, 0x17, "text: db 'ab' /* text */", source, 6);
 
-        List<Added> comments = annotations(Annotations.Kind.COMMENT);
+        List<Annotation> comments = annotations(Annotations.Kind.COMMENT);
         assertEquals(comments.toString(), 3, comments.size());
         assertAnnotation(comments.get(0), 0x12, 0x13, "wait", source, 4);
         assertAnnotation(comments.get(1), 0x10, 0x11, "load one", source, 3);
@@ -138,7 +118,7 @@ public class CompiledProgramTest extends AbstractCompilerTest {
                 "twice\n");
 
         assertProgram(0x3C, 0x3C, 0x3C, 0x3C);
-        List<Added> lines = annotations(Annotations.Kind.SOURCE);
+        List<Annotation> lines = annotations(Annotations.Kind.SOURCE);
         assertEquals(lines.toString(), 4, lines.size());
         assertAnnotation(lines.get(0), 0, 1, "inc a ; increment", source, 2);
         assertAnnotation(lines.get(1), 1, 2, "inc a", source, 3);
@@ -157,7 +137,7 @@ public class CompiledProgramTest extends AbstractCompilerTest {
 
         assertProgram(0xCD, 3, 0, 0xD3, 0x11, 0xC9);
         assertAnnotation(annotations(Annotations.Kind.LABEL).get(0), 3, 4, "putc", included, 2);
-        List<Added> lines = annotations(Annotations.Kind.SOURCE);
+        List<Annotation> lines = annotations(Annotations.Kind.SOURCE);
         assertEquals(lines.toString(), 3, lines.size());
         assertAnnotation(lines.get(0), 0, 3, "call putc", source, 1);
         assertAnnotation(lines.get(1), 3, 5, "putc: out (11h), a ; print", included, 2);

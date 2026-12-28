@@ -9,37 +9,56 @@ import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
 import net.emustudio.application.settings.ConfigFiles;
 import net.emustudio.application.ui.swing.SwingContent;
+import net.emustudio.application.ui.swing.SwingIcons;
 import net.emustudio.emulib.ui.Dialogs;
 import net.emustudio.emulib.ui.GUI;
-import net.emustudio.emulib.ui.ListBox;
-import net.emustudio.emulib.ui.Panel;
-import net.emustudio.emulib.ui.Split;
-import net.emustudio.emulib.ui.Toolbar;
 import net.emustudio.emulib.ui.Window;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import javax.swing.*;
 import java.awt.*;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.io.IOException;
-import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
 
+import static net.emustudio.application.Resources.getVersion;
+
 /**
- * Shows existing computers. The user opens one of them, or creates, edits, renames and deletes them.
+ * Shows existing computers with their schemas and settings. The user opens one of them, or creates, edits, renames and
+ * deletes them.
  */
 public final class OpenComputerDialog {
     private final static Logger LOGGER = LoggerFactory.getLogger(OpenComputerDialog.class);
+    private static final Dimension SIZE = new Dimension(900, 650);
+    private static final Dimension MINIMUM_SIZE = new Dimension(700, 500);
+    private static final Dimension MINIMUM_PART_SIZE = new Dimension(0, 100);
+    private static final double MAX_LIST_RATIO = 0.4;
+    private static final double SCHEMA_RATIO = 0.6;
+    private static final double MAX_SCHEMA_RATIO = 0.75;
+    private static final int SCHEMA_HEIGHT = 480;
+    private static final int DIVIDER_SIZE = 9;
+    private static final int LOGO_SIZE = 56;
+    private static final int BUTTON_WIDTH = 85;
+    private static final int GAP = 6;
 
     private final AppSettings appSettings;
     private final GUI gui;
     private final Dialogs dialogs;
     private final Consumer<ComputerConfig> selectComputer;
     private final SchemaPreviewPanel preview;
+    private final ComputerDetailsPanel details = new ComputerDetailsPanel();
     private final Window window;
-    private final ListBox<ComputerConfig> computers;
+    private final JList<ComputerConfig> computers = new JList<>();
+    private final JPanel left = new JPanel(new BorderLayout(GAP, 0));
+    private final JSplitPane listSplit;
+    private final JSplitPane schemaSplit;
+    private final JButton open = createButton("Open", this::openComputer);
 
     /**
      * Creates the dialog. It must run in the event dispatch thread.
@@ -58,27 +77,26 @@ public final class OpenComputerDialog {
         this.preview = new SchemaPreviewPanel(null, dialogs);
 
         this.window = gui.dialog("emuStudio - Open virtual computer");
-        window.label("Please select a virtual configuration that will be emulated:");
-        Split split = window.splitRow().ratio(0.375).grow();
 
-        Toolbar toolbar = split.first().toolbar();
-        addAction(toolbar, "Create new computer...", "add.svg", this::createComputer);
-        addAction(toolbar, "Delete computer", "remove.svg", this::deleteComputer);
-        addAction(toolbar, "Edit computer...", "computer.svg", this::editComputer);
-        addAction(toolbar, "Rename computer...", "rename.svg", this::renameComputer);
-        addAction(toolbar, "Save schema image...", "save.svg", preview::saveSchemaImage);
-        this.computers = split.first().listBox(List.<ComputerConfig>of()).grow()
-                .onSelect(computer -> showPreview())
-                .onOpen(computer -> openComputer());
+        setupList();
+        JScrollPane list = new JScrollPane(computers);
+        list.setBorder(BorderFactory.createTitledBorder("Virtual computers"));
+        left.add(createToolbar(), BorderLayout.LINE_START);
+        left.add(list, BorderLayout.CENTER);
 
-        JScrollPane previewScroll = new JScrollPane(preview);
-        previewScroll.setPreferredSize(new Dimension(500, 340));
-        SwingContent.add(split.second(), previewScroll).grow();
+        JComponent schema = DialogParts.schemaView(preview);
+        schema.setMinimumSize(MINIMUM_PART_SIZE);
+        JScrollPane settings = DialogParts.borderlessScroll(details, 16);
+        settings.setMinimumSize(MINIMUM_PART_SIZE);
+        this.schemaSplit = createSplit(JSplitPane.VERTICAL_SPLIT, schema, settings, SCHEMA_RATIO);
+        this.listSplit = createSplit(JSplitPane.HORIZONTAL_SPLIT, left, schemaSplit, 0);
 
-        Panel buttons = window.row();
-        buttons.label("").grow();
-        buttons.button("Exit", window::close);
-        buttons.button("Open computer", this::openComputer).primary();
+        JPanel content = new JPanel(new BorderLayout());
+        content.setPreferredSize(SIZE);
+        content.add(createHeader(), BorderLayout.NORTH);
+        content.add(listSplit, BorderLayout.CENTER);
+        content.add(createButtons(), BorderLayout.SOUTH);
+        SwingContent.add(window, content).grow();
         update();
     }
 
@@ -86,32 +104,133 @@ public final class OpenComputerDialog {
      * Shows the dialog and waits until the user closes it.
      */
     public void show() {
+        SwingUtilities.invokeLater(() -> {
+            java.awt.Window dialog = SwingUtilities.getWindowAncestor(listSplit);
+            dialog.setMinimumSize(MINIMUM_SIZE);
+            dialog.addWindowListener(new WindowAdapter() {
+                @Override
+                public void windowOpened(WindowEvent e) {
+                    placeDividers(); // a tiling window manager has already resized the window
+                }
+            });
+            SwingUtilities.getRootPane(listSplit).setDefaultButton(open);
+            computers.requestFocusInWindow();
+        });
         window.show();
     }
 
-    private static void addAction(Toolbar toolbar, String text, String icon, Runnable action) {
-        toolbar.button(text, action).icon(GuiUtils.icon(icon));
+    private void placeDividers() {
+        int width = listSplit.getWidth() - DIVIDER_SIZE;
+        listSplit.setDividerLocation(Math.min(left.getPreferredSize().width, (int) (width * MAX_LIST_RATIO)));
+        int height = schemaSplit.getHeight() - DIVIDER_SIZE;
+        schemaSplit.setDividerLocation(
+                (int) Math.min(height * MAX_SCHEMA_RATIO, Math.max(SCHEMA_HEIGHT, height * SCHEMA_RATIO))
+        );
+    }
+
+    private void setupList() {
+        computers.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        computers.setBorder(BorderFactory.createEmptyBorder(2, 2, 2, 2));
+        computers.getAccessibleContext().setAccessibleName("Virtual computers");
+        computers.addListSelectionListener(e -> {
+            if (!e.getValueIsAdjusting()) {
+                showSelected();
+            }
+        });
+        computers.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                int index = computers.locationToIndex(e.getPoint());
+                if (e.getClickCount() == 2 && SwingUtilities.isLeftMouseButton(e) && index >= 0
+                        && computers.getCellBounds(index, index).contains(e.getPoint())) {
+                    openComputer();
+                }
+            }
+        });
+    }
+
+    private static JSplitPane createSplit(int orientation, JComponent first, JComponent second, double resizeWeight) {
+        JSplitPane split = new JSplitPane(orientation, true, first, second);
+        split.setBorder(BorderFactory.createEmptyBorder());
+        split.setDividerSize(DIVIDER_SIZE);
+        split.setResizeWeight(resizeWeight);
+        return split;
+    }
+
+    private static JComponent createHeader() {
+        JLabel logo = new JLabel(SwingIcons.load(GuiUtils.icon("logo.png"), LOGO_SIZE));
+        logo.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+        JPanel texts = new JPanel();
+        texts.setLayout(new BoxLayout(texts, BoxLayout.PAGE_AXIS));
+        texts.add(DialogParts.heading("Open virtual computer"));
+        texts.add(Box.createVerticalStrut(GAP));
+        texts.add(new JLabel("Select a virtual computer to inspect its components or open it."));
+        texts.add(Box.createVerticalStrut(GAP));
+        texts.add(new JLabel("emuStudio " + getVersion()));
+
+        JPanel header = new JPanel(new BorderLayout(12, 0));
+        header.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
+        header.add(logo, BorderLayout.LINE_START);
+        header.add(texts, BorderLayout.CENTER);
+        return header;
+    }
+
+    private JComponent createButtons() {
+        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.TRAILING, 0, 0));
+        buttons.setBorder(BorderFactory.createEmptyBorder(5, 10, 10, 10));
+        buttons.add(createButton("Exit", window::close));
+        buttons.add(Box.createHorizontalStrut(GAP));
+        buttons.add(open);
+        return buttons;
+    }
+
+    private static JButton createButton(String text, Runnable action) {
+        JButton button = new JButton(text);
+        button.addActionListener(e -> action.run());
+        Dimension size = button.getPreferredSize();
+        button.setPreferredSize(new Dimension(Math.max(BUTTON_WIDTH, size.width), size.height));
+        return button;
+    }
+
+    private JToolBar createToolbar() {
+        JToolBar toolbar = DialogParts.toolbar(SwingConstants.VERTICAL);
+        toolbar.setBorder(BorderFactory.createEmptyBorder(2, 2, 2, 2));
+        addAction(toolbar, "Create new computer...", "add", this::createComputer);
+        addAction(toolbar, "Delete computer", "remove", this::deleteComputer);
+        addAction(toolbar, "Edit computer...", "computer", this::editComputer);
+        addAction(toolbar, "Rename computer...", "rename", this::renameComputer);
+        addAction(toolbar, "Save schema image...", "save", preview::saveSchemaImage);
+        return toolbar;
+    }
+
+    private static void addAction(JToolBar toolbar, String text, String icon, Runnable action) {
+        JButton button = DialogParts.iconButton(icon, text);
+        button.addActionListener(e -> action.run());
+        toolbar.add(button);
     }
 
     private void update() {
-        computers.items(List.of()); // clears the selection
         try {
-            computers.items(ConfigFiles.loadConfigurations());
+            computers.setListData(ConfigFiles.loadConfigurations().toArray(new ComputerConfig[0]));
         } catch (IOException e) {
             LOGGER.error("Could not load computer configurations", e);
             dialogs.showError("Could not load computer configurations. Please consult log file for details.");
         }
-        showPreview();
+        showSelected();
     }
 
-    private void showPreview() {
-        preview.setSchema(computers.getSelected().map(computer -> new Schema(computer, appSettings)).orElse(null));
-        preview.revalidate();
-        preview.repaint();
+    private void showSelected() {
+        Optional<ComputerConfig> selected = selectedComputer();
+        details.showComputer(selected.orElse(null));
+        preview.setSchema(selected.map(computer -> new Schema(computer, appSettings)).orElse(null));
+    }
+
+    private Optional<ComputerConfig> selectedComputer() {
+        return Optional.ofNullable(computers.getSelectedValue());
     }
 
     private void withSelected(String title, Consumer<ComputerConfig> action) {
-        computers.getSelected().ifPresentOrElse(
+        selectedComputer().ifPresentOrElse(
                 action, () -> dialogs.showError("A computer has to be selected!", title)
         );
     }

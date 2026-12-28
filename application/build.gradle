@@ -38,7 +38,6 @@ dependencies {
     exclude group: 'com.formdev', module: 'flatlaf' // it is there without natives
   }
   extraLibs libs.editor
-  extraLibs libs.editorDialogs
   extraLibs libs.lanterna
   extraLibs libs.picocli
   annotationProcessor libs.picocliAnnotation
@@ -59,7 +58,7 @@ application {
   applicationName = 'emuStudio'
   mainClass = 'net.emustudio.application.cmdline.Runner'
   applicationDefaultJvmArgs = [
-          '-Dawt.useSystemAAFontSettings=on', '-Dswing.aatext=true', '-Dsun.java2d.xrender=true', '-Dsun.java2d.d3d=false',
+          '-Dawt.useSystemAAFontSettings=on', '-Dswing.aatext=true', '-Dsun.java2d.d3d=false',
           '-Dsun.java2d.noddraw=true'
   ]
   executableDir = ''
@@ -86,7 +85,10 @@ test {
 javadoc.options.encoding = 'UTF-8'
 
 run {
+  dependsOn installDist
   classpath += configurations.providedRuntime
+  systemProperty 'emustudio.home', installDist.destinationDir.absolutePath
+  environment '_JAVA_AWT_WM_NONREPARENTING', '1' // see startScripts
 }
 
 jar {
@@ -129,12 +131,62 @@ distTar {
 }
 
 startScripts {
-  classpath += files('logback.xml') // for logback
   doLast {
     def windowsScriptFile = file getWindowsScript()
     def unixScriptFile = file getUnixScript()
-    windowsScriptFile.text = windowsScriptFile.text.replace('%APP_HOME%\\lib\\logback.xml', '.')
-    unixScriptFile.text = unixScriptFile.text.replace('$APP_HOME/lib/logback.xml', '.')
+    windowsScriptFile.text = windowsScriptFile.text.replace(
+            '"%JAVA_EXE%" %DEFAULT_JVM_OPTS%',
+            '"%JAVA_EXE%" "-Demustudio.home=%APP_HOME%" "-Dlogback.configurationFile=%APP_HOME%\\logback.xml" %DEFAULT_JVM_OPTS%'
+    )
+    unixScriptFile.text = unixScriptFile.text.replace(
+            'exec "$JAVACMD" "$@"',
+            'exec "$JAVACMD" "-Demustudio.home=$APP_HOME" "-Dlogback.configurationFile=$APP_HOME/logback.xml" "$@"'
+    ).replaceFirst(
+            /(?m)^#!.*$/,
+            '$0\n\n' +
+                    '# Without it, tiling window managers (e.g. Sway) break the size of windows and the position of menus\n' +
+                    'export _JAVA_AWT_WM_NONREPARENTING=1'
+    )
+  }
+}
+
+// Each plugin with a main class gets a launcher. Its classpath includes JARs of the plugins it is compiled against.
+def launchers = providers.provider {
+  def jarOf = { plugin -> "${plugin.parent.name}/${plugin.tasks.jar.archiveFileName.get()}".toString() }
+  bundledPlugins.findAll { it.tasks.jar.manifest.attributes['Main-Class'] }.collectEntries { plugin ->
+    def dependencies = plugin.configurations.compileOnly.dependencies.withType(ProjectDependency)
+    def jars = [jarOf(plugin)] + dependencies.collect { jarOf(project(it.path)) }
+    def opts = plugin.findProperty('moduleJvmOptions') ?: plugin.name.toUpperCase(Locale.ROOT).replace('-', '_') + '_OPTS'
+    [(plugin.name): [plugin.tasks.jar.manifest.attributes['Main-Class'].toString(), jars, opts]]
+  }
+}
+
+def generateLaunchers = tasks.register('generateLaunchers') {
+  def templates = file('src/main/launchers')
+  def outputDir = layout.buildDirectory.dir('launchers')
+  inputs.dir(templates)
+  inputs.property('launchers', launchers)
+  outputs.dir(outputDir)
+
+  doLast {
+    def dir = outputDir.get().asFile
+    dir.deleteDir()
+    dir.mkdirs()
+    launchers.get().each { name, launcher ->
+      def (mainClass, jars, opts) = launcher
+      def tokens = [
+              '@NAME@'         : name,
+              '@OPTS@'         : opts,
+              '@MAIN_CLASS@'   : mainClass,
+              '@CLASSPATH_SH@' : (jars + ['lib/*']).collect { '$APP_HOME/' + it }.join(':'),
+              '@CLASSPATH_BAT@': (jars + ['lib/*']).collect { '%APP_HOME%\\' + it.replace('/', '\\') }.join(';')
+      ]
+      def expand = { String text -> tokens.inject(text) { result, token -> result.replace(token.key, token.value) } }
+      def unix = new File(dir, name)
+      unix.text = expand(new File(templates, 'launcher.sh').text)
+      unix.setExecutable(true, false)
+      new File(dir, name + '.bat').text = expand(new File(templates, 'launcher.bat').text).replace('\n', '\r\n')
+    }
   }
 }
 
@@ -146,21 +198,21 @@ distributions {
 
       from('src/main/files')
 
-      // A plugin JAR goes to the directory of its type. Examples of a compiler go to examples/<compiler>,
-      // src/main/scripts of a plugin to bin and src/main/files to the root.
+      // A plugin JAR goes to the directory of its type. Examples of a compiler go to examples/<computer>, which its
+      // build.gradle sets as ext.examplesDirectory. src/main/files of a plugin go to the root.
       bundledPlugins.each { plugin ->
         into(plugin.parent.name) {
           from({ plugin.tasks.named('jar') })
         }
         if (plugin.parent.name == 'compiler') {
-          into("examples/${plugin.name}") {
+          into({ "examples/${plugin.examplesDirectory}" }) {
             from(plugin.file('src/main/examples'))
           }
         }
-        into('bin') {
-          from(plugin.file('src/main/scripts'))
-        }
         from(plugin.file('src/main/files'))
+      }
+      into('bin') {
+        from(generateLaunchers)
       }
     }
   }

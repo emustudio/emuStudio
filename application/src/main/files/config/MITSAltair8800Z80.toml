@@ -17,9 +17,11 @@ common_boundary = 0xC000
 
 # Memory images loaded at startup. Intel HEX files (*.hex) are loaded at their own addresses; other files are binary
 # and loaded at image_addresses[i] into bank image_banks[i]. Missing addresses and banks are 0.
-#images = ["boot.bin"]
-#image_addresses = [0x0000]
-#image_banks = [0]
+# Relative paths start in media/.
+# mdbl.bin is the boot loader of the 88-DCDD drive A: run from 0xFF00.
+images = ["altair8800/boot/mdbl.bin"]
+image_addresses = [0xFF00]
+image_banks = [0]
 
 [COMPILER]
 schemaPoint = "100,240"
@@ -47,11 +49,11 @@ id = "c94d0e9b-f394-4a71-94b0-87d0f970a3fd"
 type = "DEVICE"
 
 [DEVICE.settings]
-# CP/M 2.2: mount a disk image to drive A in the 88-DCDD window, or list it here. Then load a boot loader at 0xFF00 in
-# the memory window and run from 0xFF00: examples/altair8800/boot/mdbl.bin boots simh images (e.g. cpm2.dsk from
-# https://schorn.ch/cpm/zip/cpm2.zip), dbl.bin boots images made for the original MITS boot ROM.
+# CP/M 2.2: run from 0xFF00 to boot it from the drive A. Other SIMH images (e.g. cpm2.dsk from
+# https://schorn.ch/cpm/zip/cpm2.zip) boot in the same way; mount them here or in the 88-DCDD window.
+# Relative paths of images start in media/.
 # Lists have one item per drive: A, B, ... An empty image means no image; missing items use the defaults.
-images = []
+images = ["altair8800/cpm22/cpm22.dsk"]
 sector_sizes = [137, 137]
 sectors_per_track = [32, 32]
 status_port = 0x08

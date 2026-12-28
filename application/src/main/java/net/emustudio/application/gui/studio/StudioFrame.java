@@ -10,8 +10,7 @@ import net.emustudio.application.gui.GuiAction;
 import net.emustudio.application.gui.GuiUtils;
 import net.emustudio.application.gui.dialogs.AboutDialog;
 import net.emustudio.application.gui.dialogs.ViewComputerDialog;
-import net.emustudio.application.gui.editor.Editor;
-import net.emustudio.application.gui.editor.REditor;
+import net.emustudio.application.gui.editor.TabbedEditor;
 import net.emustudio.application.gui.settings.SettingsDialog;
 import net.emustudio.application.naming.AnnotationOwners;
 import net.emustudio.application.settings.AppSettings;
@@ -43,9 +42,11 @@ public class StudioFrame extends JFrame {
     private final Dialogs dialogs;
     private final GUI gui;
 
-    private final Editor editor;
+    private final String computerTitle;
+    private final TabbedEditor editor;
     private final EditorPanel editorPanel;
     private final EmulatorPanel emulatorPanel;
+    private final SourceNavigation sourceNavigation;
 
     private final JTabbedPane tabbedPane = new JTabbedPane();
 
@@ -55,7 +56,7 @@ public class StudioFrame extends JFrame {
     public StudioFrame(VirtualComputer computer, EmulationController emulationController, AnnotationStore annotations,
                        DebuggingImpl debugging, ProgramLoaders programLoaders, AppSettings appSettings,
                        Dialogs dialogs, GUI gui, Optional<Path> fileName) {
-        super("emuStudio [" + computer.getComputerConfig().getName() + "]");
+        this.computerTitle = "emuStudio [" + computer.getComputerConfig().getName() + "]";
         this.computer = computer;
         this.emulationController = Objects.requireNonNull(emulationController);
         this.appSettings = Objects.requireNonNull(appSettings);
@@ -63,36 +64,27 @@ public class StudioFrame extends JFrame {
         this.gui = Objects.requireNonNull(gui);
 
         AnnotationOwners owners = new AnnotationOwners(computer);
-        REditor editor = computer.getCompiler()
-                .map(compiler -> new REditor(dialogs, compiler))
-                .orElseGet(() -> new REditor(dialogs));
+        this.editor = new TabbedEditor(dialogs, computer.getCompiler().orElse(null));
+        editor.configure(appSettings);
+        editor.setActiveEditorChanged(this::updateTitle);
         if (computer.getCPU().filter(CPU::isBreakpointSupported).isPresent()) {
             editor.showBreakpoints(annotations, owners);
         }
-        this.editor = editor;
 
         this.emulatorPanel = new EmulatorPanel(
                 computer, dialogs, gui, emulationController, annotations, debugging, owners,
                 this::showSource
         );
-        this.editorPanel = new EditorPanel(
-                this, dialogs, gui, editor, computer, programLoaders, this::updateTitleOfSourceCodePanel
-        );
+        this.editorPanel = new EditorPanel(dialogs, gui, editor, computer, programLoaders);
+        this.sourceNavigation = new SourceNavigation(editor, annotations, emulatorPanel::showLocation);
+        emulatorPanel.setLocationListener(sourceNavigation::locationSelected);
 
         initComponents();
 
         pack();
         setLocationRelativeTo(null);
-        resizeComponents();
-
-        addComponentListener(new ComponentAdapter() {
-            @Override
-            public void componentResized(ComponentEvent e) {
-                resizeComponents();
-            }
-        });
         fileName.ifPresent(editor::openFile);
-        updateTitleOfSourceCodePanel();
+        updateTitle();
         editor.grabFocus();
     }
 
@@ -101,19 +93,10 @@ public class StudioFrame extends JFrame {
         editorPanel.showSource(position);
     }
 
-    private void resizeComponents() {
-        editorPanel.resizeComponents(getHeight());
-    }
-
     private void initComponents() {
         setIconImages(SwingIcons.loadForWindow(GuiUtils.windowIcon()));
 
         setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
-
-        getRootPane().registerKeyboardAction(
-                e -> editor.clearMarkedOccurences(),
-                KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), JComponent.WHEN_IN_FOCUSED_WINDOW
-        );
 
         addWindowListener(new WindowAdapter() {
             @Override
@@ -133,17 +116,12 @@ public class StudioFrame extends JFrame {
     private JMenuBar createMenuBar() {
         JMenuBar menuBar = new JMenuBar();
         menuBar.add(createMenu("File",
-                editorPanel.newFile, editorPanel.openFile, null,
+                editorPanel.newFile, editorPanel.openFile, editorPanel.closeTab, null,
                 editorPanel.saveFile, editorPanel.saveFileAs, null,
                 new GuiAction("Exit", this::exit)
                         .accelerator(KeyEvent.VK_X, InputEvent.CTRL_DOWN_MASK).mnemonic(KeyEvent.VK_E)
         ));
-        menuBar.add(createMenu("Edit",
-                editorAction(RTextArea.UNDO_ACTION, "undo.svg"), editorAction(RTextArea.REDO_ACTION, "redo.svg"), null,
-                editorAction(RTextArea.CUT_ACTION, "cut.svg"), editorAction(RTextArea.COPY_ACTION, "copy.svg"),
-                editorAction(RTextArea.PASTE_ACTION, "paste.svg"), null,
-                editorPanel.find, editorPanel.replace, editorPanel.findNext, editorPanel.findPrevious
-        ));
+        menuBar.add(createEditMenu());
         menuBar.add(createViewMenu());
         menuBar.add(createMenu("Project",
                 editorPanel.compile, new GuiAction("View computer...", "computer.svg", this::viewComputer).mnemonic(KeyEvent.VK_V)
@@ -156,6 +134,22 @@ public class StudioFrame extends JFrame {
                         .mnemonic(KeyEvent.VK_A)
         ));
         return menuBar;
+    }
+
+    private JMenu createEditMenu() {
+        Action redo = editorAction(RTextArea.REDO_ACTION, "redo.svg");
+        redo.putValue(Action.ACCELERATOR_KEY, KeyStroke.getKeyStroke(
+                KeyEvent.VK_Z, RTextArea.getDefaultModifier() | InputEvent.SHIFT_DOWN_MASK
+        ));
+        JMenu menu = createMenu("Edit",
+                editorAction(RTextArea.UNDO_ACTION, "undo.svg"), redo, null,
+                editorAction(RTextArea.CUT_ACTION, "cut.svg"), editorAction(RTextArea.COPY_ACTION, "copy.svg"),
+                editorAction(RTextArea.PASTE_ACTION, "paste.svg"), RTextArea.getAction(RTextArea.SELECT_ALL_ACTION), null,
+                editorPanel.find, editorPanel.replace, editorPanel.findNext, editorPanel.findPrevious
+        );
+        editor.extendEditingMenu(menu);
+        tabbedPane.addChangeListener(e -> menu.setEnabled(tabbedPane.getSelectedComponent() == editorPanel));
+        return menu;
     }
 
     private JMenu createViewMenu() {
@@ -199,6 +193,7 @@ public class StudioFrame extends JFrame {
         if (editorPanel.confirmSave()) {
             emulationController.close();
             computer.close();
+            sourceNavigation.dispose();
             editorPanel.dispose();
             emulatorPanel.dispose();
             dispose();
@@ -247,10 +242,9 @@ public class StudioFrame extends JFrame {
         }
     }
 
-    private void updateTitleOfSourceCodePanel() {
-        editor.getCurrentFile().ifPresentOrElse(
-                file -> tabbedPane.setTitleAt(0, file.getName()),
-                () -> tabbedPane.setTitleAt(0, SOURCE_CODE_EDITOR)
-        );
+    private void updateTitle() {
+        setTitle(editor.getCurrentFile()
+                .map(file -> computerTitle + " \u2014 " + file.getName() + (editor.isDirty() ? "*" : ""))
+                .orElse(computerTitle));
     }
 }

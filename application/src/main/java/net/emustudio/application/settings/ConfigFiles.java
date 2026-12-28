@@ -26,7 +26,31 @@ public class ConfigFiles {
             PluginDescriptor.Type.MEMORY, DIR_MEMORY,
             PluginDescriptor.Type.DEVICE, DIR_DEVICE
     );
-    private static final Path basePath = Path.of(System.getProperty("user.dir"));
+
+    private static volatile Path configBasePath = getDefaultBasePath();
+    private static volatile Path pluginsBasePath = getDefaultBasePath();
+
+    /**
+     * Launchers set it to the installation; without them it is the working directory.
+     */
+    public static Path getDefaultBasePath() {
+        return Path.of(System.getProperty("emustudio.home", System.getProperty("user.dir"))).toAbsolutePath();
+    }
+
+    /**
+     * Sets where to find configurations and plugins.
+     *
+     * @param configBasePath  directory with emuStudio.toml and the directory "config"
+     * @param pluginsBasePath directory with directories of plugin types
+     */
+    public static void setBasePaths(Path configBasePath, Path pluginsBasePath) {
+        ConfigFiles.configBasePath = configBasePath.toAbsolutePath();
+        ConfigFiles.pluginsBasePath = pluginsBasePath.toAbsolutePath();
+    }
+
+    public static Path getConfigBasePath() {
+        return configBasePath;
+    }
 
     public static Optional<ComputerConfig> loadConfiguration(String computerName) throws IOException {
         return loadConfigurations().stream().filter(config -> config.getName().equals(computerName)).findAny();
@@ -48,7 +72,7 @@ public class ConfigFiles {
     }
 
     public static List<ComputerConfig> loadConfigurations() throws IOException {
-        return loadConfigurations(basePath);
+        return loadConfigurations(configBasePath);
     }
 
     public static List<ComputerConfig> loadConfigurations(Path basePath) throws IOException {
@@ -81,7 +105,7 @@ public class ConfigFiles {
     }
 
     public static Path getPluginDirectory(PluginDescriptor.Type pluginType) {
-        return basePath.resolve(PLUGIN_SUBDIRS.get(pluginType));
+        return pluginsBasePath.resolve(PLUGIN_SUBDIRS.get(pluginType));
     }
 
     /**
@@ -93,10 +117,11 @@ public class ConfigFiles {
      * @throws IOException if the file could not be created
      */
     public static ComputerConfig createConfiguration(String computerName) throws IOException {
-        return createConfiguration(basePath.resolve(DIR_CONFIG), computerName);
+        return createConfiguration(configBasePath.resolve(DIR_CONFIG), computerName);
     }
 
     static ComputerConfig createConfiguration(Path configDir, String computerName) throws IOException {
+        Files.createDirectories(configDir);
         Path configPath = configDir.resolve(toFileName(computerName, ""));
         for (int i = 2; Files.exists(configPath); i++) {
             configPath = configDir.resolve(toFileName(computerName, "-" + i));

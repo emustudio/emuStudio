@@ -4,6 +4,11 @@ plugins {
   id 'antlr'
 }
 
+ext.examplesDirectory = 'altair8800/8080'
+
+// Code shared by the 8080 and Z80 assemblers; it is compiled into both plugins
+sourceSets.main.java.srcDir '../asm-common/src/main/java'
+
 // The root build.gradle configures all bundled plugins
 dependencies {
   antlr libs.antlr

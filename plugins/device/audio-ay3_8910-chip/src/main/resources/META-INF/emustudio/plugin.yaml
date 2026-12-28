@@ -1,0 +1,42 @@
+type: device
+pluginClass: net.emustudio.plugins.device.ay38910.DeviceImpl
+title: AY-3-8910
+version: "@project.version@"
+description: >-
+  Programmable sound generator General Instrument AY-3-8910 for ZX Spectrum computers. It has three channels with tones,
+  noise and envelopes.
+documentationUrl: https://www.emustudio.net/documentation/user/zxspectrum48k/audio-ay3_8910-chip
+copyright: © Copyright 2006-@today.year@, Peter Jakubčo
+category: sound
+
+provides: []
+requires:
+  - context: net.emustudio.plugins.device.zxspectrum.bus.api.ZxSpectrumBus
+    label: ZX Spectrum bus
+
+settings:
+  - name: port_wiring
+    label: Ports of the chip
+    type: string
+    choices: [automatic, spectrum, amstrad, timex, custom]
+    default: automatic
+  - name: select_port
+    label: Port which selects a register (hexadecimal, custom ports)
+    type: string
+  - name: data_port
+    label: Port which writes the register (hexadecimal, custom ports)
+    type: string
+  - name: read_ports
+    label: Ports which read the register (hexadecimal, custom ports)
+    type: list
+    itemType: string
+  - name: port_mask
+    label: Decoded address bits (hexadecimal, custom ports)
+    type: string
+  - name: audio_file
+    label: Audio output file (.wav) used instead of the speakers
+    type: file
+    extensions: [wav]
+  - name: io_port_a_input
+    label: Input of the port A of the chip (0 - 255)
+    type: integer

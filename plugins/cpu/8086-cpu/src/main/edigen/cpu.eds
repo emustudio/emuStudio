@@ -1,0 +1,534 @@
+/* SPDX-FileCopyrightText: 2006-2026 Peter Jakubčo
+   SPDX-License-Identifier: GPL-3.0-or-later */
+root instruction;
+
+# Prefixes recurse into the instruction they modify; when they repeat, the last one is shown.
+# 60-6F, C0, C1, C8 and C9 alias 70-7F, C2, C3, CA and CB.
+instruction =
+  prefix(8) instruction |
+  "%s %s":          00 alu(3) 000 eb_gb |
+  "%s %s":          00 alu(3) 001 ew_gw |
+  "%s %s":          00 alu(3) 010 gb_eb |
+  "%s %s":          00 alu(3) 011 gw_ew |
+  "%s AL, %Xh":     00 alu(3) 100 imm8(8) |
+  "%s AX, %Xh":     00 alu(3) 101 imm16(16) |
+  "PUSH %s":        000 sr(2) 110 |
+  "POP %s":         000 sr(2) 111 |
+  "DAA":            0x27 |
+  "DAS":            0x2F |
+  "AAA":            0x37 |
+  "AAS":            0x3F |
+  "INC %s":         01000 rw(3) |
+  "DEC %s":         01001 rw(3) |
+  "PUSH %s":        01010 rw(3) |
+  "POP %s":         01011 rw(3) |
+  "%s %s":          011 any1(1) cc(4) disp8(8) |
+  "%s":             0x80 grp1_eb_ib |
+  "%s":             0x81 grp1_ew_iw |
+  "%s":             0x82 grp1_eb_ib |
+  "%s":             0x83 grp1_ew_ib |
+  "TEST %s":        0x84 eb_gb |
+  "TEST %s":        0x85 ew_gw |
+  "XCHG %s":        0x86 eb_gb |
+  "XCHG %s":        0x87 ew_gw |
+  "MOV %s":         0x88 eb_gb |
+  "MOV %s":         0x89 ew_gw |
+  "MOV %s":         0x8A gb_eb |
+  "MOV %s":         0x8B gw_ew |
+  "MOV %s":         0x8C ew_sw |
+  "LEA %s":         0x8D gw_ew |
+  "MOV %s":         0x8E sw_ew |
+  "POP %s":         0x8F ew |
+  "NOP":            0x90 |
+  "XCHG AX, CX":    0x91 |
+  "XCHG AX, DX":    0x92 |
+  "XCHG AX, BX":    0x93 |
+  "XCHG AX, SP":    0x94 |
+  "XCHG AX, BP":    0x95 |
+  "XCHG AX, SI":    0x96 |
+  "XCHG AX, DI":    0x97 |
+  "CBW":            0x98 |
+  "CWD":            0x99 |
+  "CALL %Xh:%Xh":   0x9A imm16(16) seg(16) |
+  "WAIT":           0x9B |
+  "PUSHF":          0x9C |
+  "POPF":           0x9D |
+  "SAHF":           0x9E |
+  "LAHF":           0x9F |
+  "MOV AL, [%Xh]":  0xA0 imm16(16) |
+  "MOV AX, [%Xh]":  0xA1 imm16(16) |
+  "MOV [%Xh], AL":  0xA2 imm16(16) |
+  "MOV [%Xh], AX":  0xA3 imm16(16) |
+  "MOVSB":          0xA4 |
+  "MOVSW":          0xA5 |
+  "CMPSB":          0xA6 |
+  "CMPSW":          0xA7 |
+  "TEST AL, %Xh":   0xA8 imm8(8) |
+  "TEST AX, %Xh":   0xA9 imm16(16) |
+  "STOSB":          0xAA |
+  "STOSW":          0xAB |
+  "LODSB":          0xAC |
+  "LODSW":          0xAD |
+  "SCASB":          0xAE |
+  "SCASW":          0xAF |
+  "MOV %s, %Xh":    10110 rb(3) imm8(8) |
+  "MOV %s, %Xh":    10111 rw(3) imm16(16) |
+  "RET %Xh":        0xC0 imm16(16) |
+  "RET":            0xC1 |
+  "RET %Xh":        0xC2 imm16(16) |
+  "RET":            0xC3 |
+  "LES %s":         0xC4 gw_ew |
+  "LDS %s":         0xC5 gw_ew |
+  "MOV %s":         0xC6 eb_ib |
+  "MOV %s":         0xC7 ew_iw |
+  "RETF %Xh":       0xC8 imm16(16) |
+  "RETF":           0xC9 |
+  "RETF %Xh":       0xCA imm16(16) |
+  "RETF":           0xCB |
+  "INT 3":          0xCC |
+  "INT %Xh":        0xCD imm8(8) |
+  "INTO":           0xCE |
+  "IRET":           0xCF |
+  "%s, 1":          0xD0 grp2_eb |
+  "%s, 1":          0xD1 grp2_ew |
+  "%s, CL":         0xD2 grp2c_eb |
+  "%s, CL":         0xD3 grp2c_ew |
+  "AAM %Xh":        0xD4 imm8(8) |
+  "AAD %Xh":        0xD5 imm8(8) |
+  "SALC":           0xD6 |
+  "XLAT":           0xD7 |
+  "ESC %X%s":       11011 eschi(2) 0 esc_ew |
+  "ESC %X%s":       11011 eschi(2) 1 esc8_ew |
+  "LOOPNE %s":      0xE0 disp8(8) |
+  "LOOPE %s":       0xE1 disp8(8) |
+  "LOOP %s":        0xE2 disp8(8) |
+  "JCXZ %s":        0xE3 disp8(8) |
+  "IN AL, %Xh":     0xE4 imm8(8) |
+  "IN AX, %Xh":     0xE5 imm8(8) |
+  "OUT %Xh, AL":    0xE6 imm8(8) |
+  "OUT %Xh, AX":    0xE7 imm8(8) |
+  "CALL +%Xh":      0xE8 imm16(16) |
+  "JMP +%Xh":       0xE9 imm16(16) |
+  "JMP %Xh:%Xh":    0xEA imm16(16) seg(16) |
+  "JMP %s":         0xEB disp8(8) |
+  "IN AL, DX":      0xEC |
+  "IN AX, DX":      0xED |
+  "OUT DX, AL":     0xEE |
+  "OUT DX, AX":     0xEF |
+  "HLT":            0xF4 |
+  "CMC":            0xF5 |
+  "%s":             0xF6 grp3_eb |
+  "%s":             0xF7 grp3_ew |
+  "CLC":            0xF8 |
+  "STC":            0xF9 |
+  "CLI":            0xFA |
+  "STI":            0xFB |
+  "CLD":            0xFC |
+  "STD":            0xFD |
+  "%s":             0xFE grp4_eb |
+  "%s":             0xFF grp5_ew;
+
+# ModR/M operand forms. E is the r/m operand, G the reg register, I an immediate.
+# Mode 00 with r/m 110 is a direct address; mode 01 has a sign-extended displacement.
+# any1 and any3 match bits which the instruction ignores.
+eb_gb =
+  "[%s], %s":      00 rb(3) ea[0](3) |
+  "[%s], %s":      00 rb(3) ea[10](3) |
+  "[%s], %s":      00 rb(3) ea[111](3) |
+  "[%Xh], %s":     00 rb(3) 110 addr(16) |
+  "[%s%s], %s":    01 rb(3) ea(3) disp8(8) |
+  "[%s+%Xh], %s":  10 rb(3) ea(3) d16(16) |
+  "%s, %s":        11 rb(3) rb2(3);
+
+ew_gw =
+  "[%s], %s":      00 rw(3) ea[0](3) |
+  "[%s], %s":      00 rw(3) ea[10](3) |
+  "[%s], %s":      00 rw(3) ea[111](3) |
+  "[%Xh], %s":     00 rw(3) 110 addr(16) |
+  "[%s%s], %s":    01 rw(3) ea(3) disp8(8) |
+  "[%s+%Xh], %s":  10 rw(3) ea(3) d16(16) |
+  "%s, %s":        11 rw(3) rw2(3);
+
+gb_eb =
+  "%s, [%s]":      00 rb(3) ea[0](3) |
+  "%s, [%s]":      00 rb(3) ea[10](3) |
+  "%s, [%s]":      00 rb(3) ea[111](3) |
+  "%s, [%Xh]":     00 rb(3) 110 addr(16) |
+  "%s, [%s%s]":    01 rb(3) ea(3) disp8(8) |
+  "%s, [%s+%Xh]":  10 rb(3) ea(3) d16(16) |
+  "%s, %s":        11 rb(3) rb2(3);
+
+gw_ew =
+  "%s, [%s]":      00 rw(3) ea[0](3) |
+  "%s, [%s]":      00 rw(3) ea[10](3) |
+  "%s, [%s]":      00 rw(3) ea[111](3) |
+  "%s, [%Xh]":     00 rw(3) 110 addr(16) |
+  "%s, [%s%s]":    01 rw(3) ea(3) disp8(8) |
+  "%s, [%s+%Xh]":  10 rw(3) ea(3) d16(16) |
+  "%s, %s":        11 rw(3) rw2(3);
+
+ew_sw =
+  "[%s], %s":      00 any1(1) sr(2) ea[0](3) |
+  "[%s], %s":      00 any1(1) sr(2) ea[10](3) |
+  "[%s], %s":      00 any1(1) sr(2) ea[111](3) |
+  "[%Xh], %s":     00 any1(1) sr(2) 110 addr(16) |
+  "[%s%s], %s":    01 any1(1) sr(2) ea(3) disp8(8) |
+  "[%s+%Xh], %s":  10 any1(1) sr(2) ea(3) d16(16) |
+  "%s, %s":        11 any1(1) sr(2) rw2(3);
+
+sw_ew =
+  "%s, [%s]":      00 any1(1) sr(2) ea[0](3) |
+  "%s, [%s]":      00 any1(1) sr(2) ea[10](3) |
+  "%s, [%s]":      00 any1(1) sr(2) ea[111](3) |
+  "%s, [%Xh]":     00 any1(1) sr(2) 110 addr(16) |
+  "%s, [%s%s]":    01 any1(1) sr(2) ea(3) disp8(8) |
+  "%s, [%s+%Xh]":  10 any1(1) sr(2) ea(3) d16(16) |
+  "%s, %s":        11 any1(1) sr(2) rw2(3);
+
+ew =
+  "[%s]":      00 any3(3) ea[0](3) |
+  "[%s]":      00 any3(3) ea[10](3) |
+  "[%s]":      00 any3(3) ea[111](3) |
+  "[%Xh]":     00 any3(3) 110 addr(16) |
+  "[%s%s]":    01 any3(3) ea(3) disp8(8) |
+  "[%s+%Xh]":  10 any3(3) ea(3) d16(16) |
+  "%s":        11 any3(3) rw2(3);
+
+# The ESC escape number is opcode bits 2-0 followed by reg; eschi is its high digit.
+esc_ew =
+  "%Xh, [%s]":      00 esc(3) ea[0](3) |
+  "%Xh, [%s]":      00 esc(3) ea[10](3) |
+  "%Xh, [%s]":      00 esc(3) ea[111](3) |
+  "%Xh, [%Xh]":     00 esc(3) 110 addr(16) |
+  "%Xh, [%s%s]":    01 esc(3) ea(3) disp8(8) |
+  "%Xh, [%s+%Xh]":  10 esc(3) ea(3) d16(16) |
+  "%Xh, %s":        11 esc(3) rw2(3);
+
+esc8_ew =
+  "%sh, [%s]":      00 esc8(3) ea[0](3) |
+  "%sh, [%s]":      00 esc8(3) ea[10](3) |
+  "%sh, [%s]":      00 esc8(3) ea[111](3) |
+  "%sh, [%Xh]":     00 esc8(3) 110 addr(16) |
+  "%sh, [%s%s]":    01 esc8(3) ea(3) disp8(8) |
+  "%sh, [%s+%Xh]":  10 esc8(3) ea(3) d16(16) |
+  "%sh, %s":        11 esc8(3) rw2(3);
+
+eb_ib =
+  "[%s], %Xh":      00 any3(3) ea[0](3) imm8(8) |
+  "[%s], %Xh":      00 any3(3) ea[10](3) imm8(8) |
+  "[%s], %Xh":      00 any3(3) ea[111](3) imm8(8) |
+  "[%Xh], %Xh":     00 any3(3) 110 addr(16) imm8(8) |
+  "[%s%s], %Xh":    01 any3(3) ea(3) disp8(8) imm8(8) |
+  "[%s+%Xh], %Xh":  10 any3(3) ea(3) d16(16) imm8(8) |
+  "%s, %Xh":        11 any3(3) rb2(3) imm8(8);
+
+ew_iw =
+  "[%s], %Xh":      00 any3(3) ea[0](3) imm16(16) |
+  "[%s], %Xh":      00 any3(3) ea[10](3) imm16(16) |
+  "[%s], %Xh":      00 any3(3) ea[111](3) imm16(16) |
+  "[%Xh], %Xh":     00 any3(3) 110 addr(16) imm16(16) |
+  "[%s%s], %Xh":    01 any3(3) ea(3) disp8(8) imm16(16) |
+  "[%s+%Xh], %Xh":  10 any3(3) ea(3) d16(16) imm16(16) |
+  "%s, %Xh":        11 any3(3) rw2(3) imm16(16);
+
+grp1_eb_ib =
+  "%s [%s], %Xh":      00 alu(3) ea[0](3) imm8(8) |
+  "%s [%s], %Xh":      00 alu(3) ea[10](3) imm8(8) |
+  "%s [%s], %Xh":      00 alu(3) ea[111](3) imm8(8) |
+  "%s [%Xh], %Xh":     00 alu(3) 110 addr(16) imm8(8) |
+  "%s [%s%s], %Xh":    01 alu(3) ea(3) disp8(8) imm8(8) |
+  "%s [%s+%Xh], %Xh":  10 alu(3) ea(3) d16(16) imm8(8) |
+  "%s %s, %Xh":        11 alu(3) rb2(3) imm8(8);
+
+grp1_ew_iw =
+  "%s [%s], %Xh":      00 alu(3) ea[0](3) imm16(16) |
+  "%s [%s], %Xh":      00 alu(3) ea[10](3) imm16(16) |
+  "%s [%s], %Xh":      00 alu(3) ea[111](3) imm16(16) |
+  "%s [%Xh], %Xh":     00 alu(3) 110 addr(16) imm16(16) |
+  "%s [%s%s], %Xh":    01 alu(3) ea(3) disp8(8) imm16(16) |
+  "%s [%s+%Xh], %Xh":  10 alu(3) ea(3) d16(16) imm16(16) |
+  "%s %s, %Xh":        11 alu(3) rw2(3) imm16(16);
+
+grp1_ew_ib =
+  "%s [%s], %Xh":      00 alu(3) ea[0](3) imm8(8) |
+  "%s [%s], %Xh":      00 alu(3) ea[10](3) imm8(8) |
+  "%s [%s], %Xh":      00 alu(3) ea[111](3) imm8(8) |
+  "%s [%Xh], %Xh":     00 alu(3) 110 addr(16) imm8(8) |
+  "%s [%s%s], %Xh":    01 alu(3) ea(3) disp8(8) imm8(8) |
+  "%s [%s+%Xh], %Xh":  10 alu(3) ea(3) d16(16) imm8(8) |
+  "%s %s, %Xh":        11 alu(3) rw2(3) imm8(8);
+
+grp2_eb =
+  "%s [%s]":      00 grp2(3) ea[0](3) |
+  "%s [%s]":      00 grp2(3) ea[10](3) |
+  "%s [%s]":      00 grp2(3) ea[111](3) |
+  "%s [%Xh]":     00 grp2(3) 110 addr(16) |
+  "%s [%s%s]":    01 grp2(3) ea(3) disp8(8) |
+  "%s [%s+%Xh]":  10 grp2(3) ea(3) d16(16) |
+  "%s %s":        11 grp2(3) rb2(3);
+
+grp2_ew =
+  "%s [%s]":      00 grp2(3) ea[0](3) |
+  "%s [%s]":      00 grp2(3) ea[10](3) |
+  "%s [%s]":      00 grp2(3) ea[111](3) |
+  "%s [%Xh]":     00 grp2(3) 110 addr(16) |
+  "%s [%s%s]":    01 grp2(3) ea(3) disp8(8) |
+  "%s [%s+%Xh]":  10 grp2(3) ea(3) d16(16) |
+  "%s %s":        11 grp2(3) rw2(3);
+
+grp2c_eb =
+  "%s [%s]":      00 grp2c(3) ea[0](3) |
+  "%s [%s]":      00 grp2c(3) ea[10](3) |
+  "%s [%s]":      00 grp2c(3) ea[111](3) |
+  "%s [%Xh]":     00 grp2c(3) 110 addr(16) |
+  "%s [%s%s]":    01 grp2c(3) ea(3) disp8(8) |
+  "%s [%s+%Xh]":  10 grp2c(3) ea(3) d16(16) |
+  "%s %s":        11 grp2c(3) rb2(3);
+
+grp2c_ew =
+  "%s [%s]":      00 grp2c(3) ea[0](3) |
+  "%s [%s]":      00 grp2c(3) ea[10](3) |
+  "%s [%s]":      00 grp2c(3) ea[111](3) |
+  "%s [%Xh]":     00 grp2c(3) 110 addr(16) |
+  "%s [%s%s]":    01 grp2c(3) ea(3) disp8(8) |
+  "%s [%s+%Xh]":  10 grp2c(3) ea(3) d16(16) |
+  "%s %s":        11 grp2c(3) rw2(3);
+
+grp3_eb =
+  "%s [%s], %Xh":      00 grp3[00](3) ea[0](3) imm8(8) |
+  "%s [%s], %Xh":      00 grp3[00](3) ea[10](3) imm8(8) |
+  "%s [%s], %Xh":      00 grp3[00](3) ea[111](3) imm8(8) |
+  "%s [%Xh], %Xh":     00 grp3[00](3) 110 addr(16) imm8(8) |
+  "%s [%s%s], %Xh":    01 grp3[00](3) ea(3) disp8(8) imm8(8) |
+  "%s [%s+%Xh], %Xh":  10 grp3[00](3) ea(3) d16(16) imm8(8) |
+  "%s %s, %Xh":        11 grp3[00](3) rb2(3) imm8(8) |
+  "%s [%s]":           00 grp3[01](3) ea[0](3) |
+  "%s [%s]":           00 grp3[01](3) ea[10](3) |
+  "%s [%s]":           00 grp3[01](3) ea[111](3) |
+  "%s [%Xh]":          00 grp3[01](3) 110 addr(16) |
+  "%s [%s%s]":         01 grp3[01](3) ea(3) disp8(8) |
+  "%s [%s+%Xh]":       10 grp3[01](3) ea(3) d16(16) |
+  "%s %s":             11 grp3[01](3) rb2(3) |
+  "%s [%s]":           00 grp3[1](3) ea[0](3) |
+  "%s [%s]":           00 grp3[1](3) ea[10](3) |
+  "%s [%s]":           00 grp3[1](3) ea[111](3) |
+  "%s [%Xh]":          00 grp3[1](3) 110 addr(16) |
+  "%s [%s%s]":         01 grp3[1](3) ea(3) disp8(8) |
+  "%s [%s+%Xh]":       10 grp3[1](3) ea(3) d16(16) |
+  "%s %s":             11 grp3[1](3) rb2(3);
+
+grp3_ew =
+  "%s [%s], %Xh":      00 grp3[00](3) ea[0](3) imm16(16) |
+  "%s [%s], %Xh":      00 grp3[00](3) ea[10](3) imm16(16) |
+  "%s [%s], %Xh":      00 grp3[00](3) ea[111](3) imm16(16) |
+  "%s [%Xh], %Xh":     00 grp3[00](3) 110 addr(16) imm16(16) |
+  "%s [%s%s], %Xh":    01 grp3[00](3) ea(3) disp8(8) imm16(16) |
+  "%s [%s+%Xh], %Xh":  10 grp3[00](3) ea(3) d16(16) imm16(16) |
+  "%s %s, %Xh":        11 grp3[00](3) rw2(3) imm16(16) |
+  "%s [%s]":           00 grp3[01](3) ea[0](3) |
+  "%s [%s]":           00 grp3[01](3) ea[10](3) |
+  "%s [%s]":           00 grp3[01](3) ea[111](3) |
+  "%s [%Xh]":          00 grp3[01](3) 110 addr(16) |
+  "%s [%s%s]":         01 grp3[01](3) ea(3) disp8(8) |
+  "%s [%s+%Xh]":       10 grp3[01](3) ea(3) d16(16) |
+  "%s %s":             11 grp3[01](3) rw2(3) |
+  "%s [%s]":           00 grp3[1](3) ea[0](3) |
+  "%s [%s]":           00 grp3[1](3) ea[10](3) |
+  "%s [%s]":           00 grp3[1](3) ea[111](3) |
+  "%s [%Xh]":          00 grp3[1](3) 110 addr(16) |
+  "%s [%s%s]":         01 grp3[1](3) ea(3) disp8(8) |
+  "%s [%s+%Xh]":       10 grp3[1](3) ea(3) d16(16) |
+  "%s %s":             11 grp3[1](3) rw2(3);
+
+grp4_eb =
+  "%s [%s]":      00 incdec(3) ea[0](3) |
+  "%s [%s]":      00 incdec(3) ea[10](3) |
+  "%s [%s]":      00 incdec(3) ea[111](3) |
+  "%s [%Xh]":     00 incdec(3) 110 addr(16) |
+  "%s [%s%s]":    01 incdec(3) ea(3) disp8(8) |
+  "%s [%s+%Xh]":  10 incdec(3) ea(3) d16(16) |
+  "%s %s":        11 incdec(3) rb2(3);
+
+grp5_ew =
+  "%s [%s]":      00 grp5(3) ea[0](3) |
+  "%s [%s]":      00 grp5(3) ea[10](3) |
+  "%s [%s]":      00 grp5(3) ea[111](3) |
+  "%s [%Xh]":     00 grp5(3) 110 addr(16) |
+  "%s [%s%s]":    01 grp5(3) ea(3) disp8(8) |
+  "%s [%s+%Xh]":  10 grp5(3) ea(3) d16(16) |
+  "%s %s":        11 grp5(3) rw2(3);
+
+alu = "ADD": 000 | "OR": 001 | "ADC": 010 | "SBB": 011 | "AND": 100 | "SUB": 101 | "XOR": 110 | "CMP": 111;
+grp2 = "ROL": 000 | "ROR": 001 | "RCL": 010 | "RCR": 011 | "SHL": 100 | "SHR": 101 | "SETMO": 110 | "SAR": 111;
+# With a CL count, operation 110 sets the operand only when CL is nonzero.
+grp2c = "ROL": 000 | "ROR": 001 | "RCL": 010 | "RCR": 011 | "SHL": 100 | "SHR": 101 | "SETMOC": 110 | "SAR": 111;
+grp3 = "TEST": 000 | "TEST": 001 | "NOT": 010 | "NEG": 011 | "MUL": 100 | "IMUL": 101 | "DIV": 110 | "IDIV": 111;
+incdec = "INC": 000 | "DEC": 001;
+grp5 = "INC": 000 | "DEC": 001 | "CALL": 010 | "CALL FAR": 011 | "JMP": 100 | "JMP FAR": 101 | "PUSH": 110 | "PUSH": 111;
+cc = "JO": 0000 | "JNO": 0001 | "JB": 0010 | "JAE": 0011 | "JE": 0100 | "JNE": 0101 | "JBE": 0110 | "JA": 0111 |
+     "JS": 1000 | "JNS": 1001 | "JP": 1010 | "JNP": 1011 | "JL": 1100 | "JGE": 1101 | "JLE": 1110 | "JG": 1111;
+rb, rb2 = "AL": 000 | "CL": 001 | "DL": 010 | "BL": 011 | "AH": 100 | "CH": 101 | "DH": 110 | "BH": 111;
+rw, rw2 = "AX": 000 | "CX": 001 | "DX": 010 | "BX": 011 | "SP": 100 | "BP": 101 | "SI": 110 | "DI": 111;
+sr = "ES": 00 | "CS": 01 | "SS": 10 | "DS": 11;
+ea = "BX+SI": 000 | "BX+DI": 001 | "BP+SI": 010 | "BP+DI": 011 | "SI": 100 | "DI": 101 | "BP": 110 | "BX": 111;
+# The sign selects the text; d8(absolute) in the format prints the magnitude.
+disp8 = "+%Xh": d8[0](8) | "-%Xh": d8[1](8);
+prefix = "ES: ": 0x26 | "CS: ": 0x2E | "SS: ": 0x36 | "DS: ": 0x3E | "LOCK ": 0xF0 | "REPNE ": 0xF2 | "REP ": 0xF3;
+any1 = 0 | 1;
+any3 = 000 | 001 | 010 | 011 | 100 | 101 | 110 | 111;
+esc8 = "8": 000 | "9": 001 | "A": 010 | "B": 011 | "C": 100 | "D": 101 | "E": 110 | "F": 111;
+
+%%
+
+"%s%s" = [prefix] instruction;
+"%s%s" = [prefix] instruction imm8;
+"%s%s" = [prefix] instruction imm16(reverse_bytes);
+"%s%s" = [prefix] instruction seg(reverse_bytes) imm16(reverse_bytes);
+"%s%s" = [prefix] instruction disp8 d8(absolute);
+"%s%s" = [prefix] instruction alu imm8;
+"%s%s" = [prefix] instruction alu imm16(reverse_bytes);
+"%s%s" = [prefix] instruction sr;
+"%s%s" = [prefix] instruction rw;
+"%s%s" = [prefix] instruction cc disp8 d8(absolute);
+"%s%s" = [prefix] instruction rb imm8;
+"%s%s" = [prefix] instruction rw imm16(reverse_bytes);
+"%s%s" = [prefix] instruction eb_gb ea rb;
+"%s%s" = [prefix] instruction eb_gb addr(reverse_bytes) rb;
+"%s%s" = [prefix] instruction eb_gb ea disp8 d8(absolute) rb;
+"%s%s" = [prefix] instruction eb_gb ea d16(reverse_bytes) rb;
+"%s%s" = [prefix] instruction eb_gb rb2 rb;
+"%s%s" = [prefix] instruction ew_gw ea rw;
+"%s%s" = [prefix] instruction ew_gw addr(reverse_bytes) rw;
+"%s%s" = [prefix] instruction ew_gw ea disp8 d8(absolute) rw;
+"%s%s" = [prefix] instruction ew_gw ea d16(reverse_bytes) rw;
+"%s%s" = [prefix] instruction ew_gw rw2 rw;
+"%s%s" = [prefix] instruction gb_eb rb ea;
+"%s%s" = [prefix] instruction gb_eb rb addr(reverse_bytes);
+"%s%s" = [prefix] instruction gb_eb rb ea disp8 d8(absolute);
+"%s%s" = [prefix] instruction gb_eb rb ea d16(reverse_bytes);
+"%s%s" = [prefix] instruction gb_eb rb rb2;
+"%s%s" = [prefix] instruction gw_ew rw ea;
+"%s%s" = [prefix] instruction gw_ew rw addr(reverse_bytes);
+"%s%s" = [prefix] instruction gw_ew rw ea disp8 d8(absolute);
+"%s%s" = [prefix] instruction gw_ew rw ea d16(reverse_bytes);
+"%s%s" = [prefix] instruction gw_ew rw rw2;
+"%s%s" = [prefix] instruction ew_sw ea sr;
+"%s%s" = [prefix] instruction ew_sw addr(reverse_bytes) sr;
+"%s%s" = [prefix] instruction ew_sw ea disp8 d8(absolute) sr;
+"%s%s" = [prefix] instruction ew_sw ea d16(reverse_bytes) sr;
+"%s%s" = [prefix] instruction ew_sw rw2 sr;
+"%s%s" = [prefix] instruction sw_ew sr ea;
+"%s%s" = [prefix] instruction sw_ew sr addr(reverse_bytes);
+"%s%s" = [prefix] instruction sw_ew sr ea disp8 d8(absolute);
+"%s%s" = [prefix] instruction sw_ew sr ea d16(reverse_bytes);
+"%s%s" = [prefix] instruction sw_ew sr rw2;
+"%s%s" = [prefix] instruction ew ea;
+"%s%s" = [prefix] instruction ew addr(reverse_bytes);
+"%s%s" = [prefix] instruction ew ea disp8 d8(absolute);
+"%s%s" = [prefix] instruction ew ea d16(reverse_bytes);
+"%s%s" = [prefix] instruction ew rw2;
+"%s%s" = [prefix] instruction eschi esc_ew esc ea;
+"%s%s" = [prefix] instruction eschi esc_ew esc addr(reverse_bytes);
+"%s%s" = [prefix] instruction eschi esc_ew esc ea disp8 d8(absolute);
+"%s%s" = [prefix] instruction eschi esc_ew esc ea d16(reverse_bytes);
+"%s%s" = [prefix] instruction eschi esc_ew esc rw2;
+"%s%s" = [prefix] instruction eschi esc8_ew esc8 ea;
+"%s%s" = [prefix] instruction eschi esc8_ew esc8 addr(reverse_bytes);
+"%s%s" = [prefix] instruction eschi esc8_ew esc8 ea disp8 d8(absolute);
+"%s%s" = [prefix] instruction eschi esc8_ew esc8 ea d16(reverse_bytes);
+"%s%s" = [prefix] instruction eschi esc8_ew esc8 rw2;
+"%s%s" = [prefix] instruction eb_ib ea imm8;
+"%s%s" = [prefix] instruction eb_ib addr(reverse_bytes) imm8;
+"%s%s" = [prefix] instruction eb_ib ea disp8 d8(absolute) imm8;
+"%s%s" = [prefix] instruction eb_ib ea d16(reverse_bytes) imm8;
+"%s%s" = [prefix] instruction eb_ib rb2 imm8;
+"%s%s" = [prefix] instruction ew_iw ea imm16(reverse_bytes);
+"%s%s" = [prefix] instruction ew_iw addr(reverse_bytes) imm16(reverse_bytes);
+"%s%s" = [prefix] instruction ew_iw ea disp8 d8(absolute) imm16(reverse_bytes);
+"%s%s" = [prefix] instruction ew_iw ea d16(reverse_bytes) imm16(reverse_bytes);
+"%s%s" = [prefix] instruction ew_iw rw2 imm16(reverse_bytes);
+"%s%s" = [prefix] instruction grp1_eb_ib alu ea imm8;
+"%s%s" = [prefix] instruction grp1_eb_ib alu addr(reverse_bytes) imm8;
+"%s%s" = [prefix] instruction grp1_eb_ib alu ea disp8 d8(absolute) imm8;
+"%s%s" = [prefix] instruction grp1_eb_ib alu ea d16(reverse_bytes) imm8;
+"%s%s" = [prefix] instruction grp1_eb_ib alu rb2 imm8;
+"%s%s" = [prefix] instruction grp1_ew_iw alu ea imm16(reverse_bytes);
+"%s%s" = [prefix] instruction grp1_ew_iw alu addr(reverse_bytes) imm16(reverse_bytes);
+"%s%s" = [prefix] instruction grp1_ew_iw alu ea disp8 d8(absolute) imm16(reverse_bytes);
+"%s%s" = [prefix] instruction grp1_ew_iw alu ea d16(reverse_bytes) imm16(reverse_bytes);
+"%s%s" = [prefix] instruction grp1_ew_iw alu rw2 imm16(reverse_bytes);
+"%s%s" = [prefix] instruction grp1_ew_ib alu ea imm8;
+"%s%s" = [prefix] instruction grp1_ew_ib alu addr(reverse_bytes) imm8;
+"%s%s" = [prefix] instruction grp1_ew_ib alu ea disp8 d8(absolute) imm8;
+"%s%s" = [prefix] instruction grp1_ew_ib alu ea d16(reverse_bytes) imm8;
+"%s%s" = [prefix] instruction grp1_ew_ib alu rw2 imm8;
+"%s%s" = [prefix] instruction grp2_eb grp2 ea;
+"%s%s" = [prefix] instruction grp2_eb grp2 addr(reverse_bytes);
+"%s%s" = [prefix] instruction grp2_eb grp2 ea disp8 d8(absolute);
+"%s%s" = [prefix] instruction grp2_eb grp2 ea d16(reverse_bytes);
+"%s%s" = [prefix] instruction grp2_eb grp2 rb2;
+"%s%s" = [prefix] instruction grp2_ew grp2 ea;
+"%s%s" = [prefix] instruction grp2_ew grp2 addr(reverse_bytes);
+"%s%s" = [prefix] instruction grp2_ew grp2 ea disp8 d8(absolute);
+"%s%s" = [prefix] instruction grp2_ew grp2 ea d16(reverse_bytes);
+"%s%s" = [prefix] instruction grp2_ew grp2 rw2;
+"%s%s" = [prefix] instruction grp2c_eb grp2c ea;
+"%s%s" = [prefix] instruction grp2c_eb grp2c addr(reverse_bytes);
+"%s%s" = [prefix] instruction grp2c_eb grp2c ea disp8 d8(absolute);
+"%s%s" = [prefix] instruction grp2c_eb grp2c ea d16(reverse_bytes);
+"%s%s" = [prefix] instruction grp2c_eb grp2c rb2;
+"%s%s" = [prefix] instruction grp2c_ew grp2c ea;
+"%s%s" = [prefix] instruction grp2c_ew grp2c addr(reverse_bytes);
+"%s%s" = [prefix] instruction grp2c_ew grp2c ea disp8 d8(absolute);
+"%s%s" = [prefix] instruction grp2c_ew grp2c ea d16(reverse_bytes);
+"%s%s" = [prefix] instruction grp2c_ew grp2c rw2;
+"%s%s" = [prefix] instruction grp3_eb grp3 ea imm8;
+"%s%s" = [prefix] instruction grp3_eb grp3 addr(reverse_bytes) imm8;
+"%s%s" = [prefix] instruction grp3_eb grp3 ea disp8 d8(absolute) imm8;
+"%s%s" = [prefix] instruction grp3_eb grp3 ea d16(reverse_bytes) imm8;
+"%s%s" = [prefix] instruction grp3_eb grp3 rb2 imm8;
+"%s%s" = [prefix] instruction grp3_eb grp3 ea;
+"%s%s" = [prefix] instruction grp3_eb grp3 addr(reverse_bytes);
+"%s%s" = [prefix] instruction grp3_eb grp3 ea disp8 d8(absolute);
+"%s%s" = [prefix] instruction grp3_eb grp3 ea d16(reverse_bytes);
+"%s%s" = [prefix] instruction grp3_eb grp3 rb2;
+"%s%s" = [prefix] instruction grp3_ew grp3 ea imm16(reverse_bytes);
+"%s%s" = [prefix] instruction grp3_ew grp3 addr(reverse_bytes) imm16(reverse_bytes);
+"%s%s" = [prefix] instruction grp3_ew grp3 ea disp8 d8(absolute) imm16(reverse_bytes);
+"%s%s" = [prefix] instruction grp3_ew grp3 ea d16(reverse_bytes) imm16(reverse_bytes);
+"%s%s" = [prefix] instruction grp3_ew grp3 rw2 imm16(reverse_bytes);
+"%s%s" = [prefix] instruction grp3_ew grp3 ea;
+"%s%s" = [prefix] instruction grp3_ew grp3 addr(reverse_bytes);
+"%s%s" = [prefix] instruction grp3_ew grp3 ea disp8 d8(absolute);
+"%s%s" = [prefix] instruction grp3_ew grp3 ea d16(reverse_bytes);
+"%s%s" = [prefix] instruction grp3_ew grp3 rw2;
+"%s%s" = [prefix] instruction grp4_eb incdec ea;
+"%s%s" = [prefix] instruction grp4_eb incdec addr(reverse_bytes);
+"%s%s" = [prefix] instruction grp4_eb incdec ea disp8 d8(absolute);
+"%s%s" = [prefix] instruction grp4_eb incdec ea d16(reverse_bytes);
+"%s%s" = [prefix] instruction grp4_eb incdec rb2;
+"%s%s" = [prefix] instruction grp5_ew grp5 ea;
+"%s%s" = [prefix] instruction grp5_ew grp5 addr(reverse_bytes);
+"%s%s" = [prefix] instruction grp5_ew grp5 ea disp8 d8(absolute);
+"%s%s" = [prefix] instruction grp5_ew grp5 ea d16(reverse_bytes);
+"%s%s" = [prefix] instruction grp5_ew grp5 rw2;
+"%s%s" = [prefix] instruction alu eb_gb ea rb;
+"%s%s" = [prefix] instruction alu eb_gb addr(reverse_bytes) rb;
+"%s%s" = [prefix] instruction alu eb_gb ea disp8 d8(absolute) rb;
+"%s%s" = [prefix] instruction alu eb_gb ea d16(reverse_bytes) rb;
+"%s%s" = [prefix] instruction alu eb_gb rb2 rb;
+"%s%s" = [prefix] instruction alu ew_gw ea rw;
+"%s%s" = [prefix] instruction alu ew_gw addr(reverse_bytes) rw;
+"%s%s" = [prefix] instruction alu ew_gw ea disp8 d8(absolute) rw;
+"%s%s" = [prefix] instruction alu ew_gw ea d16(reverse_bytes) rw;
+"%s%s" = [prefix] instruction alu ew_gw rw2 rw;
+"%s%s" = [prefix] instruction alu gb_eb rb ea;
+"%s%s" = [prefix] instruction alu gb_eb rb addr(reverse_bytes);
+"%s%s" = [prefix] instruction alu gb_eb rb ea disp8 d8(absolute);
+"%s%s" = [prefix] instruction alu gb_eb rb ea d16(reverse_bytes);
+"%s%s" = [prefix] instruction alu gb_eb rb rb2;
+"%s%s" = [prefix] instruction alu gw_ew rw ea;
+"%s%s" = [prefix] instruction alu gw_ew rw addr(reverse_bytes);
+"%s%s" = [prefix] instruction alu gw_ew rw ea disp8 d8(absolute);
+"%s%s" = [prefix] instruction alu gw_ew rw ea d16(reverse_bytes);
+"%s%s" = [prefix] instruction alu gw_ew rw rw2;

@@ -4,7 +4,9 @@ package net.emustudio.plugins.compiler.asZ80.e2e;
 
 import org.junit.Test;
 
-import static org.junit.Assert.assertTrue;
+import java.util.Map;
+
+import static org.junit.Assert.assertEquals;
 
 public class DataTest extends AbstractCompilerTest {
 
@@ -139,24 +141,20 @@ public class DataTest extends AbstractCompilerTest {
         );
     }
 
-    @Test(expected = Exception.class)
-    public void testDSwithNegativeValueDoesNotWork() {
-        compile(
-                "ds -1"
-        );
+    @Test
+    public void negativeStorageMovesTheAddressBackWithoutEmitting() {
+        compile("db 4, 5\nds -1\ndb 6");
+
+        assertProgram(4, 6);
     }
 
     @Test
-    public void testDSbreaksPreviousMemoryContent() throws Exception {
+    public void storagePublishesExplicitZeroBytes() {
         compile(
                 "ds 2\n" + "now: ld a,b\n"
         );
 
-        assertProgram(
-                0x0, 0x0, 0x78
-        );
-        assertTrue(isInProgram(0));
-        assertTrue(isInProgram(1));
+        assertEquals(Map.of(0, (byte) 0, 1, (byte) 0, 2, (byte) 0x78), compiledBytes());
     }
 
     @Test

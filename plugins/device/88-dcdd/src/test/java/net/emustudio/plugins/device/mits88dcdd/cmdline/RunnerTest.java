@@ -17,7 +17,7 @@ import java.util.Arrays;
 import static org.junit.Assert.*;
 
 public class RunnerTest {
-    private static final String CATALOG = "src/main/files/examples/altair8800/cpm-formats.yaml";
+    private static final String CATALOG = "src/main/files/config/88-dcdd/cpm-formats.yaml";
 
     @Rule
     public TemporaryFolder folder = new TemporaryFolder();

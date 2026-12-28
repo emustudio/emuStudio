@@ -4,6 +4,8 @@ plugins {
   id 'antlr'
 }
 
+ext.examplesDirectory = 'ssem'
+
 // The root build.gradle configures all bundled plugins
 dependencies {
   antlr libs.antlr

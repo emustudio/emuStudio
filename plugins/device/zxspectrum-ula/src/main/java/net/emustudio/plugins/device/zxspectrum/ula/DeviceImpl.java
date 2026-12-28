@@ -209,7 +209,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
         }
         if (window == null) {
             window = new UlaWindow(getDescriptor().getTitle(), applicationApi, current.getProfile(), screen, keyboard,
-                    joystick, beeper, recorder, getTransparency(),
+                    joystick, current.getJoystickKeys(), beeper, recorder, getTransparency(),
                     percent -> settings.set(KEYBOARD_TRANSPARENCY, percent));
         }
         window.show();
@@ -225,15 +225,15 @@ public class DeviceImpl extends AbstractPlugin implements Device {
             return;
         }
         ModelProfile profile = current.getProfile();
-        int frameCycle = current.getFrameCycle();
+        int screenCycle = current.getScreenCycle();
         beeper.setTape(current.isTapeEarHigh());
         beeper.passedCycles(cycles);
-        screen.passedCycles(frameCycle, cycles);
-        if (frameCycle < cycles) {
+        screen.passedCycles(screenCycle, cycles);
+        if (current.getFrameCycle() < cycles) {
             nextFrame();
         }
         // The CPU loses an interrupt if interrupts are disabled, so it is signalled again until the pulse ends
-        if (frameCycle < profile.interruptTstates && port.isInterruptEnabled()) {
+        if (screenCycle < profile.interruptTstates && port.isInterruptEnabled()) {
             current.signalInterrupt(EMPTY_BUS);
             interrupting = true;
         } else if (interrupting) {

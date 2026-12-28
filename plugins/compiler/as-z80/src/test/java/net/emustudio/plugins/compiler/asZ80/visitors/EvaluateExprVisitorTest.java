@@ -2,81 +2,80 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.asZ80.visitors;
 
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.plugins.compiler.asZ80.ast.Evaluated;
 import net.emustudio.plugins.compiler.asZ80.ast.Program;
 import net.emustudio.plugins.compiler.asZ80.ast.data.DataDB;
 import net.emustudio.plugins.compiler.asZ80.ast.data.DataDS;
 import net.emustudio.plugins.compiler.asZ80.ast.data.DataDW;
-import net.emustudio.plugins.compiler.asZ80.ast.expr.ExprCurrentAddress;
-import net.emustudio.plugins.compiler.asZ80.ast.expr.ExprId;
-import net.emustudio.plugins.compiler.asZ80.ast.expr.ExprInfix;
-import net.emustudio.plugins.compiler.asZ80.ast.expr.ExprNumber;
+import net.emustudio.plugins.compiler.asZ80.ast.expr.*;
 import net.emustudio.plugins.compiler.asZ80.ast.instr.Instr;
 import net.emustudio.plugins.compiler.asZ80.ast.pseudo.*;
 import org.junit.Test;
 
+import java.nio.file.Path;
 import java.util.List;
-import java.util.Optional;
 
 import static net.emustudio.plugins.compiler.asZ80.AsZ80Parser.*;
 import static net.emustudio.plugins.compiler.asZ80.CompileError.ERROR_AMBIGUOUS_EXPRESSION;
 import static net.emustudio.plugins.compiler.asZ80.Utils.assertTrees;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.*;
 
 public class EvaluateExprVisitorTest {
+    private final static SourceCodePosition POSITION = new SourceCodePosition(Path.of(""), 1, 0);
+
 
     @Test
     public void testEvaluateDB() {
-        Program program = new Program();
+        Program program = new Program(Path.of(""));
         program
-                .addChild(new DataDB(0, 0)
-                        .addChild(new ExprInfix(0, 0, OP_ADD)
-                                .addChild(new ExprNumber(0, 0, 1))
-                                .addChild(new ExprNumber(0, 0, 2)))
-                        .addChild(new ExprNumber(0, 0, 'h'))
-                        .addChild(new ExprNumber(0, 0, 'e'))
-                        .addChild(new ExprNumber(0, 0, 'l'))
-                        .addChild(new ExprNumber(0, 0, 'l'))
-                        .addChild(new ExprNumber(0, 0, 'o'))
+                .addChild(new DataDB(POSITION)
+                        .addChild(new ExprInfix(POSITION, InfixOperator.ADD)
+                                .addChild(new ExprNumber(POSITION, 1))
+                                .addChild(new ExprNumber(POSITION, 2)))
+                        .addChild(new ExprNumber(POSITION, 'h'))
+                        .addChild(new ExprNumber(POSITION, 'e'))
+                        .addChild(new ExprNumber(POSITION, 'l'))
+                        .addChild(new ExprNumber(POSITION, 'l'))
+                        .addChild(new ExprNumber(POSITION, 'o'))
                 );
 
         EvaluateExprVisitor visitor = new EvaluateExprVisitor();
         visitor.visit(program);
 
         assertTrees(
-                new Program()
-                        .addChild(new DataDB(0, 0)
-                                .addChild(new Evaluated(0, 0, 3))
-                                .addChild(new Evaluated(0, 0, 'h'))
-                                .addChild(new Evaluated(0, 0, 'e'))
-                                .addChild(new Evaluated(0, 0, 'l'))
-                                .addChild(new Evaluated(0, 0, 'l'))
-                                .addChild(new Evaluated(0, 0, 'o'))),
+                new Program(Path.of(""))
+                        .addChild(new DataDB(POSITION)
+                                .addChild(new Evaluated(POSITION, 3))
+                                .addChild(new Evaluated(POSITION, 'h'))
+                                .addChild(new Evaluated(POSITION, 'e'))
+                                .addChild(new Evaluated(POSITION, 'l'))
+                                .addChild(new Evaluated(POSITION, 'l'))
+                                .addChild(new Evaluated(POSITION, 'o'))),
                 program
         );
     }
 
     @Test
     public void testEvaluateDW() {
-        Program program = new Program();
+        Program program = new Program(Path.of(""));
         program
-                .addChild(new DataDW(0, 0)
-                        .addChild(new ExprInfix(0, 0, OP_ADD)
-                                .addChild(new ExprNumber(0, 0, 1))
-                                .addChild(new ExprNumber(0, 0, 2))))
-                .addChild(new DataDW(0, 0)
-                        .addChild(new ExprNumber(0, 0, 0)));
+                .addChild(new DataDW(POSITION)
+                        .addChild(new ExprInfix(POSITION, InfixOperator.ADD)
+                                .addChild(new ExprNumber(POSITION, 1))
+                                .addChild(new ExprNumber(POSITION, 2))))
+                .addChild(new DataDW(POSITION)
+                        .addChild(new ExprNumber(POSITION, 0)));
 
         EvaluateExprVisitor visitor = new EvaluateExprVisitor();
         visitor.visit(program);
 
         assertTrees(
-                new Program()
-                        .addChild(new DataDW(0, 0)
-                                .addChild(new Evaluated(0, 0, 3)))
-                        .addChild(new DataDW(0, 0)
-                                .addChild(new Evaluated(0, 0, 0))),
+                new Program(Path.of(""))
+                        .addChild(new DataDW(POSITION)
+                                .addChild(new Evaluated(POSITION, 3)))
+                        .addChild(new DataDW(POSITION)
+                                .addChild(new Evaluated(POSITION, 0))),
                 program
         );
         assertEquals(0, program.getChild(0).getAddress());
@@ -85,24 +84,24 @@ public class EvaluateExprVisitorTest {
 
     @Test
     public void testEvaluateDS() {
-        Program program = new Program();
+        Program program = new Program(Path.of(""));
         program
-                .addChild(new DataDS(0, 0)
-                        .addChild(new ExprInfix(0, 0, OP_ADD)
-                                .addChild(new ExprNumber(0, 0, 1))
-                                .addChild(new ExprNumber(0, 0, 2))))
-                .addChild(new DataDB(0, 0)
-                        .addChild(new ExprNumber(0, 0, 0)));
+                .addChild(new DataDS(POSITION)
+                        .addChild(new ExprInfix(POSITION, InfixOperator.ADD)
+                                .addChild(new ExprNumber(POSITION, 1))
+                                .addChild(new ExprNumber(POSITION, 2))))
+                .addChild(new DataDB(POSITION)
+                        .addChild(new ExprNumber(POSITION, 0)));
 
         EvaluateExprVisitor visitor = new EvaluateExprVisitor();
         visitor.visit(program);
 
         assertTrees(
-                new Program()
-                        .addChild(new DataDS(0, 0)
-                                .addChild(new Evaluated(0, 0, 3)))
-                        .addChild(new DataDB(0, 0)
-                                .addChild(new Evaluated(0, 0, 0))),
+                new Program(Path.of(""))
+                        .addChild(new DataDS(POSITION)
+                                .addChild(new Evaluated(POSITION, 3)))
+                        .addChild(new DataDB(POSITION)
+                                .addChild(new Evaluated(POSITION, 0))),
                 program
         );
         assertEquals(0, program.getChild(0).getAddress());
@@ -111,11 +110,11 @@ public class EvaluateExprVisitorTest {
 
     @Test
     public void testEvaluateDSambiguous() {
-        Program program = new Program();
+        Program program = new Program(Path.of(""));
         program
-                .addChild(new DataDS(0, 0)
-                        .addChild(new ExprId(0, 0, "label")))
-                .addChild(new PseudoLabel(0, 0, "label"));
+                .addChild(new DataDS(POSITION)
+                        .addChild(new ExprId(POSITION, "label")))
+                .addChild(new PseudoLabel(POSITION, "label"));
 
         EvaluateExprVisitor visitor = new EvaluateExprVisitor();
         visitor.visit(program);
@@ -125,89 +124,89 @@ public class EvaluateExprVisitorTest {
 
     @Test
     public void testEvaluateDSconstReference() {
-        Program program = new Program();
+        Program program = new Program(Path.of(""));
         program
-                .addChild(new DataDS(0, 0)
-                        .addChild(new ExprId(0, 0, "label")))
-                .addChild(new PseudoEqu(0, 0, "label")
-                        .addChild(new ExprNumber(0, 0, 5)));
+                .addChild(new DataDS(POSITION)
+                        .addChild(new ExprId(POSITION, "label")))
+                .addChild(new PseudoEqu(POSITION, "label")
+                        .addChild(new ExprNumber(POSITION, 5)));
 
         EvaluateExprVisitor visitor = new EvaluateExprVisitor();
         visitor.visit(program);
 
         assertTrue(program.env().hasNoErrors());
 
-        Optional<Evaluated> label = program.env().get("label");
-        assertTrue(label.isPresent());
-        assertEquals(0, label.get().getAddress());
+        Evaluated label = program.env().get("label");
+        assertNotNull(label);
+        assertEquals(0, label.getAddress());
 
         assertTrees(
-                new Program()
-                        .addChild(new DataDS(0, 0)
-                                .addChild(new Evaluated(0, 0, 5))),
+                new Program(Path.of(""))
+                        .addChild(new DataDS(POSITION)
+                                .addChild(new Evaluated(POSITION, 5))),
                 program
         );
     }
 
     @Test
     public void testEvaluateEQUfivePasses() {
-        Program program = new Program();
+        Program program = new Program(Path.of(""));
         program
-                .addChild(new PseudoEqu(0, 0, "one")
-                        .addChild(new ExprId(0, 0, "two")))
-                .addChild(new PseudoEqu(0, 0, "two")
-                        .addChild(new ExprId(0, 0, "three")))
-                .addChild(new PseudoEqu(0, 0, "three")
-                        .addChild(new ExprId(0, 0, "four")))
-                .addChild(new PseudoEqu(0, 0, "four")
-                        .addChild(new ExprId(0, 0, "five")))
-                .addChild(new PseudoEqu(0, 0, "five")
-                        .addChild(new ExprCurrentAddress(0, 0)));
+                .addChild(new PseudoEqu(POSITION, "one")
+                        .addChild(new ExprId(POSITION, "two")))
+                .addChild(new PseudoEqu(POSITION, "two")
+                        .addChild(new ExprId(POSITION, "three")))
+                .addChild(new PseudoEqu(POSITION, "three")
+                        .addChild(new ExprId(POSITION, "four")))
+                .addChild(new PseudoEqu(POSITION, "four")
+                        .addChild(new ExprId(POSITION, "five")))
+                .addChild(new PseudoEqu(POSITION, "five")
+                        .addChild(new ExprCurrentAddress(POSITION)));
 
         EvaluateExprVisitor visitor = new EvaluateExprVisitor();
         visitor.visit(program);
 
         assertTrue(program.env().hasNoErrors());
-        assertTrees(new Program(), program);
+        assertTrees(new Program(Path.of("")), program);
 
         List<String> constants = List.of("one", "two", "three", "four", "five");
         for (String c : constants) {
-            Optional<Evaluated> constant = program.env().get(c);
-            assertTrue(constant.isPresent());
-            assertEquals(0, constant.get().getAddress());
-            assertEquals(0, constant.get().value);
+            Evaluated constant = program.env().get(c);
+            assertNotNull(constant);
+            assertEquals(0, constant.getAddress());
+            assertEquals(0, constant.value);
         }
     }
 
     @Test
     public void testEvaluateIFwithForwardConst() {
-        Program program = new Program();
+        Program program = new Program(Path.of(""));
         program
-                .addChild(new Instr(0, 0, OPCODE_LD, 0, 7, 6)
+                .addChild(new Instr(POSITION, OPCODE_LD, 0, 7, 6)
                         .setSizeBytes(2)
-                        .addChild(new ExprId(0, 0, "const")))
-                .addChild(new PseudoIf(0, 0)
-                        .addChild(new PseudoIfExpression(0, 0)
-                                .addChild(new ExprInfix(0, 0, OP_EQUAL)
-                                        .addChild(new ExprCurrentAddress(0, 0))
-                                        .addChild(new ExprNumber(0, 0, 2))))
-                        .addChild(new Instr(0, 0, OPCODE_RST, 3, 0, 7)
+                        .addChild(new ExprId(POSITION, "const")))
+                .addChild(new PseudoIf(POSITION)
+                        .addChild(new PseudoIfExpression(POSITION)
+                                .addChild(new ExprInfix(POSITION, InfixOperator.EQUAL)
+                                        .addChild(new ExprCurrentAddress(POSITION))
+                                        .addChild(new ExprNumber(POSITION, 2))))
+                        .addChild(new Instr(POSITION, OPCODE_RST, 3, 0, 7)
                                 .setSizeBytes(1)
-                                .addChild(new ExprNumber(0, 0, 0))))
-                .addChild(new PseudoEqu(0, 0, "const")
-                        .addChild(new ExprInfix(0, 0, OP_ADD)
-                                .addChild(new ExprCurrentAddress(0, 0))
-                                .addChild(new ExprCurrentAddress(0, 0))));
+                                .addChild(new ExprNumber(POSITION, 0))))
+                .addChild(new PseudoEqu(POSITION, "const")
+                        .addChild(new ExprInfix(POSITION, InfixOperator.ADD)
+                                .addChild(new ExprCurrentAddress(POSITION))
+                                .addChild(new ExprCurrentAddress(POSITION))));
 
         EvaluateExprVisitor visitor = new EvaluateExprVisitor();
         visitor.visit(program);
 
         assertTrees(
-                new Program()
-                        .addChild(new Instr(0, 0, OPCODE_LD, 0, 7, 6)
-                                .addChild(new Evaluated(0, 0, 6)))
-                        .addChild(new Instr(0, 0, OPCODE_RST, 3, 0, 7)
-                                .addChild(new Evaluated(0, 0, 0))),
+                new Program(Path.of(""))
+                        .addChild(new Instr(POSITION, OPCODE_LD, 0, 7, 6)
+                                .addChild(new Evaluated(POSITION, 6)))
+                        .addChild(new Instr(POSITION, OPCODE_RST, 3, 0, 7)
+                                .addChild(new Evaluated(POSITION, 0))),
                 program
         );
         assertEquals(0, program.getChild(0).getAddress());
@@ -216,19 +215,19 @@ public class EvaluateExprVisitorTest {
 
     @Test
     public void testEvaluateIFwithForwardAddressReference() {
-        Program program = new Program();
+        Program program = new Program(Path.of(""));
         program
-                .addChild(new PseudoIf(0, 0)
-                        .addChild(new PseudoIfExpression(0, 0)
-                                .addChild(new ExprInfix(0, 0, OP_EQUAL)
-                                        .addChild(new ExprCurrentAddress(0, 0))
-                                        .addChild(new ExprId(0, 0, "const"))))
-                        .addChild(new Instr(0, 0, OPCODE_RST, 3, 0, 7)
-                                .addChild(new ExprNumber(0, 0, 0))))
-                .addChild(new PseudoEqu(0, 0, "const")
-                        .addChild(new ExprInfix(0, 0, OP_ADD)
-                                .addChild(new ExprCurrentAddress(0, 0))
-                                .addChild(new ExprCurrentAddress(0, 0))));
+                .addChild(new PseudoIf(POSITION)
+                        .addChild(new PseudoIfExpression(POSITION)
+                                .addChild(new ExprInfix(POSITION, InfixOperator.EQUAL)
+                                        .addChild(new ExprCurrentAddress(POSITION))
+                                        .addChild(new ExprId(POSITION, "const"))))
+                        .addChild(new Instr(POSITION, OPCODE_RST, 3, 0, 7)
+                                .addChild(new ExprNumber(POSITION, 0))))
+                .addChild(new PseudoEqu(POSITION, "const")
+                        .addChild(new ExprInfix(POSITION, InfixOperator.ADD)
+                                .addChild(new ExprCurrentAddress(POSITION))
+                                .addChild(new ExprCurrentAddress(POSITION))));
 
         EvaluateExprVisitor visitor = new EvaluateExprVisitor();
         visitor.visit(program);
@@ -238,173 +237,175 @@ public class EvaluateExprVisitorTest {
 
     @Test
     public void testEvaluateIFexcludeBlock() {
-        Program program = new Program();
+        Program program = new Program(Path.of(""));
         program
-                .addChild(new PseudoIf(0, 0)
-                        .addChild(new PseudoIfExpression(0, 0)
-                                .addChild(new ExprNumber(0, 0, 0)))
-                        .addChild(new Instr(0, 0, OPCODE_RST, 3, 0, 7)
-                                .addChild(new ExprNumber(0, 0, 0))));
+                .addChild(new PseudoIf(POSITION)
+                        .addChild(new PseudoIfExpression(POSITION)
+                                .addChild(new ExprNumber(POSITION, 0)))
+                        .addChild(new Instr(POSITION, OPCODE_RST, 3, 0, 7)
+                                .addChild(new ExprNumber(POSITION, 0))));
 
         EvaluateExprVisitor visitor = new EvaluateExprVisitor();
         visitor.visit(program);
 
-        assertTrees(new Program(), program);
+        assertTrees(new Program(Path.of("")), program);
     }
 
     @Test
     public void testEvaluateSETforwardTwoTimes() {
-        Program program = new Program();
+        Program program = new Program(Path.of(""));
         program
-                .addChild(new Instr(0, 0, OPCODE_LD, 0, 7, 6)
-                        .addChild(new ExprId(0, 0, "const")))
-                .addChild(new PseudoVar(0, 0, "const")
-                        .addChild(new ExprNumber(0, 0, 1)))
-                .addChild(new Instr(0, 0, OPCODE_LD, 0, 0, 6)
-                        .addChild(new ExprId(0, 0, "const")))
-                .addChild(new PseudoVar(0, 0, "const")
-                        .addChild(new ExprNumber(0, 0, 2)));
+                .addChild(new Instr(POSITION, OPCODE_LD, 0, 7, 6)
+                        .addChild(new ExprId(POSITION, "const")))
+                .addChild(new PseudoVar(POSITION, "const")
+                        .addChild(new ExprNumber(POSITION, 1)))
+                .addChild(new Instr(POSITION, OPCODE_LD, 0, 0, 6)
+                        .addChild(new ExprId(POSITION, "const")))
+                .addChild(new PseudoVar(POSITION, "const")
+                        .addChild(new ExprNumber(POSITION, 2)));
 
         EvaluateExprVisitor visitor = new EvaluateExprVisitor();
         visitor.visit(program);
 
         assertTrees(
-                new Program()
-                        .addChild(new Instr(0, 0, OPCODE_LD, 0, 7, 6)
-                                .addChild(new Evaluated(0, 0, 1)))
-                        .addChild(new PseudoVar(0, 0, "const")
-                                .addChild(new Evaluated(0, 0, 1)))
-                        .addChild(new Instr(0, 0, OPCODE_LD, 0, 0, 6)
-                                .addChild(new Evaluated(0, 0, 1)))
-                        .addChild(new PseudoVar(0, 0, "const")
-                                .addChild(new Evaluated(0, 0, 2))),
+                new Program(Path.of(""))
+                        .addChild(new Instr(POSITION, OPCODE_LD, 0, 7, 6)
+                                .addChild(new Evaluated(POSITION, 1)))
+                        .addChild(new PseudoVar(POSITION, "const")
+                                .addChild(new Evaluated(POSITION, 1)))
+                        .addChild(new Instr(POSITION, OPCODE_LD, 0, 0, 6)
+                                .addChild(new Evaluated(POSITION, 1)))
+                        .addChild(new PseudoVar(POSITION, "const")
+                                .addChild(new Evaluated(POSITION, 2))),
                 program
         );
     }
 
     @Test
     public void testEvaluateSETforwardMoreTimes() {
-        Program program = new Program();
+        Program program = new Program(Path.of(""));
         program
-                .addChild(new DataDB(0, 0)
-                        .addChild(new ExprId(0, 0, "id")))
-                .addChild(new PseudoVar(0, 0, "id")
-                        .addChild(new ExprId(0, 0, "const")))
-                .addChild(new PseudoVar(0, 0, "id")
-                        .addChild(new ExprNumber(0, 0, 2)))
-                .addChild(new PseudoEqu(0, 0, "const")
-                        .addChild(new ExprNumber(0, 0, 1)));
+                .addChild(new DataDB(POSITION)
+                        .addChild(new ExprId(POSITION, "id")))
+                .addChild(new PseudoVar(POSITION, "id")
+                        .addChild(new ExprId(POSITION, "const")))
+                .addChild(new PseudoVar(POSITION, "id")
+                        .addChild(new ExprNumber(POSITION, 2)))
+                .addChild(new PseudoEqu(POSITION, "const")
+                        .addChild(new ExprNumber(POSITION, 1)));
 
         EvaluateExprVisitor visitor = new EvaluateExprVisitor();
         visitor.visit(program);
 
         assertTrees(
-                new Program()
-                        .addChild(new DataDB(0, 0)
-                                .addChild(new Evaluated(0, 0, 1)))
-                        .addChild(new PseudoVar(0, 0, "id")
-                                .addChild(new Evaluated(0, 0, 1)))
-                        .addChild(new PseudoVar(0, 0, "id")
-                                .addChild(new Evaluated(0, 0, 2))),
+                new Program(Path.of(""))
+                        .addChild(new DataDB(POSITION)
+                                .addChild(new Evaluated(POSITION, 1)))
+                        .addChild(new PseudoVar(POSITION, "id")
+                                .addChild(new Evaluated(POSITION, 1)))
+                        .addChild(new PseudoVar(POSITION, "id")
+                                .addChild(new Evaluated(POSITION, 2))),
                 program
         );
     }
 
     @Test
     public void testTwoSETthenReference() {
-        Program program = new Program();
+        Program program = new Program(Path.of(""));
         program
-                .addChild(new PseudoVar(0, 0, "id")
-                        .addChild(new ExprId(0, 0, "const")))
-                .addChild(new PseudoVar(0, 0, "id")
-                        .addChild(new ExprNumber(0, 0, 2)))
-                .addChild(new PseudoEqu(0, 0, "const")
-                        .addChild(new ExprNumber(0, 0, 1)))
-                .addChild(new DataDB(0, 0)
-                        .addChild(new ExprId(0, 0, "id")));
+                .addChild(new PseudoVar(POSITION, "id")
+                        .addChild(new ExprId(POSITION, "const")))
+                .addChild(new PseudoVar(POSITION, "id")
+                        .addChild(new ExprNumber(POSITION, 2)))
+                .addChild(new PseudoEqu(POSITION, "const")
+                        .addChild(new ExprNumber(POSITION, 1)))
+                .addChild(new DataDB(POSITION)
+                        .addChild(new ExprId(POSITION, "id")));
 
         EvaluateExprVisitor visitor = new EvaluateExprVisitor();
         visitor.visit(program);
 
         assertTrees(
-                new Program()
-                        .addChild(new PseudoVar(0, 0, "id")
-                                .addChild(new Evaluated(0, 0, 1)))
-                        .addChild(new PseudoVar(0, 0, "id")
-                                .addChild(new Evaluated(0, 0, 2)))
-                        .addChild(new DataDB(0, 0)
-                                .addChild(new Evaluated(0, 0, 2))),
+                new Program(Path.of(""))
+                        .addChild(new PseudoVar(POSITION, "id")
+                                .addChild(new Evaluated(POSITION, 1)))
+                        .addChild(new PseudoVar(POSITION, "id")
+                                .addChild(new Evaluated(POSITION, 2)))
+                        .addChild(new DataDB(POSITION)
+                                .addChild(new Evaluated(POSITION, 2))),
                 program
         );
     }
 
     @Test
-    public void testEvaluateLABEL() {
-        Program program = new Program();
+    public void forwardLabelResolvesInEachByteExpressionInSourceOrder() {
+        Program program = new Program(Path.of(""));
         program
-                .addChild(new DataDB(0, 0)
-                        .addChild(new ExprInfix(0, 0, OP_ADD)
-                                .addChild(new ExprCurrentAddress(0, 0))
-                                .addChild(new ExprId(0, 0, "label")))
-                        .addChild(new ExprInfix(0, 0, OP_ADD)
-                                .addChild(new ExprCurrentAddress(0, 0))
-                                .addChild(new ExprId(0, 0, "label")))
-                        .addChild(new ExprInfix(0, 0, OP_ADD)
-                                .addChild(new ExprCurrentAddress(0, 0))
-                                .addChild(new ExprId(0, 0, "label"))))
-                .addChild(new PseudoLabel(0, 0, "label"));
-
+                .addChild(new DataDB(POSITION)
+                        .addChild(new ExprInfix(POSITION, InfixOperator.ADD)
+                                .addChild(new ExprCurrentAddress(POSITION))
+                                .addChild(new ExprId(POSITION, "label")))
+                        .addChild(new ExprInfix(POSITION, InfixOperator.ADD)
+                                .addChild(new ExprCurrentAddress(POSITION))
+                                .addChild(new ExprId(POSITION, "label")))
+                        .addChild(new ExprInfix(POSITION, InfixOperator.ADD)
+                                .addChild(new ExprCurrentAddress(POSITION))
+                                .addChild(new ExprId(POSITION, "label"))))
+                .addChild(new PseudoLabel(POSITION, "label"));
         EvaluateExprVisitor visitor = new EvaluateExprVisitor();
+
         visitor.visit(program);
 
         assertTrees(
-                new Program()
-                        .addChild(new DataDB(0, 0)
-                                .addChild(new Evaluated(0, 0, 3))
-                                .addChild(new Evaluated(0, 0, 4))
-                                .addChild(new Evaluated(0, 0, 5))),
+                new Program(Path.of(""))
+                        .addChild(new DataDB(POSITION)
+                                .addChild(new Evaluated(POSITION, 3))
+                                .addChild(new Evaluated(POSITION, 4))
+                                .addChild(new Evaluated(POSITION, 5)))
+                        .addChild(new PseudoLabel(POSITION, "label")),
                 program
         );
     }
 
     @Test
-    public void testEvaluateMacroCalls() {
-        Program program = new Program();
+    public void macroInstructionUsesTheAddressOfTheLabelPassedAsArgument() {
+        Program program = new Program(Path.of(""));
         program
-                .addChild(new PseudoLabel(0, 0, "label"))
-                .addChild(new PseudoMacroCall(0, 0, "x")
-                        .addChild(new PseudoMacroArgument(0, 0)
-                                .addChild(new ExprId(0, 0, "addr"))
-                                .addChild(new ExprId(0, 0, "label")))
-                        .addChild(new Instr(0, 0, OPCODE_LD, 0, 0, 1)
-                                .addChild(new ExprId(0, 0, "addr"))));
-
+                .addChild(new PseudoLabel(POSITION, "label"))
+                .addChild(new PseudoMacroCall(POSITION, "x")
+                        .addChild(new PseudoMacroArgument(POSITION)
+                                .addChild(new ExprId(POSITION, "addr"))
+                                .addChild(new ExprId(POSITION, "label")))
+                        .addChild(new Instr(POSITION, OPCODE_LD, 0, 0, 1)
+                                .addChild(new ExprId(POSITION, "addr"))));
         EvaluateExprVisitor visitor = new EvaluateExprVisitor();
+
         visitor.visit(program);
 
         assertTrees(
-                new Program()
-                        .addChild(new PseudoMacroCall(0, 0, "x")
-                                .addChild(new PseudoMacroArgument(0, 0)
-                                        .addChild(new ExprId(0, 0, "addr"))
-                                        .addChild(new Evaluated(0, 0, 0)))
-                                .addChild(new Instr(0, 0, OPCODE_LD, 0, 0, 1)
-                                        .addChild(new Evaluated(0, 0, 0)))),
+                new Program(Path.of(""))
+                        .addChild(new PseudoLabel(POSITION, "label"))
+                        .addChild(new PseudoMacroCall(POSITION, "x")
+                                .addChild(new PseudoMacroArgument(POSITION)
+                                        .addChild(new ExprId(POSITION, "addr"))
+                                        .addChild(new Evaluated(POSITION, 0)))
+                                .addChild(new Instr(POSITION, OPCODE_LD, 0, 0, 1)
+                                        .addChild(new Evaluated(POSITION, 0)))),
                 program
         );
     }
 
     @Test
     public void testEvaluateMacroCallAmbiguous() {
-        Program program = new Program();
+        Program program = new Program(Path.of(""));
         program
-                .addChild(new PseudoMacroCall(0, 0, "x")
-                        .addChild(new PseudoMacroArgument(0, 0)
-                                .addChild(new ExprId(0, 0, "label"))
-                                .addChild(new ExprId(0, 0, "addr")))
-                        .addChild(new Instr(0, 0, OPCODE_LD, 0, 0, 1)
-                                .addChild(new ExprId(0, 0, "addr"))))
-                .addChild(new PseudoLabel(0, 0, "label"));
+                .addChild(new PseudoMacroCall(POSITION, "x")
+                        .addChild(new PseudoMacroArgument(POSITION)
+                                .addChild(new ExprId(POSITION, "label"))
+                                .addChild(new ExprId(POSITION, "addr")))
+                        .addChild(new Instr(POSITION, OPCODE_LD, 0, 0, 1)
+                                .addChild(new ExprId(POSITION, "addr"))))
+                .addChild(new PseudoLabel(POSITION, "label"));
 
         EvaluateExprVisitor visitor = new EvaluateExprVisitor();
         visitor.visit(program);
@@ -414,58 +415,59 @@ public class EvaluateExprVisitorTest {
 
     @Test
     public void testEvaluateMacroScopedArguments() {
-        Program program = new Program();
+        Program program = new Program(Path.of(""));
         program
-                .addChild(new PseudoMacroCall(0, 0, "x")
-                        .addChild(new PseudoMacroArgument(0, 0)
-                                .addChild(new ExprId(0, 0, "arg"))
-                                .addChild(new ExprNumber(0, 0, 0)))
-                        .addChild(new Instr(0, 0, OPCODE_LD, 0, 0, 1)
-                                .addChild(new ExprId(0, 0, "arg")))
-                        .addChild(new PseudoMacroCall(0, 0, "y")
-                                .addChild(new PseudoMacroArgument(0, 0)
-                                        .addChild(new ExprId(0, 0, "arg"))
-                                        .addChild(new ExprNumber(0, 0, 1)))
-                                .addChild(new Instr(0, 0, OPCODE_LD, 0, 0, 1)
-                                        .addChild(new ExprId(0, 0, "arg"))))
-                        .addChild(new Instr(0, 0, OPCODE_LD, 0, 0, 1)
-                                .addChild(new ExprId(0, 0, "arg"))));
+                .addChild(new PseudoMacroCall(POSITION, "x")
+                        .addChild(new PseudoMacroArgument(POSITION)
+                                .addChild(new ExprId(POSITION, "arg"))
+                                .addChild(new ExprNumber(POSITION, 0)))
+                        .addChild(new Instr(POSITION, OPCODE_LD, 0, 0, 1)
+                                .addChild(new ExprId(POSITION, "arg")))
+                        .addChild(new PseudoMacroCall(POSITION, "y")
+                                .addChild(new PseudoMacroArgument(POSITION)
+                                        .addChild(new ExprId(POSITION, "arg"))
+                                        .addChild(new ExprNumber(POSITION, 1)))
+                                .addChild(new Instr(POSITION, OPCODE_LD, 0, 0, 1)
+                                        .addChild(new ExprId(POSITION, "arg"))))
+                        .addChild(new Instr(POSITION, OPCODE_LD, 0, 0, 1)
+                                .addChild(new ExprId(POSITION, "arg"))));
 
         EvaluateExprVisitor visitor = new EvaluateExprVisitor();
         visitor.visit(program);
 
         assertTrees(
-                new Program()
-                        .addChild(new PseudoMacroCall(0, 0, "x")
-                                .addChild(new PseudoMacroArgument(0, 0)
-                                        .addChild(new ExprId(0, 0, "arg"))
-                                        .addChild(new Evaluated(0, 0, 0)))
-                                .addChild(new Instr(0, 0, OPCODE_LD, 0, 0, 1)
-                                        .addChild(new Evaluated(0, 0, 0)))
-                                .addChild(new PseudoMacroCall(0, 0, "y")
-                                        .addChild(new PseudoMacroArgument(0, 0)
-                                                .addChild(new ExprId(0, 0, "arg"))
-                                                .addChild(new Evaluated(0, 0, 1)))
-                                        .addChild(new Instr(0, 0, OPCODE_LD, 0, 0, 1)
-                                                .addChild(new Evaluated(0, 0, 1))))
-                                .addChild(new Instr(0, 0, OPCODE_LD, 0, 0, 1)
-                                        .addChild(new Evaluated(0, 0, 0)))),
+                new Program(Path.of(""))
+                        .addChild(new PseudoMacroCall(POSITION, "x")
+                                .addChild(new PseudoMacroArgument(POSITION)
+                                        .addChild(new ExprId(POSITION, "arg"))
+                                        .addChild(new Evaluated(POSITION, 0)))
+                                .addChild(new Instr(POSITION, OPCODE_LD, 0, 0, 1)
+                                        .addChild(new Evaluated(POSITION, 0)))
+                                .addChild(new PseudoMacroCall(POSITION, "y")
+                                        .addChild(new PseudoMacroArgument(POSITION)
+                                                .addChild(new ExprId(POSITION, "arg"))
+                                                .addChild(new Evaluated(POSITION, 1)))
+                                        .addChild(new Instr(POSITION, OPCODE_LD, 0, 0, 1)
+                                                .addChild(new Evaluated(POSITION, 1))))
+                                .addChild(new Instr(POSITION, OPCODE_LD, 0, 0, 1)
+                                        .addChild(new Evaluated(POSITION, 0)))),
                 program
         );
     }
 
     @Test
-    public void testLabelKeepsChildren() {
-        Program program = new Program();
+    public void evaluatedLabelKeepsItsInstruction() {
+        Program program = new Program(Path.of(""));
         program
-                .addChild(new PseudoLabel(0, 0, "label")
-                        .addChild(new Instr(0, 0, OPCODE_RET, 3, 1, 1)));
-
+                .addChild(new PseudoLabel(POSITION, "label")
+                        .addChild(new Instr(POSITION, OPCODE_RET, 3, 1, 1)));
         EvaluateExprVisitor visitor = new EvaluateExprVisitor();
+
         visitor.visit(program);
 
         assertTrees(
-                new Program().addChild(new Instr(0, 0, OPCODE_RET, 3, 1, 1)),
+                new Program(Path.of("")).addChild(new PseudoLabel(POSITION, "label")
+                        .addChild(new Instr(POSITION, OPCODE_RET, 3, 1, 1))),
                 program
         );
     }

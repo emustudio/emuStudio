@@ -2,30 +2,39 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.studio;
 
+import com.formdev.flatlaf.util.UIScale;
 import net.emustudio.application.compilation.ProgramLoaders;
 import net.emustudio.application.gui.GuiAction;
 import net.emustudio.application.gui.GuiUtils;
 import net.emustudio.application.gui.editor.CompilerOutputPanel;
-import net.emustudio.application.gui.editor.Editor;
+import net.emustudio.application.gui.editor.InlineSearchBar;
+import net.emustudio.application.gui.editor.TabbedEditor;
 import net.emustudio.application.ui.swing.SwingContent;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
+import net.emustudio.emulib.io.FileType;
+import net.emustudio.emulib.plugin.compiler.Compiler;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.emulib.ui.Button;
 import net.emustudio.emulib.ui.Dialogs;
 import net.emustudio.emulib.ui.GUI;
 import net.emustudio.emulib.ui.Panel;
+import net.emustudio.emulib.ui.Toggle;
 import net.emustudio.emulib.ui.Toolbar;
-import org.fife.rsta.ui.search.FindDialog;
-import org.fife.rsta.ui.search.ReplaceDialog;
 import org.fife.ui.rtextarea.RTextArea;
 
 import javax.swing.*;
 import java.awt.BorderLayout;
+import java.awt.Dimension;
+import java.awt.GridBagLayout;
 import java.awt.event.ActionEvent;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
+import java.awt.event.HierarchyEvent;
 import java.awt.event.KeyEvent;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -33,18 +42,22 @@ import static java.awt.event.InputEvent.CTRL_DOWN_MASK;
 import static java.awt.event.InputEvent.SHIFT_DOWN_MASK;
 
 public class EditorPanel extends JPanel {
-    private final static int MIN_COMPILER_OUTPUT_HEIGHT = 200;
-    private final static double GOLDEN_RATIO = 1.6180339887;
+    private final static int MIN_COMPILER_OUTPUT_HEIGHT = 120;
+    private final static String[] ZOOMS = {
+            "30%", "50%", "75%", "100%", "125%", "150%", "175%", "200%", "250%", "300%", "350%"
+    };
 
-    private final Editor editor;
+    private final TabbedEditor editor;
+    private final InlineSearchBar search;
     private final Dialogs dialogs;
-    private final Runnable updateTitle;
     private final CompilerOutputPanel compilerOutput;
 
     final Action newFile = new GuiAction("New", "new-file.svg", this::newFile)
             .accelerator(KeyEvent.VK_N, CTRL_DOWN_MASK).mnemonic(KeyEvent.VK_N);
     final Action openFile = new GuiAction("Open...", "open-file.svg", this::openFile)
             .accelerator(KeyEvent.VK_O, CTRL_DOWN_MASK).mnemonic(KeyEvent.VK_O);
+    final Action closeTab = new GuiAction("Close tab", this::closeTab).mnemonic(KeyEvent.VK_C)
+            .accelerator(TabbedEditor.CLOSE_TAB.getKeyCode(), TabbedEditor.CLOSE_TAB.getModifiers());
     final Action saveFile = new GuiAction("Save", "save.svg", this::saveFile)
             .accelerator(KeyEvent.VK_S, CTRL_DOWN_MASK).mnemonic(KeyEvent.VK_S);
     final Action saveFileAs = new GuiAction("Save As...", this::saveFileAs).mnemonic(KeyEvent.VK_A);
@@ -56,85 +69,101 @@ public class EditorPanel extends JPanel {
             .accelerator(KeyEvent.VK_F3, 0).mnemonic(KeyEvent.VK_N);
     final Action findPrevious = new GuiAction("Find previous", this::findPrevious)
             .accelerator(KeyEvent.VK_F3, SHIFT_DOWN_MASK).mnemonic(KeyEvent.VK_S);
-    final Action compile;
-
-    private final ReplaceDialog replaceDialog;
-    private final FindDialog findDialog;
+    final CompileAction compile;
 
     private final JSplitPane splitSource;
+    private boolean dividerPlaced;
 
-    public EditorPanel(JFrame parent, Dialogs dialogs, GUI gui, Editor editor, VirtualComputer computer,
-                       ProgramLoaders programLoaders, Runnable updateTitle) {
+    /**
+     * The compiler output gets a quarter of the height when the panel is shown for the first time; then the divider stays
+     * where the user moves it.
+     */
+    public EditorPanel(Dialogs dialogs, GUI gui, TabbedEditor editor, VirtualComputer computer,
+                       ProgramLoaders programLoaders) {
         super(new BorderLayout());
         this.editor = Objects.requireNonNull(editor);
         this.dialogs = Objects.requireNonNull(dialogs);
-        this.updateTitle = Objects.requireNonNull(updateTitle);
-
-        this.replaceDialog = new ReplaceDialog(parent, editor);
-        this.findDialog = new FindDialog(parent, editor);
+        this.search = editor.searchBar();
 
         this.compilerOutput = new CompilerOutputPanel(gui, this::showSource);
         editor.setIncludeOpener(this::openInclude);
-        this.compile = new CompileAction(computer, programLoaders, dialogs, editor, compilerOutput, updateTitle);
+        this.compile = new CompileAction(computer, programLoaders, dialogs, editor, compilerOutput);
 
         splitSource = new JSplitPane(JSplitPane.VERTICAL_SPLIT, editor.getView(),
                 SwingContent.component(compilerOutput.getPanel()));
         splitSource.setBorder(BorderFactory.createEmptyBorder(0, 10, 10, 10));
         splitSource.setOneTouchExpandable(true);
+        splitSource.setResizeWeight(1);
+        splitSource.setContinuousLayout(false); // painting of a large source file while dragging is slow
 
-        add(createToolbar(gui), BorderLayout.NORTH);
+        List<FileType> outputTypes = computer.getCompiler().map(Compiler::getOutputFileTypes).orElseGet(List::of);
+        JPanel toolbar = new JPanel(new BorderLayout());
+        toolbar.add(createToolbar(gui, outputTypes), BorderLayout.CENTER);
+        toolbar.add(createZoom(), BorderLayout.LINE_END);
+        JPanel bars = new JPanel(new BorderLayout());
+        bars.add(toolbar, BorderLayout.NORTH);
+        bars.add(search, BorderLayout.CENTER);
+
+        add(bars, BorderLayout.NORTH);
         add(splitSource, BorderLayout.CENTER);
+        addHierarchyListener(e -> {
+            if ((e.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0) {
+                placeDivider();
+            }
+        });
+        addComponentListener(new ComponentAdapter() {
+            @Override
+            public void componentResized(ComponentEvent e) {
+                placeDivider();
+            }
+        });
     }
 
-    public void resizeComponents(int height) {
-        int newHeight = (int) (((double) height) / GOLDEN_RATIO);
-
-        if (height - newHeight < MIN_COMPILER_OUTPUT_HEIGHT) {
-            splitSource.setDividerLocation(height - MIN_COMPILER_OUTPUT_HEIGHT);
-        } else {
-            splitSource.setDividerLocation(newHeight);
+    private void placeDivider() {
+        if (dividerPlaced || !isShowing() || getHeight() <= 0) {
+            return;
+        }
+        validate();
+        int height = splitSource.getHeight() - splitSource.getDividerSize();
+        if (height > 0) {
+            dividerPlaced = true;
+            splitSource.setDividerLocation(
+                    Math.max(0, height - Math.max(UIScale.scale(MIN_COMPILER_OUTPUT_HEIGHT), height / 4))
+            );
         }
     }
 
     public void dispose() {
-        findDialog.dispose();
-        replaceDialog.dispose();
         compilerOutput.dispose();
     }
 
     private void newFile() {
-        if (confirmSave()) {
-            editor.newFile();
-            updateTitle.run();
-        }
+        editor.newFile();
+        editor.grabFocus();
     }
 
     private void openFile() {
-        if (confirmSave() && editor.openFile()) {
-            updateTitle.run();
-        }
+        editor.openFile();
+    }
+
+    private void closeTab() {
+        editor.closeCurrent();
     }
 
     private void saveFile() {
-        if (editor.saveFile()) {
-            updateTitle.run();
-        }
+        editor.saveFile();
     }
 
     private void saveFileAs() {
-        if (editor.saveFileAs()) {
-            updateTitle.run();
-        }
+        editor.saveFileAs();
     }
 
     private void find() {
-        replaceDialog.setVisible(false);
-        findDialog.setVisible(true);
+        search.showFind();
     }
 
     private void replace() {
-        findDialog.setVisible(false);
-        replaceDialog.setVisible(true);
+        search.showReplace();
     }
 
     private void findNext() {
@@ -157,7 +186,7 @@ public class EditorPanel extends JPanel {
     }
 
     /**
-     * Opens the file, if it is not opened yet, and moves the cursor to the position.
+     * Shows the file, opening it if necessary, and moves the cursor to the position.
      */
     void showSource(SourceCodePosition position) {
         if (switchTo(position.getFile())) {
@@ -180,27 +209,17 @@ public class EditorPanel extends JPanel {
                 .map(File::toPath)
                 .filter(current -> CompileAction.isSameFile(current, file))
                 .isPresent();
-        if (edited) {
-            return true;
-        }
-        if (confirmSave() && editor.openFile(file)) {
-            updateTitle.run();
-            return true;
-        }
-        return false;
+        return edited || editor.openFile(file);
     }
 
+    /**
+     * @return false if the user does not want to lose unsaved files
+     */
     public final boolean confirmSave() {
-        if (editor.isDirty()) {
-            Dialogs.Answer answer = dialogs.ask("File is not saved yet. Do you want to save it?");
-            if (answer == Dialogs.Answer.YES) {
-                return editor.saveFile();
-            } else return answer != Dialogs.Answer.CANCEL;
-        }
-        return true;
+        return editor.confirmSaveAll();
     }
 
-    private JComponent createToolbar(GUI gui) {
+    private JComponent createToolbar(GUI gui, List<FileType> outputTypes) {
         Panel panel = gui.panel();
         Toolbar toolbar = panel.toolbar();
         addButton(toolbar, newFile, "New file", "new-file.svg");
@@ -214,11 +233,74 @@ public class EditorPanel extends JPanel {
         addButton(toolbar, RTextArea.getAction(RTextArea.COPY_ACTION), "Copy selection", "copy.svg");
         addButton(toolbar, RTextArea.getAction(RTextArea.PASTE_ACTION), "Paste from clipboard", "paste.svg");
         toolbar.separator();
-        addButton(toolbar, find, "Find text...", "find.svg");
+        addFindToggle(toolbar);
         addButton(toolbar, replace, "Find/replace text...", "replace.svg");
         toolbar.separator();
         addButton(toolbar, compile, "Save & Compile source file", "compiler.svg");
+        if (!outputTypes.isEmpty()) {
+            toolbar.choice("", outputTypes)
+                    .format(type -> type.getExtensions().get(0))
+                    .itemTooltip(FileType::getDescription)
+                    .select(outputTypes.get(0))
+                    .tooltip("Type of the compiled file")
+                    .onChange(compile::setOutputFileType);
+        }
         return SwingContent.component(panel);
+    }
+
+    private void addFindToggle(Toolbar toolbar) {
+        Toggle toggle = toolbar.toggle("Find text...").icon(GuiUtils.icon("find.svg")).on(search.isVisible());
+        toggle.onChange(on -> {
+            if (on) {
+                search.showFind();
+            } else {
+                search.hideSearch();
+            }
+        });
+        search.addComponentListener(new ComponentAdapter() {
+            @Override
+            public void componentShown(ComponentEvent e) {
+                toggle.on(search.isVisible());
+            }
+
+            @Override
+            public void componentHidden(ComponentEvent e) {
+                toggle.on(search.isVisible());
+            }
+        });
+    }
+
+    private JComponent createZoom() {
+        JComboBox<String> zoom = new JComboBox<>(ZOOMS);
+        zoom.setEditable(true);
+        zoom.setToolTipText("Font zoom (Ctrl + / Ctrl -)");
+        zoom.getAccessibleContext().setAccessibleName("Font zoom");
+        zoom.setPreferredSize(new Dimension(UIScale.scale(90), zoom.getPreferredSize().height));
+        Runnable showZoom = () -> {
+            String value = editor.getZoom() + "%";
+            if (!value.equals(zoom.getSelectedItem())) {
+                zoom.setSelectedItem(value);
+            }
+        };
+        showZoom.run();
+        zoom.addActionListener(e -> {
+            String value = Objects.toString(zoom.getSelectedItem(), "").replace("%", "").trim();
+            try {
+                int percents = Integer.parseInt(value);
+                if (percents != editor.getZoom()) {
+                    editor.setZoom(percents);
+                }
+            } catch (NumberFormatException ignored) {
+                // the current zoom is shown again
+            }
+            showZoom.run();
+        });
+        editor.addZoomListener(showZoom);
+
+        JPanel panel = new JPanel(new GridBagLayout()); // keeps the height of the field
+        panel.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 10));
+        panel.add(zoom);
+        return panel;
     }
 
     /**

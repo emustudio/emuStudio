@@ -2,31 +2,30 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.as8080.ast.expr;
 
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.plugins.compiler.as8080.ast.Evaluated;
 import net.emustudio.plugins.compiler.as8080.ast.NameSpace;
 import net.emustudio.plugins.compiler.as8080.ast.Node;
-import net.emustudio.plugins.compiler.as8080.visitors.NodeVisitor;
-
-import java.util.Optional;
+import net.emustudio.plugins.compiler.as8080.visitors.BaseNodeVisitor;
 
 public class ExprCurrentAddress extends Node {
 
-    public ExprCurrentAddress(int line, int column) {
-        super(line, column);
+    public ExprCurrentAddress(SourceCodePosition position) {
+        super(position);
     }
 
     @Override
-    public void accept(NodeVisitor visitor) {
+    public void accept(BaseNodeVisitor visitor) {
         visitor.visit(this);
     }
 
     @Override
     protected Node mkCopy() {
-        return new ExprCurrentAddress(line, column);
+        return new ExprCurrentAddress(position);
     }
 
     @Override
-    public Optional<Evaluated> eval(Optional<Integer> currentAddress, NameSpace env) {
-        return currentAddress.map(addr -> new Evaluated(line, column, addr));
+    public Evaluated eval(Integer currentAddress, NameSpace env) {
+        return currentAddress != null ? new Evaluated(position, currentAddress, true) : null;
     }
 }

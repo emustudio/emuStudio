@@ -4,6 +4,7 @@ package net.emustudio.plugins.device.zxspectrum.bus.api;
 
 import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
+import net.emustudio.emulib.ui.KeyListener;
 import net.emustudio.plugins.cpu.zilogZ80.api.ContextZ80;
 
 /**
@@ -28,6 +29,15 @@ public interface ZxSpectrumBus extends ContextZ80, MemoryContext<Byte> {
      * @return number of cycles since the start of the frame interrupt
      */
     int getFrameCycle();
+
+    /**
+     * Returns the position in the current frame by which the ULA reads and draws the screen. In computers with late timing
+     * it is one cycle behind {@link #getFrameCycle()}; the interrupt ends by this position too.
+     * Only the emulation thread can call it.
+     *
+     * @return number of cycles, comparable with positions in {@link ModelProfile}; it can be -1
+     */
+    int getScreenCycle();
 
     /**
      * Attaches a device to a port. Several devices can share it: the CPU reads bits which are 1 in all of them, and writes
@@ -73,6 +83,44 @@ public interface ZxSpectrumBus extends ContextZ80, MemoryContext<Byte> {
      * @param directions bits 0 - 4: right, left, down, up, fire (1 = pressed); or -1 if the joystick is not connected
      */
     void setJoystickInput(int joystick, int directions);
+
+    /**
+     * Connects a joystick interface which is another device. The user presses its keys in the window of the ULA, which
+     * passes them to it if the user chooses so.
+     *
+     * @param keys keys of the joystick, or null to disconnect it
+     */
+    void setJoystickKeys(KeyListener keys);
+
+    /**
+     * Returns keys of the connected joystick interface.
+     *
+     * @return keys of the joystick, or null if there is none
+     */
+    KeyListener getJoystickKeys();
+
+    /**
+     * Connects a device whose ROM can replace the ROM of the computer. While it does, the built-in Kempston port of
+     * Pentagon does not answer, because the device uses its address.
+     *
+     * @param overlay ROM of the device, or null to disconnect it
+     */
+    void setRomOverlay(RomOverlay overlay);
+
+    /**
+     * Tells whether the ROM of a device replaces the ROM of the computer now. Then the device can use port 0x1F, so
+     * joysticks at this address must not answer.
+     *
+     * @return true if it does
+     */
+    boolean isRomOverlaid();
+
+    /**
+     * Tells whether a program locked the paging. Then models with 128 kB ignore writes to paging ports until reset.
+     *
+     * @return true if the paging is locked
+     */
+    boolean isPagingLocked();
 
     /**
      * Returns the level of the tape input.

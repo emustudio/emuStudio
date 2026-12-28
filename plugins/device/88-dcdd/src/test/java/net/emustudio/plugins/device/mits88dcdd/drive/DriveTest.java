@@ -334,7 +334,7 @@ public class DriveTest {
         drive.select();
         drive.writeToPort2(0x04);
         drive.writeToPort2(0x80);
-        CpmFormat format = CpmFormat.load(Path.of("src/main/files/examples/altair8800/cpm-formats.yaml")).get(0);
+        CpmFormat format = CpmFormat.load(Path.of("src/main/files/config/88-dcdd/cpm-formats.yaml")).get(0);
 
         try {
             drive.accessCpm(format, true, io -> null);
@@ -347,7 +347,7 @@ public class DriveTest {
     @Test
     public void testAccessCpmChecksGeometry() throws Exception {
         drive.mount(image);
-        CpmFormat format = CpmFormat.load(Path.of("src/main/files/examples/altair8800/cpm-formats.yaml")).get(0);
+        CpmFormat format = CpmFormat.load(Path.of("src/main/files/config/88-dcdd/cpm-formats.yaml")).get(0);
 
         try {
             drive.accessCpm(format, false, io -> null);

@@ -2,11 +2,14 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.as8080.ast.instr;
 
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.plugins.compiler.as8080.ast.Evaluated;
 import net.emustudio.plugins.compiler.as8080.ast.Node;
+import net.emustudio.plugins.compiler.as8080.visitors.BaseNodeVisitor;
 import net.emustudio.plugins.compiler.as8080.visitors.NodeVisitor;
 import org.antlr.v4.runtime.Token;
 
+import java.nio.file.Path;
 import java.util.*;
 
 import static net.emustudio.plugins.compiler.as8080.As8080Parser.*;
@@ -64,14 +67,14 @@ public class InstrExpr extends Node {
 
     public final int opcode;
 
-    public InstrExpr(int line, int column, int opcode) {
-        super(line, column);
+    public InstrExpr(SourceCodePosition position, int opcode) {
+        super(position);
         this.opcode = opcode;
         // child is expr
     }
 
-    public InstrExpr(Token opcode) {
-        this(opcode.getLine(), opcode.getCharPositionInLine(), opcode.getType());
+    public InstrExpr(Path fileName, Token opcode) {
+        this(new SourceCodePosition(fileName, opcode.getLine(), opcode.getCharPositionInLine()), opcode.getType());
     }
 
     public int getExprSizeBytes() {
@@ -95,8 +98,12 @@ public class InstrExpr extends Node {
     }
 
     @Override
-    public void accept(NodeVisitor visitor) {
-        visitor.visit(this);
+    public void accept(BaseNodeVisitor visitor) {
+        if (visitor instanceof NodeVisitor) {
+            ((NodeVisitor) visitor).visit(this);
+        } else {
+            visitor.visit(this);
+        }
     }
 
     @Override
@@ -106,7 +113,7 @@ public class InstrExpr extends Node {
 
     @Override
     protected Node mkCopy() {
-        return new InstrExpr(line, column, opcode);
+        return new InstrExpr(position, opcode);
     }
 
     @Override

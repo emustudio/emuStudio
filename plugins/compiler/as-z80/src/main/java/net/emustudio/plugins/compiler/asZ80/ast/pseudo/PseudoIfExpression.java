@@ -2,12 +2,13 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.asZ80.ast.pseudo;
 
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.plugins.compiler.asZ80.ast.Node;
 import net.emustudio.plugins.compiler.asZ80.visitors.NodeVisitor;
 
 public class PseudoIfExpression extends Node {
-    public PseudoIfExpression(int line, int column) {
-        super(line, column);
+    public PseudoIfExpression(SourceCodePosition position) {
+        super(position);
     }
 
     @Override
@@ -17,6 +18,6 @@ public class PseudoIfExpression extends Node {
 
     @Override
     protected Node mkCopy() {
-        return new PseudoIfExpression(line, column);
+        return new PseudoIfExpression(position);
     }
 }

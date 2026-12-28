@@ -29,13 +29,13 @@ import java.util.List;
         subcommands = {Cpmfs.class}
 )
 public class Runner implements Runnable {
-    static final Path CATALOG = Path.of("examples", "altair8800", "cpm-formats.yaml");
+    static final Path CATALOG = Path.of("config", "88-dcdd", "cpm-formats.yaml");
 
     @CommandLine.ArgGroup(multiplicity = "1")
     Exclusive exclusive;
 
     @Option(names = {"-F", "--format-file"}, description = "file with CP/M disk formats (YAML); default: "
-            + "examples/altair8800/cpm-formats.yaml in the working directory or in emuStudio", paramLabel = "FILE")
+            + "config/88-dcdd/cpm-formats.yaml in the working directory or in emuStudio", paramLabel = "FILE")
     Path formatFile;
 
     @Spec

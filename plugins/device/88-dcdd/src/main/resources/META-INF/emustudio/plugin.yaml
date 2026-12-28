@@ -46,7 +46,7 @@ settings:
     label: File with CP/M formats
     type: file
     extensions: [yaml]
-    default: examples/altair8800/cpm-formats.yaml
+    default: config/88-dcdd/cpm-formats.yaml
   - name: status_port
     label: CPU port of the status register (port 1)
     type: integer

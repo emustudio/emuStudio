@@ -76,7 +76,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
 
     private void mountImages() {
         for (int i = 0; i < DcddSettings.DRIVES_COUNT; i++) {
-            Optional<Path> image = dcddSettings.getImage(i);
+            Optional<Path> image = dcddSettings.getImage(i).map(DeviceImpl::inMedia);
             if (image.isPresent()) {
                 try {
                     controller.getDrive(i).mount(image.get());
@@ -88,6 +88,11 @@ public class DeviceImpl extends AbstractPlugin implements Device {
                 }
             }
         }
+    }
+
+    // A relative path starts in directory "media" of the emuStudio installation
+    private static Path inMedia(Path path) {
+        return Path.of(System.getProperty("emustudio.home", ""), "media").resolve(path);
     }
 
     private void loadCatalog() {

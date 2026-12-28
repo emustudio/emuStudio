@@ -98,13 +98,6 @@ public class MemoryImageTest {
     }
 
     @Test
-    public void testTapeIsNotLoaded() throws IOException {
-        Path file = binary("game.tap", (byte) 1);
-
-        assertThrows(IOException.class, () -> image.load(file, 0, 0));
-    }
-
-    @Test
     public void testProgramIsLoadedIntoSelectedBank() throws IOException {
         memory.selectBank(1);
 
@@ -142,9 +135,27 @@ public class MemoryImageTest {
 
     @Test
     public void testProgramOutOfMemoryDoesNotFit() {
-        assertTrue(MemoryImage.fits(program(0xFFFE, (byte) 1, (byte) 2)));
-        assertFalse(MemoryImage.fits(program(0xFFFE, (byte) 1, (byte) 2, (byte) 3)));
+        assertTrue(image.fits(program(0xFFFE, (byte) 1, (byte) 2)));
+        assertFalse(image.fits(program(0xFFFE, (byte) 1, (byte) 2, (byte) 3)));
         assertThrows(IOException.class, () -> image.load(program(0xFFFF, (byte) 1, (byte) 2)));
+    }
+
+    @Test
+    public void testLargeMemoryIsDumpedWithoutIntelHex() throws IOException {
+        MemoryContextImpl large = new MemoryContextImpl(0x100000, 1, 0);
+        MemoryImage largeImage = new MemoryImage(large);
+        largeImage.load(program(0xFFFFE, (byte) 1, (byte) 2));
+        Path file = folder.getRoot().toPath().resolve("dump.bin");
+        Path text = folder.getRoot().toPath().resolve("dump.txt");
+
+        largeImage.dump(file, 0);
+        largeImage.dump(text, 0);
+
+        assertEquals(0x100000, Files.size(file));
+        assertEquals(2, Files.readAllBytes(file)[0xFFFFF]);
+        assertTrue(Files.readString(text).contains("FFFF0"));
+        assertFalse(largeImage.getDumpTypes().stream().anyMatch(type -> type.matches(Path.of("dump.hex"))));
+        assertThrows(IOException.class, () -> largeImage.dump(folder.getRoot().toPath().resolve("dump.hex"), 0));
     }
 
     @Test

@@ -12,6 +12,7 @@ import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.ui.KeyEvent;
 import net.emustudio.emulib.ui.Lamp;
+import net.emustudio.emulib.ui.Panel;
 import net.emustudio.emulib.ui.TextScreen;
 import net.emustudio.emulib.ui.Toolbar;
 import net.emustudio.emulib.ui.Window;
@@ -156,7 +157,17 @@ public class DeviceImpl extends AbstractPlugin implements Device {
         if (window == null) {
             Font font = Font.of(settings.getString(FONT).orElse(Font.ORIGINAL.getName()));
             window = applicationApi.getGUI().window(getDescriptor().getTitle());
-            Toolbar toolbar = window.toolbar();
+            TextScreen screen = window.textScreen(Display.COLUMNS, Display.ROWS)
+                    .font(font.getUrl())
+                    .background(DeviceImpl.class.getResource("display.png"), 150, 170, 725, 530)
+                    .grow();
+            Panel statusBar = window.row();
+            Lamp lamp = statusBar.lamp("Waiting for input")
+                    .tooltip("The program waits for a key");
+            lamp.on(waiting.get());
+            waitingLamp = lamp;
+            Toolbar toolbar = statusBar.toolbar().grow();
+            toolbar.space();
             toolbar.button("Clear screen", display::clear)
                     .icon(DeviceImpl.class.getResource("icons/clear-screen.svg"))
                     .tooltip("Clears the screen; the input and the output do not change");
@@ -165,10 +176,6 @@ public class DeviceImpl extends AbstractPlugin implements Device {
                     .on(halfDuplex)
                     .tooltip("Typed keys are also shown on the screen")
                     .onChange(this::setHalfDuplex);
-            TextScreen screen = window.textScreen(Display.COLUMNS, Display.ROWS)
-                    .font(font.getUrl())
-                    .background(DeviceImpl.class.getResource("display.png"), 150, 170, 725, 530)
-                    .grow();
             toolbar.choice("Font", Arrays.asList(Font.values()))
                     .format(Font::getName)
                     .select(font)
@@ -178,10 +185,6 @@ public class DeviceImpl extends AbstractPlugin implements Device {
                     });
             screen.onKey(this::keyChanged);
             window.onKey(this::keyChanged);
-            Lamp lamp = window.row().lamp("Waiting for input")
-                    .tooltip("The program waits for a key");
-            lamp.on(waiting.get());
-            waitingLamp = lamp;
             display.attach(screen);
         }
         window.show();

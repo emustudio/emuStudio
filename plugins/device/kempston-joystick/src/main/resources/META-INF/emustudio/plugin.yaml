@@ -1,0 +1,57 @@
+type: device
+pluginClass: net.emustudio.plugins.device.kempston.DeviceImpl
+title: Kempston Joystick
+version: "@project.version@"
+description: >-
+  Kempston joystick interface for ZX Spectrum. The joystick is controlled by keys of the host keyboard, or by a gamepad on
+  Linux.
+documentationUrl: https://www.emustudio.net/documentation/user/zxspectrum48k/kempston-joystick
+copyright: © Copyright 2006-@today.year@, Peter Jakubčo
+category: input
+
+provides: []
+requires:
+  - context: net.emustudio.plugins.device.zxspectrum.bus.api.ZxSpectrumBus
+    label: ZX Spectrum bus
+
+settings:
+  - name: up_key
+    label: Key for up
+    type: string
+    choices: [Up, Down, Left, Right, Space, Enter, Tab, Shift, Ctrl, Alt, AltGr, Insert, Delete, Home, End, Page Up, Page Down,
+      Numpad 0, Numpad 1, Numpad 2, Numpad 3, Numpad 4, Numpad 5, Numpad 6, Numpad 7, Numpad 8, Numpad 9, Numpad Enter,
+      A, B, C, D, E, F, G, H, I, J, K, L, M, "N", O, P, Q, R, S, T, U, V, W, X, "Y", Z,
+      "0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
+    default: Up
+  - name: down_key
+    label: Key for down
+    type: string
+    choices: [Up, Down, Left, Right, Space, Enter, Tab, Shift, Ctrl, Alt, AltGr, Insert, Delete, Home, End, Page Up, Page Down,
+      Numpad 0, Numpad 1, Numpad 2, Numpad 3, Numpad 4, Numpad 5, Numpad 6, Numpad 7, Numpad 8, Numpad 9, Numpad Enter,
+      A, B, C, D, E, F, G, H, I, J, K, L, M, "N", O, P, Q, R, S, T, U, V, W, X, "Y", Z,
+      "0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
+    default: Down
+  - name: left_key
+    label: Key for left
+    type: string
+    choices: [Up, Down, Left, Right, Space, Enter, Tab, Shift, Ctrl, Alt, AltGr, Insert, Delete, Home, End, Page Up, Page Down,
+      Numpad 0, Numpad 1, Numpad 2, Numpad 3, Numpad 4, Numpad 5, Numpad 6, Numpad 7, Numpad 8, Numpad 9, Numpad Enter,
+      A, B, C, D, E, F, G, H, I, J, K, L, M, "N", O, P, Q, R, S, T, U, V, W, X, "Y", Z,
+      "0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
+    default: Left
+  - name: right_key
+    label: Key for right
+    type: string
+    choices: [Up, Down, Left, Right, Space, Enter, Tab, Shift, Ctrl, Alt, AltGr, Insert, Delete, Home, End, Page Up, Page Down,
+      Numpad 0, Numpad 1, Numpad 2, Numpad 3, Numpad 4, Numpad 5, Numpad 6, Numpad 7, Numpad 8, Numpad 9, Numpad Enter,
+      A, B, C, D, E, F, G, H, I, J, K, L, M, "N", O, P, Q, R, S, T, U, V, W, X, "Y", Z,
+      "0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
+    default: Right
+  - name: fire_key
+    label: Key for fire
+    type: string
+    choices: [Up, Down, Left, Right, Space, Enter, Tab, Shift, Ctrl, Alt, AltGr, Insert, Delete, Home, End, Page Up, Page Down,
+      Numpad 0, Numpad 1, Numpad 2, Numpad 3, Numpad 4, Numpad 5, Numpad 6, Numpad 7, Numpad 8, Numpad 9, Numpad Enter,
+      A, B, C, D, E, F, G, H, I, J, K, L, M, "N", O, P, Q, R, S, T, U, V, W, X, "Y", Z,
+      "0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
+    default: Space

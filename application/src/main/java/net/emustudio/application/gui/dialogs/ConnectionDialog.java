@@ -2,8 +2,8 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.dialogs;
 
-import net.emustudio.application.gui.schema.WiringCheck;
 import net.emustudio.application.gui.schema.ConnectionLine;
+import net.emustudio.application.gui.schema.WiringCheck;
 import net.emustudio.application.settings.PluginConnection;
 import net.emustudio.emulib.plugin.ContextDescriptor;
 import net.emustudio.emulib.plugin.PluginDescriptor;

@@ -7,11 +7,10 @@ import org.junit.Test;
 
 import java.io.File;
 import java.net.URISyntaxException;
+import java.util.Map;
 import java.util.Objects;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-
 
 public class PseudoOrgTest extends AbstractCompilerTest {
     private String sampleFile;
@@ -25,7 +24,7 @@ public class PseudoOrgTest extends AbstractCompilerTest {
 
 
     @Test
-    public void testORGwithInclude() throws Exception {
+    public void testORGwithInclude() {
         compile(
                 "org 3\n"
                         + "call sample\n"
@@ -38,7 +37,7 @@ public class PseudoOrgTest extends AbstractCompilerTest {
     }
 
     @Test
-    public void testORGwithDoubleInclude() throws Exception {
+    public void testORGwithDoubleInclude() {
         compile(
                 "org 3\n"
                         + "call sample\n"
@@ -52,7 +51,7 @@ public class PseudoOrgTest extends AbstractCompilerTest {
     }
 
     @Test
-    public void testORGwithDoubleIncludeAndJMPafter() throws Exception {
+    public void testORGwithDoubleIncludeAndJMPafter() {
         compile(
                 "org 3\n"
                         + "jp next\n"
@@ -68,7 +67,7 @@ public class PseudoOrgTest extends AbstractCompilerTest {
     }
 
     @Test
-    public void testORGwithDB() throws Exception {
+    public void testORGwithDB() {
         compile(
                 "org 3\n"
                         + "ld HL, text\n"
@@ -82,7 +81,7 @@ public class PseudoOrgTest extends AbstractCompilerTest {
     }
 
     @Test
-    public void testORG() throws Exception {
+    public void testORG() {
         compile(
                 "org 2\n" +
                         "now: ld a,b\n" +
@@ -98,7 +97,7 @@ public class PseudoOrgTest extends AbstractCompilerTest {
     }
 
     @Test
-    public void testORGwithJumpBackwards() throws Exception {
+    public void testORGwithJumpBackwards() {
         compile(
                 "sample:\n"
                         + "org 2\n"
@@ -111,7 +110,7 @@ public class PseudoOrgTest extends AbstractCompilerTest {
     }
 
     @Test
-    public void testORGwithJumpForwards() throws Exception {
+    public void testORGwithJumpForwards() {
         compile(
                 "jp sample\n"
                         + "org 5\n"
@@ -125,21 +124,16 @@ public class PseudoOrgTest extends AbstractCompilerTest {
     }
 
     @Test
-    public void testORGdoesNotBreakPreviousMemoryContent() throws Exception {
+    public void originLeavesSkippedAddressesOutOfTheBuild() {
         compile(
                 "org 2\n" + "now: ld a,b\n"
         );
 
-        assertProgram(
-                0, 0, 0x78
-        );
-        assertFalse(isInProgram(0));
-        assertFalse(isInProgram(1));
-        assertEquals(2, context.getCompiledProgram().orElseThrow().getEntryPoint().orElseThrow());
+        assertEquals(Map.of(2, (byte) 0x78), compiledBytes());
     }
 
     @Test
-    public void testORGthenDSdoNotOverlap() throws Exception {
+    public void testORGthenDSdoNotOverlap() {
         compile(
                 "org 2\nds 2\nld a,b"
         );
@@ -149,7 +143,7 @@ public class PseudoOrgTest extends AbstractCompilerTest {
     }
 
     @Test(expected = Exception.class)
-    public void testORGisAmbiguous() throws Exception {
+    public void testORGisAmbiguous() {
         compile(
                 "org text\nld a, 4\ntext: db 4\n"
         );

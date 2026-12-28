@@ -192,6 +192,16 @@ public enum ModelProfile {
     }
 
     /**
+     * Tells whether the ULA reads the screen one cycle later against the interrupt than positions in this profile say. A
+     * 48K can have either timing; the early one is the default.
+     *
+     * @return true if the model has the late timing by default
+     */
+    public boolean hasLateTiming() {
+        return timing == Timing.SPECTRUM_128;
+    }
+
+    /**
      * Tells how often the border can change its colour. The ULA takes the colour every 4 cycles, Pentagon every cycle.
      *
      * @return true if the border can change every cycle

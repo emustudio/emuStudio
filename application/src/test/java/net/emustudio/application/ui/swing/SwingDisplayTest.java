@@ -8,6 +8,7 @@ import net.emustudio.emulib.ui.KeyEvent;
 import net.emustudio.emulib.ui.KeyListener;
 import net.emustudio.emulib.ui.Label;
 import net.emustudio.emulib.ui.TextScreen;
+import net.emustudio.emulib.ui.Toolbar;
 import net.emustudio.emulib.ui.Window;
 import org.junit.After;
 import org.junit.Before;
@@ -17,17 +18,23 @@ import javax.swing.*;
 import java.awt.*;
 import java.awt.event.FocusEvent;
 import java.awt.event.FocusListener;
+import java.awt.event.InputEvent;
+import java.awt.event.MouseEvent;
 import java.awt.event.WindowEvent;
 import java.awt.event.WindowFocusListener;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
 
 import static java.awt.event.KeyEvent.*;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotSame;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assume.assumeFalse;
 
@@ -37,6 +44,7 @@ import static org.junit.Assume.assumeFalse;
 public class SwingDisplayTest {
     private SwingDisplay display;
     private PluginWindows windows;
+    private JFrame owner;
 
     @Before
     public void setUp() {
@@ -49,6 +57,9 @@ public class SwingDisplayTest {
     public void tearDown() {
         if (windows != null) {
             windows.closeAll();
+        }
+        if (owner != null) {
+            SwingUtilities.invokeLater(owner::dispose);
         }
     }
 
@@ -236,6 +247,27 @@ public class SwingDisplayTest {
     }
 
     @Test
+    public void testToolbarControlsLeaveFocusToTheScreen() throws Exception {
+        Window window = windows.window("Toolbar");
+        Toolbar toolbar = window.toolbar();
+        toolbar.button("Clear", () -> {
+        });
+        toolbar.toggle("Echo");
+        toolbar.choice("Font", List.of("small", "large"));
+        window.show();
+        java.awt.Window shown = await("Toolbar");
+
+        OnSwing.run(() -> {
+            JToolBar bar = OnSwing.findOne(shown, JToolBar.class);
+            List<Component> controls = Arrays.stream(bar.getComponents())
+                    .filter(c -> c instanceof AbstractButton || c instanceof JComboBox)
+                    .collect(Collectors.toList());
+            assertEquals(3, controls.size());
+            controls.forEach(control -> assertFalse(control.toString(), control.isFocusable()));
+        });
+    }
+
+    @Test
     public void testLostFocusReachesScreenAndWindow() throws Exception {
         List<String> got = new CopyOnWriteArrayList<>();
         Window window = windows.window("Focus").onKey(focusRecorder("window", got));
@@ -265,6 +297,144 @@ public class SwingDisplayTest {
 
         OnSwing.await("lost focus of closed window", () -> got.contains("window"));
         assertTrue(got.containsAll(List.of("pixels", "text")));
+    }
+
+    @Test
+    public void testWindowsOfOneGroupShareSwingWindow() throws Exception {
+        showOwner();
+        AtomicInteger closes = new AtomicInteger();
+        Window first = tape("Tape 1").onClose(closes::incrementAndGet);
+        Window second = tape("Tape 2").onClose(closes::incrementAndGet);
+        first.show();
+        java.awt.Window shown = await("Tape 1");
+        Dimension alone = OnSwing.call(shown::getSize);
+        windows.window("Memory").show();
+        assertNotSame(shown, await("Memory"));
+
+        second.show();
+
+        assertSame(shown, await("Tape 1, Tape 2"));
+        OnSwing.run(() -> {
+            List<DockPane> panes = OnSwing.find(shown, DockPane.class);
+            assertEquals(List.of(first, second), List.of(panes.get(0).getWidget(), panes.get(1).getWidget()));
+            assertTrue(shown.getWidth() > alone.width);
+            assertTrue(panes.get(1).getX() >= panes.get(0).getWidth());
+        });
+
+        second.close();
+        assertSame(shown, await("Tape 1"));
+        assertTrue(first.isOpen());
+        OnSwing.run(() -> assertEquals(alone, shown.getSize()));
+
+        second.show();
+        OnSwing.run(() -> shown.dispatchEvent(new WindowEvent(shown, WindowEvent.WINDOW_CLOSING)));
+        assertFalse(first.isOpen());
+        assertFalse(second.isOpen());
+        assertEquals(3, closes.get());
+        OnSwing.run(() -> assertFalse(shown.isDisplayable()));
+
+        first.show();
+        java.awt.Window reopened = await("Tape 1");
+        OnSwing.run(() -> assertEquals(alone, reopened.getSize()));
+    }
+
+    @Test
+    public void testUserUndocksWindowAndDocksItBack() throws Exception {
+        Window first = tape("Tape 1");
+        Window second = tape("Tape 2");
+        first.show();
+        second.show();
+        java.awt.Window dock = await("Tape 1, Tape 2");
+        OnSwing.run(() -> assertTrue(dockButton(dock, 1).isSelected()));
+
+        OnSwing.run(() -> dockButton(dock, 1).doClick(0));
+        java.awt.Window undocked = await("Tape 2");
+        assertSame(dock, await("Tape 1"));
+
+        // The user wants the undocked window alone
+        tape("Tape 3").show();
+        assertSame(dock, await("Tape 1, Tape 3"));
+
+        OnSwing.run(() -> {
+            assertFalse(dockButton(undocked, 0).isSelected());
+            dockButton(undocked, 0).doClick(0);
+        });
+        assertSame(dock, await("Tape 1, Tape 3, Tape 2"));
+        OnSwing.run(() -> assertFalse(undocked.isDisplayable()));
+        assertTrue(second.isOpen());
+    }
+
+    @Test
+    public void testUndockedWindowsCanDockToEachOther() throws Exception {
+        Window first = tape("Tape 1");
+        first.show();
+        tape("Tape 2").show();
+        java.awt.Window dock = await("Tape 1, Tape 2");
+        OnSwing.run(() -> dockButton(dock, 1).doClick(0));
+        java.awt.Window undocked = await("Tape 2");
+        OnSwing.run(() -> assertTrue(dockButton(undocked, 0).isShowing()));
+
+        first.close();
+        OnSwing.run(() -> assertEquals("Nothing to dock to", List.of(), OnSwing.find(undocked, JToggleButton.class)));
+
+        first.show();
+        java.awt.Window alone = await("Tape 1");
+        OnSwing.run(() -> dockButton(alone, 0).doClick(0));
+        assertSame(undocked, await("Tape 2, Tape 1"));
+    }
+
+    @Test
+    public void testKeysGoToTheDockedWindowUsedLast() throws Exception {
+        List<String> got = new CopyOnWriteArrayList<>();
+        for (String title : List.of("Tape 1", "Tape 2")) {
+            Window window = tape(title).onKey(focusRecorder("lost " + title, got));
+            window.toolbar().button("Save", () -> got.add("save " + title)).shortcut(Key.ctrl('S'));
+            window.show();
+        }
+        java.awt.Window shown = await("Tape 1, Tape 2");
+        List<DockPane> panes = OnSwing.call(() -> OnSwing.find(shown, DockPane.class));
+        awaitFocus(panes.get(1));
+
+        for (int i : new int[]{0, 1}) {
+            DockPane pane = panes.get(i);
+            got.clear();
+            OnSwing.run(() -> pane.dispatchEvent(
+                    new MouseEvent(pane, MouseEvent.MOUSE_PRESSED, 0, 0, 1, 1, 1, false)
+            ));
+            awaitFocus(pane);
+            OnSwing.run(() -> SwingUtilities.processKeyBindings(new java.awt.event.KeyEvent(
+                    pane, KEY_PRESSED, 0, InputEvent.CTRL_DOWN_MASK, VK_S, 'S'
+            )));
+            assertEquals(List.of("lost Tape " + (2 - i), "save Tape " + (i + 1)), got);
+        }
+    }
+
+    private static void awaitFocus(DockPane pane) throws Exception {
+        OnSwing.await("focus in " + pane.getWidget().getTitle(), () -> {
+            Component owner = KeyboardFocusManager.getCurrentKeyboardFocusManager().getPermanentFocusOwner();
+            return owner != null && DockPane.of(owner) == pane;
+        });
+    }
+
+    /**
+     * Shows a main window. Tiling window managers choose the size of windows without an owner.
+     */
+    private void showOwner() throws Exception {
+        OnSwing.run(() -> {
+            owner = new JFrame("Main");
+            owner.setVisible(true);
+        });
+        display.setOwner(owner);
+    }
+
+    private Window tape(String title) {
+        Window window = windows.window(title).dock("tapes");
+        window.textField("Symbol");
+        return window;
+    }
+
+    private static JToggleButton dockButton(java.awt.Window window, int pane) {
+        return OnSwing.findOne(OnSwing.find(window, DockPane.class).get(pane), JToggleButton.class);
     }
 
     private static KeyListener focusRecorder(String name, List<String> events) {
