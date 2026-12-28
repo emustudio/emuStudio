@@ -20,9 +20,9 @@ package net.emustudio.application.gui.editor;
 
 import net.emustudio.application.Constants;
 import net.emustudio.application.annotations.AnnotationStore;
-import net.emustudio.application.gui.AnnotationOwners;
+import net.emustudio.application.naming.AnnotationOwners;
 import net.emustudio.emulib.plugin.compiler.Compiler;
-import net.emustudio.application.gui.ExtendedDialogs;
+import net.emustudio.application.ui.ExtendedDialogs;
 import net.emustudio.emulib.io.FileType;
 import org.fife.io.UnicodeWriter;
 import org.fife.rsta.ui.search.SearchEvent;

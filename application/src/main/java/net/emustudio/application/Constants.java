@@ -18,19 +18,24 @@
  */
 package net.emustudio.application;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.awt.*;
-
-import static net.emustudio.application.gui.GuiUtils.loadFontResource;
+import java.awt.font.TextAttribute;
+import java.io.InputStream;
+import java.util.Map;
+import java.util.Objects;
 
 public class Constants {
+    private static final Logger LOGGER = LoggerFactory.getLogger(Constants.class);
 
     public static final int FONT_DEFAULT_SIZE = 12;
     public static final Font FONT_MONOSPACED = new Font(Font.MONOSPACED, Font.PLAIN, FONT_DEFAULT_SIZE);
     public static final Font FONT_COMMON = new Font(Font.DIALOG, Font.PLAIN, FONT_DEFAULT_SIZE);
     public static final Font FONT_TITLE_BORDER = new Font(Font.SANS_SERIF, Font.BOLD, FONT_DEFAULT_SIZE);
     public static final Font FONT_CODE = loadFontResource(
-            "/net/emustudio/application/gui/FiraCode-Regular.ttf", Constants.class, 13);
+            "/net/emustudio/application/gui/FiraCode-Regular.ttf", 13);
 
     // "Label.disabledForeground" is white in some looks and feels
     public static final Color HINT_COLOR = new Color(0x666666);
@@ -51,4 +56,18 @@ public class Constants {
     public static final Color TOKEN_SEPARATOR = Color.BLACK;
     public static final Color TOKEN_OPERATOR = new Color(0, 0, 128);
     public static final Color TOKEN_ERROR = Color.RED;
+
+    private static Font loadFontResource(String path, int size) {
+        try (InputStream in = Constants.class.getResourceAsStream(path)) {
+            Font font = Font
+                    .createFont(Font.TRUETYPE_FONT, Objects.requireNonNull(in))
+                    .deriveFont(Font.PLAIN, size)
+                    .deriveFont(Map.of(TextAttribute.KERNING, TextAttribute.KERNING_ON));
+            GraphicsEnvironment.getLocalGraphicsEnvironment().registerFont(font);
+            return font;
+        } catch (Exception e) {
+            LOGGER.warn("Could not load font {}", path, e);
+            return new Font(Font.MONOSPACED, Font.PLAIN, size);
+        }
+    }
 }

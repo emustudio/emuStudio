@@ -20,8 +20,8 @@ package net.emustudio.application.terminal;
 
 import net.emustudio.application.annotations.AnnotationStore;
 import net.emustudio.application.debugging.Evaluation;
-import net.emustudio.application.gui.ExtendedDialogs;
-import net.emustudio.application.gui.debugtable.DebugListing;
+import net.emustudio.application.ui.ExtendedDialogs;
+import net.emustudio.application.debugging.listing.DebugListing;
 import net.emustudio.emulib.application.annotations.Annotations;
 import net.emustudio.emulib.ui.Button;
 import net.emustudio.emulib.ui.Container;

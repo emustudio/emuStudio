@@ -16,7 +16,7 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-package net.emustudio.application.gui;
+package net.emustudio.application.ui;
 
 import net.emustudio.emulib.io.FileType;
 import org.slf4j.Logger;

@@ -16,7 +16,7 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-package net.emustudio.application.gui.dialogs;
+package net.emustudio.application.gui.studio;
 
 import net.emustudio.application.compilation.ProgramLoaders;
 import net.emustudio.application.gui.actions.CompileAction;
@@ -24,7 +24,7 @@ import net.emustudio.application.gui.actions.editor.*;
 import net.emustudio.application.gui.editor.CompilerOutputPanel;
 import net.emustudio.application.gui.editor.Editor;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
-import net.emustudio.application.gui.ExtendedDialogs;
+import net.emustudio.application.ui.ExtendedDialogs;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.emulib.ui.Dialogs;
 import net.emustudio.application.gui.ToolbarButton;

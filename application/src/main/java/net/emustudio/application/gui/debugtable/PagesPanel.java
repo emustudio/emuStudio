@@ -18,7 +18,7 @@
  */
 package net.emustudio.application.gui.debugtable;
 
-import net.emustudio.application.gui.ExtendedDialogs;
+import net.emustudio.application.ui.ExtendedDialogs;
 import net.emustudio.application.gui.ToolbarButton;
 
 import javax.swing.*;

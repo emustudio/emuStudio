@@ -22,7 +22,7 @@ import net.emustudio.application.gui.dialogs.SchemaEditorDialog;
 import net.emustudio.application.gui.schema.Schema;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
-import net.emustudio.application.gui.ExtendedDialogs;
+import net.emustudio.application.ui.ExtendedDialogs;
 
 import javax.swing.*;
 import java.awt.event.ActionEvent;

@@ -16,12 +16,12 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-package net.emustudio.application.gui.debugtable;
+package net.emustudio.application.debugging.listing;
 
 import net.emustudio.application.annotations.AnnotationStore;
 import net.emustudio.application.debugging.DebuggingImpl;
 import net.emustudio.application.debugging.Evaluation;
-import net.emustudio.application.gui.AnnotationOwners;
+import net.emustudio.application.naming.AnnotationOwners;
 import net.emustudio.emulib.application.annotations.Annotations;
 import net.emustudio.emulib.number.Numbers;
 import net.emustudio.emulib.plugin.cpu.CPU;

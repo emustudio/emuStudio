@@ -19,7 +19,7 @@
 package net.emustudio.application.gui.actions.editor;
 
 import net.emustudio.application.gui.editor.Editor;
-import net.emustudio.application.gui.ExtendedDialogs;
+import net.emustudio.application.ui.ExtendedDialogs;
 
 import javax.swing.*;
 import java.awt.event.ActionEvent;

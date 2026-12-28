@@ -18,10 +18,11 @@
  */
 package net.emustudio.application.gui.debugtable;
 
+import net.emustudio.application.debugging.listing.DebugListing;
 import net.emustudio.application.annotations.AnnotationStore;
 import net.emustudio.application.debugging.DebuggingImpl;
 import net.emustudio.application.debugging.Evaluation;
-import net.emustudio.application.gui.AnnotationOwners;
+import net.emustudio.application.naming.AnnotationOwners;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
 

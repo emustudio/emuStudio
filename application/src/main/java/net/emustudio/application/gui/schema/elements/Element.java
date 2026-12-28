@@ -19,7 +19,7 @@
 package net.emustudio.application.gui.schema.elements;
 
 import com.electronwill.nightconfig.core.Config;
-import net.emustudio.application.gui.P;
+import net.emustudio.application.gui.schema.P;
 import net.emustudio.application.settings.PluginConfig;
 import net.emustudio.emulib.plugin.PluginDescriptor;
 
@@ -333,7 +333,7 @@ public abstract class Element {
     }
 
     public PluginConfig save() {
-        return PluginConfig.create(pluginId, pluginType, pluginName, pluginFileName, schemaPoint, pluginSettings);
+        return PluginConfig.create(pluginId, pluginType, pluginName, pluginFileName, schemaPoint.toSchemaPoint(), pluginSettings);
     }
 
     @Override

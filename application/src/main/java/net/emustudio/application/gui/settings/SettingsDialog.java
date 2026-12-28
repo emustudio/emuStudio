@@ -18,7 +18,7 @@
  */
 package net.emustudio.application.gui.settings;
 
-import net.emustudio.application.gui.ExtendedDialogs;
+import net.emustudio.application.ui.ExtendedDialogs;
 import net.emustudio.emulib.application.PluginSettings;
 import net.emustudio.emulib.plugin.PluginDescriptor;
 import org.slf4j.Logger;

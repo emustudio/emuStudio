@@ -16,8 +16,9 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
-package net.emustudio.application.emulation;
+package net.emustudio.application.automation;
 
+import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.compilation.ProgramLoaders;
 import net.emustudio.application.settings.ComputerConfig;
 import net.emustudio.application.virtualcomputer.VirtualComputer;

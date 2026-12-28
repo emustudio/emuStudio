@@ -20,7 +20,6 @@
 package net.emustudio.application.settings;
 
 import com.electronwill.nightconfig.core.Config;
-import net.emustudio.application.gui.P;
 import net.emustudio.emulib.plugin.PluginDescriptor;
 import org.junit.After;
 import org.junit.Before;
@@ -69,7 +68,7 @@ public class ComputerConfigTest {
     @Test
     public void testChangePluginConfig() {
         PluginConfig cpu = PluginConfig.create(
-                "someId", PluginDescriptor.Type.CPU, "cpu baby", "emptyfile.jar", P.of(10, 10), Config.inMemory()
+                "someId", PluginDescriptor.Type.CPU, "cpu baby", "emptyfile.jar", SchemaPoint.of(10, 10), Config.inMemory()
         );
         config.setCPU(cpu);
 

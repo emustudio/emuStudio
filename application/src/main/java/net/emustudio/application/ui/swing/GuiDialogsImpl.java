@@ -16,8 +16,9 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-package net.emustudio.application.gui;
+package net.emustudio.application.ui.swing;
 
+import net.emustudio.application.ui.ExtendedDialogs;
 import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.number.Numbers;
 

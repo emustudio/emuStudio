@@ -19,7 +19,6 @@
 package net.emustudio.application.settings;
 
 import com.electronwill.nightconfig.core.Config;
-import net.emustudio.application.gui.P;
 import net.emustudio.emulib.plugin.PluginDescriptor;
 import org.junit.Rule;
 import org.junit.Test;
@@ -180,6 +179,6 @@ public class PluginSettingsImplTest {
     }
 
     private static PluginConfig plugin(String id, PluginDescriptor.Type type) {
-        return PluginConfig.create(id, type, id, id + ".jar", P.of(0, 0), Config.inMemory());
+        return PluginConfig.create(id, type, id, id + ".jar", SchemaPoint.of(0, 0), Config.inMemory());
     }
 }

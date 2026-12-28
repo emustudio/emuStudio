@@ -16,7 +16,7 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-package net.emustudio.application.gui.debugtable;
+package net.emustudio.application.debugging.listing;
 
 import net.emustudio.emulib.plugin.cpu.Decoder;
 import org.mockito.ArgumentCaptor;
@@ -26,7 +26,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.function.Consumer;
 
-import static net.emustudio.application.gui.debugtable.PaginatingDisassembler.INSTR_PER_PAGE;
+import static net.emustudio.application.debugging.listing.PaginatingDisassembler.INSTR_PER_PAGE;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;

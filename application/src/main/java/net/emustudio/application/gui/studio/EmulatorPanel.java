@@ -16,13 +16,14 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-package net.emustudio.application.gui.dialogs;
+package net.emustudio.application.gui.studio;
 
+import net.emustudio.application.gui.dialogs.BreakpointDialog;
 import net.emustudio.application.annotations.AnnotationStore;
 import net.emustudio.application.debugging.DebuggingImpl;
 import net.emustudio.application.emulation.EmulationController;
-import net.emustudio.application.gui.AnnotationOwners;
-import net.emustudio.application.gui.PluginNames;
+import net.emustudio.application.naming.AnnotationOwners;
+import net.emustudio.application.naming.PluginNames;
 import net.emustudio.application.gui.AnnotationRefresh;
 import net.emustudio.application.gui.actions.emulator.*;
 import net.emustudio.application.gui.debugtable.AnnotationMenu;
@@ -41,7 +42,7 @@ import net.emustudio.emulib.plugin.cpu.CPUListener;
 import net.emustudio.emulib.plugin.memory.Memory;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.emulib.plugin.memory.MemoryListener;
-import net.emustudio.application.gui.ExtendedDialogs;
+import net.emustudio.application.ui.ExtendedDialogs;
 import net.emustudio.application.gui.ToolbarButton;
 
 import javax.swing.*;

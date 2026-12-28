@@ -19,9 +19,9 @@
 package net.emustudio.application.gui.schema;
 
 import com.electronwill.nightconfig.core.Config;
-import net.emustudio.application.gui.P;
 import net.emustudio.application.gui.schema.elements.ConnectionLine;
 import net.emustudio.application.gui.schema.elements.Element;
+import net.emustudio.application.settings.SchemaPoint;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
 import net.emustudio.application.settings.PluginConfig;
@@ -76,7 +76,7 @@ public class SchemaTest {
     public void testSettingsChangeWhenTheSchemaIsSaved() {
         Config settings = Config.inMemory();
         settings.set("text", "old");
-        config.setCPU(PluginConfig.create("cpu", PluginDescriptor.Type.CPU, "CPU", "cpu.jar", P.of(100, 100), settings));
+        config.setCPU(PluginConfig.create("cpu", PluginDescriptor.Type.CPU, "CPU", "cpu.jar", SchemaPoint.of(100, 100), settings));
         Schema schema = new Schema(config, appSettings);
         Element cpu = schema.getAllElements().get(0);
 
@@ -101,10 +101,10 @@ public class SchemaTest {
     );
 
     private void tapeComputer() {
-        config.setCPU(PluginConfig.create("cpu", PluginDescriptor.Type.CPU, "CPU", "cpu.jar", P.of(100, 100), Config.inMemory()));
+        config.setCPU(PluginConfig.create("cpu", PluginDescriptor.Type.CPU, "CPU", "cpu.jar", SchemaPoint.of(100, 100), Config.inMemory()));
         config.setDevices(List.of(
-                PluginConfig.create("in", PluginDescriptor.Type.DEVICE, "In", "tape.jar", P.of(50, 200), Config.inMemory()),
-                PluginConfig.create("out", PluginDescriptor.Type.DEVICE, "Out", "tape.jar", P.of(150, 200), Config.inMemory())
+                PluginConfig.create("in", PluginDescriptor.Type.DEVICE, "In", "tape.jar", SchemaPoint.of(50, 200), Config.inMemory()),
+                PluginConfig.create("out", PluginDescriptor.Type.DEVICE, "Out", "tape.jar", SchemaPoint.of(150, 200), Config.inMemory())
         ));
     }
 
@@ -143,7 +143,7 @@ public class SchemaTest {
     public void testProblemsAreShownOnPlugins() {
         tapeComputer();
         config.setCompiler(PluginConfig.create(
-                "compiler", PluginDescriptor.Type.COMPILER, "Compiler", "broken.jar", P.of(100, 10), Config.inMemory()
+                "compiler", PluginDescriptor.Type.COMPILER, "Compiler", "broken.jar", SchemaPoint.of(100, 10), Config.inMemory()
         ));
         config.setConnections(List.of(
                 PluginConnection.create("cpu", "in", false, List.of(), "input", "default"),
@@ -185,7 +185,7 @@ public class SchemaTest {
     public void testRemovingTheCompilerKeepsTheCpu() {
         tapeComputer();
         config.setCompiler(PluginConfig.create(
-                "compiler", PluginDescriptor.Type.COMPILER, "Compiler", "broken.jar", P.of(100, 10), Config.inMemory()
+                "compiler", PluginDescriptor.Type.COMPILER, "Compiler", "broken.jar", SchemaPoint.of(100, 10), Config.inMemory()
         ));
         Schema schema = schema();
         Element compiler = schema.getAllElements().stream()

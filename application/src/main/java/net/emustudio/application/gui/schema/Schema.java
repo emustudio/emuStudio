@@ -18,7 +18,6 @@
  */
 package net.emustudio.application.gui.schema;
 
-import net.emustudio.application.gui.P;
 import net.emustudio.application.gui.schema.elements.*;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;

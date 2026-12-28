@@ -16,13 +16,13 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-package net.emustudio.application.gui.debugtable;
+package net.emustudio.application.debugging.listing;
 
 import org.junit.Ignore;
 import org.junit.Test;
 
-import static net.emustudio.application.gui.debugtable.MockHelper.*;
-import static net.emustudio.application.gui.debugtable.PaginatingDisassembler.INSTR_PER_PAGE;
+import static net.emustudio.application.debugging.listing.MockHelper.*;
+import static net.emustudio.application.debugging.listing.PaginatingDisassembler.INSTR_PER_PAGE;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.mock;

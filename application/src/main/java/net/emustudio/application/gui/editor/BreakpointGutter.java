@@ -19,7 +19,7 @@
 package net.emustudio.application.gui.editor;
 
 import net.emustudio.application.annotations.AnnotationStore;
-import net.emustudio.application.gui.AnnotationOwners;
+import net.emustudio.application.naming.AnnotationOwners;
 import net.emustudio.application.gui.AnnotationRefresh;
 import net.emustudio.emulib.application.annotations.Annotation;
 import net.emustudio.emulib.application.annotations.Annotations;

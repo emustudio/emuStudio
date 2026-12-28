@@ -26,8 +26,8 @@ import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.plugin.Plugin;
 import net.emustudio.emulib.plugin.PluginDescriptor;
 import net.emustudio.emulib.plugin.device.Device;
-import net.emustudio.application.gui.ExtendedDialogs;
-import net.emustudio.application.gui.PluginNames;
+import net.emustudio.application.ui.ExtendedDialogs;
+import net.emustudio.application.naming.PluginNames;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

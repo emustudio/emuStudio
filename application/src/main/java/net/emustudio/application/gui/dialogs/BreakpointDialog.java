@@ -21,7 +21,7 @@ package net.emustudio.application.gui.dialogs;
 import net.emustudio.application.Constants;
 import net.emustudio.application.annotations.AnnotationStore;
 import net.emustudio.application.emulation.EmulationController;
-import net.emustudio.application.gui.AnnotationOwners;
+import net.emustudio.application.naming.AnnotationOwners;
 import net.emustudio.application.gui.AnnotationRefresh;
 import net.emustudio.emulib.application.annotations.Annotation;
 import net.emustudio.emulib.application.annotations.Annotations;

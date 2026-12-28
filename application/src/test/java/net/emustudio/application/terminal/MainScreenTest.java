@@ -24,7 +24,7 @@ import net.emustudio.application.cmdline.Utils;
 import net.emustudio.application.compilation.ProgramLoaders;
 import net.emustudio.application.debugging.DebuggingImpl;
 import net.emustudio.application.emulation.EmulationController;
-import net.emustudio.application.gui.ExtendedDialogs;
+import net.emustudio.application.ui.ExtendedDialogs;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
 import net.emustudio.application.ui.AbstractContainer;

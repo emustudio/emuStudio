@@ -19,7 +19,7 @@
 package net.emustudio.application.terminal;
 
 import net.emustudio.application.compilation.ProgramLoaders;
-import net.emustudio.application.gui.ExtendedDialogs;
+import net.emustudio.application.ui.ExtendedDialogs;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.plugin.compiler.Compiler;

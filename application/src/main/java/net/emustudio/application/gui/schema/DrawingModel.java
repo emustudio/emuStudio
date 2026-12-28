@@ -18,7 +18,6 @@
  */
 package net.emustudio.application.gui.schema;
 
-import net.emustudio.application.gui.P;
 import net.emustudio.application.gui.schema.elements.ConnectionLine;
 import net.emustudio.application.gui.schema.elements.Element;
 import net.emustudio.emulib.plugin.PluginDescriptor;

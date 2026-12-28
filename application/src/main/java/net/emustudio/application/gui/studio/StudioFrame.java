@@ -16,13 +16,13 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-package net.emustudio.application.gui.dialogs;
+package net.emustudio.application.gui.studio;
 
 import net.emustudio.application.annotations.AnnotationStore;
 import net.emustudio.application.compilation.ProgramLoaders;
 import net.emustudio.application.debugging.DebuggingImpl;
 import net.emustudio.application.emulation.EmulationController;
-import net.emustudio.application.gui.AnnotationOwners;
+import net.emustudio.application.naming.AnnotationOwners;
 import net.emustudio.application.gui.actions.AboutAction;
 import net.emustudio.application.gui.actions.ExitAction;
 import net.emustudio.application.gui.actions.SettingsAction;
@@ -34,7 +34,7 @@ import net.emustudio.application.gui.editor.Editor;
 import net.emustudio.application.gui.editor.REditor;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
-import net.emustudio.application.gui.ExtendedDialogs;
+import net.emustudio.application.ui.ExtendedDialogs;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import org.fife.ui.rtextarea.RTextArea;
 

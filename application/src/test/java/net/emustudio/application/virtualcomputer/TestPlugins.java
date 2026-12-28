@@ -22,7 +22,7 @@ import com.electronwill.nightconfig.core.Config;
 import net.emustudio.application.ApplicationApiImpl;
 import net.emustudio.application.annotations.AnnotationStore;
 import net.emustudio.application.debugging.DebuggingImpl;
-import net.emustudio.application.gui.P;
+import net.emustudio.application.settings.SchemaPoint;
 import net.emustudio.application.settings.ComputerConfig;
 import net.emustudio.application.settings.PluginConfig;
 import net.emustudio.application.settings.PluginConnection;
@@ -113,7 +113,7 @@ public final class TestPlugins {
     }
 
     public static PluginConfig plugin(String id, PluginDescriptor.Type type, String jarName) {
-        return PluginConfig.create(id, type, id, jar(jarName).toString(), P.of(0, 0), Config.inMemory());
+        return PluginConfig.create(id, type, id, jar(jarName).toString(), SchemaPoint.of(0, 0), Config.inMemory());
     }
 
     public static PluginConnection connection(String from, String to) {

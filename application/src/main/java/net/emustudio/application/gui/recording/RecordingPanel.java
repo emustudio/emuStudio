@@ -19,7 +19,7 @@
 package net.emustudio.application.gui.recording;
 
 import net.emustudio.application.Constants;
-import net.emustudio.application.gui.ExtendedDialogs;
+import net.emustudio.application.ui.ExtendedDialogs;
 import net.emustudio.application.gui.ToolbarButton;
 import net.emustudio.application.gui.ToolbarToggleButton;
 import net.emustudio.application.recording.Page;

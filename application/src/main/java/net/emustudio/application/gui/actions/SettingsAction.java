@@ -18,7 +18,7 @@
  */
 package net.emustudio.application.gui.actions;
 
-import net.emustudio.application.gui.ExtendedDialogs;
+import net.emustudio.application.ui.ExtendedDialogs;
 import net.emustudio.application.gui.settings.SettingsDialog;
 import net.emustudio.application.settings.PluginSettingsImpl;
 import net.emustudio.application.virtualcomputer.VirtualComputer;

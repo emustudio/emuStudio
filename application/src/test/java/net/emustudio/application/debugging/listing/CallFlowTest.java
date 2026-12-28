@@ -16,7 +16,7 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-package net.emustudio.application.gui.debugtable;
+package net.emustudio.application.debugging.listing;
 
 import org.junit.Test;
 
@@ -25,7 +25,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
-import static net.emustudio.application.gui.debugtable.MockHelper.*;
+import static net.emustudio.application.debugging.listing.MockHelper.*;
 import static org.junit.Assert.assertEquals;
 
 public class CallFlowTest {

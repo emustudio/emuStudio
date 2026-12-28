@@ -28,7 +28,7 @@ import net.emustudio.application.settings.ConfigFiles;
 import net.emustudio.application.settings.PluginSettingsImpl;
 import net.emustudio.application.virtualcomputer.PluginCatalog;
 import net.emustudio.emulib.plugin.PluginDescriptor;
-import net.emustudio.application.gui.ExtendedDialogs;
+import net.emustudio.application.ui.ExtendedDialogs;
 import net.emustudio.application.gui.GuiUtils;
 import net.emustudio.application.gui.ToolbarButton;
 import org.slf4j.Logger;

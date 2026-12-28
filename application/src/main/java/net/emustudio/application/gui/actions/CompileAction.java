@@ -19,7 +19,7 @@
 package net.emustudio.application.gui.actions;
 
 import net.emustudio.application.compilation.ProgramLoaders;
-import net.emustudio.application.gui.ExtendedDialogs;
+import net.emustudio.application.ui.ExtendedDialogs;
 import net.emustudio.application.gui.editor.CompilerOutputPanel;
 import net.emustudio.application.gui.editor.Editor;
 import net.emustudio.application.virtualcomputer.VirtualComputer;

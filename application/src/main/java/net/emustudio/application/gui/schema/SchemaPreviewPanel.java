@@ -18,10 +18,9 @@
  */
 package net.emustudio.application.gui.schema;
 
-import net.emustudio.application.gui.P;
 import net.emustudio.application.gui.schema.elements.ConnectionLine;
 import net.emustudio.application.gui.schema.elements.Element;
-import net.emustudio.application.gui.ExtendedDialogs;
+import net.emustudio.application.ui.ExtendedDialogs;
 import net.emustudio.emulib.io.FileType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

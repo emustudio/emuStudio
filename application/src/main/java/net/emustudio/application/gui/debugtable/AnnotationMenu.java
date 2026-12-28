@@ -19,7 +19,7 @@
 package net.emustudio.application.gui.debugtable;
 
 import net.emustudio.application.annotations.AnnotationStore;
-import net.emustudio.application.gui.AnnotationOwners;
+import net.emustudio.application.naming.AnnotationOwners;
 import net.emustudio.emulib.application.annotations.Annotations;
 import net.emustudio.emulib.ui.Dialogs;
 

@@ -17,7 +17,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-package net.emustudio.application.gui;
+package net.emustudio.application.gui.schema;
 
 import net.emustudio.application.settings.SchemaPoint;
 
