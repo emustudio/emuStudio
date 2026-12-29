@@ -119,7 +119,8 @@ IBM PC/XT, Space Invaders and Pentagon 128K need ROMs, which emuStudio does not 
 ## Altair 8800 devices
 
 - 88-hdsk: new device, SIMH hard disk or MITS 88-HDSK controller (needs 88-pio)
-- 88-floppy: replaces 88-dcdd. It is MITS 88-DCDD, or the new minidisk controller 88-MDS if `controller_type` is `MDS`
+- 88-floppy: replaces 88-dcdd and 88-mds. It is MITS 88-DCDD, or the minidisk controller 88-MDS if `controller_type` is
+  `MDS`. Computers with the old plugins open with 88-floppy, but disk images must be mounted again
 - 88-pio: new device, MITS parallel boards 88-PIO and 88-4PIO
 - 88-ptr-ptp: new device, paper tape reader and punch
 - altair8800-frontpanel: new device, front panel with lamps and switches; it works only with 8080-cpu

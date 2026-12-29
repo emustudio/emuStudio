@@ -373,6 +373,9 @@ public class Drive {
         if (writeBytesRemaining > 0) {
             writeBytesRemaining--;
         }
+        if (type == ControllerType.MDS && sectorOffset == sectorSize) {
+            port1status |= 1; // the minidisk controller ends the write after the last byte
+        }
         port2status |= 1;
     }
 

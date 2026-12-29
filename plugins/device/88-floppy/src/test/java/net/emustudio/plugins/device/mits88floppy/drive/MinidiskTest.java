@@ -90,9 +90,11 @@ public class MinidiskTest {
         byte[] expected = Files.readAllBytes(image);
         int position = (MINIDISK_SECTORS_PER_TRACK + 3) * MINIDISK_SECTOR_SIZE;
         for (int i = 0; i < MINIDISK_SECTOR_SIZE; i++) {
+            assertEquals("ready for byte " + i, 0, controller.readStatus() & 0x01);
             controller.writeData(0xAA);
             expected[position + i] = (byte) 0xAA;
         }
+        assertEquals("write is complete", 1, controller.readStatus() & 0x01);
         assertArrayEquals(expected, Files.readAllBytes(image));
     }
 

@@ -47,6 +47,10 @@ public class PluginConfig {
         return config.get("path");
     }
 
+    void setPluginFile(String pluginFile) {
+        config.set("path", pluginFile);
+    }
+
     public Path getPluginPath() {
         return getAbsolutePluginPath(getPluginFile(), getPluginType());
     }

@@ -22,11 +22,36 @@ import static java.util.stream.Collectors.toList;
 public class ComputerConfig implements Closeable {
     private static final String DESCRIPTION = "description";
     private static final String DOCUMENTATION_URL = "documentationUrl";
+    private static final String FLOPPY_PLUGIN = "88-floppy.jar";
+    private static final String CONTROLLER_TYPE = "controller_type";
 
     private final FileConfig config;
 
     public ComputerConfig(FileConfig config) {
         this.config = Objects.requireNonNull(config);
+        migrateAltairDisks();
+    }
+
+    /**
+     * Computers with Altair disks from version 0.50 cannot be opened without these changes, and installers keep existing
+     * configurations. The file changes only when the configuration is saved for another reason.
+     */
+    private void migrateAltairDisks() {
+        for (PluginConfig device : getDevices()) {
+            String file = device.getPluginFile();
+            if ("88-dcdd.jar".equals(file)) {
+                device.setPluginFile(FLOPPY_PLUGIN);
+            } else if ("88-mds.jar".equals(file)) {
+                device.setPluginFile(FLOPPY_PLUGIN);
+                device.getPluginSettings().set(CONTROLLER_TYPE, "MDS");
+            } else if ("88-hdsk.jar".equals(file)) {
+                Config settings = device.getPluginSettings();
+                Object controllerType = settings.remove("controllerType");
+                if (controllerType != null && !settings.contains(CONTROLLER_TYPE)) {
+                    settings.set(CONTROLLER_TYPE, controllerType);
+                }
+            }
+        }
     }
 
     public static ComputerConfig load(Path configurationFile) {
