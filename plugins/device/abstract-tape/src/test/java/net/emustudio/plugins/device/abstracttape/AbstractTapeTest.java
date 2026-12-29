@@ -8,6 +8,7 @@ import net.emustudio.emulib.application.MachineControl;
 import net.emustudio.emulib.application.RunMode;
 import net.emustudio.emulib.application.RunStateListener;
 import net.emustudio.emulib.application.plugins.ContextPool;
+import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.ui.Dialogs;
 import net.emustudio.plugins.device.abstracttape.api.AbstractTapeContext;
@@ -92,6 +93,62 @@ public class AbstractTapeTest {
     }
 
     @Test
+    public void testAutomationDoesNotStartWithBadInputFile() throws Exception {
+        Path input = folder.getRoot().toPath().resolve("input.txt");
+        settings.set(AbstractTape.SETTING_INPUT_FILE, input);
+        assertDoesNotStart("Cannot load tape 'Abstract tape' from " + input + ": the file does not exist");
+
+        Files.write(input, new byte[]{(byte) 0xFF});
+        assertDoesNotStart("Cannot load tape 'Abstract tape' from " + input + ": the file is not a text in UTF-8");
+    }
+
+    @Test
+    public void testAutomationDoesNotStartWithSymbolsWhichTheTapeDoesNotAccept() throws Exception {
+        Path input = folder.getRoot().toPath().resolve("input.txt");
+        Files.write(input, List.of("5", "x"), StandardCharsets.UTF_8);
+        settings.set(AbstractTape.SETTING_INPUT_FILE, input);
+        AbstractTape tape = new AbstractTape(0L, createApi(RunMode.CLI_AUTO, null, null, null), settings);
+        tape.getContext().setAcceptTypes(TapeSymbol.Type.NUMBER);
+
+        assertThrows(PluginInitializationException.class, tape::initialize);
+    }
+
+    @Test
+    public void testAutomationDoesNotStartIfOutputFileCannotBeWritten() {
+        Path directory = folder.getRoot().toPath();
+        settings.set(AbstractTape.SETTING_OUTPUT_FILE, directory);
+        assertDoesNotStart("Cannot save tape 'Abstract tape' to " + directory + ": the file cannot be written");
+
+        Path output = directory.resolve("missing").resolve("output.txt");
+        settings.set(AbstractTape.SETTING_OUTPUT_FILE, output);
+        assertDoesNotStart("Cannot save tape 'Abstract tape' to " + output + ": the file cannot be written");
+    }
+
+    private void assertDoesNotStart(String message) {
+        AbstractTape tape = new AbstractTape(0L, createApi(RunMode.CLI_AUTO, null, null, null), settings);
+        assertEquals(message, assertThrows(PluginInitializationException.class, tape::initialize).getMessage());
+    }
+
+    @Test
+    public void testSameInputAndOutputFileIsRefused() throws Exception {
+        Path input = folder.getRoot().toPath().resolve("tape.txt");
+        Files.write(input, List.of("5"), StandardCharsets.UTF_8);
+        settings.set(AbstractTape.SETTING_INPUT_FILE, input);
+        Path output = folder.getRoot().toPath().resolve(".").resolve("tape.txt");
+        settings.set(AbstractTape.SETTING_OUTPUT_FILE, output);
+        assertDoesNotStart("Tape 'Abstract tape' cannot have the same input and output file " + output);
+
+        Dialogs dialogs = createMock(Dialogs.class);
+        dialogs.showError(anyString(), anyString());
+        expectLastCall().once();
+        MachineControl control = createMock(MachineControl.class); // the tape is not saved, so it does not listen
+        replay(dialogs, control);
+
+        new AbstractTape(0L, createApi(RunMode.GUI, control, null, dialogs), settings).initialize();
+        verify(dialogs, control);
+    }
+
+    @Test
     public void testAutomationPrintsAndSavesTheTapeWhenStopped() throws Exception {
         Path output = folder.getRoot().toPath().resolve("output.txt");
         settings.set(AbstractTape.SETTING_OUTPUT_FILE, output);
@@ -123,7 +180,7 @@ public class AbstractTapeTest {
     }
 
     @Test
-    public void testGuiWithoutOutputFileDoesNotListen() {
+    public void testGuiWithoutOutputFileDoesNotListen() throws Exception {
         MachineControl control = createMock(MachineControl.class);
         replay(control);
 

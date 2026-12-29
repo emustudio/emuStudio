@@ -15,6 +15,7 @@ import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.plugin.cpu.Decoder;
 import net.emustudio.plugins.device.abstracttape.api.AbstractTapeContext;
 import net.emustudio.plugins.device.abstracttape.api.TapeSymbol;
+import net.emustudio.plugins.device.abstracttape.api.TapeSymbols;
 import net.emustudio.plugins.memory.ram.api.RamInstruction;
 import net.emustudio.plugins.memory.ram.api.RamLabel;
 import net.emustudio.plugins.memory.ram.api.RamMemoryContext;
@@ -70,6 +71,8 @@ public class CpuImpl extends AbstractCPU {
         debugging.register(Symbol.value("acc", "Accumulator (R0)", ValueType.TEXT, () -> peekRegister(0)));
         debugging.register(Symbol.function("r", "Register", ValueType.TEXT, List.of(ValueType.number(31)),
                 arguments -> peekRegister((int) arguments.number(0))));
+        TapeSymbols.register(debugging, "input", input);
+        TapeSymbols.register(debugging, "output", output);
 
         debugging.clearDebugColumns();
         for (Map.Entry<String, String> column : Debugging.DEFAULT_DEBUG_COLUMNS) {
@@ -82,6 +85,8 @@ public class CpuImpl extends AbstractCPU {
 
         debugging.addStatusEntry("Registers", "R0", "acc");
         debugging.addStatusEntry("Registers", "IP", "dec(pc)");
+        debugging.addStatusEntry("Input / output", "Next input", "input(input_pos)");
+        debugging.addStatusEntry("Input / output", "Last output", "output(output_pos - 1)");
         debugging.addStatusEntry("CPU", "State", "state");
         debugging.addStatusEntry("CPU", "Next", "instr(pc)");
     }

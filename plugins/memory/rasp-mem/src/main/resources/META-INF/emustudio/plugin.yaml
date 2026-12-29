@@ -12,3 +12,21 @@ provides:
 requires:
   - context: net.emustudio.emulib.plugin.compiler.CompilerContext
     optional: true
+
+settings:
+  - name: image
+    label: Image loaded at start
+    description: A compiled program, so it can run without its source
+    type: file
+    extensions: [brasp]
+  - name: input_file
+    label: File with input data
+    description: A number on each line. They are written into the memory at each reset, over the program.
+    type: file
+  - name: input_address
+    label: Address of input data
+    description: The first cell
+    type: integer
+    min: 0
+    max: 65535
+    default: 0
