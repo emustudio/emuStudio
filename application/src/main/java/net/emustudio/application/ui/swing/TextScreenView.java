@@ -15,6 +15,8 @@ import java.awt.event.FocusAdapter;
 import java.awt.event.FocusEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.awt.font.FontRenderContext;
+import java.awt.font.LineMetrics;
 import java.awt.geom.AffineTransform;
 import java.io.IOException;
 import java.io.InputStream;
@@ -36,12 +38,15 @@ final class TextScreenView extends SwingView<TextScreenWidget> {
     private static final float FONT_SIZE = 15f;
     private static final int PAD = 4;
     private static final double MIN_ROW_TO_CAPITAL = 1.4; // some fonts have no space between rows
+    private static final FontRenderContext EXACT = new FontRenderContext(null, true, true);
     private static final char FIRST_BOX_CHARACTER = '\u2500';
     private static final char LAST_BOX_CHARACTER = '\u259F';
 
     private final Screen screen = new Screen();
     private final Timer blink = new Timer(BLINK_MILLIS, e -> blink());
     private final Font[] fonts = new Font[4];
+    private final Map<Integer, Shape> outlines = new HashMap<>(); // of the font of the plugin
+    private boolean outlined; // the plugin has its own font
     private TextScreenWidget.Snapshot shown;
     private TextScreenWidget.Snapshot spare;
     private boolean fontLoaded;
@@ -55,6 +60,8 @@ final class TextScreenView extends SwingView<TextScreenWidget> {
     private int fontHeight;
     private int rowHeight; // without a picture
     private int ascent;
+    private float boxHeight; // not rounded, otherwise there are gaps between box characters
+    private float boxAscent;
     private boolean blinkOn = true;
     private boolean hasBlink;
     private int selectionStart = -1;
@@ -151,10 +158,13 @@ final class TextScreenView extends SwingView<TextScreenWidget> {
         if (url != null) {
             try (InputStream in = url.openStream()) {
                 base = Font.createFont(Font.TRUETYPE_FONT, in).deriveFont(FONT_SIZE);
+                base = fillCell(base);
             } catch (IOException | FontFormatException e) {
                 LOGGER.warn("Could not load font {} of window \"{}\"", url, widget.getWindow().getTitle(), e);
             }
         }
+        outlines.clear();
+        outlined = base != null;
         if (base == null) {
             base = new Font(Font.MONOSPACED, Font.PLAIN, Math.round(FONT_SIZE));
         }
@@ -166,8 +176,19 @@ final class TextScreenView extends SwingView<TextScreenWidget> {
         cellWidth = Math.max(1, metrics.charWidth('M'));
         fontHeight = Math.max(1, metrics.getHeight());
         ascent = metrics.getAscent();
+        LineMetrics exact = base.getLineMetrics("M", EXACT);
+        boxHeight = outlined ? exact.getHeight() : fontHeight;
+        boxAscent = outlined ? exact.getAscent() : ascent;
         double capital = base.createGlyphVector(metrics.getFontRenderContext(), "M").getVisualBounds().getHeight();
         rowHeight = Math.max(fontHeight, (int) Math.round(capital * MIN_ROW_TO_CAPITAL));
+    }
+
+    /**
+     * Cells have a whole number of pixels, so the font is resized to have characters exactly as wide as the cell.
+     */
+    private static Font fillCell(Font font) {
+        double advance = font.getStringBounds("M", EXACT).getWidth();
+        return (advance > 0) ? font.deriveFont((float) (font.getSize2D() * Math.max(1, Math.round(advance)) / advance)) : font;
     }
 
     private void loadPicture(ScreenBackground from) {
@@ -378,12 +399,10 @@ final class TextScreenView extends SwingView<TextScreenWidget> {
             if (!hidden && c != ' ' && c != 0) {
                 int style = (effects.contains(TextAttributes.Effect.BOLD) ? 1 : 0)
                         | (effects.contains(TextAttributes.Effect.ITALIC) ? 2 : 0);
-                g.setFont(fonts[style]);
-                character[0] = c;
                 if (cellHeight > fontHeight && c >= FIRST_BOX_CHARACTER && c <= LAST_BOX_CHARACTER) {
-                    paintBoxCharacter(g, x, y);
+                    paintBoxCharacter(g, c, style, x, y);
                 } else {
-                    g.drawChars(character, 0, 1, x, baseline);
+                    paintCharacter(g, c, style, x, baseline);
                 }
             }
             if (!hidden && effects.contains(TextAttributes.Effect.UNDERLINE)) {
@@ -400,13 +419,37 @@ final class TextScreenView extends SwingView<TextScreenWidget> {
         }
 
         /**
+         * Hinting moves thin strokes of fonts which imitate a dot matrix, and some of them almost disappear. Fonts of
+         * plugins are therefore drawn from their outlines.
+         */
+        private void paintCharacter(Graphics2D g, char c, int style, int x, int baseline) {
+            if (!outlined) {
+                character[0] = c;
+                g.setFont(fonts[style]);
+                g.drawChars(character, 0, 1, x, baseline);
+                return;
+            }
+            Shape outline = outlines.computeIfAbsent((style << 16) | c,
+                    k -> fonts[style].createGlyphVector(EXACT, String.valueOf(c)).getOutline());
+            Object antialiasing = g.getRenderingHint(RenderingHints.KEY_ANTIALIASING);
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g.translate(x, baseline);
+            g.fill(outline);
+            // Partially covered pixels are too dark on a dark screen; this brightens them, but strokes are not wider
+            g.fill(outline);
+            g.translate(-x, -baseline);
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, antialiasing);
+        }
+
+        /**
          * Lines and blocks fill the whole cell, so they are connected also between spread rows.
          */
-        private void paintBoxCharacter(Graphics2D g, int x, int y) {
+        private void paintBoxCharacter(Graphics2D g, char c, int style, int x, int y) {
             AffineTransform original = g.getTransform();
             g.translate(x, y);
-            g.scale(1, (double) cellHeight / fontHeight);
-            g.drawChars(character, 0, 1, 0, ascent);
+            g.scale(1, (double) cellHeight / boxHeight);
+            g.translate(0, (double) boxAscent);
+            paintCharacter(g, c, style, 0, 0);
             g.setTransform(original);
         }
 
