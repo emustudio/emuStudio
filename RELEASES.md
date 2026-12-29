@@ -124,6 +124,7 @@ IBM PC/XT, Space Invaders and Pentagon 128K need ROMs, which emuStudio does not 
 - 88-ptr-ptp: new device, paper tape reader and punch
 - altair8800-frontpanel: new device, front panel with lamps and switches; it works only with 8080-cpu
 - 88-floppy, 88-hdsk: upload, download and delete files of CP/M disk images, and create new images
+- 88-hdsk: the window of MITS controller groups disks by drive: a removable cartridge and a fixed disk
 - 88-floppy: drives can be write-protected, and a compiled program can be saved to a CP/M disk image
 - 88-floppy, 88-hdsk: Settings show a row for each drive; clearing or replacing an image does not move other drives
 - 88-floppy: the window has two tabs, for drives with their files and for the controller

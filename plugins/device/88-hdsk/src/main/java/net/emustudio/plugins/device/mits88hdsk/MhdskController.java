@@ -429,7 +429,7 @@ final class MhdskController implements PioContext.Peripheral, DriveController {
 
     @Override
     public String getDriveName(int drive) {
-        return (drive / 2) + ((drive & 1) == 0 ? " removable" : " fixed");
+        return (drive / 2) + ((drive & 1) == 0 ? ", removable cartridge" : ", fixed disk");
     }
 
     @Override

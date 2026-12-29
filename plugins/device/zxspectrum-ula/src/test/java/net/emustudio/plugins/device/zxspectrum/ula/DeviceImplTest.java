@@ -212,6 +212,7 @@ public class DeviceImplTest {
     @Test
     public void testLateTimingDelaysThePicture() throws Exception {
         createDevice(RunMode.CLI_AUTO);
+        bus.runState = CPU.RunState.STATE_RUNNING; // a stopped computer redraws the whole picture in the background
         int early = findDrawingCycle();
         bus.screenDelay = 1;
         assertEquals(early + 1, findDrawingCycle());

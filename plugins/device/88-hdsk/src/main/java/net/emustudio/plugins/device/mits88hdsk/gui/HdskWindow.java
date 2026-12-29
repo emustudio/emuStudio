@@ -13,8 +13,9 @@ import net.emustudio.emulib.ui.ListBox;
 import net.emustudio.emulib.ui.Panel;
 import net.emustudio.emulib.ui.Section;
 import net.emustudio.emulib.ui.Split;
+import net.emustudio.emulib.ui.Style;
 import net.emustudio.emulib.ui.Table;
-import net.emustudio.emulib.ui.TextField;
+import net.emustudio.emulib.ui.TableModel;
 import net.emustudio.emulib.ui.Toggle;
 import net.emustudio.emulib.ui.Toolbar;
 import net.emustudio.emulib.ui.Window;
@@ -41,13 +42,15 @@ public final class HdskWindow {
     private final Dialogs dialogs;
     private final Window window;
     private final Table table;
+    private final Section disk;
     private final Toggle readOnly;
-    private final TextField activity;
+    private final Label activity;
     private final Label filesInfo;
     private final ListBox<CpmFiles.Entry> files;
     private final Button upload;
     private final Button download;
     private final Button delete;
+    private final Button refresh;
 
     // UI thread only
     private int drive;
@@ -75,22 +78,26 @@ public final class HdskWindow {
         Split split = window.splitColumn();
         split.ratio(0.5);
         Panel drives = split.first();
-        table = drives.table(new DriveTableModel(controller, settings)).wholeRows().grow();
+        TableModel model = controller.isGeometryEditable()
+                ? new DriveTableModel(controller, settings) : new PlatterTableModel(controller);
+        table = drives.table(model).wholeRows().grow();
         table.onSelect((row, column) -> selectDrive(row));
         table.onOpen((row, column) -> {
             if (!controller.isGeometryEditable() || column < 2) {
                 mount(row);
             }
         });
-        Panel status = drives.row();
-        readOnly = status.toggle("Write protection").onChange(this::setReadOnly);
-        activity = status.textField("Last operation").length(45).editable(false);
+        if (!controller.isGeometryEditable()) {
+            drives.label(String.format("Every disk: 2 sides, %d tracks, %d sectors of %d bytes (5 MB)",
+                    controller.getTracks(0), controller.getSectorsPerTrack(0), controller.getSectorSize(0))).style(Style.MUTED);
+        }
 
-        Section cpm = split.second().section("CP/M files");
-        filesInfo = cpm.label("");
-        files = cpm.listBox(List.<CpmFiles.Entry>of());
+        disk = split.second().section("").grow();
+        readOnly = disk.toggle("Write protection").onChange(this::setReadOnly);
+        filesInfo = disk.label("").style(Style.MUTED);
+        files = disk.listBox(List.<CpmFiles.Entry>of());
         files.format(entry -> "User " + entry.getUser() + "   " + entry.getName()).onSelect(entry -> updateButtons()).grow();
-        Panel buttons = cpm.row();
+        Panel buttons = disk.row();
         upload = buttons.button("Upload...", this::upload)
                 .icon(HdskWindow.class.getResource("icons/cpm-upload.svg"))
                 .tooltip("Copy a host file to the disk, for the user 0");
@@ -100,9 +107,10 @@ public final class HdskWindow {
         delete = buttons.button("Delete", this::delete)
                 .icon(HdskWindow.class.getResource("icons/cpm-delete.svg"))
                 .tooltip("Delete the selected file from the disk");
-        buttons.button("Refresh", this::refreshFiles)
+        refresh = buttons.button("Refresh", this::refreshFiles)
                 .icon(HdskWindow.class.getResource("icons/cpm-refresh.svg"))
                 .tooltip("Read the files again. The list does not follow changes made by the computer.");
+        activity = window.label("").style(Style.MUTED);
 
         controller.setChangeListener(this::update);
     }
@@ -116,13 +124,14 @@ public final class HdskWindow {
     private void update() {
         if (window.isOpen()) {
             table.update();
-            activity.text(controller.getActivity());
+            activity.text("Last operation: " + controller.getActivity());
         }
     }
 
     private void selectDrive(int row) {
         if (row >= 0) {
             drive = row;
+            disk.title("Drive " + controller.getDriveName(drive));
             readOnly.on(controller.isReadOnly(drive)).enabled(controller.getImage(drive).isPresent());
             refreshFiles();
         }
@@ -130,20 +139,21 @@ public final class HdskWindow {
 
     private void refreshFiles() {
         List<CpmFiles.Entry> entries = List.of();
-        String info = "Drive " + controller.getDriveName(drive) + " has no image";
+        String info = "No image. Mount one, or create a new image.";
         Optional<Path> image = controller.getImage(drive);
         boolean readable = false;
         if (image.isPresent()) {
             try {
                 entries = new CpmFiles(controller, drive, image.get()).list();
-                info = "Drive " + controller.getDriveName(drive) + ": " + entries.size() + " file(s)";
+                info = "CP/M files: " + entries.size();
                 readable = true;
             } catch (IOException | IllegalArgumentException e) {
-                info = "Drive " + controller.getDriveName(drive) + " cannot be read as a CP/M disk: " + e.getMessage();
+                info = "The image cannot be read as a CP/M disk: " + e.getMessage();
             }
         }
         filesInfo.text(info);
         files.items(entries);
+        refresh.enabled(image.isPresent());
         upload.enabled(readable && !controller.isReadOnly(drive));
         updateButtons();
     }
