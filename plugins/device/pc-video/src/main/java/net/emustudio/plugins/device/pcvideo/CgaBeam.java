@@ -165,7 +165,11 @@ final class CgaBeam {
     }
 
     boolean showsText() {
-        return (mode & 2) == 0 && (isEnabled(mode) || holdFrames > 0);
+        return isTextMode() && (isEnabled(mode) || holdFrames > 0);
+    }
+
+    boolean isTextMode() {
+        return (mode & 2) == 0;
     }
 
     void copyFinishedFrame(int[] pixels) {

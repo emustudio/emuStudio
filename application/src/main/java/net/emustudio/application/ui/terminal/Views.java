@@ -53,6 +53,8 @@ final class Views {
             return new ListBoxView((ListBoxWidget<?>) widget, scheduler);
         } else if (widget instanceof TextScreenWidget) {
             return new TextScreenView((TextScreenWidget) widget, scheduler);
+        } else if (widget instanceof PixelScreenWidget) {
+            return new PixelScreenView((PixelScreenWidget) widget, scheduler);
         }
         throw new IllegalArgumentException("A terminal cannot show " + widget.getClass().getSimpleName());
     }

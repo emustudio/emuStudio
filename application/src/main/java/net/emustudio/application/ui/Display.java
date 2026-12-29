@@ -17,7 +17,7 @@ public interface Display {
         }
 
         @Override
-        public boolean canShowPixels() {
+        public boolean canShowComponents() {
             return false;
         }
 
@@ -47,11 +47,11 @@ public interface Display {
     boolean canShowWindows();
 
     /**
-     * Tells whether pixel screens can be shown.
+     * Tells whether Swing components can be shown.
      *
      * @return true for a graphical display
      */
-    boolean canShowPixels();
+    boolean canShowComponents();
 
     /**
      * Tells whether the current thread is the UI thread.

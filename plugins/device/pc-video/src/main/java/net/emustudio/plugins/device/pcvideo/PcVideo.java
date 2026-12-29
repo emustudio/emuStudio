@@ -3,6 +3,9 @@
 package net.emustudio.plugins.device.pcvideo;
 
 import net.emustudio.emulib.plugin.memory.MemoryContext;
+import net.emustudio.emulib.ui.TextAttributes;
+import net.emustudio.emulib.ui.TextAttributes.Effect;
+import net.emustudio.emulib.ui.TextScreen;
 import net.emustudio.plugins.device.pcvideo.api.VideoContext;
 
 import java.io.IOException;
@@ -23,6 +26,7 @@ final class PcVideo implements VideoContext {
     static final int CGA_ADDRESS = 0xb8000, CGA_SIZE = 16384;
     private static final int CGA_DOT_CLOCK_KHZ = 14318;
     private static final int MDA_COLUMNS = 80, MDA_ROWS = 25, MDA_VISIBLE_LINES = 350, MDA_LINES = 370;
+    private static final int MAX_TEXT_ROWS = 30;
     private static final char[] CP437 = cp437();
 
     private final boolean monochrome, flicker;
@@ -215,6 +219,82 @@ final class PcVideo implements VideoContext {
             text.append('\n');
         }
         return text.toString();
+    }
+
+    /**
+     * Tells whether the picture has rows of readable characters. Some programs draw graphics by a text mode with more rows,
+     * which show only parts of characters.
+     */
+    synchronized boolean isTextMode() {
+        return monochrome || beam.isTextMode() && textColumns() > 0 && textRows() > 0 && textRows() <= MAX_TEXT_ROWS;
+    }
+
+    synchronized int textColumns() {
+        return monochrome ? MDA_COLUMNS : crtc.columns();
+    }
+
+    synchronized int textRows() {
+        return monochrome ? MDA_ROWS : crtc.rows();
+    }
+
+    /**
+     * Writes characters of a text mode, with their colors and the cursor.
+     *
+     * @param screen screen of {@link #textColumns()} x {@link #textRows()} characters
+     */
+    synchronized void drawText(TextScreen screen) {
+        if (!(monochrome ? (mode & VIDEO_ENABLED) != 0 : beam.showsText())) {
+            screen.clear(TextAttributes.DEFAULT);
+            screen.cursorVisible(false);
+            return;
+        }
+        int start = crtc.startAddress();
+        int columns = textColumns();
+        int rows = textRows();
+        StringBuilder text = new StringBuilder();
+        for (int y = 0; y < rows; y++) {
+            int from = 0;
+            int attribute = peek(2 * (start + y * columns) + 1);
+            for (int x = 0; x < columns; x++) {
+                int next = peek(2 * (start + y * columns + x) + 1);
+                if (next != attribute) {
+                    screen.put(from, y, text.toString(), textAttributes(attribute));
+                    text.setLength(0);
+                    from = x;
+                    attribute = next;
+                }
+                text.append(isHidden(next) ? ' ' : CP437[peek(2 * (start + y * columns + x))]);
+            }
+            screen.put(from, y, text.toString(), textAttributes(attribute));
+            text.setLength(0);
+        }
+        int cursor = (crtc.cursorAddress() - start) & (memorySize / 2 - 1);
+        boolean cursorVisible = crtc.isCursorEnabled() && cursor < columns * rows;
+        screen.cursorVisible(cursorVisible);
+        if (cursorVisible) screen.cursor(cursor % columns, cursor / columns);
+    }
+
+    private boolean isHidden(int attribute) {
+        return monochrome && (attribute & 0x77) == 0;
+    }
+
+    private TextAttributes textAttributes(int attribute) {
+        boolean blinkingAllowed = (mode & 0x20) != 0;
+        boolean blinking = blinkingAllowed && (attribute & 0x80) != 0;
+        TextAttributes attributes = TextAttributes.DEFAULT;
+        if (monochrome) {
+            boolean reverse = (attribute & 0x70) == 0x70;
+            int color = (attribute & 8) != 0 ? MDA_BRIGHT : MDA_NORMAL;
+            attributes = attributes.withForeground(reverse ? BLACK : color).withBackground(reverse ? color : BLACK);
+            if ((attribute & 7) == 1) {
+                return blinking ? attributes.withEffects(Effect.UNDERLINE, Effect.BLINK)
+                        : attributes.withEffects(Effect.UNDERLINE);
+            }
+        } else {
+            attributes = attributes.withForeground(RGBI[attribute & 15])
+                    .withBackground(RGBI[(attribute >>> 4) & (blinkingAllowed ? 7 : 15)]);
+        }
+        return blinking ? attributes.withEffects(Effect.BLINK) : attributes;
     }
 
     private int peek(int offset) {

@@ -497,7 +497,7 @@ public class MainScreenTest {
         }
 
         @Override
-        public boolean canShowPixels() {
+        public boolean canShowComponents() {
             return true;
         }
 

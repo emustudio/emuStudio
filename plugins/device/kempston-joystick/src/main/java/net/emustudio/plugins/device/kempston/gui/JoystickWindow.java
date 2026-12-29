@@ -2,41 +2,56 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.kempston.gui;
 
-import net.emustudio.emulib.ui.GUI;
+import net.emustudio.emulib.application.ApplicationApi;
+import net.emustudio.emulib.ui.Lamp;
+import net.emustudio.emulib.ui.Panel;
 import net.emustudio.emulib.ui.PixelScreen;
 import net.emustudio.emulib.ui.Style;
 import net.emustudio.emulib.ui.Window;
 import net.emustudio.plugins.device.kempston.KempstonJoystick;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Window which shows movements of the joystick. Keys pressed in it control the joystick, too.
+ * Window which shows movements of the joystick, in a text terminal by lamps. Keys pressed in it control the joystick, too.
  */
 public class JoystickWindow {
     private static final int REDRAW_MILLIS = 20;
 
     private final KempstonJoystick joystick;
     private final Window window;
-    private final PixelScreen screen;
+    private final PixelScreen screen; // null in a text terminal
+    private final Map<Integer, Lamp> lamps = new LinkedHashMap<>(); // by bits; empty if there is the screen
     private ScheduledExecutorService redrawing; // null if the window is closed
     private volatile int shownState;
 
     /**
      * Creates the window.
      *
-     * @param title    title of the plugin
-     * @param gui      GUI
-     * @param joystick joystick
+     * @param title          title of the plugin
+     * @param applicationApi application API
+     * @param joystick       joystick
      */
-    public JoystickWindow(String title, GUI gui, KempstonJoystick joystick) {
+    public JoystickWindow(String title, ApplicationApi applicationApi, KempstonJoystick joystick) {
         this.joystick = Objects.requireNonNull(joystick);
-        this.window = gui.window(title);
-        this.screen = window.pixelScreen(JoystickPicture.WIDTH, JoystickPicture.HEIGHT).grow().onKey(joystick);
-        screen.draw(JoystickPicture.draw(shownState));
+        this.window = applicationApi.getGUI().window(title);
+        if (applicationApi.getRunMode().isGui()) {
+            this.screen = window.pixelScreen(JoystickPicture.WIDTH, JoystickPicture.HEIGHT).grow().onKey(joystick);
+        } else {
+            this.screen = null;
+            Panel row = window.row();
+            lamps.put(KempstonJoystick.UP, row.lamp("Up"));
+            lamps.put(KempstonJoystick.DOWN, row.lamp("Down"));
+            lamps.put(KempstonJoystick.LEFT, row.lamp("Left"));
+            lamps.put(KempstonJoystick.RIGHT, row.lamp("Right"));
+            lamps.put(KempstonJoystick.FIRE, row.lamp("Fire"));
+        }
+        draw(shownState);
         window.label("Up: " + joystick.getKey(KempstonJoystick.UP)
                 + " · Down: " + joystick.getKey(KempstonJoystick.DOWN)
                 + " · Left: " + joystick.getKey(KempstonJoystick.LEFT)
@@ -50,7 +65,9 @@ public class JoystickWindow {
      */
     public void show() {
         window.show();
-        screen.focus();
+        if (screen != null) {
+            screen.focus();
+        }
         if (redrawing == null) {
             redrawing = Executors.newSingleThreadScheduledExecutor(runnable -> {
                 Thread thread = new Thread(runnable, "kempston-window");
@@ -72,7 +89,14 @@ public class JoystickWindow {
         int state = joystick.getState();
         if (state != shownState) {
             shownState = state;
+            draw(state);
+        }
+    }
+
+    private void draw(int state) {
+        if (screen != null) {
             screen.draw(JoystickPicture.draw(state));
         }
+        lamps.forEach((bit, lamp) -> lamp.on((state & bit) != 0));
     }
 }

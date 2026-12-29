@@ -9,7 +9,6 @@ import com.googlecode.lanterna.gui2.GridLayout;
 import com.googlecode.lanterna.gui2.Interactable;
 import com.googlecode.lanterna.gui2.Panel;
 import net.emustudio.application.ui.ImageWidget;
-import net.emustudio.application.ui.TextScreenWidget;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -43,7 +42,7 @@ class ImageView extends TerminalView<ImageWidget> {
     void update() {
         List<ImageWidget.Part> all = widget.getParts();
         for (ImageWidget.Part part : all.subList(parts, all.size())) {
-            if (part.widget instanceof TextScreenWidget) {
+            if (part.isScreen()) {
                 TerminalView<?> view = Views.create(part.widget, scheduler);
                 screens.add(view);
                 view.start(this);

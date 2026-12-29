@@ -204,7 +204,7 @@ public abstract class AbstractContainer<C extends Container<C>> extends Abstract
      * @throws UnsupportedOperationException if emuStudio runs without a graphical interface
      */
     public ComponentWidget component(JComponent component) {
-        if (!getWindow().getDisplay().canShowPixels()) {
+        if (!getWindow().getDisplay().canShowComponents()) {
             throw new UnsupportedOperationException("A Swing component needs a graphical interface");
         }
         return add(new ComponentWidget(this, component));

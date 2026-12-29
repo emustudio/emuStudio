@@ -23,7 +23,9 @@ import net.emustudio.emulib.ui.Panel;
 import net.emustudio.emulib.ui.Split;
 import net.emustudio.emulib.ui.Style;
 import net.emustudio.emulib.ui.Table;
+import net.emustudio.emulib.ui.PixelScreen;
 import net.emustudio.emulib.ui.TextAttributes;
+import net.emustudio.emulib.ui.TextScreen;
 import net.emustudio.emulib.ui.Toolbar;
 import net.emustudio.emulib.ui.Window;
 import org.junit.After;
@@ -280,11 +282,64 @@ public class TerminalDisplayTest {
         terminal.press(new KeyStroke('Q', false, false));
         terminal.press(new KeyStroke('c', true, false));
 
-        VirtualTerminal.await(() -> screenEvents.size() == 4);
-        assertEquals(List.of("Shift+Q pressed", "Shift+Q released", "Ctrl+C pressed", "Ctrl+C released"),
-                describe(screenEvents));
-        assertEquals('c', screenEvents.get(2).getCharacter());
+        VirtualTerminal.await(() -> screenEvents.size() == 8);
+        assertEquals(List.of("Shift pressed", "Shift+Q pressed", "Shift+Q released", "Shift released",
+                "Ctrl pressed", "Ctrl+C pressed", "Ctrl+C released", "Ctrl released"), describe(screenEvents));
+        assertEquals('c', screenEvents.get(5).getCharacter());
         assertEquals(List.of(), windowEvents);
+    }
+
+    @Test
+    public void testPixelScreenIsDrawnByCharactersAlsoOverWholeTerminal() throws Exception {
+        List<KeyEvent> events = new CopyOnWriteArrayList<>();
+        Window window = windows.window("Picture");
+        PixelScreen screen = window.pixelScreen(256, 192).onKey(events::add);
+        int[] pixels = new int[256 * 192];
+        AsciiArtTest.drawA(pixels, 256, 0, 0, 0xFFFFFF, 0);
+        AsciiArtTest.drawA(pixels, 256, 31, 23, 0xFFFFFF, 0);
+        screen.draw(pixels);
+        window.label("below");
+        window.show();
+        screen.focus();
+        terminal.awaitText("below");
+        terminal.awaitText("A");
+
+        terminal.press(KeyType.F11);
+        VirtualTerminal.await(() -> !terminal.text().contains("below"));
+        String[] rows = terminal.text().split("\n");
+        assertTrue(rows[0].contains("A"));
+        assertTrue(rows[34].contains("A"));
+        terminal.type("x");
+        VirtualTerminal.await(() -> events.size() == 2);
+
+        terminal.press(KeyType.F11);
+        terminal.awaitText("below");
+        terminal.type("x");
+        VirtualTerminal.await(() -> events.size() == 4);
+    }
+
+    @Test
+    public void testFullScreenStaysWhenWindowReplacesScreen() throws Exception {
+        Window window = windows.window("Modes");
+        TextScreen text = window.textScreen(20, 3);
+        text.put(0, 0, "text mode", TextAttributes.DEFAULT);
+        PixelScreen graphics = window.pixelScreen(256, 192).visible(false);
+        int[] pixels = new int[256 * 192];
+        AsciiArtTest.drawA(pixels, 256, 0, 0, 0xFFFFFF, 0);
+        graphics.draw(pixels);
+        window.label("below");
+        window.show();
+        terminal.awaitText("below");
+        terminal.press(KeyType.F11);
+        VirtualTerminal.await(() -> !terminal.text().contains("below"));
+
+        text.visible(false);
+        graphics.visible(true);
+        graphics.focus();
+
+        VirtualTerminal.await(() -> terminal.text().split("\n")[0].contains("A"));
+        assertFalse(terminal.text().contains("below"));
+        assertFalse(terminal.text().contains("text mode"));
     }
 
     @Test
@@ -441,7 +496,7 @@ public class TerminalDisplayTest {
         errors.start();
         logger.addAppender(errors);
         try {
-            Window window = DemoWindow.build(windows, false);
+            Window window = DemoWindow.build(windows, true);
             window.show();
             terminal.awaitText("Registers");
             terminal.awaitText("Plugin started");

@@ -36,7 +36,7 @@ public class CabinetWindow {
     private final VideoRecorder recorder;
     private final Window window;
     private final PixelScreen pixelScreen;
-    private final Toggle record;
+    private final Toggle record; // null in a text terminal
 
     /**
      * Creates the window.
@@ -68,11 +68,15 @@ public class CabinetWindow {
                 .onFocus(focusChanged);
 
         Toolbar toolbar = window.toolbar();
-        this.record = toolbar.toggle("Record")
-                .icon(CabinetWindow.class.getResource("icons/record.svg"))
-                .tooltip("Record the picture and the sound to a video (.mp4)")
-                .onChange(this::setRecording);
-        toolbar.separator();
+        if (applicationApi.getRunMode().isGui()) {
+            this.record = toolbar.toggle("Record")
+                    .icon(CabinetWindow.class.getResource("icons/record.svg"))
+                    .tooltip("Record the picture and the sound to a video (.mp4)")
+                    .onChange(this::setRecording);
+            toolbar.separator();
+        } else {
+            this.record = null;
+        }
         Toggle sound = toolbar.toggle("Sound")
                 .icon(CabinetWindow.class.getResource("icons/volume.svg"))
                 .on(mixer.isSoundOn())
@@ -110,8 +114,10 @@ public class CabinetWindow {
 
     private void closed() {
         screen.attach(null);
-        record.on(false);
-        stopRecording();
+        if (record != null) {
+            record.on(false);
+            stopRecording();
+        }
     }
 
     private void setRecording(boolean on) {

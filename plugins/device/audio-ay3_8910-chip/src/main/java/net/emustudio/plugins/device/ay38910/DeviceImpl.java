@@ -4,6 +4,7 @@ package net.emustudio.plugins.device.ay38910;
 
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.PluginSettings;
+import net.emustudio.emulib.application.RunMode;
 import net.emustudio.emulib.io.audio.AudioSink;
 import net.emustudio.emulib.io.audio.WavRecorder;
 import net.emustudio.emulib.plugin.AbstractPlugin;
@@ -123,7 +124,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
 
     @Override
     public boolean isGuiSupported() {
-        return applicationApi.getRunMode().isGui();
+        return applicationApi.getRunMode() != RunMode.CLI_AUTO;
     }
 
     @Override

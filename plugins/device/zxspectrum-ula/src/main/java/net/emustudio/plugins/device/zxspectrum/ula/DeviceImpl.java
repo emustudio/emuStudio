@@ -4,6 +4,7 @@ package net.emustudio.plugins.device.zxspectrum.ula;
 
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.PluginSettings;
+import net.emustudio.emulib.application.RunMode;
 import net.emustudio.emulib.emulation.PassedCyclesListener;
 import net.emustudio.emulib.io.audio.AudioSink;
 import net.emustudio.emulib.io.audio.WavRecorder;
@@ -90,7 +91,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
     public void initialize() throws PluginInitializationException {
         ZxSpectrumBus newBus = applicationApi.getContextPool().getOrThrow(ZxSpectrumBus.class);
         try {
-            screen = new Screen(newBus, settings.getInt(BORDER_SIZE).orElse(DEFAULT_BORDER_SIZE));
+            screen = new Screen(newBus, getBorderSize());
         } catch (IllegalArgumentException e) {
             throw new PluginInitializationException(BORDER_SIZE + ": " + e.getMessage(), e);
         }
@@ -109,6 +110,13 @@ public class DeviceImpl extends AbstractPlugin implements Device {
         newBus.addCPUListener(cpuListener);
         newBus.addMemoryListener(memoryListener);
         newBus.addPassedCyclesListener(cyclesListener);
+    }
+
+    /**
+     * A text terminal has few characters, so all of them show the picture.
+     */
+    private int getBorderSize() {
+        return applicationApi.getRunMode() == RunMode.CLI ? 0 : settings.getInt(BORDER_SIZE).orElse(DEFAULT_BORDER_SIZE);
     }
 
     private AudioSink openAudio() throws PluginInitializationException {
@@ -199,7 +207,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
 
     @Override
     public boolean isGuiSupported() {
-        return applicationApi.getRunMode().isGui();
+        return applicationApi.getRunMode() != RunMode.CLI_AUTO;
     }
 
     @Override

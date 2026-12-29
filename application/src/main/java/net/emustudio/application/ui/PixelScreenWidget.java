@@ -30,8 +30,8 @@ public final class PixelScreenWidget extends AbstractWidget<PixelScreen> impleme
 
     PixelScreenWidget(AbstractWidget<?> parent, int width, int height) {
         super(Objects.requireNonNull(parent));
-        if (!getWindow().getDisplay().canShowPixels()) {
-            throw new UnsupportedOperationException("A pixel screen needs a graphical interface");
+        if (!getWindow().getDisplay().canShowWindows()) {
+            throw new UnsupportedOperationException("A pixel screen needs a graphical or text interface");
         }
         allocate(width, height);
     }
