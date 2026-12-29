@@ -9,6 +9,7 @@ import net.emustudio.emulib.ui.Key;
 import javax.swing.*;
 import java.awt.*;
 import java.awt.event.ActionEvent;
+import java.awt.geom.AffineTransform;
 import java.util.Objects;
 
 /**
@@ -36,6 +37,23 @@ final class Parts {
             boolean narrow = button.getVerticalTextPosition() == SwingConstants.BOTTOM;
             button.setMargin(narrow ? NARROW_TILE_MARGIN : TILE_MARGIN);
         }
+    }
+
+    /**
+     * Makes a picture as large as a component allows, in its middle.
+     *
+     * @param component component which draws the picture
+     * @param width     width of the picture
+     * @param height    height of the picture
+     * @return transformation from the picture to the component
+     */
+    static AffineTransform fit(Component component, double width, double height) {
+        double scale = Math.min(component.getWidth() / width, component.getHeight() / height);
+        AffineTransform transform = AffineTransform.getTranslateInstance(
+                (component.getWidth() - width * scale) / 2, (component.getHeight() - height * scale) / 2
+        );
+        transform.scale(scale, scale);
+        return transform;
     }
 
     /**

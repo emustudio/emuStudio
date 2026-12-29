@@ -19,17 +19,25 @@ import net.emustudio.emulib.ui.Toolbar;
 import net.emustudio.emulib.ui.Window;
 import org.junit.After;
 import org.junit.Before;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 
+import javax.imageio.ImageIO;
 import javax.swing.*;
 import java.awt.*;
 import java.awt.event.FocusEvent;
 import java.awt.event.FocusListener;
+import java.awt.event.HierarchyBoundsAdapter;
+import java.awt.event.HierarchyEvent;
 import java.awt.event.InputEvent;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseWheelEvent;
 import java.awt.event.WindowEvent;
 import java.awt.event.WindowFocusListener;
+import java.awt.image.BufferedImage;
+import java.io.File;
+import java.net.URL;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -50,6 +58,9 @@ import static org.junit.Assume.assumeFalse;
  * Shows real windows, so it needs a display.
  */
 public class SwingDisplayTest {
+    @Rule
+    public TemporaryFolder temporaryFolder = new TemporaryFolder();
+
     private SwingDisplay display;
     private PluginWindows windows;
     private JFrame owner;
@@ -107,6 +118,7 @@ public class SwingDisplayTest {
 
     @Test
     public void testDialogGrowsWhenItsContentDoesNotFit() throws Exception {
+        showOwner();
         Window dialog = windows.dialog("Growing");
         Label error = dialog.label("");
         dialog.button("OK", dialog::close);
@@ -202,6 +214,7 @@ public class SwingDisplayTest {
 
     @Test
     public void testReopenedWindowHasItsLastBounds() throws Exception {
+        showOwner();
         Window window = windows.window("Bounds");
         window.label("Hello");
         window.show();
@@ -214,6 +227,54 @@ public class SwingDisplayTest {
         java.awt.Window second = await("Bounds");
 
         OnSwing.run(() -> assertEquals(moved.getSize(), second.getSize()));
+    }
+
+    @Test
+    public void testWindowFitsScreenWhenItsPictureIsRemovedAndReturned() throws Exception {
+        showOwner();
+        File picture = temporaryFolder.newFile("case.png");
+        ImageIO.write(new BufferedImage(400, 300, BufferedImage.TYPE_INT_RGB), "png", picture);
+        URL url = picture.toURI().toURL();
+        Window window = windows.window("Terminal");
+        TextScreen screen = window.textScreen(20, 5).background(url, 50, 50, 300, 200).grow();
+        window.row().label("Status");
+        window.show();
+        java.awt.Window shown = await("Terminal");
+        JComponent component = OnSwing.call(() -> OnSwing.find(shown, JComponent.class).stream()
+                .filter(c -> c instanceof SwingDisplay.KeyTarget).findFirst().orElseThrow());
+        Dimension withPicture = new Dimension(400, 300);
+        OnSwing.await("picture", () -> component.getSize().equals(withPicture));
+
+        screen.background(null, 50, 50, 300, 200);
+        OnSwing.await("only the text", () -> component.getWidth() < 400 && component.getHeight() < 300
+                && component.getSize().equals(component.getPreferredSize()));
+
+        screen.background(url, 50, 50, 300, 200);
+        OnSwing.await("picture again", () -> component.getSize().equals(withPicture));
+    }
+
+    @Test
+    public void testScreenKeepsItsSizeWhenPanelBelowItIsShown() throws Exception {
+        showOwner();
+        Window window = windows.window("Computer");
+        window.pixelScreen(320, 200).grow();
+        Panel keyboard = window.row();
+        keyboard.button("A very wide key of the keyboard ".repeat(5), () -> {
+        });
+        keyboard.visible(false);
+        window.show();
+        java.awt.Window shown = await("Computer");
+        JComponent screen = OnSwing.call(() -> OnSwing.find(shown, JComponent.class).stream()
+                .filter(c -> c instanceof SwingDisplay.KeyTarget).findFirst().orElseThrow());
+        OnSwing.await("screen", () -> screen.getHeight() == 400);
+        Dimension closed = OnSwing.call(shown::getSize);
+
+        keyboard.visible(true);
+        OnSwing.await("larger window", () -> shown.getHeight() > closed.height && shown.getWidth() > closed.width
+                && screen.getHeight() == 400);
+
+        keyboard.visible(false);
+        OnSwing.await("the first size", () -> shown.getSize().equals(closed) && screen.getHeight() == 400);
     }
 
     @Test
@@ -384,6 +445,7 @@ public class SwingDisplayTest {
 
     @Test
     public void testSliderInToolbarOpensInPopup() throws Exception {
+        showOwner();
         List<Integer> moves = new CopyOnWriteArrayList<>();
         Window window = windows.window("Popups");
         window.pixelScreen(200, 200);
@@ -492,7 +554,7 @@ public class SwingDisplayTest {
         second.close();
         assertSame(shown, await("Tape 1"));
         assertTrue(first.isOpen());
-        OnSwing.run(() -> assertEquals(alone, shown.getSize()));
+        OnSwing.await("the first size", () -> alone.equals(shown.getSize()));
 
         second.show();
         OnSwing.run(() -> shown.dispatchEvent(new WindowEvent(shown, WindowEvent.WINDOW_CLOSING)));
@@ -504,9 +566,46 @@ public class SwingDisplayTest {
         for (Window window : List.of(first, second)) {
             window.show();
             java.awt.Window reopened = await(window == first ? "Tape 1" : "Tape 2");
-            OnSwing.run(() -> assertEquals(alone, reopened.getSize()));
+            OnSwing.await("the first size", () -> alone.equals(reopened.getSize()));
             window.close();
         }
+    }
+
+    @Test
+    public void testDockingIgnoresOldSizeReportedByWindowManager() throws Exception {
+        showOwner();
+        Window first = tape("Tape 1");
+        Window second = tape("Tape 2");
+        first.show();
+        java.awt.Window shown = await("Tape 1");
+
+        OnSwing.run(() -> { // in one event, so an answer of the real window manager does not change the layout
+            Container content = ((RootPaneContainer) shown).getContentPane();
+            Dimension alone = content.getSize();
+
+            reportOldSizeOnce(shown, content);
+            second.show();
+            assertTrue("Room for both", content.getWidth() > 2 * alone.width);
+            assertTrue("Room for headers", content.getHeight() > alone.height);
+
+            reportOldSizeOnce(shown, content);
+            second.close();
+            assertEquals(alone, content.getSize());
+        });
+    }
+
+    /**
+     * Returns the window to its current size right after the next change, as if an older answer of the window manager came.
+     */
+    private static void reportOldSizeOnce(java.awt.Window window, Container content) {
+        Dimension old = window.getSize();
+        content.addHierarchyBoundsListener(new HierarchyBoundsAdapter() {
+            @Override
+            public void ancestorResized(HierarchyEvent e) {
+                content.removeHierarchyBoundsListener(this);
+                window.setSize(old);
+            }
+        });
     }
 
     @Test
@@ -598,9 +697,13 @@ public class SwingDisplayTest {
         display.setOwner(owner);
     }
 
+    /**
+     * The window is higher than the smallest one which Sway allows.
+     */
     private Window tape(String title) {
         Window window = windows.window(title).dock("tapes");
         window.textField("Symbol");
+        window.textField("Speed");
         return window;
     }
 

@@ -49,6 +49,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
     static final String OUTPUT_FILE = "output_file";
     static final String HALF_DUPLEX = "half_duplex";
     static final String FONT = "font";
+    static final String NO_ARTWORK = "no_artwork";
 
     enum Font {
         ORIGINAL("adm-3a.ttf"),
@@ -156,11 +157,12 @@ public class DeviceImpl extends AbstractPlugin implements Device {
     public void showGUI() {
         if (window == null) {
             Font font = Font.of(settings.getString(FONT).orElse(Font.ORIGINAL.getName()));
+            boolean noArtwork = settings.getBoolean(NO_ARTWORK).orElse(false);
             window = applicationApi.getGUI().window(getDescriptor().getTitle());
             TextScreen screen = window.textScreen(Display.COLUMNS, Display.ROWS)
                     .font(font.getUrl())
-                    .background(DeviceImpl.class.getResource("display.png"), 150, 170, 725, 530)
                     .grow();
+            showArtwork(screen, !noArtwork);
             Panel statusBar = window.row();
             Lamp lamp = statusBar.lamp("Waiting for input")
                     .tooltip("The program waits for a key");
@@ -176,6 +178,13 @@ public class DeviceImpl extends AbstractPlugin implements Device {
                     .on(halfDuplex)
                     .tooltip("Typed keys are also shown on the screen")
                     .onChange(this::setHalfDuplex);
+            toolbar.toggle("No artwork")
+                    .on(noArtwork)
+                    .tooltip("Shows only the text, without the picture of the terminal")
+                    .onChange(on -> {
+                        showArtwork(screen, !on);
+                        settings.set(NO_ARTWORK, on);
+                    });
             toolbar.choice("Font", Arrays.asList(Font.values()))
                     .format(Font::getName)
                     .select(font)
@@ -188,6 +197,11 @@ public class DeviceImpl extends AbstractPlugin implements Device {
             display.attach(screen);
         }
         window.show();
+    }
+
+    private static void showArtwork(TextScreen screen, boolean visible) {
+        URL picture = visible ? DeviceImpl.class.getResource("display.png") : null;
+        screen.background(picture, 150, 170, 725, 530);
     }
 
     private boolean keyChanged(KeyEvent event) {

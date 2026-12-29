@@ -47,6 +47,8 @@ public class DeviceImpl extends AbstractPlugin implements Device {
     static final String COLUMNS = "columns";
     static final String ROWS = "rows";
     static final String WINDOW_TITLE = "window_title";
+    static final String ENTER_KEY = "enter_key";
+    static final String ENTER_CR = "CR";
     private static final int DEFAULT_COLUMNS = 80;
     private static final int DEFAULT_ROWS = 24;
 
@@ -77,7 +79,8 @@ public class DeviceImpl extends AbstractPlugin implements Device {
         boolean automation = applicationApi.getRunMode().isAutomation();
         String inputSetting = fileSetting(INPUT_FILE);
         boolean inputFromConsole = automation && inputSetting.equals(CONSOLE);
-        input = new Input(toFile(inputSetting), inputFromConsole, () -> setWaiting(false));
+        char enter = settings.getString(ENTER_KEY).filter(ENTER_CR::equals).isPresent() ? '\r' : '\n';
+        input = new Input(toFile(inputSetting), inputFromConsole, enter, () -> setWaiting(false));
 
         String outputSetting = fileSetting(OUTPUT_FILE);
         if (automation && outputSetting.equals(CONSOLE)) {

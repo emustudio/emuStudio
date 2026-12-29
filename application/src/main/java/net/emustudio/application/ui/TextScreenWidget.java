@@ -37,7 +37,7 @@ public final class TextScreenWidget extends AbstractWidget<TextScreen> implement
     @GuardedBy("this")
     private URL font;
     @GuardedBy("this")
-    private Background background;
+    private ScreenBackground background;
 
     TextScreenWidget(AbstractWidget<?> parent, int columns, int rows) {
         super(Objects.requireNonNull(parent));
@@ -144,9 +144,14 @@ public final class TextScreenWidget extends AbstractWidget<TextScreen> implement
         return this;
     }
 
+    /**
+     * {@inheritDoc}
+     * <p>
+     * If the image is null, the screen has only the text again.
+     */
     @Override
     public TextScreen background(URL image, int x, int y, int width, int height) {
-        Background newBackground = new Background(image, x, y, width, height);
+        ScreenBackground newBackground = (image == null) ? null : new ScreenBackground(image, x, y, width, height);
         synchronized (this) {
             this.background = newBackground;
         }
@@ -170,7 +175,7 @@ public final class TextScreenWidget extends AbstractWidget<TextScreen> implement
     /**
      * @return picture around the text; null if there is none
      */
-    public synchronized Background getBackground() {
+    public synchronized ScreenBackground getBackground() {
         return background;
     }
 
@@ -257,28 +262,6 @@ public final class TextScreenWidget extends AbstractWidget<TextScreen> implement
     private void move(int fromRow, int toRow, int count) {
         System.arraycopy(chars, fromRow * columns, chars, toRow * columns, count * columns);
         System.arraycopy(attributes, fromRow * columns, attributes, toRow * columns, count * columns);
-    }
-
-    /**
-     * A picture with an area for the text.
-     */
-    public static final class Background {
-        public final URL image;
-        public final int x;
-        public final int y;
-        public final int width;
-        public final int height;
-
-        private Background(URL image, int x, int y, int width, int height) {
-            if (width < 1 || height < 1) {
-                throw new IllegalArgumentException("The area for the text needs at least 1 pixel");
-            }
-            this.image = Objects.requireNonNull(image);
-            this.x = x;
-            this.y = y;
-            this.width = width;
-            this.height = height;
-        }
     }
 
     /**

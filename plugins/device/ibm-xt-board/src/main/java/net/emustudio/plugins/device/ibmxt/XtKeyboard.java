@@ -51,7 +51,7 @@ final class XtKeyboard implements XtKeyboardContext {
         try {
             text = Files.readString(path, StandardCharsets.US_ASCII);
         } catch (CharacterCodingException error) {
-            throw new IOException(path + " must contain ASCII text", error);
+            throw new IOException(path + " - only ASCII text is allowed", error);
         }
 
         ByteArrayOutputStream codes = new ByteArrayOutputStream();

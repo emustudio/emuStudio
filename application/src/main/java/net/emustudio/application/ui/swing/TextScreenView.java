@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.ui.swing;
 
+import net.emustudio.application.ui.ScreenBackground;
 import net.emustudio.application.ui.TextScreenWidget;
 import net.emustudio.emulib.ui.TextAttributes;
 import org.slf4j.Logger;
@@ -34,6 +35,7 @@ final class TextScreenView extends SwingView<TextScreenWidget> {
     private static final int BLINK_MILLIS = 530;
     private static final float FONT_SIZE = 15f;
     private static final int PAD = 4;
+    private static final double MIN_ROW_TO_CAPITAL = 1.4; // some fonts have no space between rows
     private static final char FIRST_BOX_CHARACTER = '\u2500';
     private static final char LAST_BOX_CHARACTER = '\u259F';
 
@@ -44,13 +46,14 @@ final class TextScreenView extends SwingView<TextScreenWidget> {
     private TextScreenWidget.Snapshot spare;
     private boolean fontLoaded;
     private URL fontUrl;
-    private TextScreenWidget.Background background;
+    private ScreenBackground background;
     private ImageIcon picture; // null if there is only the text
     private int left = PAD;
     private int top = PAD;
     private int cellWidth;
     private int cellHeight;
     private int fontHeight;
+    private int rowHeight; // without a picture
     private int ascent;
     private boolean blinkOn = true;
     private boolean hasBlink;
@@ -91,14 +94,16 @@ final class TextScreenView extends SwingView<TextScreenWidget> {
     void update() {
         URL newFontUrl = widget.getFont();
         boolean resized = false;
-        if (!fontLoaded || !Objects.equals(newFontUrl, fontUrl)) {
+        boolean fontChanged = !fontLoaded || !Objects.equals(newFontUrl, fontUrl);
+        if (fontChanged) {
             fontUrl = newFontUrl;
             fontLoaded = true;
             loadFont(newFontUrl);
             resized = true;
         }
-        TextScreenWidget.Background newBackground = widget.getBackground();
-        if (newBackground != background) {
+        ScreenBackground newBackground = widget.getBackground();
+        boolean backgroundChanged = newBackground != background;
+        if (backgroundChanged) {
             background = newBackground;
             loadPicture(newBackground);
             resized = true;
@@ -117,6 +122,9 @@ final class TextScreenView extends SwingView<TextScreenWidget> {
             placeText(next.getColumns(), next.getRows());
             screen.revalidate();
             screen.repaint();
+            if (old != null && (backgroundChanged || (fontChanged && picture == null))) {
+                fitWindow();
+            }
             return;
         }
         for (int row = 0; row < next.getRows(); row++) {
@@ -158,9 +166,15 @@ final class TextScreenView extends SwingView<TextScreenWidget> {
         cellWidth = Math.max(1, metrics.charWidth('M'));
         fontHeight = Math.max(1, metrics.getHeight());
         ascent = metrics.getAscent();
+        double capital = base.createGlyphVector(metrics.getFontRenderContext(), "M").getVisualBounds().getHeight();
+        rowHeight = Math.max(fontHeight, (int) Math.round(capital * MIN_ROW_TO_CAPITAL));
     }
 
-    private void loadPicture(TextScreenWidget.Background from) {
+    private void loadPicture(ScreenBackground from) {
+        if (from == null) {
+            picture = null;
+            return;
+        }
         picture = SwingIcons.load(from.image);
         if (picture.getIconWidth() < 1 || picture.getIconHeight() < 1) {
             LOGGER.warn("Could not load picture {} of window \"{}\"", from.image, widget.getWindow().getTitle());
@@ -171,7 +185,7 @@ final class TextScreenView extends SwingView<TextScreenWidget> {
     private void placeText(int columns, int rows) {
         int width = columns * cellWidth;
         if (picture == null) {
-            cellHeight = fontHeight;
+            cellHeight = rowHeight;
             left = PAD;
             top = PAD;
             Dimension size = new Dimension(width + 2 * PAD, rows * cellHeight + 2 * PAD);
@@ -186,19 +200,20 @@ final class TextScreenView extends SwingView<TextScreenWidget> {
         }
     }
 
+    private void fitWindow() {
+        DockPane pane = DockPane.of(screen);
+        SwingWindow window = (pane == null) ? null : pane.getHost();
+        if (window != null) {
+            window.fit(pane);
+        }
+    }
+
     /**
      * @return transformation from the content to the component
      */
     private AffineTransform contentTransform() {
-        AffineTransform transform = new AffineTransform();
-        if (picture != null) {
-            double width = picture.getIconWidth();
-            double height = picture.getIconHeight();
-            double scale = Math.min(screen.getWidth() / width, screen.getHeight() / height);
-            transform.translate((screen.getWidth() - width * scale) / 2, (screen.getHeight() - height * scale) / 2);
-            transform.scale(scale, scale);
-        }
-        return transform;
+        return (picture == null)
+                ? new AffineTransform() : Parts.fit(screen, picture.getIconWidth(), picture.getIconHeight());
     }
 
     private void blink() {

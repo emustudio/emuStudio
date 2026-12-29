@@ -42,7 +42,7 @@ public class TapeWindow {
     @GuardedBy("this")
     private int head = -1;
     @GuardedBy("this")
-    private boolean editable;
+    private boolean editable = true; // new buttons are enabled
 
     public TapeWindow(ApplicationApi applicationApi, AbstractTapeContextImpl tape) {
         this.tape = Objects.requireNonNull(tape);

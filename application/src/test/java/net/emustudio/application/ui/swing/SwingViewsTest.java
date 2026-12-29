@@ -14,11 +14,13 @@ import net.emustudio.application.ui.SplitWidget;
 import net.emustudio.application.ui.WindowWidget;
 import net.emustudio.emulib.ui.Choice;
 import net.emustudio.emulib.ui.ComboField;
+import net.emustudio.emulib.ui.Image;
 import net.emustudio.emulib.ui.Label;
 import net.emustudio.emulib.ui.Lamp;
 import net.emustudio.emulib.ui.ListBox;
 import net.emustudio.emulib.ui.NumberField;
 import net.emustudio.emulib.ui.Panel;
+import net.emustudio.emulib.ui.PixelScreen;
 import net.emustudio.emulib.ui.Section;
 import net.emustudio.emulib.ui.Style;
 import net.emustudio.emulib.ui.Table;
@@ -39,17 +41,21 @@ import javax.swing.*;
 import java.awt.*;
 import java.awt.datatransfer.Clipboard;
 import java.awt.datatransfer.DataFlavor;
+import java.awt.event.InputEvent;
 import java.awt.event.MouseEvent;
+import java.awt.event.MouseWheelEvent;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Collectors;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
@@ -573,6 +579,81 @@ public class SwingViewsTest {
     }
 
     @Test
+    public void testKnobsAndSwitchOfScreenAreTurnedByMouse() throws Exception {
+        List<Integer> knob = new CopyOnWriteArrayList<>();
+        List<Boolean> power = new CopyOnWriteArrayList<>();
+        WindowWidget screens = (WindowWidget) new PluginWindows(new SwingDisplay()).window("Screen");
+        PixelScreen screen = screens.pixelScreen(2, 2)
+                .background(picture("monitor.png", 400, 200, Color.GREEN), 100, 20, 160, 160)
+                .knob("Contrast", 300, 50, 10, knob::add)
+                .knobSwitch("Power", 300, 150, 10, power::add)
+                .lamp(350, 100, 10, false);
+        screen.draw(new int[]{0xFF0000, 0, 0, 0});
+        JPanel panel = draw(screens);
+
+        OnSwing.run(() -> {
+            // Twice as small picture, with 50 free pixels above and below it
+            JComponent component = keyTarget(panel);
+            component.setSize(200, 200);
+            BufferedImage drawn = new BufferedImage(200, 200, BufferedImage.TYPE_INT_RGB);
+            component.paint(drawn.getGraphics());
+            assertEquals("monitor", Color.GREEN.getRGB(), drawn.getRGB(20, 100));
+            assertEquals("first pixel", Color.RED.getRGB(), drawn.getRGB(60, 70));
+            assertEquals("second pixel", Color.BLACK.getRGB(), drawn.getRGB(100, 70));
+            assertNotEquals("dark lamp", Color.GREEN.getRGB(), drawn.getRGB(175, 100));
+
+            drag(component, 150, 75, 0, -30);
+            assertEquals(List.of(70), knob);
+            drag(component, 150, 75, 0, 1000);
+            assertEquals(List.of(70, 0), knob);
+            component.dispatchEvent(new MouseWheelEvent(
+                    component, MouseEvent.MOUSE_WHEEL, 0, 0, 150, 75, 0, false, MouseWheelEvent.WHEEL_UNIT_SCROLL, 1, -1
+            ));
+            assertEquals(List.of(70, 0, 8), knob);
+
+            drag(component, 150, 125, 0, 0);
+            drag(component, 150, 125, 0, 0);
+            assertEquals(List.of(false, true), power);
+            drag(component, 20, 100, 0, -30);
+            assertEquals("drag out of the knobs", 3, knob.size());
+        });
+    }
+
+    @Test
+    public void testKeysOfPictureArePressedAndLocked() throws Exception {
+        List<String> events = new CopyOnWriteArrayList<>();
+        Image keyboard = window.image(picture("keys.png", 200, 100, Color.GREEN)).size(100, 50)
+                .keyImages(picture("hovered.png", 200, 100, Color.BLUE), picture("pressed.png", 200, 100, Color.RED))
+                .key("A", 0, 0, 100, 100, down -> events.add("A " + down))
+                .lockingKey("Shift", 100, 0, 100, 100, down -> events.add("Shift " + down));
+        JPanel panel = draw();
+
+        JComponent component = (JComponent) OnSwing.call(() -> OnSwing.find(panel, JToggleButton.class).get(0).getParent());
+        OnSwing.run(() -> {
+            assertEquals(new Dimension(100, 50), component.getPreferredSize());
+            component.setSize(100, 50);
+            component.doLayout();
+            AbstractButton a = (AbstractButton) component.getComponent(0);
+            AbstractButton shift = (AbstractButton) component.getComponent(1);
+            assertEquals(new Rectangle(50, 0, 50, 50), shift.getBounds());
+            assertEquals("A", a.getAccessibleContext().getAccessibleName());
+
+            a.dispatchEvent(new MouseEvent(a, MouseEvent.MOUSE_PRESSED, 0, 0, 5, 5, 1, false, MouseEvent.BUTTON1));
+            assertEquals(List.of("A true"), events);
+            assertEquals("pressed key", Color.RED.getRGB(), painted(component).getRGB(25, 25));
+            assertEquals("other key", Color.GREEN.getRGB(), painted(component).getRGB(75, 25));
+            a.dispatchEvent(new MouseEvent(a, MouseEvent.MOUSE_RELEASED, 0, 0, 5, 5, 1, false, MouseEvent.BUTTON1));
+            shift.doClick(0);
+            assertEquals(List.of("A true", "A false", "Shift true"), events);
+            assertEquals("locked key", Color.RED.getRGB(), painted(component).getRGB(75, 25));
+        });
+
+        keyboard.releaseKeys();
+        OnSwing.await("released key", () -> painted(component).getRGB(75, 25) == Color.GREEN.getRGB());
+        assertEquals("the program is not told about its own change", 3, events.size());
+    }
+
+    @Test
     public void testTilesFillPanelEquallyAndHiddenOnesTakeNoPlace() throws Exception {
         Panel tiles = window.tiles(3).gap(4);
         for (String text : List.of("a", "hidden", "a much longer text", "c", "d")) {
@@ -777,11 +858,40 @@ public class SwingViewsTest {
         return OnSwing.find(root, JTable.class).stream().filter(t -> t.getColumnCount() == 2).findFirst().orElseThrow();
     }
 
+    private static JComponent keyTarget(Container root) {
+        return OnSwing.find(root, JComponent.class).stream()
+                .filter(c -> c instanceof SwingDisplay.KeyTarget).findFirst().orElseThrow();
+    }
+
+    private static void drag(Component component, int x, int y, int dx, int dy) {
+        component.dispatchEvent(new MouseEvent(
+                component, MouseEvent.MOUSE_PRESSED, 0, InputEvent.BUTTON1_DOWN_MASK, x, y, 1, false, MouseEvent.BUTTON1
+        ));
+        if (dx != 0 || dy != 0) {
+            component.dispatchEvent(new MouseEvent(
+                    component, MouseEvent.MOUSE_DRAGGED, 0, InputEvent.BUTTON1_DOWN_MASK, x + dx, y + dy, 0, false
+            ));
+        }
+        component.dispatchEvent(new MouseEvent(
+                component, MouseEvent.MOUSE_RELEASED, 0, 0, x + dx, y + dy, 1, false, MouseEvent.BUTTON1
+        ));
+    }
+
+    private static BufferedImage painted(JComponent component) {
+        BufferedImage image = new BufferedImage(component.getWidth(), component.getHeight(), BufferedImage.TYPE_INT_RGB);
+        component.paint(image.getGraphics());
+        return image;
+    }
+
     private URL picture(String name, Color color) throws Exception {
-        BufferedImage image = new BufferedImage(8, 8, BufferedImage.TYPE_INT_RGB);
+        return picture(name, 8, 8, color);
+    }
+
+    private URL picture(String name, int width, int height, Color color) throws Exception {
+        BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
         Graphics graphics = image.getGraphics();
         graphics.setColor(color);
-        graphics.fillRect(0, 0, 8, 8);
+        graphics.fillRect(0, 0, width, height);
         graphics.dispose();
         File file = temporaryFolder.newFile(name);
         ImageIO.write(image, "png", file);

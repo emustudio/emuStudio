@@ -17,6 +17,7 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 import java.io.IOException;
+import java.io.RandomAccessFile;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
@@ -94,6 +95,23 @@ public class DeviceImplTest {
         values.put("image_1", Path.of("disk.img"));
         var error = assertThrows(PluginInitializationException.class, device::initialize);
         assertTrue(error.getMessage(), error.getMessage().contains("option_rom"));
+    }
+
+    @Test
+    public void computerStartsWithImageButWithoutOptionRom() throws Exception {
+        runMode = RunMode.GUI;
+        Path image = temporary.newFile("disk.img").toPath();
+        try (RandomAccessFile file = new RandomAccessFile(image.toFile(), "rw")) {
+            file.setLength((long) DiskGeometry.XEBEC_10.sectors * DiskDrive.SECTOR_BYTES);
+        }
+        values.put("image_0", image);
+        dialogs.showError(contains("option_rom"), anyString());
+        replay(dialogs);
+
+        device.initialize();
+        device.reset();
+
+        verify(dialogs);
     }
 
     @Test

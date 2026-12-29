@@ -58,7 +58,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
         ContextPool contexts = applicationApi.getContextPool();
         byte[] optionRom = loadOptionRom();
         if (settings.getPath(OPTION_ROM).isEmpty() && Arrays.stream(drives).anyMatch(DiskDrive::isImageConfigured)) {
-            throw new PluginInitializationException(OPTION_ROM + ": is required if there is a disk image");
+            fileFailed(new PluginInitializationException(OPTION_ROM + ": is required if there is a disk image"));
         }
         controller.attach(contexts.getOrThrow(DmaContext.class), contexts.getOrThrow(PicContext.class),
                 (MemoryContext<Byte>) contexts.getOrThrow(MemoryContext.class), irq, dmaChannel, optionRom);

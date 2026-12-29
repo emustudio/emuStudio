@@ -246,6 +246,12 @@ public class DeviceImplTest {
         expect(toggle.tooltip(anyString())).andReturn(toggle).anyTimes();
         expect(toggle.onChange(capture(halfDuplex))).andReturn(toggle).once();
         replay(toggle);
+        Capture<Consumer<Boolean>> noArtwork = newCapture();
+        Toggle artworkToggle = createNiceMock(Toggle.class);
+        expect(artworkToggle.on(true)).andReturn(artworkToggle).once();
+        expect(artworkToggle.tooltip(anyString())).andReturn(artworkToggle).anyTimes();
+        expect(artworkToggle.onChange(capture(noArtwork))).andReturn(artworkToggle).once();
+        replay(artworkToggle);
         Choice<DeviceImpl.Font> choice = createNiceMock(Choice.class);
         expect(choice.format(anyObject())).andReturn(choice).anyTimes();
         expect(choice.select(DeviceImpl.Font.MODERN)).andReturn(choice).once();
@@ -255,6 +261,7 @@ public class DeviceImplTest {
         expect(toolbar.grow()).andReturn(toolbar).anyTimes();
         expect(toolbar.button(eq("Clear screen"), capture(clear))).andReturn(button).once();
         expect(toolbar.toggle("Half duplex")).andReturn(toggle).once();
+        expect(toolbar.toggle("No artwork")).andReturn(artworkToggle).once();
         expect(toolbar.<DeviceImpl.Font>choice(eq("Font"), anyObject())).andReturn(choice).once();
         replay(toolbar);
         Panel row = createMock(Panel.class);
@@ -271,7 +278,16 @@ public class DeviceImplTest {
         GUI gui = createMock(GUI.class);
         expect(gui.window("LSI ADM-3A terminal")).andReturn(window).once();
         replay(gui);
-        PluginSettings settings = createSettings("-", "-", false);
+        PluginSettings settings = createNiceMock(PluginSettings.class);
+        expect(settings.getPath(anyString())).andReturn(Optional.of(Path.of("-"))).anyTimes();
+        expect(settings.getBoolean(DeviceImpl.HALF_DUPLEX)).andReturn(Optional.of(false)).anyTimes();
+        expect(settings.getBoolean(DeviceImpl.NO_ARTWORK)).andReturn(Optional.of(true)).anyTimes();
+        expect(settings.getString(DeviceImpl.FONT)).andReturn(Optional.of("modern")).anyTimes();
+        settings.set(DeviceImpl.NO_ARTWORK, false);
+        expectLastCall().once();
+        settings.set(DeviceImpl.NO_ARTWORK, true);
+        expectLastCall().once();
+        replay(settings);
         DeviceImpl device = new DeviceImpl(0L, createApi(RunMode.GUI, null, gui), settings);
         device.initialize();
         print("before");
@@ -280,7 +296,7 @@ public class DeviceImplTest {
         device.showGUI();
         print("\r\nafter");
 
-        verify(window, gui, toolbar, row, toggle, choice);
+        verify(window, gui, toolbar, row, toggle, artworkToggle, choice);
         assertEquals("before", screen.line(0));
         assertEquals("after", screen.line(1));
 
@@ -293,6 +309,14 @@ public class DeviceImplTest {
         assertTrue(screen.keyListener.keyChanged(new KeyEvent(Key.of('x'), 'x', true)));
         assertEquals("afterx", screen.line(1));
         assertEquals('x', (byte) port.getValue().read(0));
+
+        assertNull(screen.background);
+        noArtwork.getValue().accept(false);
+        assertNotNull(screen.background);
+        noArtwork.getValue().accept(true);
+        assertNull(screen.background);
+        assertEquals("afterx", screen.line(1));
+        verify(settings);
 
         clear.getValue().run();
         assertEquals("", screen.line(0));

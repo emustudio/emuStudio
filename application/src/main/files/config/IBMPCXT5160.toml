@@ -83,6 +83,7 @@ type = "DEVICE"
 
 [DEVICE.settings]
 display = "CGA"
+no_artwork = false
 
 [[DEVICE]]
 schemaPoint = "610,80"
@@ -158,6 +159,7 @@ type = "DEVICE"
 input_file = ""
 output_file = ""
 window_title = "COM1 terminal"
+enter_key = "CR"
 
 [[DEVICE]]
 schemaPoint = "865,630"
@@ -170,6 +172,7 @@ type = "DEVICE"
 input_file = ""
 output_file = ""
 window_title = "COM2 terminal"
+enter_key = "CR"
 
 [[connections]]
 bidirectional = false

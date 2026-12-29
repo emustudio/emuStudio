@@ -28,7 +28,7 @@ public class InputTest {
     private final AtomicInteger changes = new AtomicInteger();
 
     private Input keyboard() {
-        return new Input(null, false, changes::incrementAndGet);
+        return new Input(null, false, '\n', changes::incrementAndGet);
     }
 
     private static KeyEvent press(Key key, char character) {
@@ -36,7 +36,7 @@ public class InputTest {
     }
 
     private static int typed(Key key, char character) {
-        Input input = new Input(null, false, () -> {
+        Input input = new Input(null, false, '\n', () -> {
         });
         assertTrue(input.keyChanged(press(key, character)));
         return input.read() & 0xFF;
@@ -46,7 +46,7 @@ public class InputTest {
     public void testFileIsReadWholeAndThenEnds() throws IOException {
         Path file = folder.newFile().toPath();
         Files.writeString(file, "ab");
-        Input input = new Input(file, false, changes::incrementAndGet);
+        Input input = new Input(file, false, '\n', changes::incrementAndGet);
 
         input.reset();
 
@@ -62,7 +62,7 @@ public class InputTest {
     public void testResetReadsFileAgain() throws IOException {
         Path file = folder.newFile().toPath();
         Files.writeString(file, "ab");
-        Input input = new Input(file, false, changes::incrementAndGet);
+        Input input = new Input(file, false, '\n', changes::incrementAndGet);
         input.reset();
         input.read();
 
@@ -74,7 +74,7 @@ public class InputTest {
 
     @Test
     public void testMissingFileIsEndedInput() {
-        Input input = new Input(folder.getRoot().toPath().resolve("missing"), false, changes::incrementAndGet);
+        Input input = new Input(folder.getRoot().toPath().resolve("missing"), false, '\n', changes::incrementAndGet);
         try {
             input.reset();
         } catch (IOException expected) {
@@ -122,7 +122,7 @@ public class InputTest {
 
     @Test
     public void testConsoleIsReadUntilItEndsAndResetKeepsIt() throws IOException {
-        Input input = new Input(null, true, changes::incrementAndGet);
+        Input input = new Input(null, true, '\n', changes::incrementAndGet);
         input.readConsole(new ByteArrayInputStream("hi".getBytes(StandardCharsets.US_ASCII)));
 
         input.reset();

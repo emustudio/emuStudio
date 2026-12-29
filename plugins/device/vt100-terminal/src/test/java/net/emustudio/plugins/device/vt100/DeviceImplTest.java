@@ -86,6 +86,7 @@ public class DeviceImplTest {
         expect(settings.getInt(DeviceImpl.COLUMNS)).andReturn(Optional.of(columns)).anyTimes();
         expect(settings.getInt(DeviceImpl.ROWS)).andReturn(Optional.of(rows)).anyTimes();
         expect(settings.getString(DeviceImpl.WINDOW_TITLE)).andReturn(Optional.of("COM1")).anyTimes();
+        expect(settings.getString(DeviceImpl.ENTER_KEY)).andReturn(Optional.of(DeviceImpl.ENTER_CR)).anyTimes();
         replay(settings);
         return settings;
     }
@@ -261,6 +262,8 @@ public class DeviceImplTest {
         assertFalse(lamp.on);
         assertEquals(ReadState.READY, status());
         assertEquals('x', (byte) port.getValue().read(0));
+        assertTrue(screen.keyListener.keyChanged(new KeyEvent(Key.of(Key.Code.ENTER), KeyEvent.NO_CHARACTER, true)));
+        assertEquals('\r', (byte) port.getValue().read(0));
 
         clear.getValue().run();
         assertEquals("", screen.line(0));

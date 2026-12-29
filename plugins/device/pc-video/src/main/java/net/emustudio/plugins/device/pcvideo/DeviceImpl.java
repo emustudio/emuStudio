@@ -21,6 +21,7 @@ import java.nio.file.Path;
 public class DeviceImpl extends AbstractPlugin implements Device {
     private static final Logger LOGGER = LoggerFactory.getLogger(DeviceImpl.class);
     static final String DISPLAY = "display";
+    static final String NO_ARTWORK = "no_artwork";
     static final String OUTPUT_FILE = "output_file";
     private static final String CGA = "CGA";
     private static final String MDA = "MDA";
@@ -84,7 +85,10 @@ public class DeviceImpl extends AbstractPlugin implements Device {
             return;
         }
         if (window == null) {
-            window = new DisplayWindow(getDescriptor().getTitle() + " - " + adapter, applicationApi.getGUI(), video, keyboard);
+            boolean artwork = !settings.getBoolean(NO_ARTWORK).orElse(false);
+            window = new DisplayWindow(
+                    getDescriptor().getTitle() + " - " + adapter, applicationApi.getGUI(), video, keyboard, artwork
+            );
         }
         window.show();
     }

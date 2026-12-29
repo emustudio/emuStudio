@@ -18,6 +18,7 @@ public class ScreenStub implements TextScreen {
     int cursorColumn;
     int cursorRow;
     KeyListener keyListener;
+    URL background;
 
     public ScreenStub(int columns, int rows) {
         characters = new char[rows][columns];
@@ -81,6 +82,7 @@ public class ScreenStub implements TextScreen {
 
     @Override
     public TextScreen background(URL image, int x, int y, int width, int height) {
+        background = image;
         return this;
     }
 

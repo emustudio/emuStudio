@@ -99,6 +99,7 @@ input_file = "-"
 output_file = "-"
 half_duplex = false
 font = "original"
+no_artwork = false
 
 [[DEVICE]]
 schemaPoint = "280,400"

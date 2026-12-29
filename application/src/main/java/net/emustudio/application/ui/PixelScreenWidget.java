@@ -8,7 +8,11 @@ import net.emustudio.emulib.ui.PixelScreen;
 import net.jcip.annotations.GuardedBy;
 import net.jcip.annotations.ThreadSafe;
 
+import java.net.URL;
 import java.util.Objects;
+import java.util.function.Consumer;
+import java.util.function.IntConsumer;
+import java.util.function.UnaryOperator;
 
 /**
  * A screen of pixels. It keeps only the last picture.
@@ -25,6 +29,8 @@ public final class PixelScreenWidget extends AbstractWidget<PixelScreen> impleme
     private int[] pixels;
     @GuardedBy("this")
     private long frame;
+    @GuardedBy("this")
+    private PixelScreenLook look = PixelScreenLook.NONE;
 
     PixelScreenWidget(AbstractWidget<?> parent, int width, int height) {
         super(Objects.requireNonNull(parent));
@@ -54,6 +60,33 @@ public final class PixelScreenWidget extends AbstractWidget<PixelScreen> impleme
     }
 
     @Override
+    public PixelScreen background(URL image, int x, int y, int width, int height) {
+        ScreenBackground background = new ScreenBackground(image, x, y, width, height);
+        changeLook(old -> old.withBackground(background));
+        layoutChanged();
+        return this;
+    }
+
+    @Override
+    public PixelScreen knob(String name, int x, int y, int radius, IntConsumer onChange) {
+        return addKnob(name, x, y, radius, false, PixelScreenLook.Knob.MIDDLE, Objects.requireNonNull(onChange));
+    }
+
+    @Override
+    public PixelScreen knobSwitch(String name, int x, int y, int radius, Consumer<Boolean> onChange) {
+        Objects.requireNonNull(onChange);
+        return addKnob(name, x, y, radius, true, PixelScreenLook.Knob.ON,
+                value -> onChange.accept(value == PixelScreenLook.Knob.ON));
+    }
+
+    @Override
+    public PixelScreen lamp(int x, int y, int radius, boolean on) {
+        PixelScreenLook.Lamp lamp = new PixelScreenLook.Lamp(x, y, radius, on);
+        changeLook(old -> old.withLamp(lamp));
+        return this;
+    }
+
+    @Override
     public PixelScreen onKey(KeyListener listener) {
         this.onKey = listener;
         return this;
@@ -68,6 +101,13 @@ public final class PixelScreenWidget extends AbstractWidget<PixelScreen> impleme
     }
 
     /**
+     * @return the current look; the same object as before if it did not change
+     */
+    public synchronized PixelScreenLook getLook() {
+        return look;
+    }
+
+    /**
      * Copies the last picture, if it is newer than the one which the caller has.
      *
      * @param knownFrame number of the picture which the caller has; -1 for none
@@ -79,6 +119,21 @@ public final class PixelScreenWidget extends AbstractWidget<PixelScreen> impleme
             System.arraycopy(pixels, 0, target.pixels(width, height), 0, pixels.length);
         }
         return frame;
+    }
+
+    /**
+     * The user turned a knob or a switch. Called on the UI thread.
+     *
+     * @param index index of the knob in {@link PixelScreenLook#knobs}
+     * @param value new value; it is moved to the range 0 to 100
+     */
+    public void userTurn(int index, int value) {
+        int newValue = Math.max(PixelScreenLook.Knob.OFF, Math.min(PixelScreenLook.Knob.ON, value));
+        PixelScreenLook.Knob knob = getLook().knobs.get(index);
+        if (knob.value != newValue) {
+            changeLook(old -> old.withValue(index, newValue));
+            call(() -> knob.onChange.accept(newValue));
+        }
     }
 
     /**
@@ -120,6 +175,21 @@ public final class PixelScreenWidget extends AbstractWidget<PixelScreen> impleme
         if (listener != null) {
             Callbacks.run(getWindow(), listener::focusLost);
         }
+    }
+
+    private PixelScreen addKnob(String name, int x, int y, int radius, boolean isSwitch, int value, IntConsumer onChange) {
+        PixelScreenLook.Knob knob = new PixelScreenLook.Knob(
+                Objects.requireNonNull(name), x, y, radius, isSwitch, value, onChange
+        );
+        changeLook(old -> old.withKnob(knob));
+        return this;
+    }
+
+    private void changeLook(UnaryOperator<PixelScreenLook> change) {
+        synchronized (this) {
+            look = change.apply(look);
+        }
+        changed();
     }
 
     @GuardedBy("this")

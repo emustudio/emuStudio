@@ -300,6 +300,48 @@ public class ControlTest extends InstructionsTest {
         assertEquals("ESC 00h, AX", cpu.getDecoder().decode(CODE).getText());
     }
 
+    @Test
+    public void disassembledNumbersStartWithDigit() throws Exception {
+        assertDisassembled("MOV AL, [0ABCDh]", 0xa0, 0xcd, 0xab);
+        assertDisassembled("MOV AH, 0FFh", 0xb4, 0xff);
+        assertDisassembled("MOV BYTE PTR [BX+0ABCDh], 0Ah", 0xc6, 0x87, 0xcd, 0xab, 0x0a);
+        assertDisassembled("JMP 0F000h:0E05Bh", 0xea, 0x5b, 0xe0, 0x00, 0xf0);
+        assertDisassembled("MOV CH, 12h", 0xb5, 0x12);
+    }
+
+    @Test
+    public void disassembledMemoryHasSizeWhenNoRegisterDeterminesIt() throws Exception {
+        assertDisassembled("MOV BYTE PTR [BX], 12h", 0xc6, 0x07, 0x12);
+        assertDisassembled("ADD BYTE PTR [1234h], 5h", 0x80, 0x06, 0x34, 0x12, 0x05);
+        assertDisassembled("ADD WORD PTR [BX], 1234h", 0x81, 0x07, 0x34, 0x12);
+        assertDisassembled("ROL WORD PTR [BP-2h], 1", 0xd1, 0x46, 0xfe);
+        assertDisassembled("TEST BYTE PTR [SI], 1h", 0xf6, 0x04, 0x01);
+        assertDisassembled("NOT WORD PTR [SI]", 0xf7, 0x14);
+        assertDisassembled("DIV BYTE PTR [SI]", 0xf6, 0x34);
+        assertDisassembled("INC BYTE PTR [BX]", 0xfe, 0x07);
+        assertDisassembled("DEC WORD PTR [BX]", 0xff, 0x0f);
+        assertDisassembled("ES: MOV WORD PTR [DI], 720h", 0x26, 0xc7, 0x05, 0x20, 0x07);
+
+        assertDisassembled("INC CX", 0xff, 0xc1);
+        assertDisassembled("MOV [BX], AL", 0x88, 0x07);
+        assertDisassembled("CALL [BX]", 0xff, 0x17);
+        assertDisassembled("JMP FAR [BX]", 0xff, 0x2f);
+        assertDisassembled("PUSH [BX]", 0xff, 0x37);
+    }
+
+    @Test
+    public void disassembledSignExtendedImmediateHasSign() throws Exception {
+        assertDisassembled("ADD AX, 7Fh", 0x83, 0xc0, 0x7f);
+        assertDisassembled("ADD AX, -80h", 0x83, 0xc0, 0x80);
+        assertDisassembled("AND WORD PTR [BX-1h], -10h", 0x83, 0x67, 0xff, 0xf0);
+        assertDisassembled("CMP BYTE PTR [BX], 0FFh", 0x80, 0x3f, 0xff);
+    }
+
+    private void assertDisassembled(String expected, int... encoding) throws Exception {
+        memory.load(CODE, encoding);
+        assertEquals(expected, cpu.getDecoder().decode(CODE).getText());
+    }
+
     private void flagInstruction(int opcode, int input, int set, int clear) {
         accumulator(0, input, 0, set, clear, opcode);
     }

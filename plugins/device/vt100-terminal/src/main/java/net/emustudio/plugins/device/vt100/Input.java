@@ -29,6 +29,7 @@ public class Input {
     private final Queue<Byte> bytes = new ConcurrentLinkedQueue<>();
     private final Path file;
     private final boolean console;
+    private final char enter;
     private final Runnable onInput;
     private volatile boolean ended;
 
@@ -37,11 +38,13 @@ public class Input {
      *
      * @param file    file to read, or null
      * @param console whether the console is read, see {@link #readConsole(InputStream)}
+     * @param enter   character of the Enter key
      * @param onInput called after new bytes come or the input ends, on the thread which brings them
      */
-    public Input(Path file, boolean console, Runnable onInput) {
+    public Input(Path file, boolean console, char enter, Runnable onInput) {
         this.file = file;
         this.console = console;
+        this.enter = enter;
         this.onInput = onInput;
     }
 
@@ -169,12 +172,12 @@ public class Input {
         return (byte) value;
     }
 
-    private static int toByte(KeyEvent event) {
+    private int toByte(KeyEvent event) {
         Key key = event.getKey();
         switch (key.getCode()) {
             case ENTER:
             case NUMPAD_ENTER:
-                return '\n';
+                return enter;
             case BACKSPACE:
                 return '\b';
             case TAB:

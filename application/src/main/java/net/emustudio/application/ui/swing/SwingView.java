@@ -2,7 +2,10 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.ui.swing;
 
+import net.emustudio.application.ui.AbstractContainer;
 import net.emustudio.application.ui.AbstractWidget;
+import net.emustudio.application.ui.PixelScreenWidget;
+import net.emustudio.application.ui.TextScreenWidget;
 import net.emustudio.application.ui.View;
 import net.emustudio.emulib.ui.Style;
 import org.slf4j.Logger;
@@ -33,6 +36,7 @@ abstract class SwingView<W extends AbstractWidget<?>> implements View {
     private boolean shownEnabled = true;
     private Font baseFont;
     private Color baseColor;
+    private Dimension addedSize = new Dimension(); // how much the window grew when this was shown
 
     SwingView(W widget, FrameScheduler scheduler) {
         this.widget = widget;
@@ -209,13 +213,41 @@ abstract class SwingView<W extends AbstractWidget<?>> implements View {
 
         boolean visible = widget.isVisible();
         if (component().isVisible() != visible) {
-            component().setVisible(visible);
+            showComponent(visible);
             if (label() != null) {
                 label().setVisible(visible);
             }
         }
 
         applyStyle(widget.getStyle());
+    }
+
+    /**
+     * Shows or hides the component. If it is next to a growing screen, e.g. an on-screen keyboard, the window changes its
+     * size and the screen keeps its own.
+     */
+    private void showComponent(boolean visible) {
+        DockPane pane = DockPane.of(component());
+        SwingWindow window = (pane == null || !isNextToScreen()) ? null : pane.getHost();
+        if (window == null) {
+            component().setVisible(visible);
+            return;
+        }
+        int before = pane.getPreferredSize().height;
+        component().setVisible(visible);
+        if (visible) {
+            Dimension preferred = pane.getPreferredSize();
+            addedSize = window.addSize(Math.max(0, preferred.width - window.widthOf(pane)), preferred.height - before);
+        } else {
+            window.addSize(-addedSize.width, -addedSize.height);
+            addedSize = new Dimension();
+        }
+    }
+
+    private boolean isNextToScreen() {
+        return parentView != null && parentView.widget instanceof AbstractContainer
+                && ((AbstractContainer<?>) parentView.widget).getChildren().stream()
+                .anyMatch(w -> w != widget && w.isGrow() && (w instanceof PixelScreenWidget || w instanceof TextScreenWidget));
     }
 
     /**

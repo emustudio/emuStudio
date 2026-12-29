@@ -21,6 +21,7 @@ import net.jcip.annotations.ThreadSafe;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 /**
  * Intel 8088 and 8086 CPU.
@@ -41,6 +42,7 @@ public final class CpuImpl extends AbstractCPU {
     private static final String[] SEGMENTS = {"ES", "CS", "SS", "DS"};
     private static final int[] WORDS_ORDER = {0, 3, 1, 2, 4, 5, 6, 7}; // AX BX CX DX SP BP SI DI
     private static final int[] SEGMENTS_ORDER = {1, 3, 0, 2}; // CS DS ES SS
+    private static final Pattern NUMBER_WITHOUT_DIGIT = Pattern.compile("\\b(?=[A-F][0-9A-F]*h\\b)"); // not AH, BH, CH, DH
 
     private final Context8086Impl context = new Context8086Impl(this);
     private volatile EmulatorEngine engine;
@@ -80,7 +82,7 @@ public final class CpuImpl extends AbstractCPU {
         newEngine.dataMemory = memory;
         newEngine.reset();
         engine = newEngine;
-        decoder = limitLength(memory, new DecoderImpl(memory));
+        decoder = wrapDecoder(memory, new DecoderImpl(memory));
         registerSymbols(applicationApi.getDebugging(), newEngine, memory);
     }
 
@@ -93,7 +95,8 @@ public final class CpuImpl extends AbstractCPU {
     }
 
     // The generated decoder recurses once per prefix; the engine rejects instructions over 15 bytes.
-    private static Decoder limitLength(MemoryContext<Byte> memory, Decoder generated) {
+    // It also writes numbers like ABCDh, which assemblers take for labels, so they get a leading zero.
+    private static Decoder wrapDecoder(MemoryContext<Byte> memory, Decoder generated) {
         return address -> {
             try {
                 for (int prefixes = 0; Instruction.isPrefix(memory.peek(address + prefixes) & 0xFF); ) {
@@ -105,7 +108,8 @@ public final class CpuImpl extends AbstractCPU {
                 if (instruction.getLength() > Instruction.MAX_BYTES) {
                     throw new InvalidInstructionException("8086 instruction exceeds 15 bytes");
                 }
-                return instruction;
+                return new DecodedInstruction(instruction.getAddress(), instruction.getLength(),
+                        NUMBER_WITHOUT_DIGIT.matcher(instruction.getText()).replaceAll("0"), instruction.getOpcode());
             } catch (IndexOutOfBoundsException e) {
                 throw new InvalidInstructionException("8086 instruction exceeds the memory");
             }

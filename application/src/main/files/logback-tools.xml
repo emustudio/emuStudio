@@ -1,0 +1,16 @@
+<!-- SPDX-FileCopyrightText: 2006-2026 Peter Jakubčo | SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Logging of command-line tools in bin/. It does not write files, because the tools run in any directory. -->
+<configuration>
+    <statusListener class="ch.qos.logback.core.status.NopStatusListener" />
+
+    <appender name="STDERR" class="ch.qos.logback.core.ConsoleAppender">
+        <target>System.err</target>
+        <encoder>
+            <pattern>[%level] %msg%n</pattern>
+        </encoder>
+    </appender>
+
+    <root level="WARN">
+        <appender-ref ref="STDERR"/>
+    </root>
+</configuration>

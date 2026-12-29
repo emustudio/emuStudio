@@ -34,3 +34,8 @@ settings:
     type: string
     choices: [original, modern]
     default: original
+  - name: no_artwork
+    label: No artwork
+    description: The window shows only the text, without the picture of the terminal
+    type: boolean
+    default: false

@@ -23,12 +23,15 @@ import java.util.stream.Collectors;
 final class SwingWindow {
     private static final String CLOSE = "emustudio.close";
     private static final int TITLE_BUTTONS_WIDTH = 100;
+    private static final int SETTLING_MILLIS = 500;
 
     private final boolean modal;
     private final Window window;
     private final JRootPane rootPane;
     private final List<DockPane> panes = new ArrayList<>();
     private final Body body = new Body();
+    private final Timer settling = new Timer(SETTLING_MILLIS, e -> requestedSize = null);
+    private Dimension requestedSize; // size of the body from the last resizing; null if the window has settled
     private DockPane active;
     private boolean undocked;
     private boolean headers;
@@ -38,6 +41,7 @@ final class SwingWindow {
 
     SwingWindow(DockPane pane, Window owner) {
         this.modal = pane.getWidget().isModal();
+        settling.setRepeats(false);
         if (owner == null && !modal) {
             JFrame frame = new JFrame();
             frame.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
@@ -156,7 +160,7 @@ final class SwingWindow {
                 ? pane.getPreferredSize().width : Math.max(1, bounds.width - insets.left - insets.right);
         pane.updateHeader(headers, true);
         insert(pane, width);
-        resize(width + Body.GAP, Math.max(0, pane.getPreferredSize().height - body.getHeight()));
+        resize(width + Body.GAP, Math.max(0, pane.getPreferredSize().height - bodySize().height));
     }
 
     /**
@@ -165,7 +169,7 @@ final class SwingWindow {
     void remove(DockPane pane) {
         keepWidths();
         int index = panes.indexOf(pane);
-        int width = pane.getWidth();
+        int width = widthOf(pane);
         panes.remove(pane);
         if (panes.isEmpty()) {
             closed = true;
@@ -186,6 +190,35 @@ final class SwingWindow {
         if (!closing) {
             resize(-width - Body.GAP, 0);
         }
+    }
+
+    /**
+     * Changes the size of the open window, so the other content keeps its size.
+     *
+     * @param width  added width; negative to make the window narrower
+     * @param height added height; negative to make the window lower
+     * @return how much the size really changed; the window cannot be larger than the screen
+     */
+    Dimension addSize(int width, int height) {
+        Dimension before = bodySize();
+        resize(width, height);
+        Dimension after = bodySize();
+        return new Dimension(after.width - before.width, after.height - before.height);
+    }
+
+    /**
+     * Changes the size of the open window, so a pane has its preferred size. Other panes keep their widths, and they do not
+     * get lower.
+     *
+     * @param pane pane in this window
+     */
+    void fit(DockPane pane) {
+        keepWidths();
+        Dimension preferred = pane.getPreferredSize();
+        int width = preferred.width - widthOf(pane);
+        int height = preferred.height - bodySize().height;
+        body.setShare(pane, preferred.width);
+        resize(width, (panes.size() > 1) ? Math.max(0, height) : height);
     }
 
     private void insert(DockPane pane, int width) {
@@ -209,9 +242,10 @@ final class SwingWindow {
      */
     Rectangle getBounds(DockPane pane) {
         Rectangle bounds = window.getBounds();
+        Dimension borders = bordersSize();
+        bounds.width = widthOf(pane) + borders.width;
         bounds.x += pane.getX();
-        bounds.width -= body.getWidth() - pane.getWidth();
-        bounds.height -= headerHeight();
+        bounds.height = bodySize().height - headerHeight() + borders.height;
         return bounds;
     }
 
@@ -308,6 +342,7 @@ final class SwingWindow {
     }
 
     private void userClose() {
+        layOutToBodySize();
         closing = true; // the layout stays, so each pane remembers its own size
         headersAfterClosing = headers;
         try {
@@ -325,11 +360,44 @@ final class SwingWindow {
      * Remembers the current widths, so a new or removed pane does not change the others.
      */
     private void keepWidths() {
-        for (DockPane pane : panes) {
-            if (pane.getWidth() > 0) {
-                body.setShare(pane, pane.getWidth());
+        int[] widths = panes.stream().mapToInt(this::widthOf).toArray();
+        for (int i = 0; i < widths.length; i++) {
+            if (widths[i] > 0) {
+                body.setShare(panes.get(i), widths[i]);
             }
         }
+    }
+
+    /**
+     * Returns the size which the body has, or will have. For a while after the window changes its size, some window
+     * managers still report the old one, so another change must not start from it.
+     */
+    private Dimension bodySize() {
+        if (requestedSize != null) {
+            return requestedSize;
+        }
+        Dimension borders = bordersSize();
+        return new Dimension(window.getWidth() - borders.width, window.getHeight() - borders.height);
+    }
+
+    /**
+     * Returns the width which a pane has, or will have, see {@link #bodySize()}.
+     */
+    int widthOf(DockPane pane) {
+        layOutToBodySize();
+        return pane.getWidth();
+    }
+
+    private void layOutToBodySize() {
+        if (requestedSize != null && !closing) {
+            body.setSize(requestedSize);
+            body.doLayout();
+        }
+    }
+
+    private Dimension bordersSize() {
+        Insets insets = window.getInsets();
+        return new Dimension(insets.left + insets.right, insets.top + insets.bottom);
     }
 
     /**
@@ -349,7 +417,10 @@ final class SwingWindow {
         int right = screen.x + screen.width - insets.right;
         int bottom = screen.y + screen.height - insets.bottom;
 
+        Dimension borders = bordersSize();
+        Dimension size = bodySize();
         Rectangle bounds = window.getBounds();
+        bounds.setSize(size.width + borders.width, size.height + borders.height);
         if (width != 0) {
             int most = right - screen.x - insets.left;
             bounds.width = Math.min(bounds.width + width, Math.max(bounds.width, most));
@@ -364,6 +435,8 @@ final class SwingWindow {
                 bounds.y = Math.max(screen.y + insets.top, bottom - bounds.height);
             }
         }
+        requestedSize = new Dimension(bounds.width - borders.width, bounds.height - borders.height);
+        settling.restart();
         if (bounds.getLocation().equals(window.getLocation())) {
             window.setSize(bounds.getSize()); // with setBounds, some window managers move it by the height of its title bar
         } else {
@@ -478,6 +551,7 @@ final class SwingWindow {
                 return;
             }
             Rectangle screen = GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
+            requestedSize = null;
             window.setSize(
                     Math.max(window.getWidth(), Math.min(window.getWidth() + width, screen.width)),
                     Math.max(window.getHeight(), Math.min(window.getHeight() + height, screen.height))

@@ -155,6 +155,7 @@ IBM PC/XT, Space Invaders and Pentagon 128K need ROMs, which emuStudio does not 
 - 88-floppy: the CP/M format of a drive is selected from a list of known formats
 - 88-floppy: CP/M disk formats are in `config/88-floppy/cpm-formats.yaml`; fix sector skew of the DeRamp formats
 - 88-floppy: format `cpm2-simh` is for 254-track disks; the format for 77-track disks is now `cpm2-simh-77`
+- adm3A-terminal: "No artwork" shows only the text, without the picture of the terminal
 - 88-sio: can decode the control register of 88-2SIO, which CP/M needs for interrupts
 - 88-sio: the window has two tabs, for the status and for options, and names the connected device
 - simh-pseudo: attach, detach and reset PTP and PTR devices; set the CPU frequency; fix clock addresses
@@ -180,7 +181,7 @@ IBM PC/XT, Space Invaders and Pentagon 128K need ROMs, which emuStudio does not 
 - ibm-xt-board: new device, motherboard with the BIOS, keyboard and 8255A; it connects the CPU, memory and adapters.
   Its settings apply after a reset
 - pc-pic, pc-pit, pc-dma: new devices, interrupt controller 8259A, timer 8253 and DMA controller 8237A
-- pc-video: new device, CGA or MDA display adapter
+- pc-video: new device, CGA or MDA display adapter; "No artwork" shows a plain window without the IBM monitor
 - pc-floppy: new device, floppy disk controller with four drives
 - pc-disk: new device, fixed disk adapter with two drives; it needs its own ROM
 - pc-serial, pc-parallel: new devices, serial ports COM1 and COM2, and three printer ports
@@ -203,6 +204,7 @@ IBM PC/XT, Space Invaders and Pentagon 128K need ROMs, which emuStudio does not 
   the picture and sound to a video. Sound can be switched off in the toolbar
 - vt100-terminal: VT100 control sequences, including colors, text effects, tab stops and a scrolling region
 - vt100-terminal: characters can be input by their ASCII codes
+- vt100-terminal: the Enter key can send CR instead of LF, see the setting `enter_key`; DOS on IBM PC/XT needs it
 - abstract-tape: read a tape from a file and save it when the emulation stops
 - abstract-tape: windows of tapes dock next to each other and move together; the clip in the header docks or undocks a tape
 

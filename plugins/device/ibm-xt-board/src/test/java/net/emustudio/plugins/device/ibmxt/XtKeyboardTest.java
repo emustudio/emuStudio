@@ -390,7 +390,7 @@ public class XtKeyboardTest {
         }
         Files.write(script, new byte[]{(byte) 0x9c});
         IOException error = assertThrows(IOException.class, () -> XtKeyboard.readScript(script));
-        assertTrue(error.getMessage().contains("keys.txt must contain ASCII text"));
+        assertTrue(error.getMessage().contains("keys.txt - only ASCII text is allowed"));
     }
 
     private boolean press(Key.Code key) {
