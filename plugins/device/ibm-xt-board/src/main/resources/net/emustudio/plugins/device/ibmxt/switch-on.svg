@@ -1,0 +1,12 @@
+<!-- SPDX-FileCopyrightText: 2006-2026 Peter Jakubčo
+     SPDX-License-Identifier: GPL-3.0-or-later -->
+<svg xmlns="http://www.w3.org/2000/svg" width="26" height="46" viewBox="0 0 26 46">
+  <rect width="26" height="46" fill="#2C5A85"/>
+  <rect width="26" height="1" fill="#4A7BA8"/>
+  <rect y="45" width="26" height="1" fill="#1E4266"/>
+  <rect x="6" y="7" width="14" height="32" rx="1.5" fill="#132B42"/>
+  <rect x="7" y="8" width="12" height="14" rx="1" fill="#F2F0E8"/>
+  <rect x="9" y="12" width="8" height="1" fill="#A9A799"/>
+  <rect x="9" y="15" width="8" height="1" fill="#A9A799"/>
+  <rect x="9" y="18" width="8" height="1" fill="#A9A799"/>
+</svg>

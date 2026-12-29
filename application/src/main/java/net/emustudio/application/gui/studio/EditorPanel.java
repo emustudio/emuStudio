@@ -4,6 +4,7 @@ package net.emustudio.application.gui.studio;
 
 import com.formdev.flatlaf.util.UIScale;
 import net.emustudio.application.compilation.ProgramLoaders;
+import net.emustudio.application.gui.ArrowSplitPaneUI;
 import net.emustudio.application.gui.GuiAction;
 import net.emustudio.application.gui.GuiUtils;
 import net.emustudio.application.gui.editor.CompilerOutputPanel;
@@ -90,6 +91,7 @@ public class EditorPanel extends JPanel {
                 editor.getView(), SwingContent.component(compilerOutput.getPanel()));
         splitSource.setBorder(BorderFactory.createEmptyBorder(0, 10, 10, 10));
         splitSource.setOneTouchExpandable(true);
+        splitSource.setDividerSize(ArrowSplitPaneUI.DIVIDER_SIZE);
         splitSource.setResizeWeight(1);
         splitSource.setContinuousLayout(false); // painting of a large source file while dragging is slow
 

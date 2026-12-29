@@ -145,12 +145,10 @@ final class DisplayWindow {
     }
 
     private void refresh() {
-        if (video.isFlickering()) {
-            try {
-                video.awaitFrame(PAUSED_REFRESH_MILLIS);
-            } catch (InterruptedException e) {
-                return; // the window was closed
-            }
+        try {
+            video.awaitFrame(PAUSED_REFRESH_MILLIS);
+        } catch (InterruptedException e) {
+            return; // the window was closed
         }
         if (powered) {
             video.draw(pixels);

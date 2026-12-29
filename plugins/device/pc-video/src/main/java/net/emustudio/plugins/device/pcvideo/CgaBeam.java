@@ -7,33 +7,49 @@ import net.emustudio.emulib.plugin.memory.MemoryContext;
 import java.util.Arrays;
 
 /**
- * Draws the picture of the original CGA in the order and time in which the beam passes the screen. Changes of the memory
- * and registers are therefore visible only from the place of the beam.
+ * Draws the picture of the CGA in the order and time in which the beam of the monitor passes the screen. Changes of the
+ * memory and registers are therefore visible only from the place of the beam.
  * <p>
- * The position of the beam is counted in cells of 8 dots. A character of the 80-column text has one cell.
+ * The CRT controller only says when to draw characters and when the beam returns, so programs can create their own modes.
  */
 final class CgaBeam {
-    static final int LINES = 262;
-    static final int LINE_CELLS = 114;
-    static final int LINE_DOTS = LINE_CELLS * 8;
-    static final int FRAME_CELLS = LINES * LINE_CELLS;
+    static final int LINE_DOTS = 912;
 
-    private static final int VISIBLE_LINES = 200, VISIBLE_CELLS = 80;
-    private static final int SYNC_START = 224, SYNC_END = 240; // scanlines
-    private static final int WIDTH = VISIBLE_CELLS * 8;
+    private static final int WIDTH = 640, HEIGHT = 200;
+    private static final int LEFT = 192, TOP = 38; // dots and scanlines from the sync to the picture in modes of BIOS
+    // The monitor ignores a sync which comes too early, and the beam returns without it when it is late.
+    private static final int MIN_LINE_DOTS = LINE_DOTS * 3 / 4, MAX_LINE_DOTS = LINE_DOTS * 5 / 4;
+    private static final int MIN_LINES = 128, MAX_LINES = 400;
     private static final int CURSOR_BLINK = 8, TEXT_BLINK = 16; // frames
+    private static final int HOLD_FRAMES = 4;
     private static final int NO_SNOW = -1;
 
+    private final boolean flicker;
     private final int[][] glyphs;
+    private final Crtc crtc;
     private MemoryContext<Byte> memory;
-    private int[] drawn = new int[WIDTH * VISIBLE_LINES * 2];
-    private int[] finished = new int[WIDTH * VISIBLE_LINES * 2];
-    private int cell;
-    private int start; // the 6845 reads the display address only at the beginning of a frame
+    private int[] drawn = new int[WIDTH * HEIGHT * 2];
+    private int[] finished = new int[WIDTH * HEIGHT * 2];
+    private int mode, color;
+    private int[] palette = palette(0, 0);
+    private int x, y; // of the beam, from the last horizontal and vertical sync
+    private int passedDots; // of the current character
+    private int slotDots; // passed from the time when the CPU could use the memory
+    private int frames;
+    // BIOS turns the video off for about a frame when it scrolls. Without flicker, the last picture stays.
+    private int holdFrames;
     private int snow = NO_SNOW;
+    private CgaBeam still;
 
-    CgaBeam(int[][] glyphs) {
+    /**
+     * @param crtc    CRT controller
+     * @param glyphs  character ROM
+     * @param flicker true if the picture disappears always when the video is off
+     */
+    CgaBeam(Crtc crtc, int[][] glyphs, boolean flicker) {
+        this.crtc = crtc;
         this.glyphs = glyphs;
+        this.flicker = flicker;
     }
 
     void attach(MemoryContext<Byte> memory) {
@@ -41,22 +57,55 @@ final class CgaBeam {
     }
 
     void reset() {
-        cell = start = 0;
+        x = LEFT;
+        y = TOP;
+        passedDots = slotDots = frames = holdFrames = 0;
         snow = NO_SNOW;
+        mode = color = 0;
+        palette = palette(mode, color);
         Arrays.fill(drawn, 0);
+        Arrays.fill(finished, 0);
+    }
+
+    void setMode(int mode) {
+        if (isEnabled(mode)) {
+            holdFrames = 0;
+        } else if (isEnabled(this.mode)) {
+            holdFrames = HOLD_FRAMES;
+        }
+        this.mode = mode;
+        palette = palette(mode, color);
+    }
+
+    void setColor(int color) {
+        this.color = color;
+        palette = palette(mode, color);
+    }
+
+    private static boolean isEnabled(int mode) {
+        return (mode & PcVideo.VIDEO_ENABLED) != 0;
+    }
+
+    private static int[] palette(int mode, int color) {
+        int intensity = (color & 0x10) == 0 ? 0 : 8;
+        int[] colors = (mode & 4) != 0 ? new int[]{3, 4, 7} // Burst off: cyan, red, white.
+                : (color & 0x20) != 0 ? new int[]{3, 5, 7} : new int[]{2, 4, 6};
+        return new int[]{PcVideo.RGBI[color & 15], PcVideo.RGBI[colors[0] + intensity],
+                PcVideo.RGBI[colors[1] + intensity], PcVideo.RGBI[colors[2] + intensity]};
     }
 
     /**
-     * @return CGA status register when the beam is at the cell
+     * @return CGA status register
      */
-    static int status(int cell) {
-        int line = cell / LINE_CELLS;
-        boolean sync = line >= SYNC_START && line < SYNC_END;
-        return (sync ? 8 : 0) | (isVisible(cell) ? 0 : 1);
+    int status() {
+        return (crtc.isVsync() ? 8 : 0) | (crtc.isVisible() ? 0 : 1);
     }
 
-    private static boolean isVisible(int cell) {
-        return cell / LINE_CELLS < VISIBLE_LINES && cell % LINE_CELLS < VISIBLE_CELLS;
+    /**
+     * @return number of dots until the CPU can use the memory, which is once per 16 dots
+     */
+    int waitingDots() {
+        return -slotDots & 15;
     }
 
     /**
@@ -66,80 +115,144 @@ final class CgaBeam {
         snow = value & 0xff;
     }
 
-    void moveTo(int target, int mode, int color, int[] crtc, int frames) {
-        for (; cell < target; cell++) {
-            if (isVisible(cell)) drawCell(mode, color, crtc, frames);
-            snow = NO_SNOW;
+    /**
+     * @return true if a frame was finished
+     */
+    boolean advance(int dots) {
+        boolean frameFinished = false;
+        slotDots = (slotDots + dots) & 15;
+        passedDots += dots;
+        while (passedDots >= characterDots()) {
+            passedDots -= characterDots();
+            frameFinished |= drawCharacter();
         }
+        return frameFinished;
     }
 
-    void finishFrame(int[] crtc) {
+    private int characterDots() {
+        return (mode & 1) != 0 ? 8 : 16;
+    }
+
+    private boolean drawCharacter() {
+        int dots = characterDots();
+        if (y >= TOP && y < TOP + HEIGHT && x < LEFT + WIDTH && x + dots > LEFT) drawDots(dots);
+        snow = NO_SNOW;
+        x += dots;
+        crtc.step();
+        boolean returned = false;
+        if (crtc.isVsyncStart() && y >= MIN_LINES) returned = finishFrame();
+        if (x >= MAX_LINE_DOTS || crtc.isHsyncStart() && x >= MIN_LINE_DOTS) {
+            x = 0;
+            y++;
+            if (y >= MAX_LINES) returned = finishFrame();
+        }
+        return returned;
+    }
+
+    private boolean finishFrame() {
         int[] previous = finished;
         finished = drawn;
         drawn = previous;
-        cell = 0;
-        start = (crtc[12] << 8) | crtc[13];
+        Arrays.fill(drawn, 0);
+        y = 0;
+        frames++;
+        if (holdFrames > 0) holdFrames--;
+        return true;
+    }
+
+    private boolean isHeld() {
+        return !flicker && holdFrames > 0;
+    }
+
+    boolean showsText() {
+        return (mode & 2) == 0 && (isEnabled(mode) || holdFrames > 0);
     }
 
     void copyFinishedFrame(int[] pixels) {
         System.arraycopy(finished, 0, pixels, 0, finished.length);
     }
 
-    private void drawCell(int mode, int color, int[] crtc, int frames) {
-        int line = cell / LINE_CELLS;
-        int column = cell % LINE_CELLS;
-        int position = 2 * line * WIDTH + column * 8;
-        if ((mode & PcVideo.VIDEO_ENABLED) == 0) {
-            Arrays.fill(drawn, position, position + 8, 0);
+    /**
+     * Draws the current content of the memory with the current registers, when the beam does not move.
+     */
+    void drawStill(int[] pixels) {
+        if (isHeld()) {
+            copyFinishedFrame(pixels);
+            return;
+        }
+        if (still == null) still = new CgaBeam(new Crtc(), glyphs, true);
+        still.attach(memory);
+        still.reset();
+        still.crtc.restart(crtc);
+        still.setMode(mode);
+        still.setColor(color);
+        still.frames = frames - 1;
+        still.drawFrame(); // the beam finds the vertical sync, which can be anywhere
+        still.drawFrame();
+        still.copyFinishedFrame(pixels);
+    }
+
+    private void drawFrame() {
+        while (!drawCharacter()) {
+            // the frame is not finished
+        }
+    }
+
+    private void drawDots(int dots) {
+        int start = 2 * (y - TOP) * WIDTH;
+        int left = start + x - LEFT;
+        int from = Math.max(left, start);
+        int to = Math.min(left + dots, start + WIDTH);
+        if (isHeld()) {
+            System.arraycopy(finished, from, drawn, from, to - from);
+        } else if (!isEnabled(mode) || !crtc.isVisible()) {
+            boolean highResolution = (mode & 0x12) == 0x12;
+            Arrays.fill(drawn, from, to, highResolution ? 0 : palette[0]);
         } else if ((mode & 2) != 0) {
-            drawGraphics(position, line, column, mode, color);
+            drawGraphics(left, from, to);
         } else {
-            drawText(position, line, column, mode, crtc, frames);
+            drawText(left, from, to, dots);
         }
-        System.arraycopy(drawn, position, drawn, position + WIDTH, 8);
+        System.arraycopy(drawn, from, drawn, from + WIDTH, to - from);
     }
 
-    private void drawGraphics(int position, int line, int column, int mode, int color) {
-        int dots = peek(2 * start + (line & 1) * 8192 + (line >>> 1) * 80 + column);
-        if ((mode & 0x10) != 0) {
-            for (int x = 0; x < 8; x++) {
-                drawn[position + x] = ((dots >>> (7 - x)) & 1) != 0 ? PcVideo.RGBI[color & 15] : 0;
-            }
-        } else {
-            int[] palette = PcVideo.palette(mode, color);
-            for (int x = 0; x < 8; x++) {
-                drawn[position + x] = PcVideo.RGBI[palette[(dots >>> (6 - x / 2 * 2)) & 3]];
+    private void drawGraphics(int left, int from, int to) {
+        int address = (crtc.scanline() & 1) << 13 | (2 * crtc.address()) & 0x1fff;
+        int dots = peek(address) << 8 | peek(address + 1);
+        boolean highResolution = (mode & 0x10) != 0;
+        for (int i = from; i < to; i++) {
+            int dot = i - left;
+            if (highResolution) {
+                drawn[i] = ((dots >>> (15 - dot)) & 1) != 0 ? palette[0] : 0;
+            } else {
+                drawn[i] = palette[(dots >>> (14 - dot / 2 * 2)) & 3];
             }
         }
     }
 
-    private void drawText(int position, int line, int column, int mode, int[] crtc, int frames) {
-        boolean wide = (mode & 1) == 0;
-        int character = start + (wide ? (line >>> 3) * 40 + column / 2 : (line >>> 3) * 80 + column);
+    private void drawText(int left, int from, int to, int width) {
         int code, attribute;
-        if (snow == NO_SNOW || wide) { // the 40-column text leaves enough time for the CPU
-            code = peek(2 * character);
-            attribute = peek(2 * character + 1);
+        if (snow == NO_SNOW || width == 16) { // the 40-column text leaves enough time for the CPU
+            code = peek(2 * crtc.address());
+            attribute = peek(2 * crtc.address() + 1);
         } else {
             code = attribute = snow;
         }
         boolean blinking = (mode & 0x20) != 0;
         boolean hidden = blinking && (attribute & 0x80) != 0 && (frames & TEXT_BLINK) != 0;
-        int scanline = line & 7;
-        int dots = hidden ? 0 : glyphs[code][scanline];
-        if (isCursor(character, scanline, crtc) && (frames & CURSOR_BLINK) == 0) dots = 0xff;
+        int dots = hidden ? 0 : glyphs[code][crtc.scanline() & 7];
+        if (isCursor()) dots = 0xff;
         int foreground = PcVideo.RGBI[attribute & 15];
         int background = PcVideo.RGBI[(attribute >>> 4) & (blinking ? 7 : 15)];
-        for (int x = 0; x < 8; x++) {
-            int dot = wide ? (column & 1) * 4 + x / 2 : x;
-            drawn[position + x] = (dots & (1 << dot)) != 0 ? foreground : background;
+        for (int i = from; i < to; i++) {
+            drawn[i] = (dots & (1 << ((i - left) * 8 / width))) != 0 ? foreground : background;
         }
     }
 
-    private static boolean isCursor(int character, int scanline, int[] crtc) {
-        int cursor = (crtc[14] << 8) | crtc[15];
-        return (crtc[10] & 0x20) == 0 && ((character - cursor) & 0x1fff) == 0
-                && scanline >= (crtc[10] & 31) && scanline <= (crtc[11] & 31);
+    private boolean isCursor() {
+        return crtc.isCursorEnabled() && crtc.isCursorScanline(crtc.scanline()) && (frames & CURSOR_BLINK) == 0
+                && !(crtc.isCursorSlow() && (frames & 2 * CURSOR_BLINK) != 0)
+                && ((crtc.address() - crtc.cursorAddress()) & 0x3fff) == 0;
     }
 
     private int peek(int offset) {

@@ -144,6 +144,7 @@ public class LexerTest {
         assertTokenTypesIgnoreCase("VAR", PREP_VAR, EOF);
         assertTokenTypesIgnoreCase("INCLUDE", PREP_INCLUDE, EOF);
         assertTokenTypesIgnoreCase("IF", PREP_IF, EOF);
+        assertTokenTypesIgnoreCase("ELSE", PREP_ELSE, EOF);
         assertTokenTypesIgnoreCase("ENDIF", PREP_ENDIF, EOF);
         assertTokenTypesIgnoreCase("MACRO", PREP_MACRO, EOF);
         assertTokenTypesIgnoreCase("ENDM", PREP_ENDM, EOF);

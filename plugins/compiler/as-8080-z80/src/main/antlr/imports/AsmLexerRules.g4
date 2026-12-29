@@ -13,6 +13,7 @@ PREP_ENT: 'ent';
 PREP_EQU: 'equ';
 PREP_VAR: 'var' | '.'? 'defl';
 PREP_IF: 'if';
+PREP_ELSE: 'else';
 PREP_ENDIF: 'endif';
 PREP_INCLUDE: 'include' -> pushMode(INCLUDE);
 PREP_MACRO: 'macro';

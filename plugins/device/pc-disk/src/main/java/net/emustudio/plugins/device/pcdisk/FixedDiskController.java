@@ -285,6 +285,9 @@ final class FixedDiskController implements PcDiskContext, DmaContext.Completion 
         final int sense = error;
         final int resultBytes = result.size();
         final boolean pendingDma = FixedDiskController.this.pendingDma;
-        final boolean busy = (status & BUSY) != 0;
+
+        boolean isBusy(int driveIndex) {
+            return (status & BUSY) != 0 && selectedDrive == driveIndex;
+        }
     }
 }

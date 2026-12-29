@@ -119,7 +119,7 @@ emuStudio does not include ROMs of [Space Invaders](application/src/main/files/m
 - as-z80: refuse displacements outside -128 to 127, negative bit numbers, IX mixed with IY in one instruction, and
   `out (c), n` other than 0
 - as-z80: fix displacements with more operators, e.g. `(ix-2-1)`, and strings as 16-bit operands
-- as-8080, as-z80: `else` in a skipped `if` block is an error, as in an assembled one
+- as-8080, as-z80: `if` blocks can have an `else` part; `else` is now a reserved word
 - as-8080: syntax errors show what was expected
 - ramc-ram, raspc-rasp: errors, such as undefined labels, show their position in the source
 
@@ -194,10 +194,12 @@ emuStudio does not include ROMs of [Space Invaders](application/src/main/files/m
   Its settings apply after a reset
 - pc-pic, pc-pit, pc-dma: new devices, interrupt controller 8259A, timer 8253 and DMA controller 8237A
 - pc-video: new device, CGA or MDA display adapter; "No artwork" shows a plain window without the IBM monitor.
-  A picture of the IBM keyboard has working keys, and shows keys pressed on your keyboard. "CGA flicker" makes the
-  screen flicker when text scrolls, as on the original CGA
+  A picture of the IBM keyboard has working keys, and shows keys pressed on your keyboard. CGA programs can make
+  their own modes, like 160x100 in 16 colors, by changing registers of the 6845 controller. "CGA flicker and
+  snow" gives the CGA its original timing: the screen flickers when text scrolls, and programs can cause snow
 - pc-floppy: new device, floppy disk controller with four drives
 - pc-disk: new device, fixed disk adapter with two drives; it needs its own ROM
+- pc-floppy, pc-disk: the window has two tabs, for drives with their images and for registers of the controller
 - pc-serial, pc-parallel: new devices, serial ports COM1 and COM2, and three printer ports
 - pc-speaker: new device, PC speaker
 - i8087-coprocessor: new device, Intel 8087; it is disabled in the bundled configuration

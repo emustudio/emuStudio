@@ -12,6 +12,7 @@ import net.emustudio.application.debugging.view.WatchesView;
 import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.emulation.StepObservers;
 import net.emustudio.application.gui.AnnotationRefresh;
+import net.emustudio.application.gui.ArrowSplitPaneUI;
 import net.emustudio.application.gui.GuiUtils;
 import net.emustudio.application.gui.debugging.BreakpointsWindow;
 import net.emustudio.application.gui.debugging.StatusPanel;
@@ -276,6 +277,7 @@ public class EmulatorPanel extends JPanel {
         split.setBorder(null);
         split.setResizeWeight(weight);
         split.setOneTouchExpandable(true);
+        split.setDividerSize(ArrowSplitPaneUI.DIVIDER_SIZE);
         split.setFocusable(false);
         return split;
     }

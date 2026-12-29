@@ -141,8 +141,9 @@ public final class DeferredSource {
     }
 
     private static boolean closesBlock(String line, Deque<SourceStatement> blocks) {
-        Kind closer = Kind.identify(line).closes;
-        return closer != null && blocks.stream().anyMatch(statement -> statement.kind == closer);
+        Kind kind = Kind.identify(line);
+        Kind closed = kind == Kind.ELSE ? Kind.IF : kind.closes;
+        return closed != null && blocks.stream().anyMatch(statement -> statement.kind == closed);
     }
 
     private static boolean hasStringEnd(String[] lines, int start, char quote) {
@@ -204,7 +205,16 @@ public final class DeferredSource {
                 }
             }
         }
-        (blocks.isEmpty() ? result : blocks.peek().body).add(statement);
+        if (statement.kind == Kind.ELSE && blocks.stream().anyMatch(block -> block.kind == Kind.IF)) {
+            while (blocks.peek().kind != Kind.IF) {
+                blocks.pop(); // as above, a missing inner terminator is reported only if its header executes
+            }
+            if (blocks.peek().otherwise == null) {
+                blocks.peek().otherwise = statement;
+                return;
+            }
+        }
+        (blocks.isEmpty() ? result : blocks.peek().openBody()).add(statement);
         if (statement.kind.terminator != null) {
             blocks.push(statement);
         }
@@ -216,6 +226,7 @@ public final class DeferredSource {
         REPEAT("edup"),
         MACRO("endm"),
         END,
+        ELSE,
         ENDIF(IF),
         ENDREPEAT(REPEAT),
         ENDM(MACRO);
@@ -251,6 +262,8 @@ public final class DeferredSource {
                 case "rept":
                 case ".rept":
                     return REPEAT;
+                case "else":
+                    return ELSE;
                 case "endif":
                     return ENDIF;
                 case "edup":
@@ -276,6 +289,7 @@ public final class DeferredSource {
         private final List<SourceStatement> body = new ArrayList<>();
         private final String text;
         private final StringBuilder comment; // a block comment can continue on the next lines
+        private SourceStatement otherwise; // ELSE of an IF block; its body has the statements after it
         private SourceStatement closing;
         private Node parsed;
         private boolean invalid;
@@ -309,11 +323,14 @@ public final class DeferredSource {
         }
 
         /**
-         * Returns true if the statement begins with the word, in any case. A label can precede it.
+         * Returns the statements between ELSE and ENDIF; empty if the block has no ELSE.
          */
-        public boolean startsWith(String word) {
-            Matcher words = WORDS.matcher(removeLabel(source));
-            return words.find() && words.group(1).equalsIgnoreCase(word);
+        public List<SourceStatement> elseBody() {
+            return otherwise == null ? List.of() : otherwise.body;
+        }
+
+        private List<SourceStatement> openBody() {
+            return otherwise == null ? body : otherwise.body;
         }
 
         private void allowRegisterNamesOutsideInstructions(CommonTokenStream tokens) {
@@ -366,6 +383,19 @@ public final class DeferredSource {
             if (closing != null && !removeLabel(closing.source).strip().matches("(?i)\\.?(" +
                     (kind == Kind.REPEAT ? "edup|endr" : kind.terminator) + ")")) {
                 throw new CompileException("Unexpected text after block terminator", closing.position);
+            }
+            if (kind == Kind.ELSE) {
+                throw new CompileException("ELSE without IF", position);
+            }
+            if (otherwise != null) {
+                if (!otherwise.source.strip().equalsIgnoreCase("else")) {
+                    throw new CompileException("ELSE must be a separate statement without a label", otherwise.position);
+                }
+                for (SourceStatement next : otherwise.body) {
+                    if (next.kind == Kind.ELSE) {
+                        throw new CompileException("Duplicate ELSE", next.position);
+                    }
+                }
             }
             String input = kind.terminator == null ? source : source + "\n " + kind.terminator;
             SyntaxErrorListener listener = new SyntaxErrorListener(position.getFile(),
