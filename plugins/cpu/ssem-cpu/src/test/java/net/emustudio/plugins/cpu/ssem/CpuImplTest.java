@@ -5,6 +5,7 @@ package net.emustudio.plugins.cpu.ssem;
 import net.emustudio.emulib.application.debugging.Debugging;
 import net.emustudio.emulib.application.debugging.Symbol;
 import net.emustudio.emulib.plugin.cpu.CPU;
+import net.emustudio.emulib.plugin.cpu.StepObserver;
 import org.junit.Test;
 
 import java.util.ArrayList;
@@ -12,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 
 import static net.emustudio.plugins.cpu.ssem.CpuFixture.instruction;
+import static org.easymock.EasyMock.*;
 import static org.junit.Assert.*;
 
 public class CpuImplTest {
@@ -64,6 +66,26 @@ public class CpuImplTest {
         assertEquals(4 * 7, fixture.context.getInstructionLocation());
     }
 
+    @Test
+    public void testOnlyReadOfTheOperandIsReported() {
+        fixture.setLines(0, instruction(LDN, 29));
+        fixture.setLine(29, 5);
+        StepObserver observer = createStrictMock(StepObserver.class);
+        observer.beforeStep(4);
+        observer.read(4 * 29, (byte) 0xA0); // the lowest bit is on the left
+        observer.read(4 * 29 + 1, (byte) 0);
+        observer.read(4 * 29 + 2, (byte) 0);
+        observer.read(4 * 29 + 3, (byte) 0);
+        observer.afterStep(eq(8), anyLong(), eq(CPU.RunState.STATE_RUNNING));
+        replay(observer);
+
+        cpu.reset(4);
+        cpu.setStepObserver(observer);
+        cpu.step();
+
+        verify(observer);
+    }
+
     @Test(timeout = 5000)
     public void testEndlessLoopStopsTheCpuAtTheJump() {
         // Each line is "JMP 0", and line 0 contains 0, so the second instruction jumps to itself
@@ -100,7 +122,7 @@ public class CpuImplTest {
         cpu.reset(4);
         cpu.step();
 
-        assertEquals(0x80000001L, symbols.get("acc").getNumber());
+        assertEquals(-0x7FFFFFFF, symbols.get("acc").getNumber());
         assertEquals(1, symbols.get("ci").getNumber());
         assertEquals(instruction(LDN, 3), symbols.get("pi").getNumber());
         assertEquals(0x7FFFFFFFL, symbols.get("line").getNumber(new Arguments(3)));

@@ -6,11 +6,13 @@ import com.electronwill.nightconfig.core.Config;
 import net.emustudio.application.annotations.AnnotationStore;
 import net.emustudio.application.cmdline.Utils;
 import net.emustudio.application.compilation.ProgramLoaders;
+import net.emustudio.application.debugging.DebuggerState;
 import net.emustudio.application.debugging.DebuggingImpl;
 import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.ui.ExtendedDialogs;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
+import net.emustudio.application.settings.ConfigFiles;
 import net.emustudio.application.ui.AbstractContainer;
 import net.emustudio.application.ui.AbstractWidget;
 import net.emustudio.application.ui.ButtonWidget;
@@ -205,7 +207,9 @@ public class MainScreenTest {
 
     private void build(Optional<Path> inputFile) {
         screen = new MainScreen(
-                computer, controller, annotations, debugging, programLoaders, appSettings, dialogs, inputFile
+                computer, controller, annotations, debugging,
+                DebuggerState.open(ConfigFiles.getDebuggerStatePath(config), annotations, 0, true),
+                programLoaders, appSettings, dialogs, inputFile
         );
         window = (WindowWidget) windows.window("emuStudio");
         screen.build(window);

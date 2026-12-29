@@ -17,6 +17,7 @@ import org.slf4j.LoggerFactory;
 import java.awt.*;
 import java.util.List;
 import java.util.*;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -260,8 +261,7 @@ public class Schema {
     public Element getElementByBorderPoint(Point borderPoint) {
         List<Element> allElements = getAllElements();
         for (Element element : allElements) {
-            if (element.crossesBottomBorder(borderPoint) || (element.crossesLeftBorder(borderPoint))
-                    || element.crossesRightBorder(borderPoint) || element.crossesTopBorder(borderPoint)) {
+            if (element.borderAt(borderPoint).isPresent()) {
                 return element;
             }
         }
@@ -359,10 +359,23 @@ public class Schema {
     private void moveElements(List<Element> moved, Function<Element, P> target, int diffX, int diffY) {
         boolean horizontal = Math.abs(diffX) >= Math.abs(diffY);
         int direction = (horizontal ? diffX : diffY) < 0 ? -1 : 1;
+        change(moved, element -> element.move(target.apply(element)), horizontal, direction);
+    }
+
+    /**
+     * Moves a border of an element. Elements in its way are pushed aside.
+     */
+    void resizeElement(Element element, Element.Border border, Point newLocation) {
+        change(
+                List.of(element), e -> e.resize(border, newLocation), border.isHorizontal(), border.getDirection()
+        );
+    }
+
+    private void change(List<Element> moved, Consumer<Element> change, boolean horizontal, int direction) {
         List<SweptArea> sweptAreas = new ArrayList<>();
         for (Element element : moved) {
             Rectangle start = pushBounds(element, horizontal, direction);
-            element.move(target.apply(element));
+            change.accept(element);
             Rectangle end = pushBounds(element, horizontal, direction);
             if (!start.equals(end)) {
                 sweptAreas.add(new SweptArea(start, end));
@@ -501,7 +514,7 @@ public class Schema {
     }
 
     private void load(PluginDescriptor.Type type, PluginConfig plugin, Map<String, Element> elementsById) {
-        Element element = new Element(searchGridPoint(P.of(plugin.getSchemaPoint())), type, plugin);
+        Element element = new Element(P.of(plugin.getSchemaPoint()), type, plugin);
         elementsById.put(plugin.getPluginId(), element);
         addElement(element);
     }

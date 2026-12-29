@@ -32,6 +32,10 @@ class DrawingModel {
      */
     public Element tmpElem1;
     /**
+     * Border of {@link #tmpElem1} which the user drags in the "resizing" mode.
+     */
+    public Element.Border resizedBorder;
+    /**
      * Used when drawing lines. It represents last element that the line is connected to.
      */
     public Element tmpElem2;
@@ -68,6 +72,7 @@ class DrawingModel {
     public void clear() {
         tmpElem1 = null;
         tmpElem2 = null;
+        resizedBorder = null;
         tmpPoints.clear();
         selectionStart = null;
         selectionEnd = null;

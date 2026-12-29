@@ -28,6 +28,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
     public static final String INPUT_FILE = "input_file";
     public static final String AUTOMATION_EVENTS = "automation_events";
     public static final String TAPE_DIRECTORY = "tape_directory";
+    public static final String RECENT_DIRECTORIES = "recent_directories";
 
     private volatile ZxSpectrumBus bus;
     private volatile TapePlayer player;

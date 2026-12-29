@@ -26,15 +26,17 @@ import org.slf4j.LoggerFactory;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 /**
- * Byte memory of 64 kB or 1 MB, with banks and ROM.
+ * Byte memory of any size up to 16 MB, with banks and ROM.
  */
 public class MemoryImpl extends AbstractPlugin implements Memory {
     private static final Logger LOGGER = LoggerFactory.getLogger(MemoryImpl.class);
 
-    public static final String SETTING_SIZE = "size_kb";
+    public static final String SETTING_SIZE = "size";
     public static final String SETTING_BANKS = "banks";
     public static final String SETTING_COMMON_BOUNDARY = "common_boundary";
     public static final String SETTING_IMAGES = "images";
@@ -50,7 +52,7 @@ public class MemoryImpl extends AbstractPlugin implements Memory {
     public MemoryImpl(long pluginId, ApplicationApi applicationApi, PluginSettings settings) {
         super(pluginId, applicationApi, settings);
         this.context = new MemoryContextImpl(
-                settings.getInt(SETTING_SIZE).orElse(MemoryContextImpl.DEFAULT_SIZE / 1024) * 1024,
+                settings.getString(SETTING_SIZE).map(MemoryImpl::parseSize).orElse(MemoryContextImpl.DEFAULT_SIZE),
                 settings.getInt(SETTING_BANKS).orElse(1),
                 settings.getInt(SETTING_COMMON_BOUNDARY).orElse(0)
         );
@@ -99,7 +101,8 @@ public class MemoryImpl extends AbstractPlugin implements Memory {
     @Override
     public void showGUI() {
         if (window == null) {
-            window = new MemoryWindow(getDescriptor().getTitle(), applicationApi, context, image, findCpu());
+            window = new MemoryWindow(getDescriptor().getTitle(), applicationApi, context, image, findCpu(),
+                    this::saveRomRanges);
         }
         window.show();
     }
@@ -148,6 +151,40 @@ public class MemoryImpl extends AbstractPlugin implements Memory {
     // A relative path starts in directory "media" of the emuStudio installation
     private static Path inMedia(Path path) {
         return Path.of(System.getProperty("emustudio.home", ""), "media").resolve(path);
+    }
+
+    /**
+     * Parses the size of the memory.
+     *
+     * @param text number of bytes in any format of {@link Numbers}; {@code K} or {@code M} after it means kB or MB
+     * @return number of bytes
+     * @throws IllegalArgumentException if the text is not a size from 1 byte to 16 MB
+     */
+    static int parseSize(String text) {
+        String number = text.trim().toUpperCase(Locale.ROOT);
+        long unit = number.endsWith("K") ? 1024 : number.endsWith("M") ? 1024 * 1024 : 1;
+        if (unit > 1) {
+            number = number.substring(0, number.length() - 1).trim();
+        }
+        try {
+            long count = Numbers.parseLong(number);
+            if (count >= 1 && count <= MemoryContextImpl.MAX_SIZE / unit) {
+                return (int) (count * unit);
+            }
+        } catch (NumberFormatException ignored) {
+            // the message below explains it better
+        }
+        throw new IllegalArgumentException("Setting " + SETTING_SIZE + " must be from 1 byte to 16M, e.g. 48K, 1M or "
+                + "65536, but it is '" + text + "'");
+    }
+
+    /**
+     * Saves the current ROM ranges to the settings, so the memory has them when the computer is opened again.
+     */
+    void saveRomRanges() {
+        List<AddressRange> ranges = context.getReadOnlyRanges();
+        settings.set(SETTING_ROM_STARTS, ranges.stream().map(range -> (long) range.getFrom()).collect(Collectors.toList()));
+        settings.set(SETTING_ROM_ENDS, ranges.stream().map(range -> (long) range.getTo()).collect(Collectors.toList()));
     }
 
     private List<AddressRange> readRomRanges() {

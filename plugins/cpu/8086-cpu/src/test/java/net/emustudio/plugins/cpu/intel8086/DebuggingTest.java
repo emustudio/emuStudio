@@ -24,6 +24,11 @@ public class DebuggingTest {
         }
 
         @Override
+        public void read(int address, Object value) {
+            events.add("read " + Integer.toHexString(address) + " " + value);
+        }
+
+        @Override
         public void input(String source, int address, Object value) {
             events.add("in " + source + " " + Integer.toHexString(address) + " " + value);
         }
@@ -72,6 +77,18 @@ public class DebuggingTest {
     }
 
     @Test
+    public void onlyReadsOfDataAreReported() throws Exception {
+        memory.load(0x200, 0x05, 0x06);
+        CpuFixture fixture = start(null, 0xa1, 0x00, 0x02, 0x40); // MOV AX,[200h]; INC AX
+
+        fixture.cpu.setStepObserver(observer);
+        fixture.cpu.step();
+        fixture.cpu.step();
+
+        assertEquals(List.of("before 100", "read 200 5", "read 201 6", "after 103", "before 103", "after 104"), events);
+    }
+
+    @Test
     public void interruptIsReportedInsteadOfAnInstruction() throws Exception {
         memory.load(0x20 * 4, 0x00, 0x03, 0x00, 0x00); // vector 20h: 0000:0300
         CpuFixture fixture = start(null, 0x90);
@@ -82,7 +99,8 @@ public class DebuggingTest {
         fixture.cpu.setStepObserver(observer);
         fixture.cpu.step();
 
-        assertEquals(List.of("before 100", "INT 32", "after 300"), events);
+        assertEquals(List.of("before 100", "read 80 0", "read 81 3", "read 82 0", "read 83 0", "INT 32", "after 300"),
+                events);
         assertThrows(IllegalArgumentException.class, () -> fixture.context.signalInterrupt(256));
     }
 

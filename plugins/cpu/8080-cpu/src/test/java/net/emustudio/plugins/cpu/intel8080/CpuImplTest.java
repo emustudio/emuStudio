@@ -182,6 +182,22 @@ public class CpuImplTest {
     }
 
     @Test
+    public void testOnlyReadsOfDataAreRecorded() {
+        // LXI H,1000h; MOV A,M; INR M; LHLD 1000h; MOV A,A
+        fixture.setProgram(0, 0x21, 0x00, 0x10, 0x7E, 0x34, 0x2A, 0x00, 0x10, 0x7F);
+        fixture.setProgram(0x1000, 5, 6);
+        cpu.reset(0);
+        RecordingObserver observer = new RecordingObserver();
+        cpu.setStepObserver(observer);
+
+        for (int i = 0; i < 5; i++) {
+            cpu.step();
+        }
+
+        assertEquals(List.of("read 4096 5", "read 4096 5", "read 4096 6", "read 4097 6"), observer.events);
+    }
+
+    @Test
     public void testAcceptedInterruptIsRecorded() {
         fixture.setProgram(0, LXI_SP, STACK & 0xFF, STACK >>> 8, EI, NOP, NOP);
         cpu.reset(0);
@@ -335,6 +351,11 @@ public class CpuImplTest {
 
         @Override
         public void beforeStep(int address) {
+        }
+
+        @Override
+        public void read(int address, Object value) {
+            events.add("read " + address + " " + value);
         }
 
         @Override

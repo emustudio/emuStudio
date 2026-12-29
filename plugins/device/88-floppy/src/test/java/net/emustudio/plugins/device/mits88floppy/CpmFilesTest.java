@@ -15,6 +15,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import static org.junit.Assert.*;
 
@@ -42,17 +44,18 @@ public class CpmFilesTest {
 
         for (CpmFormat format : CpmFormatCatalog.load(CATALOG).getFormats()) {
             CpmFiles files = mountNewDisk(format);
-            files.upload(source);
+            files.upload(List.of(source));
 
             CpmFiles.Entry entry = new CpmFiles.Entry(0, "DATA.BIN");
             assertEquals(format.id, List.of(entry), files.list());
 
-            Path copy = path(format.id + ".copy");
-            files.download(entry, copy);
-            assertArrayEquals(format.id, content, Arrays.copyOf(Files.readAllBytes(copy), content.length));
-            assertThrows(format.id, IOException.class, () -> files.download(entry, copy));
+            Path host = folder.newFolder().toPath();
+            assertEquals(format.id, Map.of(), files.download(List.of(entry), host));
+            byte[] copy = Files.readAllBytes(host.resolve("DATA.BIN"));
+            assertArrayEquals(format.id, content, Arrays.copyOf(copy, content.length));
+            assertEquals(format.id, Set.of(entry), files.download(List.of(entry), host).keySet());
 
-            files.delete(entry);
+            files.delete(List.of(entry));
             assertEquals(format.id, List.of(), files.list());
             drive.umount();
         }
@@ -62,14 +65,14 @@ public class CpmFilesTest {
     public void testWriteProtectedDriveIsOnlyRead() throws Exception {
         CpmFiles files = mountNewDisk(CpmFormatCatalog.load(CATALOG).find("cpm2-simh").orElseThrow());
         Path file = Files.writeString(path("a.txt"), "x");
-        files.upload(file);
+        files.upload(List.of(file));
         List<CpmFiles.Entry> entries = files.list();
 
         drive.setWriteProtected(true);
 
         assertEquals(entries, files.list());
-        assertThrows(IOException.class, () -> files.delete(entries.get(0)));
-        assertThrows(IOException.class, () -> files.upload(Files.writeString(path("b.txt"), "x")));
+        assertThrows(IOException.class, () -> files.delete(entries));
+        assertThrows(IOException.class, () -> files.upload(List.of(Files.writeString(path("b.txt"), "x"))));
         assertEquals(entries, files.list());
     }
 

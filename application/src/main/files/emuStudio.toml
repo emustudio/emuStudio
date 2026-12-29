@@ -2,3 +2,5 @@ useSchemaGrid = true
 # schemaGridGap = 20
 # LIGHT or DARK
 theme = "LIGHT"
+# Keep breakpoints, watches and annotations of each computer
+saveDebuggerState = true

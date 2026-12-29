@@ -97,6 +97,34 @@ public class FrontPanelBusTest {
     }
 
     @Test
+    public void testAcceptedInterruptIsOnTheBus() {
+        fixture.setProgram(0, 0xFB, 0x00); // EI; NOP
+        engine.SP = 0x200;
+        cpu.step();
+        cpu.step();
+        fixture.context.signalInterrupt(new byte[]{(byte) 0xD7}); // RST 2
+        cpu.step();
+
+        assertEquals(0x10, cpu.getInstructionLocation());
+        assertBus(2, 0xD7, INT, M1);
+        assertBus(2, 0xD7, INT, M1);
+    }
+
+    @Test
+    public void testAcceptedInterruptIsSeenOnceAfterNextInstructions() {
+        fixture.setProgram(0, 0xFB, 0x00); // EI; NOP
+        engine.SP = 0x200;
+        cpu.step();
+        cpu.step();
+        fixture.context.signalInterrupt(new byte[]{(byte) 0xD7}); // RST 2
+        cpu.step();
+        cpu.step();
+
+        assertBus(0x10, 0, MEMR, M1, INT);
+        assertBus(0x10, 0, MEMR, M1);
+    }
+
+    @Test
     public void testProtectedMemoryIgnoresWritesOfThePanelAndTheProgram() {
         fixture.setProgram(0, 0x32, 0x34, 0x12); // STA 1234h
         engine.regs[EmulatorEngine.REG_A] = 0x5A;

@@ -40,7 +40,8 @@ final class Recorder implements StepObserver, MemoryListener, CPUListener {
     private volatile Thread stepThread;
 
     // Only the emulation thread uses these
-    private final List<Step.Write> writes = new ArrayList<>();
+    private final List<Step.Access> reads = new ArrayList<>();
+    private final List<Step.Access> writes = new ArrayList<>();
     private final List<Step.Transfer> inputs = new ArrayList<>();
     private final List<Step.Transfer> outputs = new ArrayList<>();
     private final boolean[] failedRegisters;
@@ -113,6 +114,7 @@ final class Recorder implements StepObserver, MemoryListener, CPUListener {
             this.address = address;
             instruction = decode(address);
             interrupt = null;
+            reads.clear();
             writes.clear();
             inputs.clear();
             outputs.clear();
@@ -136,6 +138,13 @@ final class Recorder implements StepObserver, MemoryListener, CPUListener {
             inStep = true;
         } catch (RuntimeException e) {
             fail(e);
+        }
+    }
+
+    @Override
+    public void read(int address, Object value) {
+        if (inStep) {
+            reads.add(Step.Access.cell(address, Value.of(value)));
         }
     }
 
@@ -168,10 +177,10 @@ final class Recorder implements StepObserver, MemoryListener, CPUListener {
         try {
             if (to - from < MAX_CELLS) {
                 for (int i = from; i <= to; i++) {
-                    writes.add(Step.Write.cell(i, Value.of(memory.peek(i))));
+                    writes.add(Step.Access.cell(i, Value.of(memory.peek(i))));
                 }
             } else {
-                writes.add(Step.Write.range(from, to));
+                writes.add(Step.Access.range(from, to));
             }
         } catch (RuntimeException e) {
             fail(e);
@@ -193,7 +202,7 @@ final class Recorder implements StepObserver, MemoryListener, CPUListener {
             Step.RegisterChanges changes = Step.RegisterChanges.between(state, now);
             state = now;
             Step step = new Step(nextIndex, address, instruction, interrupt, nextAddress, cycles, runState,
-                    discontinuous, gap, changes, writes, inputs, outputs);
+                    discontinuous, gap, changes, reads, writes, inputs, outputs);
             lastNextAddress = nextAddress & 0xFFFFFFFFL;
             if (recording.add(step, start)) {
                 nextIndex++;

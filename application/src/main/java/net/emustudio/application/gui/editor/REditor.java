@@ -11,6 +11,7 @@ import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.ui.Dialogs;
 import org.fife.io.UnicodeWriter;
 import org.fife.ui.rsyntaxtextarea.*;
+import org.fife.ui.rtextarea.RTextArea;
 import org.fife.ui.rtextarea.RTextScrollPane;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -35,13 +36,13 @@ import java.util.List;
 import java.util.*;
 import java.util.function.Consumer;
 
-import static java.awt.event.InputEvent.CTRL_DOWN_MASK;
 import static java.awt.event.InputEvent.SHIFT_DOWN_MASK;
 
 public class REditor implements Editor {
     private final static Logger LOGGER = LoggerFactory.getLogger(REditor.class);
 
     private static final String COMPILER_STYLE = "text/emustudio";
+    private static final int SHORTCUT = RTextArea.getDefaultModifier(); // Cmd on macOS, Ctrl elsewhere
     private static final Font FONT_CODE = loadFontResource(
             "/net/emustudio/application/gui/FiraCode-Regular.ttf", 13);
 
@@ -72,7 +73,7 @@ public class REditor implements Editor {
         @Override
         protected void processMouseWheelEvent(MouseWheelEvent event) {
             int rotation = event.getWheelRotation();
-            if (rotation != 0 && (event.getModifiersEx() & CTRL_DOWN_MASK) != 0) {
+            if (rotation != 0 && (event.getModifiersEx() & SHORTCUT) != 0) {
                 changeFontSize(rotation > 0 ? -1 : 1);
                 event.consume();
             } else {
@@ -116,13 +117,13 @@ public class REditor implements Editor {
         textPane.setClearWhitespaceLinesEnabled(false);
 
         bindZoom("zoomIn", 1,
-                KeyStroke.getKeyStroke(KeyEvent.VK_PLUS, CTRL_DOWN_MASK),
-                KeyStroke.getKeyStroke(KeyEvent.VK_EQUALS, CTRL_DOWN_MASK),
-                KeyStroke.getKeyStroke(KeyEvent.VK_EQUALS, CTRL_DOWN_MASK | SHIFT_DOWN_MASK),
-                KeyStroke.getKeyStroke(KeyEvent.VK_ADD, CTRL_DOWN_MASK));
+                KeyStroke.getKeyStroke(KeyEvent.VK_PLUS, SHORTCUT),
+                KeyStroke.getKeyStroke(KeyEvent.VK_EQUALS, SHORTCUT),
+                KeyStroke.getKeyStroke(KeyEvent.VK_EQUALS, SHORTCUT | SHIFT_DOWN_MASK),
+                KeyStroke.getKeyStroke(KeyEvent.VK_ADD, SHORTCUT));
         bindZoom("zoomOut", -1,
-                KeyStroke.getKeyStroke(KeyEvent.VK_MINUS, CTRL_DOWN_MASK),
-                KeyStroke.getKeyStroke(KeyEvent.VK_SUBTRACT, CTRL_DOWN_MASK));
+                KeyStroke.getKeyStroke(KeyEvent.VK_MINUS, SHORTCUT),
+                KeyStroke.getKeyStroke(KeyEvent.VK_SUBTRACT, SHORTCUT));
 
         setupIncludeLinks();
 

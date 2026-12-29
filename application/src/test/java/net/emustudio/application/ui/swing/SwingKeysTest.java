@@ -45,6 +45,12 @@ public class SwingKeysTest {
     }
 
     @Test
+    public void testRightShiftIsDistinguished() {
+        assertTrue(translate(KEY_PRESSED, InputEvent.SHIFT_DOWN_MASK, VK_SHIFT, CHAR_UNDEFINED, KEY_LOCATION_RIGHT).isRight());
+        assertFalse(translate(KEY_PRESSED, InputEvent.SHIFT_DOWN_MASK, VK_SHIFT, CHAR_UNDEFINED, KEY_LOCATION_LEFT).isRight());
+    }
+
+    @Test
     public void testTypedKeysAreNotReported() {
         java.awt.event.KeyEvent typed = new java.awt.event.KeyEvent(
                 source, KEY_TYPED, 0, 0, VK_UNDEFINED, 'a', KEY_LOCATION_UNKNOWN

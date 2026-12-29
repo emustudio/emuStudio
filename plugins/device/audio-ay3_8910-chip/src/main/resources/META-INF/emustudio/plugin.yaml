@@ -15,28 +15,6 @@ requires:
     label: ZX Spectrum bus
 
 settings:
-  - name: port_wiring
-    label: Ports of the chip
-    type: string
-    choices: [automatic, spectrum, amstrad, timex, custom]
-    default: automatic
-  - name: select_port
-    label: Port which selects a register
-    description: Hexadecimal, custom ports only
-    type: string
-  - name: data_port
-    label: Port which writes the register
-    description: Hexadecimal, custom ports only
-    type: string
-  - name: read_ports
-    label: Ports which read the register
-    description: Hexadecimal, custom ports only
-    type: list
-    itemType: string
-  - name: port_mask
-    label: Decoded address bits
-    description: Hexadecimal, custom ports only
-    type: string
   - name: audio_file
     label: Audio output file
     description: A .wav file used instead of the speakers
@@ -46,3 +24,54 @@ settings:
     label: Input of the port A of the chip
     description: 0 - 255
     type: integer
+  - name: port_wiring
+    label: Ports of the chip
+    description: >-
+      automatic: as in the model of the computer. spectrum: Sinclair 128K, grey +2, 48K with Didaktik Melodik. amstrad:
+      +2A, +2B, +3. timex: TS2068. A machine fills in the ports below, but they are used only with custom. To change some
+      of them, choose the machine first and then custom.
+    type: string
+    choices: [automatic, spectrum, amstrad, timex, custom]
+    presets:
+      spectrum: {select_port: 0xFFFD, data_port: 0xBFFD, read_ports: [0xFFFD], port_mask: 0xC002}
+      amstrad: {select_port: 0xFFFD, data_port: 0xBFFD, read_ports: [0xFFFD, 0xBFFD], port_mask: 0xC002}
+      timex: {select_port: 0x00F5, data_port: 0x00F6, read_ports: [0x00F6], port_mask: 0x00FF}
+    section: Connection with CPU
+    default: automatic
+  - name: select_port
+    label: Port which selects a register
+    description: Used only with custom ports
+    type: integer
+    min: 0
+    max: 0xFFFF
+    format: hex
+    section: Connection with CPU
+    default: 0xFFFD
+  - name: data_port
+    label: Port which writes the register
+    description: Used only with custom ports
+    type: integer
+    min: 0
+    max: 0xFFFF
+    format: hex
+    section: Connection with CPU
+    default: 0xBFFD
+  - name: read_ports
+    label: Ports which read the register
+    description: Used only with custom ports
+    type: list
+    itemType: integer
+    min: 0
+    max: 0xFFFF
+    format: hex
+    section: Connection with CPU
+    default: [0xFFFD]
+  - name: port_mask
+    label: Decoded address bits
+    description: Used only with custom ports. The select and data ports must differ in these bits.
+    type: integer
+    min: 0
+    max: 0xFFFF
+    format: hex
+    section: Connection with CPU
+    default: 0xC002

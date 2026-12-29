@@ -328,6 +328,23 @@ public class CpuImplTest {
     }
 
     @Test
+    public void testOnlyReadsOfDataAreRecorded() {
+        // LD IX,1000h; LD A,(IX+1); SET 0,(IX+0); LD HL,(1000h); JR 0; HALT; HALT again
+        fixture.setProgram(0, 0xDD, 0x21, 0x00, 0x10, 0xDD, 0x7E, 0x01, 0xDD, 0xCB, 0x00, 0xC6, 0x2A, 0x00, 0x10,
+                0x18, 0x00, HALT);
+        fixture.setProgram(0x1000, 4, 6);
+        cpu.reset(0);
+        RecordingObserver observer = new RecordingObserver();
+        cpu.setStepObserver(observer);
+
+        for (int i = 0; i < 7; i++) {
+            cpu.step();
+        }
+
+        assertEquals(List.of("read 4097 6", "read 4096 4", "read 4096 5", "read 4097 6"), observer.events);
+    }
+
+    @Test
     public void testDevicesGetTheHighAddressByteFromTheBus() {
         FakeByteDevice device = new FakeByteDevice();
         assertTrue(fixture.context.attachDevice(0xFE, device));
@@ -388,7 +405,7 @@ public class CpuImplTest {
         cpu.step();
 
         assertEquals(List.of("interrupt RST 0x10", "interrupt CALL 0x0100", "interrupt IM 1",
-                "interrupt IM 2 vector 0x2010", "interrupt NMI"), observer.events);
+                "read 8208 0", "read 8209 3", "interrupt IM 2 vector 0x2010", "interrupt NMI"), observer.events);
     }
 
     @Test
@@ -487,6 +504,11 @@ public class CpuImplTest {
 
         @Override
         public void beforeStep(int address) {
+        }
+
+        @Override
+        public void read(int address, Object value) {
+            events.add("read " + address + " " + value);
         }
 
         @Override

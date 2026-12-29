@@ -17,6 +17,7 @@ import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.plugin.cpu.Decoder;
 import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.plugin.device.DeviceContext.ReadState;
+import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.emulib.plugin.memory.MemoryListener;
 import net.emustudio.plugins.memory.bytemem.api.ByteMemoryContext;
 import net.jcip.annotations.ThreadSafe;
@@ -82,6 +83,7 @@ public class CpuImpl extends AbstractCPU {
     private final AnnotationListener breakpointListener = new BreakpointListener();
 
     private ByteMemoryContext memory;
+    private MemoryContext<Byte> dataMemory; // the same memory, but it reports reads
     private DeviceContext<Byte> terminal;
     private boolean canRead;
     private boolean canWrite;
@@ -96,6 +98,7 @@ public class CpuImpl extends AbstractCPU {
     @SuppressWarnings("unchecked")
     public void initialize() throws PluginInitializationException {
         memory = applicationApi.getContextPool().getOrThrow(ByteMemoryContext.class);
+        dataMemory = observeReads(memory);
         Optional<DeviceContext> device = applicationApi.getContextPool().get(DeviceContext.class);
         if (device.isPresent()) {
             if (device.get().getDataType() != Byte.class) {
@@ -156,13 +159,13 @@ public class CpuImpl extends AbstractCPU {
                 p = pointer - 1;
                 break;
             case INCREMENT:
-                memory.write(pointer, (byte) (memory.read(pointer) + 1));
+                memory.write(pointer, (byte) (dataMemory.read(pointer) + 1));
                 break;
             case DECREMENT:
-                memory.write(pointer, (byte) (memory.read(pointer) - 1));
+                memory.write(pointer, (byte) (dataMemory.read(pointer) - 1));
                 break;
             case PRINT:
-                byte output = memory.read(pointer);
+                byte output = dataMemory.read(pointer);
                 print(output);
                 reportOutput(IO_SOURCE, DATA_ADDRESS, output);
                 break;
@@ -178,7 +181,7 @@ public class CpuImpl extends AbstractCPU {
             case LOOP_START:
             case LOOP_END:
                 boolean start = instruction == LOOP_START;
-                if ((memory.read(pointer) == 0) == start) {
+                if ((dataMemory.read(pointer) == 0) == start) {
                     int target = findJump(current, address, start);
                     if (target == Profile.NO_MATCH) {
                         return RunState.STATE_STOPPED_BAD_INSTR;

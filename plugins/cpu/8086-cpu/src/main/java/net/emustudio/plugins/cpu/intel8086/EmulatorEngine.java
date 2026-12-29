@@ -39,6 +39,7 @@ final class EmulatorEngine {
     int ip, flags;
     boolean halted;
     PortObserver portObserver;
+    MemoryContext<Byte> dataMemory; // the same memory, but it can report reads
     private int interruptVector;
     private int cycles, executionClocks, addressingClocks, extraClocks, shadow, effectiveOffset, effectiveSegment;
     private int repeatExit;
@@ -53,6 +54,7 @@ final class EmulatorEngine {
     EmulatorEngine(boolean narrowBus, MemoryContext<Byte> memory, Context8086.Bus bus) {
         this.narrowBus = narrowBus;
         this.memory = memory;
+        this.dataMemory = memory;
         this.bus = bus;
         prefetch = new PrefetchQueue(narrowBus, memory, this::advanceCycles, bus::isReady, this::grantBusCycle);
         timing = new InstructionTiming(instruction, prefetch, narrowBus);
@@ -1560,7 +1562,7 @@ final class EmulatorEngine {
     }
 
     private int readByte(int address) {
-        return memory.read(address & ADDRESS_MASK) & 0xff;
+        return dataMemory.read(address & ADDRESS_MASK) & 0xff;
     }
 
     private void writeByte(int address, int value) {

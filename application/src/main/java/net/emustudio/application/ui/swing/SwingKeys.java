@@ -111,7 +111,7 @@ final class SwingKeys {
             key = key.withShift();
         }
         return Optional.of(new net.emustudio.emulib.ui.KeyEvent(
-                key, character(event), event.getID() == KEY_PRESSED
+                key, character(event), event.getID() == KEY_PRESSED, event.getKeyLocation() == KEY_LOCATION_RIGHT
         ));
     }
 

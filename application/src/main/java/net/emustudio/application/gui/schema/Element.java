@@ -4,11 +4,13 @@ package net.emustudio.application.gui.schema;
 
 import com.electronwill.nightconfig.core.Config;
 import net.emustudio.application.settings.PluginConfig;
+import net.emustudio.application.settings.WindowOptions;
 import net.emustudio.emulib.plugin.PluginDescriptor;
 
 import java.awt.*;
 import java.nio.file.Path;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -17,7 +19,7 @@ import java.util.UUID;
  * It is a graphical object representing a plug-in.
  */
 public class Element {
-    final static int MOUSE_TOLERANCE = 5;
+    private final static int MOUSE_TOLERANCE = 5;
     private final static int MIN_WIDTH = 138;
     private final static int MAX_TITLE_WIDTH = 132;
     private final static int MIN_HEIGHT = 54;
@@ -28,11 +30,10 @@ public class Element {
     private final static Font FILE_FONT = new Font(Font.MONOSPACED, Font.PLAIN, 12);
     private final static String JAR = ".jar";
 
-    private final String pluginId;
+    private final PluginConfig config;
     private final PluginDescriptor.Type pluginType;
     private final String pluginName;
     private final String pluginFileName;
-    private final Config pluginSettings;
 
     private boolean selected = false;
 
@@ -48,6 +49,8 @@ public class Element {
 
     private int width;
     private int height;
+    private int minWidth = MIN_WIDTH;
+    private int minHeight = MIN_HEIGHT;
 
     private int leftX;
     private int topY;
@@ -64,27 +67,22 @@ public class Element {
      */
     Element(P schemaPoint, PluginDescriptor.Type pluginType, String pluginName, String pluginFileName,
             Config pluginSettings) {
-        this(schemaPoint, UUID.randomUUID().toString(), pluginType, pluginName, pluginFileName, pluginSettings);
+        this(schemaPoint, pluginType, PluginConfig.create(
+                UUID.randomUUID().toString(), pluginType, pluginName, pluginFileName, schemaPoint.toSchemaPoint(),
+                pluginSettings
+        ));
     }
 
     /**
-     * Creates an element of a saved plugin.
+     * Creates an element of a saved plugin. The configuration is copied, so changes are written only when the schema is
+     * saved.
      */
     Element(P schemaPoint, PluginDescriptor.Type pluginType, PluginConfig config) {
-        this(
-                schemaPoint, config.getPluginId(), pluginType, config.getPluginName(), config.getPluginFile(),
-                config.getPluginSettings()
-        );
-    }
-
-    private Element(P schemaPoint, String pluginId, PluginDescriptor.Type pluginType, String pluginName,
-                    String pluginFileName, Config pluginSettings) {
-        this.pluginId = Objects.requireNonNull(pluginId);
-        this.pluginType = Objects.requireNonNull(pluginType);
+        this.config = config.copy();
         this.schemaPoint = Objects.requireNonNull(schemaPoint);
-        this.pluginName = Objects.requireNonNull(pluginName);
-        this.pluginFileName = Objects.requireNonNull(pluginFileName);
-        this.pluginSettings = Config.copy(Objects.requireNonNull(pluginSettings));
+        this.pluginType = Objects.requireNonNull(pluginType);
+        this.pluginName = Objects.requireNonNull(config.getPluginName());
+        this.pluginFileName = Objects.requireNonNull(config.getPluginFile());
         this.title = pluginName;
     }
 
@@ -160,10 +158,44 @@ public class Element {
         }
     }
 
-    public void setSize(int width, int height) {
-        wasMeasured = false;
-        this.width = Math.max(width, MIN_WIDTH);
-        this.height = Math.max(height, MIN_HEIGHT);
+    /**
+     * Moves a border. The opposite one stays in place.
+     *
+     * @param border moved border
+     * @param point  new place of the border
+     */
+    void resize(Border border, Point point) {
+        int newWidth = getWidth();
+        int newHeight = getHeight();
+        switch (border) {
+            case TOP:
+                newHeight = getBottomY() - point.y;
+                break;
+            case BOTTOM:
+                newHeight = point.y - topY;
+                break;
+            case LEFT:
+                newWidth = getRightX() - point.x;
+                break;
+            case RIGHT:
+                newWidth = point.x - leftX;
+                break;
+        }
+        newWidth = Math.max(minWidth, newWidth);
+        newHeight = Math.max(minHeight, newHeight);
+        config.setSchemaSize(newWidth, newHeight);
+
+        int left = (border == Border.LEFT) ? getRightX() - newWidth : leftX;
+        int top = (border == Border.TOP) ? getBottomY() - newHeight : topY;
+        schemaPoint = P.of(left + newWidth / 2, top + newHeight / 2);
+        updateBounds();
+    }
+
+    private void updateBounds() {
+        width = Math.max(minWidth, config.getSchemaWidth());
+        height = Math.max(minHeight, config.getSchemaHeight());
+        leftX = schemaPoint.ix() - width / 2;
+        topY = schemaPoint.iy() - height / 2;
     }
 
     /**
@@ -185,10 +217,9 @@ public class Element {
                 Math.min(titleMetrics.stringWidth(title), MAX_TITLE_WIDTH)
         );
         int contentWidth = Math.max(titleWidth, fileMetrics.stringWidth(getIdentifier()));
-        width = Math.max(MIN_WIDTH, contentWidth + 2 * PADDING);
-        height = Math.max(MIN_HEIGHT, contentHeight + PADDING);
-        leftX = schemaPoint.ix() - width / 2;
-        topY = schemaPoint.iy() - height / 2;
+        minWidth = Math.max(MIN_WIDTH, contentWidth + 2 * PADDING);
+        minHeight = Math.max(MIN_HEIGHT, contentHeight + PADDING);
+        updateBounds();
         wasMeasured = true;
     }
 
@@ -252,73 +283,31 @@ public class Element {
     }
 
     /**
-     * Determine if a point crosses north (top) border of this element.
-     * <p>
-     * Used for resizing. It uses a tolerance.
+     * Finds the border at a point, with a tolerance.
      *
-     * @param borderPoint the point for the testing
-     * @return true if mouse is crossing a top border of this element, false otherwise.
+     * @param point point
+     * @return border by which the element can be resized; empty if there is none
      */
-    public boolean crossesTopBorder(Point borderPoint) {
-        if ((!wasMeasured) || (borderPoint == null)) {
-            return false;
+    Optional<Border> borderAt(Point point) {
+        if (!wasMeasured) {
+            return Optional.empty();
         }
-        int xR = getRightX();
-        int yB = topY + MOUSE_TOLERANCE;
-        return ((borderPoint.x >= leftX) && (borderPoint.x <= xR) && (borderPoint.y <= yB) && (borderPoint.y >= topY - MOUSE_TOLERANCE));
+        boolean besideX = point.x >= leftX && point.x <= getRightX();
+        boolean besideY = point.y >= topY && point.y <= getBottomY();
+        if (besideX && isNear(point.y, getBottomY())) {
+            return Optional.of(Border.BOTTOM);
+        } else if (besideY && isNear(point.x, leftX)) {
+            return Optional.of(Border.LEFT);
+        } else if (besideY && isNear(point.x, getRightX())) {
+            return Optional.of(Border.RIGHT);
+        } else if (besideX && isNear(point.y, topY)) {
+            return Optional.of(Border.TOP);
+        }
+        return Optional.empty();
     }
 
-    /**
-     * Determine if a point crosses south (bottom) border of this element.
-     * <p>
-     * Used for resizing. It uses a tolerance.
-     *
-     * @param borderPoint the point for the testing
-     * @return true if mouse is crossing a bottom border of this element, false otherwise.
-     */
-    public boolean crossesBottomBorder(Point borderPoint) {
-        if (!wasMeasured || (borderPoint == null)) {
-            return false;
-        }
-        int xR = getRightX();
-        int yT = getBottomY() - MOUSE_TOLERANCE;
-        int yB = getBottomY() + MOUSE_TOLERANCE;
-        return ((borderPoint.x >= leftX) && (borderPoint.x <= xR) && (borderPoint.y <= yB) && (borderPoint.y >= yT));
-    }
-
-    /**
-     * Determine if a point crosses west (left) border of this element.
-     * <p>
-     * Used for resizing. It uses a tolerance.
-     *
-     * @param borderPoint the point for the testing
-     * @return true if mouse is crossing a left border of this element; false otherwise.
-     */
-    public boolean crossesLeftBorder(Point borderPoint) {
-        if ((!wasMeasured) || (borderPoint == null)) {
-            return false;
-        }
-        int xR = leftX + MOUSE_TOLERANCE;
-        int yB = getBottomY();
-        return ((borderPoint.x >= leftX - MOUSE_TOLERANCE) && (borderPoint.x <= xR) && (borderPoint.y <= yB) && (borderPoint.y >= topY));
-    }
-
-    /**
-     * Determine if a point crosses east (right) border of this element.
-     * <p>
-     * Used for resizing. It uses a tolerance.
-     *
-     * @param borderPoint the point for the testing
-     * @return true if mouse is crossing a right border of this element; false otherwise.
-     */
-    public boolean crossesRightBorder(Point borderPoint) {
-        if ((!wasMeasured) || (borderPoint == null)) {
-            return false;
-        }
-        int xL = getRightX() - MOUSE_TOLERANCE;
-        int xR = getRightX() + MOUSE_TOLERANCE;
-        int yB = getBottomY();
-        return ((borderPoint.x >= xL) && (borderPoint.x <= xR) && (borderPoint.y <= yB) && (borderPoint.y >= topY));
+    private static boolean isNear(int position, int border) {
+        return Math.abs(position - border) <= MOUSE_TOLERANCE;
     }
 
     public Rectangle getRectangle() {
@@ -343,19 +332,63 @@ public class Element {
      * @return plugin settings
      */
     public Config getPluginSettings() {
-        return pluginSettings;
+        return config.getPluginSettings();
+    }
+
+    /**
+     * @return true if plugins of this type can have a window
+     */
+    public boolean canHaveWindow() {
+        return pluginType == PluginDescriptor.Type.MEMORY || pluginType == PluginDescriptor.Type.DEVICE;
+    }
+
+    /**
+     * Options of the plugin window. They are a copy, as the settings are.
+     *
+     * @return window options
+     */
+    public WindowOptions getWindowOptions() {
+        return new WindowOptions(config.getConfig());
     }
 
     public String getPluginId() {
-        return pluginId;
+        return config.getPluginId();
     }
 
     public PluginConfig save() {
-        return PluginConfig.create(pluginId, pluginType, pluginName, pluginFileName, schemaPoint.toSchemaPoint(), pluginSettings);
+        PluginConfig saved = config.copy();
+        saved.setSchemaPoint(schemaPoint.toSchemaPoint());
+        return saved;
     }
 
     @Override
     public String toString() {
         return pluginName + "[x=" + schemaPoint.x + ", y=" + schemaPoint.y + ", rect=" + getRectangle() + ']';
+    }
+
+    enum Border {
+        TOP(Cursor.N_RESIZE_CURSOR), BOTTOM(Cursor.S_RESIZE_CURSOR),
+        LEFT(Cursor.W_RESIZE_CURSOR), RIGHT(Cursor.E_RESIZE_CURSOR);
+
+        private final int cursor;
+
+        Border(int cursor) {
+            this.cursor = cursor;
+        }
+
+        Cursor getCursor() {
+            return Cursor.getPredefinedCursor(cursor);
+        }
+
+        boolean isHorizontal() {
+            return this == LEFT || this == RIGHT;
+        }
+
+        /**
+         * @return -1 if the element grows to the left or up, 1 if to the right or down
+         */
+        int getDirection() {
+            return (this == LEFT || this == TOP) ? -1 : 1;
+        }
     }
 }

@@ -21,15 +21,17 @@ final class StepsModel implements TableModel {
     static final int COLUMN_ADDRESS = 1;
     static final int COLUMN_INSTRUCTION = 2;
     static final int COLUMN_CHANGES = 3;
-    private static final String[] COLUMNS = {"#", "Address", "Instruction", "Changes"};
+    private static final String[] COLUMNS = {"#", "Address", "Instruction", "Reads and changes"};
     private static final int MAX_PERIOD = 16;
     private static final int MIN_REPEATS = 3;
+    private static final int MAX_INSTRUCTION_LENGTH = 32;
 
     private RecordingHeader header;
     private Page page;
     private List<Row> rows = List.of();
     private int indexLength;
     private int addressLength;
+    private int instructionLength;
 
     void show(RecordingHeader header, Page page, boolean fold) {
         this.header = header;
@@ -48,6 +50,7 @@ final class StepsModel implements TableModel {
     private void updateLengths() {
         indexLength = maxLength(COLUMN_INDEX);
         addressLength = maxLength(COLUMN_ADDRESS);
+        instructionLength = Math.min(maxLength(COLUMN_INSTRUCTION), MAX_INSTRUCTION_LENGTH);
     }
 
     private int maxLength(int column) {
@@ -134,6 +137,8 @@ final class StepsModel implements TableModel {
                 return indexLength;
             case COLUMN_ADDRESS:
                 return addressLength;
+            case COLUMN_INSTRUCTION:
+                return instructionLength;
             default:
                 return 0;
         }

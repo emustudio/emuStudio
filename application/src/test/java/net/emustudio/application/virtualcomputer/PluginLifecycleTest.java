@@ -106,7 +106,7 @@ public class PluginLifecycleTest {
 
     private VirtualComputer create(RunMode runMode) throws InvalidPluginException {
         return VirtualComputer.create(
-                config, (pluginId, descriptor, contextPool) -> mock(ApplicationApi.class), runMode, classes()
+                config, (pluginId, descriptor, contextPool, windowOptions) -> mock(ApplicationApi.class), runMode, classes()
         );
     }
 

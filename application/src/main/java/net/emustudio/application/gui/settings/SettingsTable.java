@@ -37,10 +37,13 @@ public final class SettingsTable extends JPanel {
         @Override
         public Component prepareRenderer(TableCellRenderer renderer, int row, int column) {
             Component cell = super.prepareRenderer(renderer, row, column);
-            if (cell instanceof JComponent) {
-                String text = SettingValues.format(getValueAt(row, column));
-                ((JComponent) cell).setToolTipText(convertColumnIndexToModel(column) == VALUE
-                        ? text : model.settings.get(row).getDescription().orElse(text));
+            if (cell instanceof JLabel) {
+                PluginSetting setting = model.settings.get(row);
+                boolean isValue = convertColumnIndexToModel(column) == VALUE;
+                String text = isValue
+                        ? SettingValues.format(setting, getValueAt(row, column)) : setting.getLabel();
+                ((JLabel) cell).setText(text);
+                ((JLabel) cell).setToolTipText(isValue ? text : setting.getDescription().orElse(text));
             }
             return cell;
         }
@@ -107,6 +110,8 @@ public final class SettingsTable extends JPanel {
         model.values = values;
         model.fireTableDataChanged();
 
+        scroll.setVisible(model.getRowCount() > 0);
+        remove.setVisible(model.getRowCount() > 0);
         int rows = Math.max(MIN_ROWS, Math.min(MAX_ROWS, model.getRowCount()));
         int height = table.getTableHeader().getPreferredSize().height + table.getRowHeight() * rows;
         Insets insets = scroll.getInsets();
@@ -151,7 +156,7 @@ public final class SettingsTable extends JPanel {
     private void updateButtons() {
         int row = table.getSelectedRow();
         remove.setEnabled(row >= 0 && row < model.getRowCount() && SettingValues.stored(model.values, model.settings.get(row)).isPresent());
-        edit.setEnabled(model.getRowCount() > 0);
+        edit.setEnabled(model.values != null);
     }
 
     private void showError(String message) {
@@ -190,7 +195,8 @@ public final class SettingsTable extends JPanel {
 
         @Override
         public boolean isCellEditable(int row, int column) {
-            return column == VALUE && settings.get(row).getType() != PluginSetting.Type.LIST;
+            PluginSetting.Type type = settings.get(row).getType();
+            return column == VALUE && type != PluginSetting.Type.LIST && type != PluginSetting.Type.KEY;
         }
 
         @Override
@@ -230,11 +236,20 @@ public final class SettingsTable extends JPanel {
                 choices = List.of(false, true);
             }
             if (choices.isEmpty()) {
-                JTextField text = new JTextField(SettingValues.format(value));
+                JTextField text = new JTextField(SettingValues.format(setting, value));
                 text.addActionListener(e -> stopCellEditing());
                 field = text;
             } else {
                 JComboBox<Object> combo = new JComboBox<>(choices.toArray());
+                combo.setRenderer(new DefaultListCellRenderer() {
+                    @Override
+                    public Component getListCellRendererComponent(JList<?> list, Object item, int index,
+                                                                  boolean selected, boolean focused) {
+                        return super.getListCellRendererComponent(
+                                list, SettingValues.format(setting, item), index, selected, focused
+                        );
+                    }
+                });
                 combo.setSelectedItem(value);
                 combo.addActionListener(e -> stopCellEditing());
                 field = combo;
@@ -265,7 +280,7 @@ public final class SettingsTable extends JPanel {
                 return ((JComboBox<?>) field).getSelectedItem();
             }
             String text = ((JTextField) field).getText();
-            if (text.equals(SettingValues.format(value))) {
+            if (text.equals(SettingValues.format(setting, value))) {
                 return value;
             }
             if (text.isBlank() && setting.getType() != PluginSetting.Type.STRING) {

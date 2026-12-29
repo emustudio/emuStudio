@@ -7,7 +7,7 @@ import net.emustudio.emulib.plugin.memory.MemoryContext;
 import java.util.List;
 
 /**
- * Memory of 64 kB or 1 MB of bytes, with banks and read-only ranges (ROM).
+ * Memory of bytes with banks and read-only ranges (ROM). It can have any size up to 16 MB.
  * <p>
  * Banks: addresses below the common boundary are banked, so the CPU sees there the cells of the selected bank. Addresses
  * from the common boundary up are common to all banks, and they are stored in bank 0. The memory has one bank, or the
@@ -24,7 +24,7 @@ public interface ByteMemoryContext extends MemoryContext<Byte> {
     /**
      * Returns the number of addresses.
      *
-     * @return 65536 or 1048576
+     * @return number of addresses, from 1 to 16777216
      */
     int getSize();
 

@@ -32,3 +32,8 @@ settings:
     label: Directory with tape images
     description: The window shows its files
     type: directory
+  - name: recent_directories
+    label: Recent directories
+    description: The window offers them. The newest one is the first.
+    type: list
+    itemType: directory

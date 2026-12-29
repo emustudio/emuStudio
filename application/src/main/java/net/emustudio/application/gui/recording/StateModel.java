@@ -45,12 +45,18 @@ final class StateModel implements TableModel {
             }
         }
 
+        Map<String, Row> reads = new LinkedHashMap<>();
         Map<String, Row> writes = new LinkedHashMap<>();
         List<Row> transfers = new ArrayList<>();
         Set<String> interrupts = new LinkedHashSet<>();
         long cycles = 0;
         for (Step step : steps) {
-            for (Step.Write write : step.getWrites()) {
+            for (Step.Access read : step.getReads()) {
+                String name = StepText.read(header, read);
+                reads.remove(name);
+                reads.put(name, new Row(name, "", read.getValue().orElseThrow().toString(), false, null, read.getFrom()));
+            }
+            for (Step.Access write : step.getWrites()) {
                 String location = StepText.location(header, write);
                 writes.remove(location);
                 writes.put(location, new Row(
@@ -68,6 +74,7 @@ final class StateModel implements TableModel {
             step.getInterrupt().ifPresent(interrupts::add);
             cycles += step.getCycles();
         }
+        rows.addAll(reads.values());
         rows.addAll(writes.values());
         rows.addAll(transfers);
         for (String interrupt : interrupts) {
@@ -129,7 +136,7 @@ final class StateModel implements TableModel {
         if (row.toolTip != null) {
             return row.toolTip;
         }
-        return row.writeAddress >= 0 ? "Double-click to find the previous write to this address" : "";
+        return row.memoryAddress >= 0 ? "Double-click to find the previous write to this address" : "";
     }
 
     static final class Row {
@@ -138,18 +145,18 @@ final class StateModel implements TableModel {
         final String after;
         final boolean changed;
         final String toolTip;
-        final int writeAddress;
+        final int memoryAddress;
 
         /**
-         * @param writeAddress address where the memory was written, or -1
+         * @param memoryAddress address of the read or written memory cell, or -1
          */
-        Row(String name, String before, String after, boolean changed, String toolTip, int writeAddress) {
+        Row(String name, String before, String after, boolean changed, String toolTip, int memoryAddress) {
             this.name = name;
             this.before = before;
             this.after = after;
             this.changed = changed;
             this.toolTip = toolTip;
-            this.writeAddress = writeAddress;
+            this.memoryAddress = memoryAddress;
         }
     }
 }

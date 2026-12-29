@@ -62,27 +62,41 @@ settings:
     extensions: [yaml]
     default: config/88-floppy/cpm-formats.yaml
   - name: status_port
-    label: CPU port of the status register
-    description: Port 1 of the controller
+    label: CPU port 1
+    description: 'IN: flags of the drive. OUT: select a drive.'
     type: integer
+    min: 0
+    max: 0xFF
+    format: hex
+    section: Connection with CPU
     default: 0x08
   - name: control_port
-    label: CPU port of the control register
-    description: Port 2 of the controller
+    label: CPU port 2
+    description: 'IN: current sector. OUT: set flags.'
     type: integer
+    min: 0
+    max: 0xFF
+    format: hex
+    section: Connection with CPU
     default: 0x09
   - name: data_port
-    label: CPU port of the data register
-    description: Port 3 of the controller
+    label: CPU port 3
+    description: 'IN: read data. OUT: write data.'
     type: integer
+    min: 0
+    max: 0xFF
+    format: hex
+    section: Connection with CPU
     default: 0x0A
   - name: interrupts_supported
     label: Interrupts supported
     type: boolean
+    section: Interrupts
     default: true
   - name: interrupt_vector
     label: Interrupt vector
     description: RST 0 - 7
     type: integer
     choices: [0, 1, 2, 3, 4, 5, 6, 7]
+    section: Interrupts
     default: 7

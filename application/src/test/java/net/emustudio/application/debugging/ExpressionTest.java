@@ -18,6 +18,7 @@ import org.junit.Before;
 import org.junit.Test;
 
 import java.util.List;
+import java.util.Optional;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThrows;
@@ -61,6 +62,20 @@ public class ExpressionTest {
         ExpressionException e = assertThrows(ExpressionException.class, () -> debugging.compile(expression));
         assertEquals(message, e.getMessage());
         assertEquals(position, e.getPosition());
+    }
+
+    @Test
+    public void testFormatIsTheOutermostFunction() {
+        debugging.register(Symbol.value("a", "Register A", ValueType.number(8), () -> 5));
+        assertFormatted("bin(a + 1)", "a + 1", Format.BINARY);
+        assertFormatted("bin(a, 4 + 4)", "hex( a, 4 + 4 )", Format.BINARY);
+        assertFormatted("dec(len(a) + 1)", "hex(len(a) + 1, 8)", Format.DECIMAL);
+        assertFormatted("a", "chr(a)", Format.DEFAULT);
+        assertFormatted("flt(a)", "hex(a, 8)", Format.FLOAT);
+        assertFormatted("hex(hex(1) == hex(2))", "hex(1) == hex(2)", Format.HEXADECIMAL);
+        assertEquals(Optional.of(Format.SIGNED), debugging.compileOrInvalid("sdec(a)").getFormat());
+        assertEquals(Optional.empty(), debugging.compileOrInvalid("a +").getFormat());
+        assertEquals(Optional.empty(), debugging.compileOrInvalid("'text'").getFormat());
     }
 
     @Test
@@ -205,6 +220,8 @@ public class ExpressionTest {
         assertEquals(Numbers.formatBinary(0xFF, 8), eval("bin(a)"));
         assertEquals("A", eval("chr(65)"));
         assertEquals(".", eval("chr(1)"));
+        assertEquals("377o", eval("oct(255)"));
+        assertEquals("000377o", eval("oct(255, 16)"));
         assertEquals("1.5", eval("flt(0x3FC00000, 32)"));
         assertEquals("1.5", eval("flt(3FF8000000000000h)"));
         assertEquals("error: flt needs 32 or 64 bits, not 16", eval("flt(1, 8 + 8)"));
@@ -229,6 +246,58 @@ public class ExpressionTest {
         assertEquals("0x45", eval("mem(0x12345)"));
         assertEquals("ABC", eval("upper(\"abc\")"));
         assertEquals("error: fail: boom", eval("fail()"));
+    }
+
+    @Test
+    public void testSignedSymbolMakesCalculationsSigned() throws ExpressionException {
+        debugging.register(Symbol.value("acc", "Accumulator", ValueType.signed(32), () -> 0xFFFFFFF6L));
+
+        assertEquals("-10", eval("acc"));
+        assertEquals("0x1", eval("acc < 0"));
+        assertEquals("0x0", eval("5 <= acc"));
+        assertEquals("0x1", eval("acc == -10"));
+        assertEquals("-5", eval("acc / 2"));
+        assertEquals("-1", eval("acc % 3"));
+        assertEquals("-1", eval("acc >> 64"));
+        assertEquals("10", eval("-acc"));
+        assertEquals("-10", eval("dec(acc)"));
+        assertEquals("0xFFFFFFF6", eval("hex(acc)"));
+        assertEquals("0x1", eval("-1 > pc"));
+    }
+
+    @Test
+    public void testTextOfPluginIsReadAsNumberWhereNeeded() throws ExpressionException {
+        List<String> registers = List.of("12", "-3", "", "'12'", "abc");
+        debugging.register(Symbol.function("r", "Register", ValueType.TEXT, List.of(ValueType.number(31)),
+                arguments -> registers.get((int) arguments.number(0))));
+
+        assertEquals("0x1", eval("r(0) > 10"));
+        assertEquals("0x1", eval("r(1) < r(0)"));
+        assertEquals("9", eval("r(0) + r(1)"));
+        assertEquals("0x0C", eval("hex(r(0))"));
+        assertEquals("-3", eval("+r(r(1) + 4)"));
+        assertEquals("no", eval("r(2) ? \"yes\" : \"no\""));
+        assertEquals("0x1", eval("r(0) == 12"));
+        assertEquals("0x1", eval("r(2) == 0"));
+        assertEquals("0x1", eval("r(3) != 12"));
+        assertEquals("0x1", eval("r(4) == \"abc\" && r(4) != 0"));
+        assertEquals("r0=12", eval("\"r0=\" + r(0)"));
+        assertEquals("error: 'abc' is not a number", eval("r(4) > 1"));
+    }
+
+    @Test
+    public void testWordsAreReadFromMemoryOfBytes() throws ExpressionException {
+        debugging.register(Symbol.function("mem", "Memory", ValueType.number(8), List.of(ValueType.number(16)),
+                args -> args.number(0) + 1));
+        debugging.register(Symbol.function("mem16", "Of the plugin", ValueType.number(16), List.of(ValueType.number(16)),
+                args -> 0xBEEF));
+        debugging.finishInitialization();
+
+        assertEquals("0xBEEF", eval("mem16(0)"));
+        assertEquals("0x1112", eval("mem16be(0x10)"));
+        assertEquals("0x14131211", eval("mem32(0x10)"));
+        assertEquals("0x11121314", eval("mem32be(0x10)"));
+        assertEquals("the address wraps", "0xFF000102", eval("mem32be(0xFFFE)"));
     }
 
     @Test
@@ -288,5 +357,9 @@ public class ExpressionTest {
         assertEquals("error: no CPU", noCpu.compile("label()").evaluate());
         assertEquals("", noCpu.compile("label(0)").evaluate());
         assertEquals("0x0005", noCpu.compile("hex(5, 16)").evaluate());
+    }
+
+    private void assertFormatted(String expected, String source, Format format) {
+        assertEquals(expected, debugging.compileOrInvalid(source).withFormat(format));
     }
 }

@@ -39,6 +39,8 @@ public class CpuImpl extends AbstractCPU {
     private final PanelBus panelBus = new PanelBus(engine);
 
     private volatile Decoder decoder;
+    private MemoryContext<Byte> memory;
+    private MemoryContext<Byte> observedMemory; // the same memory, but it reports reads
 
     public CpuImpl(long pluginId, ApplicationApi applicationApi, PluginSettings settings) {
         super(pluginId, applicationApi, settings);
@@ -51,7 +53,8 @@ public class CpuImpl extends AbstractCPU {
     @Override
     @SuppressWarnings("unchecked")
     public void initialize() throws PluginInitializationException {
-        MemoryContext<Byte> memory = applicationApi.getContextPool().getOrThrow(MemoryContext.class);
+        memory = applicationApi.getContextPool().getOrThrow(MemoryContext.class);
+        observedMemory = observeReads(memory);
         panelBus.setMemory(memory);
         decoder = new DecoderImpl(memory);
         registerSymbols(applicationApi.getDebugging(), memory);
@@ -146,6 +149,7 @@ public class CpuImpl extends AbstractCPU {
 
     @Override
     protected RunState stepInternal() throws Exception {
+        engine.setDataMemory(observedMemory);
         engine.runState = RunState.STATE_RUNNING;
         addCycles(panelBus.isCaptured() ? panelBus.step() : engine.step());
         return engine.runState;
@@ -153,10 +157,11 @@ public class CpuImpl extends AbstractCPU {
 
     // Adding cycles after every instruction makes a fast CPU much slower, so a fast CPU adds them after a batch of
     // instructions. A batch takes at most 0.25 ms (128 instructions of up to 18 cycles) then, and the clock does not check
-    // the speed more often anyway.
+    // the speed more often anyway. Reads are observed only in single steps, because the check slows the CPU down, too.
     @Override
     protected RunState runInternal() throws Exception {
         EmulatorEngine engine = this.engine;
+        engine.setDataMemory(memory);
         engine.runState = RunState.STATE_RUNNING;
         RunState state;
         boolean canContinue;

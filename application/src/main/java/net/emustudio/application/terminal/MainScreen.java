@@ -5,6 +5,7 @@ package net.emustudio.application.terminal;
 import net.emustudio.application.DaemonThreads;
 import net.emustudio.application.annotations.AnnotationStore;
 import net.emustudio.application.compilation.ProgramLoaders;
+import net.emustudio.application.debugging.DebuggerState;
 import net.emustudio.application.debugging.DebuggingImpl;
 import net.emustudio.application.debugging.view.StatusView;
 import net.emustudio.application.debugging.view.WatchesView;
@@ -142,14 +143,15 @@ public final class MainScreen {
      * @param controller     controller of the emulation, attached to the computer
      * @param annotations    annotations, e.g. breakpoints
      * @param debugging      debugging expressions, finished initialization
+     * @param debuggerState  saved watches
      * @param programLoaders where a compiled program can be loaded
      * @param appSettings    settings of the application
      * @param dialogs        dialogs of the terminal
      * @param inputFile      source file to compile, if given on the command line
      */
     public MainScreen(VirtualComputer computer, EmulationController controller, AnnotationStore annotations,
-                      DebuggingImpl debugging, ProgramLoaders programLoaders, AppSettings appSettings,
-                      ExtendedDialogs dialogs, Optional<Path> inputFile) {
+                      DebuggingImpl debugging, DebuggerState debuggerState, ProgramLoaders programLoaders,
+                      AppSettings appSettings, ExtendedDialogs dialogs, Optional<Path> inputFile) {
         this.computer = Objects.requireNonNull(computer);
         this.controller = Objects.requireNonNull(controller);
         this.annotations = Objects.requireNonNull(annotations);
@@ -174,7 +176,7 @@ public final class MainScreen {
                 .orElseGet(() -> new DebugListing(columns));
         this.listing = new ListingView(debugListing, annotations, dialogs, tasks);
         this.status = new StatusView(hasCpu, debugging.getStatusEntries());
-        this.watches = new WatchesView(debugging, tasks);
+        this.watches = new WatchesView(debugging, tasks, debuggerState.getWatches(), debuggerState::setWatches);
         this.program = new ProgramView(computer, programLoaders, dialogs, inputFile);
         this.memoryListener = (from, to) -> {
             listing.memoryChanged(from, to);

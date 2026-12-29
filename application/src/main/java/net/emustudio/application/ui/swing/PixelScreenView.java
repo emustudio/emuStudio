@@ -36,6 +36,11 @@ final class PixelScreenView extends SwingView<PixelScreenWidget> {
         });
         screen.addFocusListener(new FocusAdapter() {
             @Override
+            public void focusGained(FocusEvent e) {
+                widget.userFocusGained();
+            }
+
+            @Override
             public void focusLost(FocusEvent e) {
                 if (!isDisposed()) {
                     widget.userFocusLost();

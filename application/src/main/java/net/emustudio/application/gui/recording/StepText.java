@@ -19,7 +19,7 @@ final class StepText {
     }
 
     /**
-     * @return everything the step changed, in one line
+     * @return everything the step read and changed, in one line
      */
     static String changes(RecordingHeader header, Step step) {
         List<String> parts = new ArrayList<>();
@@ -29,7 +29,10 @@ final class StepText {
             int register = changes.register(i);
             parts.add(header.getRegisters().get(register).getName() + "=" + header.formatRegister(register, changes.value(i)));
         }
-        for (Step.Write write : step.getWrites()) {
+        for (Step.Access read : step.getReads()) {
+            parts.add(read(header, read) + "=" + read.getValue().orElseThrow());
+        }
+        for (Step.Access write : step.getWrites()) {
             parts.add(location(header, write) + write.getValue().map(value -> "=" + value).orElse(" changed"));
         }
         for (Step.Transfer input : step.getInputs()) {
@@ -45,13 +48,20 @@ final class StepText {
     }
 
     /**
+     * @return for example "read [0x1000]"
+     */
+    static String read(RecordingHeader header, Step.Access read) {
+        return "read " + location(header, read);
+    }
+
+    /**
      * @return for example "[0x1000]" or "[0x1000–0x1FFF]"
      */
-    static String location(RecordingHeader header, Step.Write write) {
-        if (write.getFrom() == write.getTo()) {
-            return "[" + header.formatAddress(write.getFrom()) + "]";
+    static String location(RecordingHeader header, Step.Access access) {
+        if (access.getFrom() == access.getTo()) {
+            return "[" + header.formatAddress(access.getFrom()) + "]";
         }
-        return "[" + header.formatAddress(write.getFrom()) + "–" + header.formatAddress(write.getTo()) + "]";
+        return "[" + header.formatAddress(access.getFrom()) + "–" + header.formatAddress(access.getTo()) + "]";
     }
 
     /**

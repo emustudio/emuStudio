@@ -15,6 +15,7 @@ import net.emustudio.emulib.ui.Button;
 import net.emustudio.emulib.ui.Key;
 import net.emustudio.emulib.ui.KeyEvent;
 import net.emustudio.emulib.ui.KeyListener;
+import net.emustudio.emulib.ui.ListBox;
 import net.emustudio.emulib.ui.Panel;
 import net.emustudio.emulib.ui.Style;
 import net.emustudio.emulib.ui.Table;
@@ -175,6 +176,22 @@ public class TerminalDisplayTest {
         terminal.press(KeyType.Enter);
 
         VirtualTerminal.await(() -> "first".equals(opened.get()));
+    }
+
+    @Test
+    public void testSpaceSelectsMoreItems() throws Exception {
+        Window window = windows.window("List");
+        ListBox<String> files = window.listBox(List.of("first", "second", "third")).multiSelect();
+        window.show();
+        terminal.awaitText("third");
+
+        terminal.type(" ");
+        terminal.press(KeyType.ArrowDown);
+        terminal.press(KeyType.ArrowDown);
+        terminal.type(" ");
+
+        VirtualTerminal.await(() -> List.of("first", "third").equals(files.getAllSelected()));
+        terminal.awaitText("* third");
     }
 
     @Test

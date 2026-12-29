@@ -96,6 +96,12 @@ public class SioSettings {
         this.settings = Objects.requireNonNull(settings);
         this.statusPorts = readPorts(STATUS_PORTS, DEFAULT_STATUS_PORTS);
         this.dataPorts = readPorts(DATA_PORTS, DEFAULT_DATA_PORTS);
+        for (int port : statusPorts) {
+            if (dataPorts.contains(port)) {
+                throw new PluginInitializationException("Port " + Numbers.formatHex(port, 8) + " cannot be in both "
+                        + STATUS_PORTS + " and " + DATA_PORTS);
+            }
+        }
         this.use2SioControlRegister = settings.getBoolean(USE_2SIO_CONTROL_REGISTER).orElse(false);
         this.clearInputBit8 = settings.getBoolean(CLEAR_INPUT_BIT8).orElse(false);
         this.clearOutputBit8 = settings.getBoolean(CLEAR_OUTPUT_BIT8).orElse(false);

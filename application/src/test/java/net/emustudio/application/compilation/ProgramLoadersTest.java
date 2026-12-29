@@ -23,6 +23,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
@@ -181,6 +184,28 @@ public class ProgramLoadersTest {
         assertEquals(0x2A, (byte) memory().read(1));
         assertEquals(0, deviceLoader.loads);
         assertEquals(List.of(0), programStarts);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void testProgramWithoutEntryPointStartsAtZero() throws Exception {
+        CompilerContext<Object> compilerContext = mock(CompilerContext.class);
+        when(compilerContext.getProgramLoaders()).thenReturn(Map.of(), Map.of(new FakeLoader(true), "memory"));
+        Path output = Path.of("program.hex");
+        when(compilerContext.getCompiledProgram()).thenReturn(
+                Optional.of(new CompiledProgram<>("", output, OptionalInt.of(5))),
+                Optional.of(new CompiledProgram<>("", output, OptionalInt.empty()))
+        );
+        VirtualComputer other = mock(VirtualComputer.class);
+        when(other.getCompiler()).thenReturn(computer.getCompiler());
+        when(other.getMemory()).thenReturn(computer.getMemory());
+        when(other.findContext(any(), eq(CompilerContext.class))).thenReturn(Optional.of(compilerContext));
+        loaders.attach(other);
+        loaders.initialized(computer.getMemory().orElseThrow());
+
+        loaders.getTargets().get(0).load();
+        loaders.getTargets().get(0).load();
+        assertEquals(List.of(5, 0), programStarts);
     }
 
     @Test

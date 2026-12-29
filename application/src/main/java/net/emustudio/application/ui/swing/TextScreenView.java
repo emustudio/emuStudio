@@ -69,6 +69,7 @@ final class TextScreenView extends SwingView<TextScreenWidget> {
             @Override
             public void focusGained(FocusEvent e) {
                 repaintCursor();
+                widget.userFocusGained();
             }
 
             @Override

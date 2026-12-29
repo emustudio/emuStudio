@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.settings;
 
+import net.emustudio.application.settings.WindowOptions;
 import net.emustudio.emulib.application.PluginSettings;
 import net.emustudio.emulib.plugin.PluginDescriptor;
 import net.emustudio.emulib.plugin.PluginSetting;
@@ -9,7 +10,10 @@ import net.emustudio.emulib.ui.Container;
 import net.emustudio.emulib.ui.Dialogs;
 import net.emustudio.emulib.ui.GUI;
 import net.emustudio.emulib.ui.Label;
+import net.emustudio.emulib.ui.Panel;
+import net.emustudio.emulib.ui.Section;
 import net.emustudio.emulib.ui.Style;
+import net.emustudio.emulib.ui.Toggle;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -33,6 +37,8 @@ final class SettingsPage {
     private final Map<String, PluginSetting> declared = new LinkedHashMap<>();
     private final Map<String, SettingField> fields = new LinkedHashMap<>();
     private final Map<String, Label> errors = new LinkedHashMap<>();
+    private final Map<String, Section> sections = new LinkedHashMap<>();
+    private final Optional<WindowSection> window;
     private final List<Runnable> validityListeners = new ArrayList<>();
 
     /**
@@ -41,29 +47,58 @@ final class SettingsPage {
      * @param container  container; its widgets are below each other
      * @param descriptor descriptor which declares the settings
      * @param settings   settings to edit
+     * @param window     options of the plugin window to edit; empty if the plugin has no window
      * @param gui        makes windows for editing items of lists
      * @param dialogs    asks for files
      */
-    SettingsPage(Container<?> container, PluginDescriptor descriptor, PluginSettings settings, GUI gui,
-                 Dialogs dialogs) {
+    SettingsPage(Container<?> container, PluginDescriptor descriptor, PluginSettings settings,
+                 Optional<WindowOptions> window, GUI gui, Dialogs dialogs) {
         this.settings = Objects.requireNonNull(settings);
 
         descriptor.getDescription().ifPresent(
                 description -> container.label(description).wrap(LINE_LENGTH).style(Style.MUTED)
         );
         for (PluginSetting setting : descriptor.getSettings()) {
-            SettingField field = SettingField.create(container, setting, gui, dialogs);
+            Container<?> parent = setting.getSection()
+                    .<Container<?>>map(title -> sections.computeIfAbsent(title, container::section))
+                    .orElse(container);
+            SettingField field = SettingField.create(parent, setting, gui, dialogs);
             field.setValue(storedOrDefault(setting));
 
             declared.put(setting.getName(), setting);
             fields.put(setting.getName(), field);
-            errors.put(setting.getName(), container.label("").wrap(LINE_LENGTH).style(Style.ERROR));
+            errors.put(setting.getName(), parent.label("").wrap(LINE_LENGTH).style(Style.ERROR));
             field.addChangeListener(() -> {
+                if (!setting.getChoices().isEmpty()) {
+                    setting.getPreset(field.getValue()).forEach(
+                            (name, value) -> setValue(name, declared.get(name).convert(value))
+                    );
+                }
                 validate(setting.getName());
                 validityListeners.forEach(Runnable::run);
             });
             validate(setting.getName());
         }
+        sections.forEach((title, section) -> {
+            Panel buttons = section.row();
+            buttons.label("").grow();
+            buttons.button("Set default", () -> setDefaults(title));
+        });
+        this.window = window.map(options -> new WindowSection(container, options));
+    }
+
+    private void setDefaults(String section) {
+        for (PluginSetting setting : declared.values()) {
+            if (setting.getSection().filter(section::equals).isPresent()) {
+                setValue(setting.getName(), setting.getDefault().orElse(null));
+            }
+        }
+        validityListeners.forEach(Runnable::run);
+    }
+
+    private void setValue(String name, Object value) {
+        fields.get(name).setValue(value);
+        validate(name);
     }
 
     /**
@@ -98,17 +133,27 @@ final class SettingsPage {
      * @return true if any setting was found
      */
     boolean search(String pluginText, List<String> words) {
-        boolean found = false;
+        sections.values().forEach(section -> section.visible(false));
+        boolean found = window.map(section -> section.search(pluginText, words)).orElse(false);
         for (PluginSetting setting : declared.values()) {
             String name = setting.getName();
-            String text = String.join(" ", pluginText, setting.getLabel(), setting.getDescription().orElse(""), name)
-                    .toLowerCase(Locale.ROOT);
-            boolean matches = words.stream().allMatch(text::contains);
+            boolean matches = containsAll(
+                    words, pluginText, setting.getSection().orElse(""), setting.getLabel(),
+                    setting.getDescription().orElse(""), name
+            );
             fields.get(name).setVisible(matches);
             errors.get(name).visible(matches && getError(name).isPresent());
-            found |= matches;
+            if (matches) {
+                setting.getSection().ifPresent(title -> sections.get(title).visible(true));
+                found = true;
+            }
         }
         return found;
+    }
+
+    private static boolean containsAll(List<String> words, String... texts) {
+        String text = String.join(" ", texts).toLowerCase(Locale.ROOT);
+        return words.stream().allMatch(text::contains);
     }
 
     /**
@@ -125,6 +170,7 @@ final class SettingsPage {
                 settings.set(name, value);
             }
         }
+        window.ifPresent(WindowSection::save);
     }
 
     private void validate(String name) {
@@ -142,5 +188,37 @@ final class SettingsPage {
 
     private Object storedOrDefault(PluginSetting setting) {
         return SettingValues.stored(settings, setting).or(setting::getDefault).orElse(null);
+    }
+
+    /**
+     * Options which windows of all plugins have.
+     */
+    private static final class WindowSection {
+        private static final String TITLE = "Window";
+        private static final String ALWAYS_ON_TOP = "Always on top";
+        private static final String SHOW_AT_STARTUP = "Show at startup";
+
+        private final WindowOptions options;
+        private final Section section;
+        private final Toggle alwaysOnTop;
+        private final Toggle showAtStartup;
+
+        WindowSection(Container<?> container, WindowOptions options) {
+            this.options = options;
+            this.section = container.section(TITLE);
+            this.alwaysOnTop = section.toggle(ALWAYS_ON_TOP).on(options.isAlwaysOnTop());
+            this.showAtStartup = section.toggle(SHOW_AT_STARTUP).on(options.isShownAtStartup());
+        }
+
+        boolean search(String pluginText, List<String> words) {
+            boolean matches = containsAll(words, pluginText, TITLE, ALWAYS_ON_TOP, SHOW_AT_STARTUP);
+            section.visible(matches);
+            return matches;
+        }
+
+        void save() {
+            options.setAlwaysOnTop(alwaysOnTop.isOn());
+            options.setShownAtStartup(showAtStartup.isOn());
+        }
     }
 }

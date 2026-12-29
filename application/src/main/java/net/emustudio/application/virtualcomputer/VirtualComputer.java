@@ -7,6 +7,7 @@ import net.emustudio.application.settings.ComputerConfig;
 import net.emustudio.application.settings.PluginConfig;
 import net.emustudio.application.settings.PluginConnection;
 import net.emustudio.application.settings.PluginSettingsImpl;
+import net.emustudio.application.settings.WindowOptions;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.PluginSettings;
 import net.emustudio.emulib.application.RunMode;
@@ -55,7 +56,8 @@ public class VirtualComputer implements AutoCloseable {
      */
     @FunctionalInterface
     public interface ApplicationApiFactory {
-        ApplicationApi create(long pluginId, PluginDescriptor descriptor, ContextPool contextPool);
+        ApplicationApi create(long pluginId, PluginDescriptor descriptor, ContextPool contextPool,
+                              WindowOptions windowOptions);
     }
 
     /**
@@ -171,21 +173,26 @@ public class VirtualComputer implements AutoCloseable {
             }
 
             PluginSettingsImpl settings;
+            WindowOptions windowOptions;
             if (!runMode.isAutomation()) {
                 settings = new PluginSettingsImpl(
                         descriptor, pluginConfig.getPluginSettings(), computerConfig, () -> saveSettingsOf(descriptor)
                 );
+                windowOptions = new WindowOptions(
+                        pluginConfig.getConfig(), computerConfig, () -> saveSettingsOf(descriptor)
+                );
             } else {
                 settings = new PluginSettingsImpl(descriptor, Config.copy(pluginConfig.getPluginSettings()));
+                windowOptions = new WindowOptions(Config.copy(pluginConfig.getConfig()));
             }
             settings.getUndeclaredNames().forEach(name -> LOGGER.warn(
                     "Plugin {} does not declare setting '{}'; it is left in the configuration", descriptor.getTitle(), name
             ));
             ContextPool pluginContextPool = contextPool.forPlugin(pluginId, descriptor);
-            ApplicationApi api = apiFactory.create(pluginId, descriptor, pluginContextPool);
+            ApplicationApi api = apiFactory.create(pluginId, descriptor, pluginContextPool, windowOptions);
             try {
                 Plugin instance = construct(plugin, pluginId, api, settings);
-                plugins.add(new ComputerPlugin(pluginId, pluginConfig, descriptor, instance));
+                plugins.add(new ComputerPlugin(pluginId, pluginConfig, descriptor, windowOptions, instance));
             } finally {
                 contextPool.closeRegistration(pluginId);
             }
@@ -393,12 +400,15 @@ public class VirtualComputer implements AutoCloseable {
         private final long id;
         private final PluginConfig config;
         private final PluginDescriptor descriptor;
+        private final WindowOptions windowOptions;
         private final Plugin instance;
 
-        ComputerPlugin(long id, PluginConfig config, PluginDescriptor descriptor, Plugin instance) {
+        ComputerPlugin(long id, PluginConfig config, PluginDescriptor descriptor, WindowOptions windowOptions,
+                       Plugin instance) {
             this.id = id;
             this.config = Objects.requireNonNull(config);
             this.descriptor = Objects.requireNonNull(descriptor);
+            this.windowOptions = Objects.requireNonNull(windowOptions);
             this.instance = Objects.requireNonNull(instance);
         }
 
@@ -412,6 +422,21 @@ public class VirtualComputer implements AutoCloseable {
 
         public PluginDescriptor getDescriptor() {
             return descriptor;
+        }
+
+        /**
+         * @return true if the plugin has a window which the user can open
+         */
+        public boolean hasWindow() {
+            return (instance instanceof Memory && ((Memory) instance).isGuiSupported())
+                    || (instance instanceof Device && ((Device) instance).isGuiSupported());
+        }
+
+        /**
+         * @return options of the plugin window; a change takes effect at once
+         */
+        public WindowOptions getWindowOptions() {
+            return windowOptions;
         }
 
         public Plugin getInstance() {

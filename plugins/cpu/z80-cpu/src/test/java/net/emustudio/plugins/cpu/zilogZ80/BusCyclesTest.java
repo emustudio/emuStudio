@@ -38,7 +38,8 @@ public class BusCyclesTest {
     @Before
     public void setUp() {
         fixture.memory.setMemory(new byte[0x10000]);
-        engine.setMemory(new RecordingMemory());
+        RecordingMemory recordingMemory = new RecordingMemory();
+        engine.setMemory(recordingMemory);
         for (int port = 0; port < 256; port++) {
             fixture.context.attachDevice(port, new RecordingPort());
         }

@@ -31,25 +31,21 @@ public class MemoryContextImplTest {
 
     @Test
     public void testAddressesOutOfMemoryThrow() {
-        MemoryContextImpl memory = createMemory(2, 0x8000);
+        // 1001 is not a multiple of 64 (a word of the ROM map); no cells, all but the last one, or all are banked
+        for (int boundary : new int[]{0, 1000, 1001}) {
+            MemoryContextImpl memory = new MemoryContextImpl(1001, 2, boundary);
+            memory.addMemoryListener((from, to) -> changes.add(from + "-" + to));
 
-        assertThrows(IndexOutOfBoundsException.class, () -> memory.read(-1));
-        assertThrows(IndexOutOfBoundsException.class, () -> memory.read(0x10000));
-        assertThrows(IndexOutOfBoundsException.class, () -> memory.peek(0x10000));
-        assertThrows(IndexOutOfBoundsException.class, () -> memory.write(-1, (byte) 1));
-        assertThrows(IndexOutOfBoundsException.class, () -> memory.write(0x10000, (byte) 1));
-        assertThrows(IndexOutOfBoundsException.class, () -> memory.read(0xFFFF, 2));
-        assertTrue(changes.isEmpty());
-    }
-
-    @Test
-    public void testArrayWriteOutOfMemoryWritesNothing() {
-        MemoryContextImpl memory = createMemory(1, 0);
-
-        assertThrows(IndexOutOfBoundsException.class, () -> memory.write(0xFFFF, new Byte[]{1, 2}));
-
-        assertEquals(0, (byte) memory.read(0xFFFF));
-        assertTrue(changes.isEmpty());
+            for (int address : new int[]{-1, 1001, 0xFFFF}) {
+                assertThrows(IndexOutOfBoundsException.class, () -> memory.read(address));
+                assertThrows(IndexOutOfBoundsException.class, () -> memory.peek(address));
+                assertThrows(IndexOutOfBoundsException.class, () -> memory.write(address, (byte) 1));
+            }
+            assertThrows(IndexOutOfBoundsException.class, () -> memory.read(1000, 2));
+            assertThrows(IndexOutOfBoundsException.class, () -> memory.write(1000, new Byte[]{1, 2}));
+            assertEquals(0, (byte) memory.read(1000));
+            assertTrue(changes.isEmpty());
+        }
     }
 
     @Test
@@ -275,7 +271,25 @@ public class MemoryContextImplTest {
         assertEquals(0x100000, memory.getSize());
         assertEquals(7, (byte) memory.read(0xFFFFF));
         assertEquals(List.of(new AddressRange(0xF0000, 0xFFFFF)), memory.getReadOnlyRanges());
-        assertThrows(IndexOutOfBoundsException.class, () -> memory.write(0x100000, (byte) 1));
-        assertThrows(IllegalArgumentException.class, () -> new MemoryContextImpl(0x18000, 1, 0));
+    }
+
+    @Test
+    public void testRomAndImagesMustBeInMemory() {
+        MemoryContextImpl memory = new MemoryContextImpl(1001, 1, 0);
+
+        memory.setReadOnly(new AddressRange(1000, 1000), true);
+        memory.writeImage(0, 999, new byte[]{1, 2});
+
+        assertEquals(2, (byte) memory.read(1000));
+        assertThrows(IndexOutOfBoundsException.class, () -> memory.setReadOnly(new AddressRange(1000, 1001), true));
+        assertThrows(IndexOutOfBoundsException.class, () -> memory.writeImage(0, 1000, new byte[]{1, 2}));
+        assertEquals(2, (byte) memory.read(1000));
+    }
+
+    @Test
+    public void testAddressesHaveDigitsOfCpu() {
+        assertEquals("0x03E8", new MemoryContextImpl(1001, 1, 0).formatAddress(1000));
+        assertEquals("0x003E8", new MemoryContextImpl(0x10001, 1, 0).formatAddress(1000));
+        assertEquals("0x0003E8", new MemoryContextImpl(0x100001, 1, 0).formatAddress(1000));
     }
 }

@@ -2,6 +2,8 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.editor;
 
+import net.emustudio.application.gui.NumberSpinner;
+import net.emustudio.emulib.number.Numbers;
 import net.emustudio.emulib.ui.Dialogs;
 import org.fife.ui.rsyntaxtextarea.RSyntaxTextAreaEditorKit;
 import org.fife.ui.rsyntaxtextarea.SyntaxScheme;
@@ -142,8 +144,8 @@ final class EditorCommands {
     private void goTo(String value) {
         try {
             String[] parts = value.trim().split(":", -1);
-            int line = Integer.parseInt(parts[0].trim()) - 1;
-            int column = parts.length > 1 ? Integer.parseInt(parts[1].trim()) - 1 : 0;
+            int line = Numbers.parseInt(parts[0].trim()) - 1;
+            int column = parts.length > 1 ? Numbers.parseInt(parts[1].trim()) - 1 : 0;
             if (parts.length <= 2 && line >= 0 && line < pane.getLineCount() && column >= 0) {
                 int start = pane.getLineStartOffset(line);
                 String text = pane.getText(start, pane.getLineEndOffset(line) - start).replaceFirst("\\R$", "");
@@ -158,10 +160,10 @@ final class EditorCommands {
     }
 
     private void indentationSettings() {
-        JSpinner size = new JSpinner(new SpinnerNumberModel(pane.getTabSize(), 1, 16, 1));
+        NumberSpinner size = new NumberSpinner(pane.getTabSize(), 1, 16);
         JCheckBox spaces = new JCheckBox("Insert spaces", pane.getTabsEmulated());
         showSettings("Indentation", new Object[]{"Tab size", size, spaces}, JOptionPane.QUESTION_MESSAGE, () -> {
-            pane.setTabSize((Integer) size.getValue());
+            pane.setTabSize(size.getNumber());
             pane.setTabsEmulated(spaces.isSelected());
             state.setNumber("TabSize", pane.getTabSize());
             state.setFlag("Spaces", spaces.isSelected());

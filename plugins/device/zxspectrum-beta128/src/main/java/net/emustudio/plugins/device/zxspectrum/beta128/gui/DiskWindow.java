@@ -6,6 +6,7 @@ import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.ui.Button;
 import net.emustudio.emulib.ui.Key;
+import net.emustudio.emulib.ui.Label;
 import net.emustudio.emulib.ui.Section;
 import net.emustudio.emulib.ui.TextField;
 import net.emustudio.emulib.ui.Toolbar;
@@ -31,7 +32,7 @@ public class DiskWindow {
     private final Consumer<Path> onImageChange;
     private final Window window;
     private final Button unmount;
-    private final TextField image;
+    private final Label image;
     private final TextField status;
 
     /**
@@ -59,8 +60,8 @@ public class DiskWindow {
                 .tooltip("Unmount the disk image");
 
         Section drive = window.section("Drive A");
-        image = drive.textField("Image").length(40).editable(false);
-        status = drive.textField("Status").length(20).editable(false);
+        image = drive.row("Image").label("").shorten().grow();
+        status = drive.textField("Status").length(40).editable(false);
         update();
     }
 
@@ -73,7 +74,8 @@ public class DiskWindow {
 
     private void update() {
         Optional<Path> path = controller.getImage();
-        image.text(path.map(Path::toString).orElse(""));
+        image.text(path.map(Path::getFileName).map(Path::toString).orElse("none"))
+                .tooltip(path.map(Path::toString).orElse(""));
         status.text(path.isEmpty() ? "Empty" : controller.isWriteProtected() ? "Write-protected" : "Writable");
         unmount.enabled(path.isPresent());
     }

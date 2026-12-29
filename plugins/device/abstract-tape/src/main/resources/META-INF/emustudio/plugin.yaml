@@ -14,7 +14,9 @@ provides:
 settings:
   - name: input_file
     label: Read the tape from a file at each reset
+    description: One symbol per line; an empty line is an empty cell
     type: file
   - name: output_file
     label: Save the tape to a file when the emulation stops
+    description: Must not be the same as the input file
     type: file

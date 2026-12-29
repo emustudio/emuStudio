@@ -14,8 +14,10 @@ import net.emustudio.emulib.plugin.cpu.AbstractCPU;
 import net.emustudio.emulib.plugin.cpu.AbstractCPUContext;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.plugin.cpu.Decoder;
+import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.device.abstracttape.api.AbstractTapeContext;
 import net.emustudio.plugins.device.abstracttape.api.TapeSymbol;
+import net.emustudio.plugins.device.abstracttape.api.TapeSymbols;
 import net.emustudio.plugins.memory.rasp.api.RaspInstruction;
 import net.emustudio.plugins.memory.rasp.api.RaspMemoryContext;
 import net.jcip.annotations.ThreadSafe;
@@ -40,6 +42,7 @@ public class CpuImpl extends AbstractCPU {
     private volatile int ip;
 
     private RaspMemoryContext memory;
+    private MemoryContext<Integer> dataMemory; // the same memory, but it reports reads
     private AbstractTapeContext input;
     private AbstractTapeContext output;
     private volatile Decoder decoder;
@@ -53,6 +56,7 @@ public class CpuImpl extends AbstractCPU {
     public void initialize() throws PluginInitializationException {
         ContextPool pool = applicationApi.getContextPool();
         memory = pool.getOrThrow(RaspMemoryContext.class);
+        dataMemory = observeReads(memory);
         input = pool.getOrThrow(AbstractTapeContext.class, INPUT);
         output = pool.getOrThrow(AbstractTapeContext.class, OUTPUT);
         if (input == output) {
@@ -63,11 +67,13 @@ public class CpuImpl extends AbstractCPU {
         decoder = new DecoderImpl(memory);
 
         Debugging debugging = applicationApi.getDebugging();
-        debugging.register(Symbol.value("acc", "Accumulator (R0)", ValueType.number(32), () -> memory.peek(0)));
-        debugging.register(Symbol.function("mem", "Number in a memory cell", ValueType.number(32),
+        debugging.register(Symbol.value("acc", "Accumulator (R0)", ValueType.signed(32), () -> memory.peek(0)));
+        debugging.register(Symbol.function("mem", "Number in a memory cell", ValueType.signed(32),
                 List.of(ValueType.number(16)), arguments -> memory.peek((int) arguments.number(0))));
         debugging.register(Symbol.function("cells", "Numbers in the cells of the instruction at the address",
                 ValueType.TEXT, List.of(ValueType.number(16)), arguments -> peekCells((int) arguments.number(0))));
+        TapeSymbols.register(debugging, "input", input);
+        TapeSymbols.register(debugging, "output", output);
 
         debugging.clearDebugColumns();
         for (Map.Entry<String, String> column : Debugging.DEFAULT_DEBUG_COLUMNS) {
@@ -82,6 +88,8 @@ public class CpuImpl extends AbstractCPU {
 
         debugging.addStatusEntry("Registers", "R0", "sdec(acc, 32)");
         debugging.addStatusEntry("Registers", "IP", "dec(pc)");
+        debugging.addStatusEntry("Input / output", "Next input", "input(input_pos)");
+        debugging.addStatusEntry("Input / output", "Last output", "output(output_pos - 1)");
         debugging.addStatusEntry("CPU", "State", "state");
         debugging.addStatusEntry("CPU", "Next", "instr(pc)");
     }
@@ -119,51 +127,51 @@ public class CpuImpl extends AbstractCPU {
                 write(operand);
                 break;
             case WRITE:
-                write(memory.read(operand));
+                write(dataMemory.read(operand));
                 break;
             case LOAD_CONSTANT:
                 memory.write(0, operand);
                 break;
             case LOAD:
-                memory.write(0, memory.read(operand));
+                memory.write(0, dataMemory.read(operand));
                 break;
             case STORE:
-                memory.write(operand, memory.read(0));
+                memory.write(operand, dataMemory.read(0));
                 break;
             case ADD_CONSTANT:
-                memory.write(0, memory.read(0) + operand);
+                memory.write(0, dataMemory.read(0) + operand);
                 break;
             case ADD:
-                memory.write(0, memory.read(0) + memory.read(operand));
+                memory.write(0, dataMemory.read(0) + dataMemory.read(operand));
                 break;
             case SUB_CONSTANT:
-                memory.write(0, memory.read(0) - operand);
+                memory.write(0, dataMemory.read(0) - operand);
                 break;
             case SUB:
-                memory.write(0, memory.read(0) - memory.read(operand));
+                memory.write(0, dataMemory.read(0) - dataMemory.read(operand));
                 break;
             case MUL_CONSTANT:
-                memory.write(0, memory.read(0) * operand);
+                memory.write(0, dataMemory.read(0) * operand);
                 break;
             case MUL:
-                memory.write(0, memory.read(0) * memory.read(operand));
+                memory.write(0, dataMemory.read(0) * dataMemory.read(operand));
                 break;
             case DIV_CONSTANT:
-                memory.write(0, memory.read(0) / operand);
+                memory.write(0, dataMemory.read(0) / operand);
                 break;
             case DIV:
-                memory.write(0, memory.read(0) / memory.read(operand));
+                memory.write(0, dataMemory.read(0) / dataMemory.read(operand));
                 break;
             case JMP:
                 next = operand;
                 break;
             case JZ:
-                if (memory.read(0) == 0) {
+                if (dataMemory.read(0) == 0) {
                     next = operand;
                 }
                 break;
             case JGTZ:
-                if (memory.read(0) > 0) {
+                if (dataMemory.read(0) > 0) {
                     next = operand;
                 }
                 break;

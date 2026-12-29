@@ -125,6 +125,21 @@ platforms.each { platform, spec ->
       }
       args spec.imageArgs ?: []
     }
+
+    // The native launcher cannot set environment variables, so a script starts it. It works from any directory in the image.
+    if (platform == 'Linux') {
+      doLast {
+        def launcher = image.get().file(spec.launcher).asFile.toPath()
+        Files.move(launcher, image.get().file("lib/${appName}").asFile.toPath())
+        Files.writeString(launcher, """\
+            #!/bin/sh
+            # See startScripts in application/build.gradle
+            export _JAVA_AWT_WM_NONREPARENTING=1
+            exec "\$(dirname "\$(readlink -f "\$0")")/../lib/${appName}" "\$@"
+            """.stripIndent())
+        launcher.toFile().setExecutable(true, false)
+      }
+    }
   }
 
   if (spec.installer) {

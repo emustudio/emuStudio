@@ -285,6 +285,18 @@ public class CpuImplTest {
     }
 
     @Test
+    public void testOnlyReadsOfDataAreReported() {
+        int data = fixture.load(">+[-]") + 1;
+        Recorder recorder = new Recorder();
+        cpu.setStepObserver(recorder);
+
+        assertEquals(RunState.STATE_STOPPED_NORMAL, cpu.run());
+
+        String cell = (data + 1) + "=";
+        assertEquals(List.of(cell + 0, cell + 1, cell + 1, cell + 0), recorder.reads);
+    }
+
+    @Test
     public void testStepWaitsForInputWithoutMovingIP() {
         int data = fixture.load(",") + 1;
 
@@ -466,11 +478,17 @@ public class CpuImplTest {
 
     private static final class Recorder implements StepObserver {
         final List<String> io = new ArrayList<>();
+        final List<String> reads = new ArrayList<>();
         int steps;
 
         @Override
         public void beforeStep(int address) {
             steps++;
+        }
+
+        @Override
+        public void read(int address, Object value) {
+            reads.add(address + "=" + value);
         }
 
         @Override

@@ -13,7 +13,6 @@ import net.emustudio.plugins.device.zxspectrum.bus.api.ZxSpectrumBus;
 import net.jcip.annotations.ThreadSafe;
 
 import java.nio.file.Path;
-import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.Map;
 
@@ -59,14 +58,8 @@ public class DeviceImpl extends AbstractPlugin implements Device {
         newBus.setJoystickKeys(joystick);
     }
 
-    private void addKey(Map<Key.Code, Integer> keys, String setting, Key.Code defaultKey, int bit)
-            throws PluginInitializationException {
-        String name = settings.getString(setting).orElse(defaultKey.toString());
-        Key.Code key = Arrays.stream(Key.Code.values())
-                .filter(code -> code.toString().equalsIgnoreCase(name))
-                .findFirst()
-                .orElseThrow(() -> new PluginInitializationException(setting + ": unknown key '" + name + "'"));
-        keys.merge(key, bit, (a, b) -> a | b);
+    private void addKey(Map<Key.Code, Integer> keys, String setting, Key.Code defaultKey, int bit) {
+        keys.merge(settings.get(setting, Key.Code.class).orElse(defaultKey), bit, (a, b) -> a | b);
     }
 
     @Override

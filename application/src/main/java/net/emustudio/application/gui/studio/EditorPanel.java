@@ -12,6 +12,7 @@ import net.emustudio.application.gui.editor.TabbedEditor;
 import net.emustudio.application.ui.swing.SwingContent;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.io.FileType;
+import net.emustudio.emulib.number.Numbers;
 import net.emustudio.emulib.plugin.compiler.Compiler;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.emulib.ui.Button;
@@ -39,11 +40,13 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-import static java.awt.event.InputEvent.CTRL_DOWN_MASK;
 import static java.awt.event.InputEvent.SHIFT_DOWN_MASK;
 
 public class EditorPanel extends JPanel {
     private final static int MIN_COMPILER_OUTPUT_HEIGHT = 120;
+    private final static int SHORTCUT = RTextArea.getDefaultModifier(); // Cmd on macOS, Ctrl elsewhere
+    private final static int FIND_NEXT = RTextArea.isOSX() ? KeyEvent.VK_G : KeyEvent.VK_F3;
+    private final static int FIND_NEXT_MODIFIER = RTextArea.isOSX() ? SHORTCUT : 0;
     private final static String[] ZOOMS = {
             "30%", "50%", "75%", "100%", "125%", "150%", "175%", "200%", "250%", "300%", "350%"
     };
@@ -54,22 +57,22 @@ public class EditorPanel extends JPanel {
     private final CompilerOutputPanel compilerOutput;
 
     final Action newFile = new GuiAction("New", "new-file.svg", this::newFile)
-            .accelerator(KeyEvent.VK_N, CTRL_DOWN_MASK).mnemonic(KeyEvent.VK_N);
+            .accelerator(KeyEvent.VK_N, SHORTCUT).mnemonic(KeyEvent.VK_N);
     final Action openFile = new GuiAction("Open...", "open-file.svg", this::openFile)
-            .accelerator(KeyEvent.VK_O, CTRL_DOWN_MASK).mnemonic(KeyEvent.VK_O);
+            .accelerator(KeyEvent.VK_O, SHORTCUT).mnemonic(KeyEvent.VK_O);
     final Action closeTab = new GuiAction("Close tab", this::closeTab).mnemonic(KeyEvent.VK_C)
             .accelerator(TabbedEditor.CLOSE_TAB.getKeyCode(), TabbedEditor.CLOSE_TAB.getModifiers());
     final Action saveFile = new GuiAction("Save", "save.svg", this::saveFile)
-            .accelerator(KeyEvent.VK_S, CTRL_DOWN_MASK).mnemonic(KeyEvent.VK_S);
+            .accelerator(KeyEvent.VK_S, SHORTCUT).mnemonic(KeyEvent.VK_S);
     final Action saveFileAs = new GuiAction("Save As...", this::saveFileAs).mnemonic(KeyEvent.VK_A);
     final Action find = new GuiAction("Find...", "find.svg", this::find)
-            .accelerator(KeyEvent.VK_F, CTRL_DOWN_MASK).mnemonic(KeyEvent.VK_F);
+            .accelerator(KeyEvent.VK_F, SHORTCUT).mnemonic(KeyEvent.VK_F);
     final Action replace = new GuiAction("Replace...", "replace.svg", this::replace)
-            .accelerator(KeyEvent.VK_R, CTRL_DOWN_MASK).mnemonic(KeyEvent.VK_R);
+            .accelerator(KeyEvent.VK_R, SHORTCUT).mnemonic(KeyEvent.VK_R);
     final Action findNext = new GuiAction("Find next", this::findNext)
-            .accelerator(KeyEvent.VK_F3, 0).mnemonic(KeyEvent.VK_N);
+            .accelerator(FIND_NEXT, FIND_NEXT_MODIFIER).mnemonic(KeyEvent.VK_N);
     final Action findPrevious = new GuiAction("Find previous", this::findPrevious)
-            .accelerator(KeyEvent.VK_F3, SHIFT_DOWN_MASK).mnemonic(KeyEvent.VK_S);
+            .accelerator(FIND_NEXT, FIND_NEXT_MODIFIER | SHIFT_DOWN_MASK).mnemonic(KeyEvent.VK_S);
     final CompileAction compile;
 
     public EditorPanel(Dialogs dialogs, GUI gui, TabbedEditor editor, VirtualComputer computer,
@@ -242,7 +245,7 @@ public class EditorPanel extends JPanel {
     private JComponent createZoom() {
         JComboBox<String> zoom = new JComboBox<>(ZOOMS);
         zoom.setEditable(true);
-        zoom.setToolTipText("Font zoom (Ctrl + / Ctrl -)");
+        zoom.setToolTipText(RTextArea.isOSX() ? "Font zoom (Cmd + / Cmd -)" : "Font zoom (Ctrl + / Ctrl -)");
         zoom.getAccessibleContext().setAccessibleName("Font zoom");
         zoom.setPreferredSize(new Dimension(UIScale.scale(90), zoom.getPreferredSize().height));
         Runnable showZoom = () -> {
@@ -255,7 +258,7 @@ public class EditorPanel extends JPanel {
         zoom.addActionListener(e -> {
             String value = Objects.toString(zoom.getSelectedItem(), "").replace("%", "").trim();
             try {
-                int percents = Integer.parseInt(value);
+                int percents = Numbers.parseInt(value);
                 if (percents != editor.getZoom()) {
                     editor.setZoom(percents);
                 }

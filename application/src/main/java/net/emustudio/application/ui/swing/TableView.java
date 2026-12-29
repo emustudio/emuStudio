@@ -58,7 +58,11 @@ final class TableView extends SwingView<TableWidget> {
             int row = rowAtPoint(e.getPoint());
             int column = columnAtPoint(e.getPoint());
             String tooltip = (row < 0 || column < 0) ? "" : widget.getTooltip(row, modelColumn(column));
-            return tooltip.isEmpty() ? scroll.getToolTipText() : Parts.text(tooltip);
+            if (!tooltip.isEmpty()) {
+                return Parts.text(tooltip);
+            }
+            String cut = (row < 0 || column < 0) ? null : textIfShortened(row, column);
+            return (cut != null) ? cut : scroll.getToolTipText();
         }
 
         @Override
@@ -85,7 +89,6 @@ final class TableView extends SwingView<TableWidget> {
 
     TableView(TableWidget widget, FrameScheduler scheduler) {
         super(widget, scheduler);
-        table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         table.setCellSelectionEnabled(true);
         table.setFillsViewportHeight(true);
         table.setShowGrid(false);
@@ -222,6 +225,12 @@ final class TableView extends SwingView<TableWidget> {
     void update() {
         if (table.getColumnSelectionAllowed() == widget.isWholeRows()) {
             table.setColumnSelectionAllowed(!widget.isWholeRows());
+        }
+        // If nothing depends on the selected row, the user can select more of them and copy them
+        int mode = (widget.isWholeRows() && !widget.hasSelectAction())
+                ? ListSelectionModel.MULTIPLE_INTERVAL_SELECTION : ListSelectionModel.SINGLE_SELECTION;
+        if (table.getSelectionModel().getSelectionMode() != mode) {
+            table.setSelectionMode(mode); // clears the selection
         }
         long newUpdates = widget.getUpdates();
         if (newUpdates != updates) {
@@ -370,6 +379,12 @@ final class TableView extends SwingView<TableWidget> {
             default:
                 return false;
         }
+    }
+
+    private String textIfShortened(int row, int column) {
+        Component cell = table.prepareRenderer(table.getCellRenderer(row, column), row, column);
+        return (cell instanceof JLabel && cell.getPreferredSize().width > table.getCellRect(row, column, false).width)
+                ? Parts.text(((JLabel) cell).getText()) : null;
     }
 
     private TableCellEditor choiceEditor(List<String> choices) {
@@ -523,6 +538,17 @@ final class TableView extends SwingView<TableWidget> {
 
     private final class StyledRenderer extends DefaultTableCellRenderer {
         private final JCheckBox checkBox = new JCheckBox();
+        private final Shortener shortener = new Shortener();
+
+        @Override
+        public String getText() {
+            return (shortener == null) ? super.getText() : shortener.text(super.getText()); // null in the super constructor
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            shortener.paint(this, () -> super.paintComponent(g));
+        }
 
         @Override
         public void updateUI() {

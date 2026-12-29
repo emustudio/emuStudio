@@ -11,6 +11,7 @@ import net.emustudio.emulib.ui.Choice;
 import net.emustudio.emulib.ui.Container;
 import net.emustudio.emulib.ui.Dialogs;
 import net.emustudio.emulib.ui.GUI;
+import net.emustudio.emulib.ui.Key;
 import net.emustudio.emulib.ui.Label;
 import net.emustudio.emulib.ui.ListBox;
 import net.emustudio.emulib.ui.Panel;
@@ -56,7 +57,7 @@ abstract class SettingField {
         if (setting.getType() == PluginSetting.Type.LIST) {
             return new ListField(container, setting, gui, dialogs);
         }
-        SettingField field = createItem(container, setting.getLabel(), setting, true, dialogs);
+        SettingField field = createItem(container, setting.getLabel(), setting, true, gui, dialogs);
         field.description = describe(container, setting);
         return field;
     }
@@ -76,13 +77,14 @@ abstract class SettingField {
      * @param label     label of the widget, without a colon
      * @param setting   declared setting
      * @param allowNone whether the user can leave the value empty
+     * @param gui       makes a window which waits for a key
      * @param dialogs   asks for files
      * @return new field
      */
     static SettingField createItem(Container<?> container, String label, PluginSetting setting, boolean allowNone,
-                                   Dialogs dialogs) {
+                                   GUI gui, Dialogs dialogs) {
         if (!setting.getChoices().isEmpty()) {
-            return new ChoiceField(container, label, setting.getChoices(), allowNone);
+            return new ChoiceField(container, label, setting, allowNone);
         }
         switch (setting.getItemType()) {
             case BOOLEAN:
@@ -90,8 +92,10 @@ abstract class SettingField {
             case FILE:
             case DIRECTORY:
                 return new PathField(container, label, setting, dialogs);
+            case KEY:
+                return new KeyField(container, label, gui);
             default:
-                return new ValueField(container, label, setting.getItemType());
+                return new ValueField(container, label, setting);
         }
     }
 
@@ -145,7 +149,7 @@ abstract class SettingField {
     private static Optional<Object> readItem(String title, PluginSetting setting, Object initial, Object emptyValue,
                                              GUI gui, Dialogs dialogs) {
         Window window = gui.dialog(title);
-        SettingField editor = createItem(window, "Value", setting, false, dialogs);
+        SettingField editor = createItem(window, "Value", setting, false, gui, dialogs);
         describe(window, setting);
         editor.setValue(initial);
         Label error = window.label("").style(Style.ERROR);
@@ -160,6 +164,7 @@ abstract class SettingField {
                 if (value == null) {
                     error.text("Enter a value");
                 } else {
+                    SettingValues.check(setting, List.of(value));
                     result.add(value);
                     window.close();
                 }
@@ -185,11 +190,13 @@ abstract class SettingField {
     static final class ValueField extends SettingField {
         private static final int SHORT_LENGTH = 16;
 
+        private final PluginSetting setting;
         private final PluginSetting.Type type;
         private final TextField text;
 
-        ValueField(Container<?> container, String label, PluginSetting.Type type) {
-            this.type = type;
+        ValueField(Container<?> container, String label, PluginSetting setting) {
+            this.setting = setting;
+            this.type = setting.getItemType();
             this.text = container.textField(fieldLabel(label)).onChange(value -> fireChanged());
             boolean number = type == PluginSetting.Type.INTEGER || type == PluginSetting.Type.FLOAT;
             if (number || SettingValues.isTemporal(type)) {
@@ -213,7 +220,7 @@ abstract class SettingField {
 
         @Override
         void setValue(Object value) {
-            text.text(SettingValues.format(value));
+            text.text(SettingValues.format(setting, value));
         }
 
         @Override
@@ -251,7 +258,7 @@ abstract class SettingField {
 
         @Override
         void setValue(Object value) {
-            text.text(SettingValues.format(value));
+            text.text(SettingValues.format(setting, value));
         }
 
         @Override
@@ -290,6 +297,57 @@ abstract class SettingField {
         }
     }
 
+    /**
+     * Button with a key. After a click, the user presses another one.
+     */
+    static final class KeyField extends SettingField {
+        private static final String NO_KEY = "(none)";
+
+        private final String label;
+        private final GUI gui;
+        private final Panel row;
+        private final Button button;
+        private Key.Code key;
+
+        KeyField(Container<?> container, String label, GUI gui) {
+            this.label = label;
+            this.gui = Objects.requireNonNull(gui);
+            this.row = container.row(fieldLabel(label));
+            this.button = row.button(NO_KEY, this::askForKey).tooltip("Click to set another key");
+        }
+
+        @Override
+        Object getValue() {
+            return key;
+        }
+
+        @Override
+        void setValue(Object value) {
+            key = (Key.Code) value;
+            button.text((key == null) ? NO_KEY : key.toString());
+        }
+
+        @Override
+        void showWidget(boolean visible) {
+            row.visible(visible);
+        }
+
+        private void askForKey() {
+            Window window = gui.dialog(label);
+            window.label("Press the key, or close this window to keep the current one.");
+            window.onKey(event -> {
+                Key.Code code = event.getKey().getCode();
+                if (event.isPressed() && code != Key.Code.OTHER) {
+                    setValue(code);
+                    window.close();
+                    fireChanged();
+                }
+                return true;
+            });
+            window.show();
+        }
+    }
+
     static final class SwitchField extends SettingField {
         private final Toggle toggle;
 
@@ -325,13 +383,13 @@ abstract class SettingField {
         private final List<Optional<Object>> items = new ArrayList<>();
         private final Choice<Optional<Object>> choice;
 
-        ChoiceField(Container<?> container, String label, List<Object> choices, boolean allowNone) {
+        ChoiceField(Container<?> container, String label, PluginSetting setting, boolean allowNone) {
             if (allowNone) {
                 items.add(Optional.empty());
             }
-            choices.forEach(item -> items.add(Optional.of(item)));
+            setting.getChoices().forEach(item -> items.add(Optional.of(item)));
             this.choice = container.choice(fieldLabel(label), items)
-                    .format(item -> item.map(SettingValues::format).orElse("(none)"))
+                    .format(item -> item.map(value -> SettingValues.format(setting, value)).orElse("(none)"))
                     .onChange(item -> fireChanged());
         }
 
@@ -382,7 +440,7 @@ abstract class SettingField {
             content.label(setting.getLabel() + ":").wrap(SettingsPage.LINE_LENGTH);
             describe(content, setting);
             this.list = content.listBox(items).grow()
-                    .format(item -> SettingValues.format(item.value))
+                    .format(item -> SettingValues.format(setting, item.value))
                     .onSelect(item -> updateButtons())
                     .onOpen(item -> editSelected());
             Panel buttons = content.row();
@@ -602,7 +660,7 @@ abstract class SettingField {
         }
 
         private String format(int row) {
-            return getLabel(row) + ": " + (isEmpty(row) ? "" : SettingValues.format(values.get(row)));
+            return getLabel(row) + ": " + (isEmpty(row) ? "" : SettingValues.format(setting, values.get(row)));
         }
 
         // The stored list can be longer than the labels; the plugin decides if that is an error

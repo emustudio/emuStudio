@@ -22,6 +22,7 @@ import net.emustudio.emulib.ui.Panel;
 import net.emustudio.emulib.ui.Style;
 import net.emustudio.emulib.ui.Table;
 import net.emustudio.emulib.ui.TextField;
+import net.emustudio.emulib.ui.Toggle;
 import net.emustudio.emulib.ui.Toolbar;
 import net.emustudio.emulib.ui.Window;
 import net.emustudio.plugins.memory.bytemem.MemoryContextImpl;
@@ -29,7 +30,9 @@ import net.emustudio.plugins.memory.bytemem.MemoryImage;
 import net.emustudio.plugins.memory.bytemem.api.AddressRange;
 
 import java.io.IOException;
+import java.nio.ByteOrder;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -38,7 +41,7 @@ import java.util.stream.Collectors;
 /**
  * Window with the cells of the memory: one page of one bank at a time, in hexadecimal or as characters. Arrows at an
  * edge of the page continue in the next row or page. Cells can be edited, found and loaded from images; the memory can be
- * dumped and erased. ROM ranges can be changed until emuStudio is closed.
+ * dumped and erased. ROM ranges can be changed until emuStudio is closed, or saved to the settings.
  */
 public class MemoryWindow {
     private static final String TITLE_LOAD = "Load memory image";
@@ -56,6 +59,7 @@ public class MemoryWindow {
     private final MemoryTableModel model;
     private final Annotations annotations;
     private final Optional<CPUContext> cpu;
+    private final Runnable saveRom;
     private final MemoryListener listener = this::memoryChanged;
     private final AnnotationListener annotationListener = new AnnotationListener() {
         @Override
@@ -85,6 +89,7 @@ public class MemoryWindow {
     private final Panel search;
     private final TextField pattern;
     private final Choice<MemorySearch.Mode> mode;
+    private final Choice<ByteOrder> byteOrder;
     private final Label searchResult;
     private final TextField selectedAddress;
     private final TextField selectedDec;
@@ -99,11 +104,23 @@ public class MemoryWindow {
     private volatile int selected = -1;
     private volatile int shownCpuBank = -1;
     private boolean searching; // UI thread only
+    private byte[] foundSequence; // UI thread only
+    private int foundAddress = -1; // UI thread only
     private Path directory; // UI thread only
     private boolean listening; // UI thread only
 
+    /**
+     * Creates the window.
+     *
+     * @param title          title
+     * @param applicationApi emuStudio
+     * @param memory         memory
+     * @param image          loads and dumps the memory
+     * @param cpu            CPU, for the current instruction; empty if the memory does not know the CPU
+     * @param saveRom        saves ROM ranges of the memory to the settings
+     */
     public MemoryWindow(String title, ApplicationApi applicationApi, MemoryContextImpl memory, MemoryImage image,
-                        Optional<CPUContext> cpu) {
+                        Optional<CPUContext> cpu, Runnable saveRom) {
         this.gui = applicationApi.getGUI();
         this.dialogs = applicationApi.getDialogs();
         this.addressDialog = new AddressDialog(gui, memory);
@@ -111,6 +128,7 @@ public class MemoryWindow {
         this.image = Objects.requireNonNull(image);
         this.annotations = applicationApi.getAnnotations();
         this.cpu = Objects.requireNonNull(cpu);
+        this.saveRom = Objects.requireNonNull(saveRom);
         this.model = new MemoryTableModel(memory, annotations, cpu);
         this.window = gui.window(title).onKey(this::keyChanged);
 
@@ -133,7 +151,7 @@ public class MemoryWindow {
         toolbar.button("Find", this::openSearch)
                 .icon(MemoryWindow.class.getResource("icons/find.svg"))
                 .shortcut(Key.ctrl('F'))
-                .tooltip("Find bytes or text");
+                .tooltip("Find bytes, text or a number, from the selected cell");
         toolbar.button("Find next", () -> find(true))
                 .icon(MemoryWindow.class.getResource("icons/move-down.svg"))
                 .shortcut(Key.of(Key.Code.F3));
@@ -153,14 +171,20 @@ public class MemoryWindow {
         toolbar.button("ROM", this::showRom)
                 .icon(MemoryWindow.class.getResource("icons/settings.svg"))
                 .tooltip("Show and change read-only addresses");
-        toolbar.space();
-        searchResult = toolbar.label("");
 
-        search = window.row().visible(false);
-        pattern = search.textField("Find:").length(24).grow()
-                .tooltip("Bytes separated by spaces (3E 0A, 0x3E 10d), or text")
+        search = window.column().visible(false);
+        Panel query = search.row();
+        pattern = query.textField("Find:").length(24).grow()
+                .tooltip("Bytes separated by spaces (3E 0A, 0x3E 10d), text, or one number (1000, 0x3E8, -5, 3.14)")
                 .onEnter(text -> find(true));
-        mode = search.choice("as", List.of(MemorySearch.Mode.values())).select(MemorySearch.Mode.BYTES);
+        mode = query.choice("as", List.of(MemorySearch.Mode.values())).select(MemorySearch.Mode.BYTES);
+        byteOrder = query.choice("", List.of(ByteOrder.LITTLE_ENDIAN, ByteOrder.BIG_ENDIAN))
+                .format(order -> (order == ByteOrder.LITTLE_ENDIAN) ? "Little endian" : "Big endian")
+                .select(ByteOrder.LITTLE_ENDIAN)
+                .enabled(false)
+                .tooltip("Order of bytes of a number: little endian has the lowest byte first");
+        mode.onChange(selectedMode -> byteOrder.enabled(selectedMode.isNumber()));
+        searchResult = search.label("");
 
         table = window.table(model).grow().style(Style.MONOSPACE);
         table.onSelect(this::select);
@@ -286,7 +310,7 @@ public class MemoryWindow {
     }
 
     /**
-     * Shows a page. The selected cell stays at its place in the window.
+     * Shows a page. The selected cell stays at its place in the window, if the memory does not end before it.
      */
     private void turnTo(int newPage) {
         int address = newPage * MemoryTableModel.CELLS_IN_PAGE;
@@ -294,7 +318,7 @@ public class MemoryWindow {
             showPage(newPage);
             showSelected();
         } else {
-            selectCell(address + selected % MemoryTableModel.CELLS_IN_PAGE);
+            selectCell(Math.min(address + selected % MemoryTableModel.CELLS_IN_PAGE, memory.getSize() - 1));
         }
     }
 
@@ -309,7 +333,8 @@ public class MemoryWindow {
     }
 
     private void select(int row, int column) {
-        selected = (row < 0 || column <= MemoryTableModel.COLUMN_ADDRESS) ? -1 : model.address(row, column);
+        boolean isCell = row >= 0 && column > MemoryTableModel.COLUMN_ADDRESS && model.hasCell(model.address(row, column));
+        selected = isCell ? model.address(row, column) : -1;
         showSelected();
     }
 
@@ -342,6 +367,7 @@ public class MemoryWindow {
     private void showBank(int bank) {
         model.setBank(bank);
         model.setFound(0, 0);
+        foundAddress = -1;
         table.update();
         showSelected();
     }
@@ -366,9 +392,13 @@ public class MemoryWindow {
     }
 
     private void openSearch() {
+        showSearch();
+        pattern.focus();
+    }
+
+    private void showSearch() {
         searching = true;
         search.visible(true);
-        pattern.focus();
     }
 
     private boolean closeSearch() {
@@ -384,28 +414,42 @@ public class MemoryWindow {
         return true;
     }
 
+    /**
+     * Finds the nearest match from the selected cell, or from the first shown one. A repeated search skips the match which
+     * was found before.
+     */
     private void find(boolean forward) {
-        if (pattern.getText().isBlank()) {
+        if (pattern.getText().isEmpty()) {
             openSearch();
             return;
         }
+        showSearch();
         byte[] sequence;
         try {
-            sequence = MemorySearch.parse(pattern.getText(), mode.getSelected().orElse(MemorySearch.Mode.BYTES));
+            sequence = MemorySearch.parse(pattern.getText(), mode.getSelected().orElse(MemorySearch.Mode.BYTES),
+                    byteOrder.getSelected().orElse(ByteOrder.LITTLE_ENDIAN));
         } catch (IllegalArgumentException e) {
             searchResult.text(e.getMessage()).style(Style.ERROR);
+            pattern.focus();
             return;
         }
-        int from = (selected < 0) ? (forward ? 0 : -1) : (forward ? selected + 1 : selected - 1);
-        int address = MemorySearch.find(memory, model.getBank(), sequence, from, forward);
-        if (address < 0) {
+        int from = shownAddress();
+        if (from == foundAddress && Arrays.equals(sequence, foundSequence)) {
+            from += forward ? 1 : -1;
+        }
+        Optional<MemorySearch.Match> found = MemorySearch.find(memory, model.getBank(), sequence, from, forward);
+        if (found.isPresent()) {
+            MemorySearch.Match match = found.get();
+            model.setFound(match.address, sequence.length);
+            searchResult.text("Match " + match.number + " of " + match.count + " at "
+                    + Numbers.formatHexDigits(match.address, memory.getAddressBits())).style();
+            selectCell(match.address);
+        } else {
             model.setFound(0, 0);
             searchResult.text("Not found").style(Style.ERROR);
-        } else {
-            model.setFound(address, sequence.length);
-            searchResult.text("Found at " + Numbers.formatHexDigits(address, memory.getAddressBits())).style();
-            selectCell(address);
         }
+        foundSequence = sequence;
+        foundAddress = found.map(match -> match.address).orElse(-1);
         table.update();
     }
 
@@ -416,14 +460,19 @@ public class MemoryWindow {
     private void showRom() {
         Window dialog = gui.dialog("Read-only memory");
         Label ranges = dialog.label(formatRom()).wrap(ROM_LINE_LENGTH);
+        Toggle save = dialog.toggle("Save to the settings of the computer")
+                .tooltip("Closing this dialog replaces ROM in the settings, so it stays after emuStudio is closed");
         Panel buttons = dialog.row();
         buttons.button("Add ROM...", () -> changeRom(true, ranges))
-                .tooltip("Make addresses read-only until emuStudio is closed. Settings define ROM at start.");
+                .tooltip("Make addresses read-only");
         buttons.button("Remove ROM...", () -> changeRom(false, ranges))
-                .tooltip("Make addresses writable until emuStudio is closed. Settings define ROM at start.");
+                .tooltip("Make addresses writable");
         buttons.label("").grow();
         buttons.button("Close", dialog::close).primary();
         dialog.show();
+        if (save.isOn()) {
+            saveRom.run();
+        }
     }
 
     private String formatRom() {
@@ -435,7 +484,7 @@ public class MemoryWindow {
     private void changeRom(boolean readOnly, Label ranges) {
         String title = readOnly ? "Add ROM" : "Remove ROM";
         String note = "The cells will be " + (readOnly ? "read-only" : "writable")
-                + " until emuStudio is closed. Settings define ROM at start.";
+                + " until emuStudio is closed. To keep it longer, save it to the settings in the previous dialog.";
         addressDialog.askRange(title, title, note, shownAddress()).ifPresent(range -> {
             memory.setReadOnly(range, readOnly);
             ranges.text(formatRom());

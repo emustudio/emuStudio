@@ -109,6 +109,26 @@ public class ConfigFilesTest {
         assertEquals("https://www.emustudio.net/", renamed.getDocumentationUrl().orElseThrow().toString());
     }
 
+    @Test
+    public void testDebuggerStateFollowsItsComputer() throws IOException {
+        Path configDir = folder.newFolder("config").toPath();
+        ComputerConfig computer = ConfigFiles.createConfiguration(configDir, "Altair");
+        Path state = ConfigFiles.getDebuggerStatePath(computer);
+        Files.createDirectories(state.getParent());
+        Files.writeString(state, "breakpoints = [1]");
+
+        ConfigFiles.renameConfiguration(computer, "IMSAI");
+
+        ComputerConfig renamed = loadConfigurations(folder.getRoot().toPath()).get(0);
+        Path renamedState = ConfigFiles.getDebuggerStatePath(renamed);
+        assertFalse(Files.exists(state));
+        assertEquals("breakpoints = [1]", Files.readString(renamedState));
+        assertEquals(List.of("IMSAI"), names());
+
+        ConfigFiles.removeConfiguration(renamed);
+        assertFalse(Files.exists(renamedState));
+    }
+
     private List<String> names() throws IOException {
         return loadConfigurations(folder.getRoot().toPath()).stream().map(ComputerConfig::getName)
                 .collect(Collectors.toList());

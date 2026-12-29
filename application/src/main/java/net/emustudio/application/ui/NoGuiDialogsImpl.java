@@ -65,6 +65,11 @@ public class NoGuiDialogsImpl implements ExtendedDialogs {
     }
 
     @Override
+    public List<Path> openFiles(String title, Path directory, List<FileType> types) {
+        return openFile(title, directory, types).map(List::of).orElse(List.of());
+    }
+
+    @Override
     public Optional<Path> saveFile(String title, Path directory, List<FileType> types) {
         return unanswered(title, "Save file");
     }

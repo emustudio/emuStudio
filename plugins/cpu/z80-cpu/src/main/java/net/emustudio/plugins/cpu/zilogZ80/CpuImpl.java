@@ -34,6 +34,8 @@ public class CpuImpl extends AbstractCPU {
     private final EmulatorEngine engine = new EmulatorEngine(this);
 
     private volatile Decoder decoder;
+    private MemoryContext<Byte> memory;
+    private MemoryContext<Byte> observedMemory; // the same memory, but it reports reads
 
     public CpuImpl(long pluginId, ApplicationApi applicationApi, PluginSettings settings) {
         super(pluginId, applicationApi, settings);
@@ -46,7 +48,8 @@ public class CpuImpl extends AbstractCPU {
     @Override
     @SuppressWarnings("unchecked")
     public void initialize() throws PluginInitializationException {
-        MemoryContext<Byte> memory = applicationApi.getContextPool().getOrThrow(MemoryContext.class);
+        memory = applicationApi.getContextPool().getOrThrow(MemoryContext.class);
+        observedMemory = observeReads(memory);
         engine.setMemory(memory);
         decoder = new DecoderImpl(memory);
         registerSymbols(applicationApi.getDebugging(), memory);
@@ -184,6 +187,22 @@ public class CpuImpl extends AbstractCPU {
 
     @Override
     protected RunState stepInternal() throws Exception {
+        engine.setDataMemory(observedMemory);
+        return executeInstruction();
+    }
+
+    // Reads are observed only in single steps, and checking that at every read slows the CPU down.
+    @Override
+    protected RunState runInternal() throws Exception {
+        engine.setDataMemory(memory);
+        RunState state;
+        do {
+            state = executeInstruction();
+        } while (state == RunState.STATE_RUNNING && canContinue(engine.PC));
+        return state;
+    }
+
+    private RunState executeInstruction() throws Exception {
         addCycles(engine.step());
         return engine.runState;
     }

@@ -12,6 +12,7 @@ import net.emustudio.application.ApplicationApiImpl;
 import net.emustudio.application.automation.SharedConsole;
 import net.emustudio.application.annotations.AnnotationStore;
 import net.emustudio.application.compilation.ProgramLoaders;
+import net.emustudio.application.debugging.DebuggerState;
 import net.emustudio.application.debugging.DebuggingImpl;
 import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.ui.ExtendedDialogs;
@@ -30,6 +31,8 @@ import net.emustudio.emulib.application.RunMode;
 import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
+import net.emustudio.emulib.plugin.device.Device;
+import net.emustudio.emulib.plugin.memory.Memory;
 import net.emustudio.emulib.ui.Dialogs;
 import net.emustudio.emulib.ui.GUI;
 import org.slf4j.ILoggerFactory;
@@ -147,9 +150,9 @@ public class Utils {
         Dialogs pluginDialogs = runMode.isAutomation() ? new NoGuiDialogsImpl() : dialogs;
         VirtualComputer computer = VirtualComputer.create(
                 computerConfig,
-                (pluginId, descriptor, contextPool) -> new ApplicationApiImpl(
+                (pluginId, descriptor, contextPool, windowOptions) -> new ApplicationApiImpl(
                         runMode, contextPool, controller, annotations.forPlugin(pluginId), debugging, pluginDialogs,
-                        windows, (console != null) ? console.forPlugin() : null
+                        windows.forPlugin(windowOptions), (console != null) ? console.forPlugin() : null
                 ),
                 runMode
         );
@@ -172,6 +175,23 @@ public class Utils {
         }
     }
 
+    /**
+     * Restores watches, breakpoints and annotations which the user made in the computer the last time. Automation must not
+     * use it, because a breakpoint would stop the program.
+     *
+     * @param computer    initialized computer
+     * @param annotations annotations of the computer
+     * @param appSettings settings of the application, which can turn it off
+     * @return saved state; close it before the computer
+     */
+    static DebuggerState openDebuggerState(VirtualComputer computer, AnnotationStore annotations, AppSettings appSettings) {
+        return DebuggerState.open(
+                ConfigFiles.getDebuggerStatePath(computer.getComputerConfig()), annotations,
+                computer.getCPU().map(CPU::getAddressSpaceSize).orElse(0),
+                appSettings.isDebuggerStateSaved()
+        );
+    }
+
     public static Optional<ComputerConfig> loadComputerConfigFromGui(
             GUI gui, AppSettings appSettings, Dialogs dialogs
     ) throws InterruptedException, InvocationTargetException {
@@ -181,6 +201,28 @@ public class Utils {
                 () -> new OpenComputerDialog(gui, appSettings, dialogs, computerConfig::set).show()
         );
         return Optional.ofNullable(computerConfig.get());
+    }
+
+    /**
+     * Shows windows which the user wants to see right after the computer is opened.
+     *
+     * @param computer initialized computer
+     */
+    static void showWindowsAtStartup(VirtualComputer computer) {
+        for (VirtualComputer.ComputerPlugin plugin : computer.getPlugins()) {
+            if (!plugin.hasWindow() || !plugin.getWindowOptions().isShownAtStartup()) {
+                continue;
+            }
+            try {
+                if (plugin.getInstance() instanceof Memory) {
+                    ((Memory) plugin.getInstance()).showGUI();
+                } else {
+                    ((Device) plugin.getInstance()).showGUI();
+                }
+            } catch (RuntimeException e) {
+                LOGGER.error("Could not show the window of {}", plugin.getDescriptor().getTitle(), e);
+            }
+        }
     }
 
     public static LoadingDialog showSplashScreen(GUI gui) {
@@ -196,11 +238,14 @@ public class Utils {
                                       SwingDisplay display) throws InterruptedException, InvocationTargetException {
         SwingUtilities.invokeAndWait(() -> {
             StudioFrame mainWindow = new StudioFrame(
-                    computer, controller, annotations, debugging, programLoaders, appSettings, dialogs, gui, inputFile
+                    computer, controller, annotations, debugging,
+                    openDebuggerState(computer, annotations, appSettings), programLoaders,
+                    appSettings, dialogs, gui, inputFile
             );
             dialogs.setParent(mainWindow);
             display.setOwner(mainWindow);
             mainWindow.setVisible(true);
+            showWindowsAtStartup(computer);
         });
     }
 }

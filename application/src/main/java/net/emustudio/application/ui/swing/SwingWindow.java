@@ -58,6 +58,11 @@ final class SwingWindow {
         });
         window.addWindowFocusListener(new WindowAdapter() {
             @Override
+            public void windowGainedFocus(WindowEvent e) {
+                active.getWidget().userFocusGained();
+            }
+
+            @Override
             public void windowLostFocus(WindowEvent e) {
                 if (!closed) {
                     active.getWidget().userFocusLost();
@@ -177,6 +182,7 @@ final class SwingWindow {
             active.focusContent();
         }
         updateTitle();
+        updateAlwaysOnTop();
         if (!closing) {
             resize(-width - Body.GAP, 0);
         }
@@ -192,6 +198,7 @@ final class SwingWindow {
             updateDefaultButton();
         }
         updateTitle();
+        updateAlwaysOnTop();
     }
 
     /**
@@ -254,6 +261,9 @@ final class SwingWindow {
             updateDefaultButton();
             body.repaint();
             old.getWidget().userFocusLost();
+            if (window.isFocused()) {
+                pane.getWidget().userFocusGained();
+            }
         }
     }
 
@@ -270,6 +280,13 @@ final class SwingWindow {
         } else if (window instanceof Frame && !title.equals(((Frame) window).getTitle())) {
             ((Frame) window).setTitle(title);
         }
+    }
+
+    /**
+     * The window is always on top if the user wants it for any of its panes.
+     */
+    void updateAlwaysOnTop() {
+        window.setAlwaysOnTop(panes.stream().anyMatch(DockPane::isAlwaysOnTop));
     }
 
     /**

@@ -4,6 +4,7 @@ package net.emustudio.application.gui.studio;
 
 import net.emustudio.application.annotations.AnnotationStore;
 import net.emustudio.application.compilation.ProgramLoaders;
+import net.emustudio.application.debugging.DebuggerState;
 import net.emustudio.application.debugging.DebuggingImpl;
 import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.gui.GuiAction;
@@ -16,6 +17,7 @@ import net.emustudio.application.naming.AnnotationOwners;
 import net.emustudio.application.naming.PluginNames;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.PluginSettingsImpl;
+import net.emustudio.application.settings.WindowOptions;
 import net.emustudio.application.ui.swing.SwingIcons;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.plugin.PluginDescriptor;
@@ -40,6 +42,7 @@ public class StudioFrame extends JFrame {
 
     private final VirtualComputer computer;
     private final EmulationController emulationController;
+    private final DebuggerState debuggerState;
     private final AppSettings appSettings;
     private final Dialogs dialogs;
     private final GUI gui;
@@ -53,17 +56,19 @@ public class StudioFrame extends JFrame {
     private final JTabbedPane tabbedPane = new JTabbedPane();
 
     /**
-     * @param gui     windows of the application, e.g. the list of breakpoints
+     * @param debuggerState watches, breakpoints and annotations of the user; closed with the window
+     * @param gui           windows of the application, e.g. the list of breakpoints
      */
     public StudioFrame(VirtualComputer computer, EmulationController emulationController, AnnotationStore annotations,
-                       DebuggingImpl debugging, ProgramLoaders programLoaders, AppSettings appSettings,
-                       Dialogs dialogs, GUI gui, Optional<Path> fileName) {
+                       DebuggingImpl debugging, DebuggerState debuggerState, ProgramLoaders programLoaders,
+                       AppSettings appSettings, Dialogs dialogs, GUI gui, Optional<Path> fileName) {
         this.computerTitle = "emuStudio [" + computer.getComputerConfig().getName() + "]";
         this.computer = computer;
         this.emulationController = Objects.requireNonNull(emulationController);
         this.appSettings = Objects.requireNonNull(appSettings);
         this.dialogs = Objects.requireNonNull(dialogs);
         this.gui = Objects.requireNonNull(gui);
+        this.debuggerState = Objects.requireNonNull(debuggerState);
 
         AnnotationOwners owners = new AnnotationOwners(computer);
         this.editor = new TabbedEditor(dialogs, computer.getCompiler().orElse(null));
@@ -74,7 +79,7 @@ public class StudioFrame extends JFrame {
         }
 
         this.emulatorPanel = new EmulatorPanel(
-                computer, dialogs, gui, emulationController, annotations, debugging, owners,
+                computer, dialogs, gui, emulationController, annotations, debugging, debuggerState, owners,
                 this::showSource
         );
         this.editorPanel = new EditorPanel(dialogs, gui, editor, computer, programLoaders);
@@ -126,10 +131,7 @@ public class StudioFrame extends JFrame {
         menuBar.add(createEditMenu());
         menuBar.add(createViewMenu());
         menuBar.add(createMenu("Project", editorPanel.compile));
-        menuBar.add(createMenu("Emulation",
-                new GuiAction("View computer...", "computer.svg", this::viewComputer).mnemonic(KeyEvent.VK_V),
-                new GuiAction("Settings...", this::showSettings).mnemonic(KeyEvent.VK_S)
-        ));
+        menuBar.add(createEmulationMenu());
         menuBar.add(createMenu("Help",
                 new GuiAction("About...", "favicon.png", this::showAbout)
                         .mnemonic(KeyEvent.VK_A)
@@ -150,6 +152,23 @@ public class StudioFrame extends JFrame {
         );
         editor.extendEditingMenu(menu);
         tabbedPane.addChangeListener(e -> menu.setEnabled(tabbedPane.getSelectedComponent() == editorPanel));
+        return menu;
+    }
+
+    private JMenu createEmulationMenu() {
+        JMenu menu = createMenu("Emulation",
+                new GuiAction("View computer...", "computer.svg", this::viewComputer).mnemonic(KeyEvent.VK_V),
+                new GuiAction("Settings...", this::showSettings).mnemonic(KeyEvent.VK_S),
+                null
+        );
+        JCheckBoxMenuItem saved = new JCheckBoxMenuItem(
+                "Save breakpoints, watches and annotations", appSettings.isDebuggerStateSaved()
+        );
+        saved.addActionListener(e -> {
+            appSettings.setDebuggerStateSaved(saved.isSelected());
+            debuggerState.setSaving(saved.isSelected());
+        });
+        menu.add(saved);
         return menu;
     }
 
@@ -192,6 +211,7 @@ public class StudioFrame extends JFrame {
 
     private void exit() {
         if (editorPanel.confirmSave()) {
+            debuggerState.close();
             emulationController.close();
             computer.close();
             sourceNavigation.dispose();
@@ -211,20 +231,22 @@ public class StudioFrame extends JFrame {
     }
 
     /**
-     * Opens settings of all plugins of the computer which declare some.
+     * Opens settings of all plugins of the computer which declare some or have a window.
      */
     private void showSettings() {
         Map<Long, String> names = PluginNames.of(computer);
         List<SettingsDialog.Plugin> plugins = new ArrayList<>();
         for (VirtualComputer.ComputerPlugin plugin : computer.getPlugins()) {
             PluginDescriptor descriptor = plugin.getDescriptor();
-            if (!descriptor.getSettings().isEmpty()) {
+            Optional<WindowOptions> window = Optional.of(plugin.getWindowOptions()).filter(o -> plugin.hasWindow());
+            if (!descriptor.getSettings().isEmpty() || window.isPresent()) {
                 plugins.add(new SettingsDialog.Plugin(
                         names.get(plugin.getId()),
                         descriptor,
                         new PluginSettingsImpl(
                                 descriptor, plugin.getConfig().getPluginSettings(), computer.getComputerConfig(), () -> {
-                        })
+                        }),
+                        window
                 ));
             }
         }

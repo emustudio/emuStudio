@@ -45,8 +45,8 @@ public class DeviceImplTest {
     @Test
     public void testCustomPorts() throws Exception {
         PortWiring wiring = loadWiring(Map.of(
-                "port_wiring", "custom", "select_port", "c101", "data_port", "0x8103",
-                "read_ports", List.of("D105", " 0Xd107"), "port_mask", "FFF7"));
+                "port_wiring", "custom", "select_port", 0xC101, "data_port", 0x8103,
+                "read_ports", List.of(0xD105L, 0xD107L), "port_mask", 0xFFF7));
         assertTrue(wiring.isSelect(0xC109));
         assertTrue(wiring.isData(0x810B));
         assertTrue(wiring.isRead(0xD10D));
@@ -57,9 +57,16 @@ public class DeviceImplTest {
     }
 
     @Test
+    public void testPortsAreIgnoredIfWiringIsNotCustom() throws Exception {
+        PortWiring wiring = loadWiring(Map.of("port_wiring", "timex", "select_port", 0xFFFD, "data_port", 0xFFFD));
+        assertTrue(wiring.isSelect(0xF5));
+        assertTrue(wiring.isData(0xF6));
+        assertFalse(wiring.isSelect(0xFFFD));
+    }
+
+    @Test
     public void testInvalidSettingsAreReported() {
-        assertInvalid("read_ports", Map.of("port_wiring", "custom", "read_ports", List.of("10000")));
-        assertInvalid("port_mask", Map.of("port_wiring", "custom", "port_mask", "FF"));
+        assertInvalid("port_mask", Map.of("port_wiring", "custom", "port_mask", 0xFF));
         assertInvalid("port_wiring", Map.of("port_wiring", "nothing"));
         DeviceImpl device = createDevice(Map.of("io_port_a_input", 256));
         String message = assertThrows(PluginInitializationException.class, device::initialize).getMessage();
@@ -97,7 +104,7 @@ public class DeviceImplTest {
         expect(settings.getString(anyString())).andAnswer(() -> find(values)).anyTimes();
         expect(settings.getInt(anyString())).andAnswer(() -> find(values)).anyTimes();
         expect(settings.getPath(anyString())).andAnswer(() -> find(values)).anyTimes();
-        expect(settings.getList(anyString(), eq(String.class))).andAnswer(() -> find(values)).anyTimes();
+        expect(settings.getList(anyString(), eq(Long.class))).andAnswer(() -> find(values)).anyTimes();
         replay(settings);
         return settings;
     }

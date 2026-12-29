@@ -97,11 +97,24 @@ public class CpuImplTest {
         fixture.load(2, LOAD, 7, HALT, 0, 0, -5);
         fixture.memory.write(0, -3);
 
-        assertEquals(-3, (int) fixture.debugging.symbols.get("acc").getNumber());
-        assertEquals(-5, (int) fixture.debugging.symbols.get("mem").getNumber(number(7)));
+        assertEquals(-3, fixture.debugging.symbols.get("acc").getNumber());
+        assertEquals(-5, fixture.debugging.symbols.get("mem").getNumber(number(7)));
         assertEquals("5 7", fixture.debugging.symbols.get("cells").getText(number(2)));
         assertEquals("18", fixture.debugging.symbols.get("cells").getText(number(4)));
         assertEquals("-5", fixture.debugging.symbols.get("cells").getText(number(7)));
+    }
+
+    @Test
+    public void testSymbolsShowTapes() {
+        fixture.load(0, HALT);
+        fixture.input.setSymbolAt(1, TapeSymbol.fromInt(-7));
+        fixture.input.moveRight();
+        fixture.output.setSymbolAt(0, TapeSymbol.fromInt(5));
+
+        assertEquals("-7", fixture.debugging.symbols.get("input").getText(number(1)));
+        assertEquals(1, fixture.debugging.symbols.get("input_pos").getNumber());
+        assertEquals("5", fixture.debugging.symbols.get("output").getText(number(0)));
+        assertEquals(0, fixture.debugging.symbols.get("output_pos").getNumber());
     }
 
     @Test
@@ -210,7 +223,7 @@ public class CpuImplTest {
         fixture.cpu.step();
         fixture.cpu.step();
 
-        assertEquals(List.of("input input[0]=8", "output output[0]=8"), transfers.transfers);
+        assertEquals(List.of("input input[0]=8", "read 1=8", "output output[0]=8"), transfers.transfers);
     }
 
     @Test

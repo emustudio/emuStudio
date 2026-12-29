@@ -193,7 +193,7 @@ public final class ProgramLoaders {
 
         /**
          * Loads the program. It does not reset the computer. If the memory takes the program, a running CPU is paused
-         * first and stays paused, and the next reset starts it at the entry point of the program.
+         * first and stays paused, and the next reset starts it at the entry point of the program, or at 0 if it has none.
          * <p>
          * Other loaders do not pause the CPU: they can wait for the user, and the program does not go to the memory.
          *
@@ -207,7 +207,7 @@ public final class ProgramLoaders {
             try {
                 controller.changePaused(() -> {
                     callLoader();
-                    program.getEntryPoint().ifPresent(controller::setProgramStart);
+                    controller.setProgramStart(program.getEntryPoint().orElse(0));
                     return null;
                 }).join();
             } catch (CompletionException e) {

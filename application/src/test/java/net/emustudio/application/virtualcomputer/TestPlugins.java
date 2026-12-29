@@ -122,7 +122,7 @@ public final class TestPlugins {
                                                                    DebuggingImpl debugging) {
         Dialogs dialogs = Mockito.mock(Dialogs.class);
         PluginWindows windows = new PluginWindows(Display.NONE);
-        return (pluginId, descriptor, contextPool) -> new ApplicationApiImpl(
+        return (pluginId, descriptor, contextPool, windowOptions) -> new ApplicationApiImpl(
                 RunMode.GUI, contextPool, machineControl, annotations.forPlugin(pluginId), debugging, dialogs, windows,
                 null
         );

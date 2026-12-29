@@ -25,7 +25,7 @@ final class ComboFieldView extends SwingView<ComboFieldWidget> {
             label.setLabelFor(combo);
         }
         combo.setEditable(true);
-        combo.setRenderer(new DefaultListCellRenderer() {
+        combo.setRenderer(new ItemRenderer() {
             @Override
             public Component getListCellRendererComponent(JList<?> list, Object value, int index, boolean selected,
                                                           boolean focused) {

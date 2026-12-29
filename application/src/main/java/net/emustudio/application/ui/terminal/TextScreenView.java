@@ -52,6 +52,13 @@ class TextScreenView extends TerminalView<TextScreenWidget> {
     }
 
     /**
+     * Tells the plugin that the screen got the focus.
+     */
+    void focusGained() {
+        widget.userFocusGained();
+    }
+
+    /**
      * Tells the plugin that the screen lost the focus.
      */
     void focusLost() {
@@ -80,6 +87,11 @@ class TextScreenView extends TerminalView<TextScreenWidget> {
     }
 
     private final class Screen extends AbstractInteractableComponent<Screen> {
+
+        @Override
+        protected void afterEnterFocus(FocusChangeDirection direction, Interactable previouslyInFocus) {
+            focusGained();
+        }
 
         @Override
         protected void afterLeaveFocus(FocusChangeDirection direction, Interactable nextInFocus) {

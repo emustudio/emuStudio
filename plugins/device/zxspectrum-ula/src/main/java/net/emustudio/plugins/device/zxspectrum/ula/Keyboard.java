@@ -11,13 +11,14 @@ import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /**
  * Keyboard matrix of the ZX Spectrum: 8 half-rows of 5 keys.
  * <p>
- * Host keys are pressed and released by {@link KeyEvent}s, so several keys can be held at once. The CPU reads the
- * matrix on another thread.
+ * Host keys are pressed and released by {@link KeyEvent}s, so several keys can be held at once. The user can also click
+ * keys in the window. The CPU reads the matrix on another thread.
  */
 @ThreadSafe
 public class Keyboard implements KeyListener {
@@ -30,6 +31,10 @@ public class Keyboard implements KeyListener {
     public static final int ENTER = 6 * KEYS_IN_HALF_ROW;
     public static final int SPACE = 7 * KEYS_IN_HALF_ROW;
 
+    // The ROM reads the keyboard once in a frame
+    static final int CLICK_FRAMES = 4;
+
+    private static final long SHIFTS = mask(CAPS_SHIFT) | mask(SYMBOL_SHIFT);
     private static final String[] HALF_ROW_KEYS = {
             "\0ZXCV", "ASDFG", "QWERT", "12345", "09876", "POIUY", "\nLKJH", " \0MNB"
     };
@@ -74,7 +79,12 @@ public class Keyboard implements KeyListener {
 
     private final Map<Key.Code, Long> held = new EnumMap<>(Key.Code.class); // guarded by this
     private final Set<Key.Code> heldSymbols = EnumSet.noneOf(Key.Code.class); // guarded by this
+    private long clickedShifts; // guarded by this
+    private long clickedKeys; // guarded by this
+    private int clickFrames; // remaining ones; guarded by this
     private volatile long matrix;
+    private volatile Runnable changeListener = () -> {
+    };
 
     /**
      * Returns the number of a key of the Spectrum.
@@ -98,15 +108,23 @@ public class Keyboard implements KeyListener {
      * Presses or releases a host key.
      *
      * @param event key event
-     * @return true if the key is used by the Spectrum
+     * @return true if the key is used by the Spectrum. Escape is not, but it must not close the window during a game, so
+     * the result is true for it, too.
      */
     @Override
     public boolean keyChanged(KeyEvent event) {
         Key.Code code = event.getKey().getCode();
+        if (code == Key.Code.ESCAPE) {
+            return true;
+        }
         synchronized (this) {
             if (!event.isPressed()) {
                 heldSymbols.remove(code);
-                boolean used = held.remove(code) != null;
+                Long keys = held.remove(code);
+                boolean used = keys != null;
+                if (used && (keys & ~SHIFTS) != 0) {
+                    clickedShifts = 0;
+                }
                 update();
                 return used;
             }
@@ -137,14 +155,60 @@ public class Keyboard implements KeyListener {
     }
 
     /**
-     * Releases all keys, e.g. when the window cannot get the releases any more.
+     * Releases all host keys, e.g. when the window cannot get the releases any more.
      */
-    public void focusLost() {
-        synchronized (this) {
-            held.clear();
-            heldSymbols.clear();
-            matrix = 0;
+    @Override
+    public synchronized void focusLost() {
+        held.clear();
+        heldSymbols.clear();
+        update();
+    }
+
+    /**
+     * Presses a key by the mouse. The key is released after a few frames of the running computer. A shift stays pressed
+     * until the next key is released, or until it is clicked again. Both shifts together are a key which switches to the
+     * extended mode, so the second one is released like other keys.
+     *
+     * @param key number of the key, see {@link #key(char)}
+     */
+    public synchronized void click(int key) {
+        long keyMask = mask(key);
+        if ((keyMask & SHIFTS) != 0 && (clickedShifts & ~keyMask) == 0) {
+            clickedShifts ^= keyMask;
+        } else {
+            clickedKeys |= keyMask;
+            clickFrames = CLICK_FRAMES;
         }
+        update();
+    }
+
+    /**
+     * Releases all keys pressed by the mouse.
+     */
+    public synchronized void releaseClicked() {
+        clickFrames = 0;
+        clickedKeys = 0;
+        clickedShifts = 0;
+        update();
+    }
+
+    /**
+     * Tells that the computer finished a frame of the picture.
+     */
+    synchronized void nextFrame() {
+        if (clickFrames > 0 && --clickFrames == 0) {
+            releaseClicked();
+        }
+    }
+
+    /**
+     * Sets a listener of pressed and released keys of the Spectrum. It can be called by any thread, and it must not wait
+     * for another one.
+     *
+     * @param listener listener
+     */
+    public void setChangeListener(Runnable listener) {
+        changeListener = Objects.requireNonNull(listener);
     }
 
     /**
@@ -175,7 +239,7 @@ public class Keyboard implements KeyListener {
     }
 
     private void update() {
-        long keys = 0;
+        long keys = clickedShifts | clickedKeys;
         boolean symbolHeld = !heldSymbols.isEmpty();
         for (Map.Entry<Key.Code, Long> entry : held.entrySet()) {
             // The host Shift writes the symbol already; CAPS SHIFT with SYMBOL SHIFT would mean the extended mode
@@ -183,6 +247,9 @@ public class Keyboard implements KeyListener {
                 keys |= entry.getValue();
             }
         }
-        matrix = keys;
+        if (keys != matrix) {
+            matrix = keys;
+            changeListener.run();
+        }
     }
 }

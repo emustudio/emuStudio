@@ -286,6 +286,9 @@ public final class TerminalDisplay implements Display {
             if (previous != null) {
                 previous.deactivated();
             }
+            if (active != null) {
+                active.activated();
+            }
         }
     }
 

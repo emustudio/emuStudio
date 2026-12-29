@@ -23,13 +23,16 @@ import static net.emustudio.emulib.ui.Key.Code.*;
  */
 final class XtKeyboard implements XtKeyboardContext {
     private static final int CLOCK = 0x40, CLEAR = 0x80, BREAK = 0x80;
+    private static final int RIGHT_SHIFT = 0x36;
+    private static final int SECOND_KEY = 0x100;
     private static final int BUFFER_SIZE = 64;
     private static final Map<Key.Code, Integer> SCAN_CODES = scanCodes();
     private static final String SHIFTED = "~!@#$%^&*()_+{}|:\"<>?";
     private static final String UNSHIFTED = "`1234567890-=[]\\;',./";
 
     private final Deque<Integer> waiting = new ArrayDeque<>();
-    // Scan codes, because a keypad key can change its host code when Num Lock changes while it is held
+    // Scan codes, because a keypad key can change its host code when Num Lock changes while it is held. If the host has two
+    // keys for one XT key, the other one has also SECOND_KEY.
     private final Set<Integer> hostKeys = new LinkedHashSet<>();
     private final Set<Integer> overlayKeys = new LinkedHashSet<>();
     private PicContext pic;
@@ -237,23 +240,31 @@ final class XtKeyboard implements XtKeyboardContext {
 
     @Override
     public synchronized boolean keyChanged(KeyEvent event) {
-        int scan = scanCode(event.getKey().getCode());
+        int hostKey = hostKey(event);
+        int scan = hostKey & ~SECOND_KEY;
         if (pic == null || scan == 0) return false;
         if (event.isPressed()) {
             boolean alreadyHeld = isHeld(scan);
-            boolean repeated = !hostKeys.add(scan);
+            boolean repeated = !hostKeys.add(hostKey);
             if (!alreadyHeld || repeated) enqueue(scan);
             return true;
         }
-        if (!hostKeys.remove(scan)) return false;
+        if (!hostKeys.remove(hostKey)) return false;
         releaseIfUnheld(scan);
         return true;
     }
 
+    private static int hostKey(KeyEvent event) {
+        Key.Code code = event.getKey().getCode();
+        if (code == SHIFT && event.isRight()) return RIGHT_SHIFT;
+        int scan = scanCode(code);
+        boolean second = event.isRight() || code == ALT_GRAPH || code == NUMPAD_ENTER || code == PRINT_SCREEN;
+        return second && scan != 0 ? scan | SECOND_KEY : scan;
+    }
+
     @Override
     public synchronized void focusLost() {
-        Set<Integer> held = new LinkedHashSet<>(hostKeys);
-        hostKeys.clear();
+        Set<Integer> held = clearHostKeys();
         if (pic != null) held.forEach(this::releaseIfUnheld);
     }
 
@@ -272,15 +283,21 @@ final class XtKeyboard implements XtKeyboardContext {
     @Override
     public synchronized void releaseKeys() {
         if (pic == null) return;
-        Set<Integer> held = new LinkedHashSet<>(hostKeys);
+        Set<Integer> held = clearHostKeys();
         held.addAll(overlayKeys);
-        hostKeys.clear();
         overlayKeys.clear();
         held.forEach(scan -> enqueue(scan | BREAK));
     }
 
+    private Set<Integer> clearHostKeys() {
+        Set<Integer> scans = new LinkedHashSet<>();
+        hostKeys.forEach(hostKey -> scans.add(hostKey & ~SECOND_KEY));
+        hostKeys.clear();
+        return scans;
+    }
+
     private boolean isHeld(int scan) {
-        return hostKeys.contains(scan) || overlayKeys.contains(scan);
+        return hostKeys.contains(scan) || hostKeys.contains(scan | SECOND_KEY) || overlayKeys.contains(scan);
     }
 
     private void releaseIfUnheld(int scan) {

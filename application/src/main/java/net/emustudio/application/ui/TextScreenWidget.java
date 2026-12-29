@@ -213,6 +213,16 @@ public final class TextScreenWidget extends AbstractWidget<TextScreen> implement
     }
 
     /**
+     * Tells the plugin that the screen got the focus. Called on the UI thread.
+     */
+    public void userFocusGained() {
+        KeyListener listener = onKey;
+        if (listener != null) {
+            Callbacks.run(getWindow(), listener::focusGained);
+        }
+    }
+
+    /**
      * Tells the plugin that the screen lost the focus or closed, so releases of held keys will not come. Called on the UI
      * thread.
      */

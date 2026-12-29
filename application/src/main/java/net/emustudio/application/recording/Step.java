@@ -25,7 +25,8 @@ public final class Step {
     private final boolean discontinuous;
     private final RegisterChanges gap;
     private final RegisterChanges changes;
-    private final List<Write> writes;
+    private final List<Access> reads;
+    private final List<Access> writes;
     private final List<Transfer> inputs;
     private final List<Transfer> outputs;
 
@@ -40,13 +41,14 @@ public final class Step {
      * @param discontinuous true if the previous recorded step did not lead here
      * @param gap           registers which changed since the previous recorded step, outside of instructions
      * @param changes       registers which the step changed
+     * @param reads         reads of data from the memory, without the instruction itself
      * @param writes        writes to the memory
      * @param inputs        values which the step read from devices
      * @param outputs       values which the step wrote to devices
      */
     public Step(long index, int address, String instruction, String interrupt, int nextAddress, long cycles,
                 CPU.RunState state, boolean discontinuous, RegisterChanges gap, RegisterChanges changes,
-                List<Write> writes, List<Transfer> inputs, List<Transfer> outputs) {
+                List<Access> reads, List<Access> writes, List<Transfer> inputs, List<Transfer> outputs) {
         this.index = index;
         this.address = address;
         this.instruction = Objects.requireNonNull(instruction);
@@ -57,6 +59,7 @@ public final class Step {
         this.discontinuous = discontinuous;
         this.gap = Objects.requireNonNull(gap);
         this.changes = Objects.requireNonNull(changes);
+        this.reads = List.copyOf(reads);
         this.writes = List.copyOf(writes);
         this.inputs = List.copyOf(inputs);
         this.outputs = List.copyOf(outputs);
@@ -102,7 +105,11 @@ public final class Step {
         return changes;
     }
 
-    public List<Write> getWrites() {
+    public List<Access> getReads() {
+        return reads;
+    }
+
+    public List<Access> getWrites() {
         return writes;
     }
 
@@ -125,7 +132,7 @@ public final class Step {
 
     Step withIndex(long newIndex) {
         return new Step(newIndex, address, instruction, interrupt, nextAddress, cycles, state, discontinuous, gap, changes,
-                writes, inputs, outputs);
+                reads, writes, inputs, outputs);
     }
 
     @Override
@@ -138,7 +145,8 @@ public final class Step {
                 && cycles == other.cycles && discontinuous == other.discontinuous
                 && instruction.equals(other.instruction) && Objects.equals(interrupt, other.interrupt)
                 && state == other.state && gap.equals(other.gap) && changes.equals(other.changes)
-                && writes.equals(other.writes) && inputs.equals(other.inputs) && outputs.equals(other.outputs);
+                && reads.equals(other.reads) && writes.equals(other.writes)
+                && inputs.equals(other.inputs) && outputs.equals(other.outputs);
     }
 
     @Override
@@ -228,29 +236,29 @@ public final class Step {
     }
 
     /**
-     * Write to one memory cell, or a change of many cells at once, for example when another memory bank becomes visible.
+     * Read or write of one memory cell, or a change of many cells at once, for example when another memory bank becomes visible.
      */
     @Immutable
-    public static final class Write {
+    public static final class Access {
         private final int from;
         private final int to;
         private final Value value;
 
-        private Write(int from, int to, Value value) {
+        private Access(int from, int to, Value value) {
             this.from = from;
             this.to = to;
             this.value = value;
         }
 
-        public static Write cell(int address, Value value) {
-            return new Write(address, address, Objects.requireNonNull(value));
+        public static Access cell(int address, Value value) {
+            return new Access(address, address, Objects.requireNonNull(value));
         }
 
-        public static Write range(int from, int to) {
+        public static Access range(int from, int to) {
             if (to <= from) {
                 throw new IllegalArgumentException("A range must have more cells than one");
             }
-            return new Write(from, to, null);
+            return new Access(from, to, null);
         }
 
         public int getFrom() {
@@ -266,7 +274,7 @@ public final class Step {
         }
 
         /**
-         * @return new value of the cell; empty for a range
+         * @return value of the cell; empty for a range
          */
         public Optional<Value> getValue() {
             return Optional.ofNullable(value);
@@ -274,8 +282,8 @@ public final class Step {
 
         @Override
         public boolean equals(Object o) {
-            return o instanceof Write && ((Write) o).from == from && ((Write) o).to == to
-                    && Objects.equals(((Write) o).value, value);
+            return o instanceof Access && ((Access) o).from == from && ((Access) o).to == to
+                    && Objects.equals(((Access) o).value, value);
         }
 
         @Override

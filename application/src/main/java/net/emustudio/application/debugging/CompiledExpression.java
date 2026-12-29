@@ -9,6 +9,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.HashSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -51,6 +52,27 @@ public final class CompiledExpression implements Expression {
 
     public String getSource() {
         return source;
+    }
+
+    /**
+     * @return format of the value; empty if the value cannot be formatted, because it is a text or an error
+     */
+    public Optional<Format> getFormat() {
+        return (root == null) ? Optional.empty() : root.format();
+    }
+
+    /**
+     * Must be called only if {@link #getFormat()} is not empty.
+     *
+     * @param format another format of the value
+     * @return source of the expression with this format instead of the current one
+     */
+    public String withFormat(Format format) {
+        if (root.format().equals(Optional.of(Format.DEFAULT))) {
+            return format.apply(source.strip(), null);
+        }
+        List<String> arguments = ((Node.BuiltinCall) root).argumentSources();
+        return format.apply(arguments.get(0), (arguments.size() > 1) ? arguments.get(1) : null);
     }
 
     /**

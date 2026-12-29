@@ -120,6 +120,10 @@ public final class ExecutedJumps implements StepObserver {
     }
 
     @Override
+    public void read(int address, Object value) {
+    }
+
+    @Override
     public void input(String source, int address, Object value) {
     }
 

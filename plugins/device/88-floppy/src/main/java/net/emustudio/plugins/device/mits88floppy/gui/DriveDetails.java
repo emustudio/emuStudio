@@ -20,7 +20,6 @@ import java.util.Objects;
  * confirmed when the field loses the focus, and at that time another drive can be selected already.
  */
 final class DriveDetails {
-    private static final int LONGEST_PATH = 60;
     private static final String GEOMETRY_TOOLTIP = "A change moves the head to track 0 and deselects the drive";
 
     private final Panel panel;
@@ -46,7 +45,7 @@ final class DriveDetails {
         this.onEdit = Objects.requireNonNull(onEdit);
 
         panel.label("Drive " + drive.getLetter()).style(Style.BOLD);
-        image = panel.label("").style(Style.MUTED);
+        image = panel.label("").style(Style.MUTED).shorten();
         format = panel.choice("CP/M format", List.of(DriveFormats.AUTOMATIC)).onChange(this::setFormat);
         if (controller.getType() == ControllerType.DCDD) {
             Panel sectorSize = panel.row("Sector size");
@@ -68,7 +67,7 @@ final class DriveDetails {
 
     void update() {
         String path = drive.getImage().map(String::valueOf).orElse("");
-        image.text(path.isEmpty() ? "No image" : shorten(path)).tooltip(path);
+        image.text(path.isEmpty() ? "No image" : path).tooltip(path);
         format.format(choice -> formats.getText(drive, choice))
                 .items(formats.getChoices(drive))
                 .select(formats.getSelected(drive));
@@ -77,13 +76,6 @@ final class DriveDetails {
         } else {
             format.style().tooltip("Format used for the files below and for new images");
         }
-    }
-
-    /**
-     * Keeps the end of a path, because the window would be as wide as the longest one.
-     */
-    static String shorten(String path) {
-        return (path.length() <= LONGEST_PATH) ? path : "…" + path.substring(path.length() - LONGEST_PATH + 1);
     }
 
     private static NumberField geometryField(Panel panel, String label, int max, int value) {

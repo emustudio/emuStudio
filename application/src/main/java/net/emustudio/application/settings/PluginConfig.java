@@ -68,11 +68,39 @@ public class PluginConfig {
         config.set("schemaPoint", point.toString());
     }
 
+    /**
+     * @return width of the plugin box set by the user; 0 if it is not set
+     */
+    public int getSchemaWidth() {
+        return config.getIntOrElse("schemaWidth", 0);
+    }
+
+    /**
+     * @return height of the plugin box set by the user; 0 if it is not set
+     */
+    public int getSchemaHeight() {
+        return config.getIntOrElse("schemaHeight", 0);
+    }
+
+    public void setSchemaSize(int width, int height) {
+        config.set("schemaWidth", width);
+        config.set("schemaHeight", height);
+    }
+
     public Config getPluginSettings() {
         if (!config.contains("settings")) {
             config.set("settings", config.createSubConfig());
         }
         return config.get("settings");
+    }
+
+    /**
+     * @return copy which shares nothing with this configuration
+     */
+    public PluginConfig copy() {
+        Config copy = Config.copy(config);
+        copy.set("settings", Config.copy(getPluginSettings()));
+        return new PluginConfig(copy);
     }
 
     public Config getConfig() {

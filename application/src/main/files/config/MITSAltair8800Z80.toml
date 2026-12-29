@@ -87,6 +87,7 @@ output_interrupt_vector = 7
 [[DEVICE]]
 schemaPoint = "460,240"
 path = "adm3A-terminal.jar"
+alwaysOnTop = true
 name = "adm3A-terminal"
 id = "0352cf74-2965-4723-bef9-3e918b1ac7c5"
 type = "DEVICE"

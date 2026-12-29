@@ -7,9 +7,8 @@ import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ModelProfile;
 import net.jcip.annotations.Immutable;
 
-import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
+import java.util.stream.Collectors;
 
 /**
  * Ports of the chip. Computers do not decode all bits of the address, so each port has many aliases.
@@ -39,7 +38,7 @@ class PortWiring {
     }
 
     /**
-     * Loads the ports from settings.
+     * Loads the ports from settings. Settings of single ports are used only if the wiring is custom.
      *
      * @param settings settings of the plugin
      * @param profile  model of the computer
@@ -112,39 +111,18 @@ class PortWiring {
     }
 
     private static PortWiring loadCustom(PluginSettings settings) throws PluginInitializationException {
-        List<Integer> readPorts = new ArrayList<>();
-        Optional<List<String>> values = settings.getList(READ_PORTS, String.class);
-        if (values.isPresent()) {
-            for (String value : values.get()) {
-                readPorts.add(parse(READ_PORTS, value));
-            }
-        } else {
-            readPorts.addAll(SPECTRUM.readPorts);
-        }
+        List<Integer> readPorts = settings.getList(READ_PORTS, Long.class)
+                .map(ports -> ports.stream().map(Long::intValue).collect(Collectors.toList()))
+                .orElse(SPECTRUM.readPorts);
         PortWiring wiring = new PortWiring(
-                loadPort(settings, SELECT_PORT, SPECTRUM.selectPort),
-                loadPort(settings, DATA_PORT, SPECTRUM.dataPort),
+                settings.getInt(SELECT_PORT).orElse(SPECTRUM.selectPort),
+                settings.getInt(DATA_PORT).orElse(SPECTRUM.dataPort),
                 readPorts,
-                loadPort(settings, PORT_MASK, SPECTRUM.mask));
+                settings.getInt(PORT_MASK).orElse(SPECTRUM.mask));
         if (wiring.isSelect(wiring.dataPort)) {
             throw new PluginInitializationException(
                     PORT_MASK + ": " + SELECT_PORT + " and " + DATA_PORT + " are the same under this mask");
         }
         return wiring;
-    }
-
-    private static int loadPort(PluginSettings settings, String setting, int defaultValue)
-            throws PluginInitializationException {
-        Optional<String> value = settings.getString(setting);
-        return value.isPresent() ? parse(setting, value.get()) : defaultValue;
-    }
-
-    private static int parse(String setting, String value) throws PluginInitializationException {
-        String digits = value.strip().replaceFirst("^0[xX]", "");
-        if (!digits.matches("[0-9a-fA-F]{1,4}")) {
-            throw new PluginInitializationException(
-                    setting + ": '" + value + "' is not a hexadecimal number 0 - FFFF");
-        }
-        return Integer.parseInt(digits, 16);
     }
 }

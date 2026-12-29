@@ -133,6 +133,17 @@ final class TerminalWindow extends BasicWindow {
     }
 
     /**
+     * Called when the window became active.
+     */
+    void activated() {
+        widget.userFocusGained();
+        TerminalView<?> focused = focusedView();
+        if (focused instanceof TextScreenView) {
+            ((TextScreenView) focused).focusGained();
+        }
+    }
+
+    /**
      * Called when another window or dialog became active.
      */
     void deactivated() {

@@ -10,6 +10,7 @@ import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.plugin.device.DeviceContext;
+import net.emustudio.emulib.ui.Dialogs;
 import net.emustudio.emulib.ui.Lamp;
 import net.emustudio.emulib.ui.Panel;
 import net.emustudio.emulib.ui.TextScreen;
@@ -45,6 +46,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
     static final String OUTPUT_FILE = "output_file";
     static final String COLUMNS = "columns";
     static final String ROWS = "rows";
+    static final String WINDOW_TITLE = "window_title";
     private static final int DEFAULT_COLUMNS = 80;
     private static final int DEFAULT_ROWS = 24;
 
@@ -131,23 +133,42 @@ public class DeviceImpl extends AbstractPlugin implements Device {
         if (window == null) {
             Display current = display;
             Input keys = input;
-            window = applicationApi.getGUI().window(getDescriptor().getTitle());
+            window = applicationApi.getGUI().window(settings.getString(WINDOW_TITLE).filter(title -> !title.isBlank())
+                    .orElse(getDescriptor().getTitle()));
             TextScreen screen = window.textScreen(current.getColumns(), current.getRows()).grow();
             screen.onKey(keys::keyChanged);
             window.onKey(keys::keyChanged);
             Panel statusBar = window.row();
             Lamp lamp = statusBar.lamp("Waiting for input")
-                    .tooltip("The program waits for a key. Ctrl+D ends the input until reset.");
+                    .tooltip("The program waits for a key");
             lamp.on(waiting.get());
             waitingLamp = lamp;
             Toolbar toolbar = statusBar.toolbar().grow();
             toolbar.space();
+            toolbar.button("ASCII codes", () -> addCodes(keys))
+                    .icon(DeviceImpl.class.getResource("icons/ascii.svg"))
+                    .tooltip("Input characters by their ASCII codes");
+            toolbar.button("End input", keys::end)
+                    .icon(DeviceImpl.class.getResource("icons/end-input.svg"))
+                    .tooltip("Ends the input until reset, for programs which read all of it");
             toolbar.button("Clear screen", current::clear)
                     .icon(DeviceImpl.class.getResource("icons/clear-screen.svg"))
                     .tooltip("Clears the screen; the input and the output do not change");
             current.attach(screen);
         }
         window.show();
+    }
+
+    private void addCodes(Input keys) {
+        String title = "Input by ASCII codes";
+        Dialogs dialogs = applicationApi.getDialogs();
+        dialogs.readString("ASCII codes separated by spaces, e.g. 27 0x5B", title).ifPresent(codes -> {
+            try {
+                keys.addCodes(codes);
+            } catch (IllegalArgumentException e) {
+                dialogs.showError(e.getMessage(), title);
+            }
+        });
     }
 
     private String fileSetting(String name) {
