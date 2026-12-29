@@ -59,7 +59,8 @@ emuStudio does not include ROMs of [Space Invaders](application/src/main/files/m
 
 ### Terminal and automation
 
-- `--no-gui` runs emuStudio in a terminal with a text user interface
+- `--no-gui` runs emuStudio in a terminal with a text user interface; it has a source editor, breakpoints, symbols,
+  settings and windows of all plugins which do not draw pixels
 - `automation --no-gui` connects standard input and output to the virtual computer
 - `automation --format FORMAT` selects the output file of the compiler, e.g. `bin`
 - `automation --set TARGET.KEY=VALUE` changes a plugin setting for one run

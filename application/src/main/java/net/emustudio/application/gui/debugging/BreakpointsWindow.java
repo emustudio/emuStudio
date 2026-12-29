@@ -26,13 +26,14 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.Executor;
 import java.util.function.IntFunction;
 import java.util.stream.Collectors;
 import javax.swing.*;
 
 /**
  * Lists all breakpoints, also those of plugins. The user adds and removes his own, and jumps to any of them. The list
- * follows changes, also while the CPU runs. Everything runs in the event dispatch thread.
+ * follows changes, also while the CPU runs. Everything runs in the UI thread.
  */
 public final class BreakpointsWindow {
     private static final String TITLE = "Breakpoints";
@@ -47,7 +48,8 @@ public final class BreakpointsWindow {
     private final IntFunction<String> formatAddress;
     private final int addressSpaceSize;
     private final Runnable afterJump;
-    private final AnnotationRefresh refresh = new AnnotationRefresh(this::reload);
+    private final Executor uiThread;
+    private final AnnotationRefresh refresh;
 
     private final Window window;
     private final Table table;
@@ -60,10 +62,11 @@ public final class BreakpointsWindow {
      * @param formatAddress    formats an address as the debugger does
      * @param addressSpaceSize number of addresses of the CPU
      * @param afterJump        called after the CPU jumped to a breakpoint
+     * @param uiThread         runs actions later in the UI thread
      */
     public BreakpointsWindow(GUI gui, AnnotationStore annotations, AnnotationOwners owners,
                              EmulationController controller, Dialogs dialogs, IntFunction<String> formatAddress,
-                             int addressSpaceSize, Runnable afterJump) {
+                             int addressSpaceSize, Runnable afterJump, Executor uiThread) {
         this.annotations = Objects.requireNonNull(annotations);
         this.owners = Objects.requireNonNull(owners);
         this.controller = Objects.requireNonNull(controller);
@@ -71,6 +74,8 @@ public final class BreakpointsWindow {
         this.formatAddress = Objects.requireNonNull(formatAddress);
         this.addressSpaceSize = addressSpaceSize;
         this.afterJump = Objects.requireNonNull(afterJump);
+        this.uiThread = Objects.requireNonNull(uiThread);
+        this.refresh = new AnnotationRefresh(this::reload, uiThread);
 
         this.window = gui.window(TITLE);
         window.label("The CPU stops before an instruction with a breakpoint.\n"
@@ -159,7 +164,7 @@ public final class BreakpointsWindow {
             return;
         }
         controller.setInstructionLocation(selected.getStart()).whenComplete(
-                (result, error) -> SwingUtilities.invokeLater(() -> {
+                (result, error) -> uiThread.execute(() -> {
                     if (error == null) {
                         afterJump.run();
                     } else {

@@ -92,14 +92,11 @@ public class DeviceImpl extends AbstractPlugin implements Device {
 
     @Override
     public boolean isGuiSupported() {
-        return applicationApi.getRunMode().isGui();
+        return true;
     }
 
     @Override
     public void showGUI() {
-        if (!isGuiSupported()) {
-            return;
-        }
         if (window == null) {
             window = new DrivesWindow(getDescriptor().getTitle(), applicationApi, controller, drives);
         }

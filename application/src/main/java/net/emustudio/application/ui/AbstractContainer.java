@@ -188,6 +188,15 @@ public abstract class AbstractContainer<C extends Container<C>> extends Abstract
     }
 
     /**
+     * Adds an editor of a source code. It is only for emuStudio itself, when it runs in a terminal.
+     *
+     * @return new widget
+     */
+    public EditorWidget editor() {
+        return add(new EditorWidget(this));
+    }
+
+    /**
      * Adds a Swing component. It is only for emuStudio itself; plugins cannot use it.
      *
      * @param component component

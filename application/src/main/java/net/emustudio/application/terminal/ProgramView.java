@@ -10,6 +10,7 @@ import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.plugin.compiler.Compiler;
 import net.emustudio.emulib.plugin.compiler.CompilerListener;
 import net.emustudio.emulib.plugin.compiler.CompilerMessage;
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.emulib.ui.Button;
 import net.emustudio.emulib.ui.Choice;
 import net.emustudio.emulib.ui.Container;
@@ -17,18 +18,16 @@ import net.emustudio.emulib.ui.Key;
 import net.emustudio.emulib.ui.Label;
 import net.emustudio.emulib.ui.ListBox;
 import net.emustudio.emulib.ui.Panel;
+import net.emustudio.emulib.ui.Split;
 import net.emustudio.emulib.ui.Style;
-import net.emustudio.emulib.ui.TextField;
 import net.jcip.annotations.GuardedBy;
 import net.jcip.annotations.Immutable;
 import net.jcip.annotations.ThreadSafe;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
-import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -40,14 +39,14 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 
 /**
- * Compiles a source file typed by the user, shows messages of the compiler, and loads the compiled program with a
- * chosen loader.
+ * Edits a source file, compiles it, shows messages of the compiler, and loads the compiled program with a chosen loader.
  * <p>
  * The compiler runs in the UI thread. Programs are loaded in the background, one at a time.
  */
 @ThreadSafe
 final class ProgramView {
     private static final Logger LOGGER = LoggerFactory.getLogger(ProgramView.class);
+    private static final double EDITOR_RATIO = 0.7;
     static final Key COMPILE_KEY = Key.of(Key.Code.F3);
     static final Key LOAD_KEY = Key.of(Key.Code.F3).withShift();
 
@@ -55,6 +54,7 @@ final class ProgramView {
     private final ProgramLoaders programLoaders;
     private final ExtendedDialogs dialogs;
     private final Optional<Path> inputFile;
+    private final SourceEditor editor;
     private final ExecutorService loader = Executors.newSingleThreadExecutor(DaemonThreads.named("Program loader"));
 
     private final Object lock = new Object();
@@ -65,10 +65,10 @@ final class ProgramView {
     @GuardedBy("lock")
     private boolean loadable;
 
-    private TextField source;
     private Label status;
     private ListBox<Message> output;
     private Choice<ProgramLoaders.Target> targets;
+    private Choice<FileType> outputType; // null if the compiler does not offer more types
     private Button load;
 
     ProgramView(VirtualComputer computer, ProgramLoaders programLoaders, ExtendedDialogs dialogs,
@@ -77,27 +77,40 @@ final class ProgramView {
         this.programLoaders = Objects.requireNonNull(programLoaders);
         this.dialogs = Objects.requireNonNull(dialogs);
         this.inputFile = Objects.requireNonNull(inputFile);
+        this.editor = new SourceEditor(
+                dialogs, computer.getCompiler().map(Compiler::getSourceFileTypes).orElse(List.of())
+        );
     }
 
     void build(Container<?> container) {
         boolean hasCompiler = computer.getCompiler().isPresent();
-        source = container.textField("Source")
-                .text(inputFile.map(Path::toString).orElse(""))
-                .tooltip("Path of the source file; Enter compiles it")
-                .onEnter(text -> compile());
+        editor.buildToolbars(container);
+        Split split = container.splitColumn().ratio(EDITOR_RATIO).grow();
+        editor.buildText(split.first());
+        Panel results = split.second();
 
-        Panel compileRow = container.row();
+        Panel compileRow = results.row();
         compileRow.button("Compile", this::compile)
                 .shortcut(COMPILE_KEY)
-                .tooltip("Compile the source file (" + COMPILE_KEY + ")")
+                .tooltip("Save and compile the file (" + COMPILE_KEY + ")")
                 .enabled(hasCompiler);
+        List<FileType> outputTypes = computer.getCompiler().map(Compiler::getOutputFileTypes).orElse(List.of());
+        if (outputTypes.size() > 1) {
+            outputType = compileRow.choice("", outputTypes)
+                    .format(FileType::getDescription)
+                    .tooltip("Type of the compiled file");
+        }
         status = compileRow.label(hasCompiler ? "Not compiled yet" : "The computer has no compiler")
                 .style(Style.MUTED)
                 .grow();
 
-        output = container.listBox(List.<Message>of()).format(Message::toString).grow();
+        output = results.listBox(List.<Message>of())
+                .format(Message::toString)
+                .tooltip("Enter shows the place in the text")
+                .onOpen(this::showPosition)
+                .grow();
 
-        Panel loadRow = container.row();
+        Panel loadRow = results.row();
         targets = loadRow.choice("Load to", List.<ProgramLoaders.Target>of())
                 .format(ProgramLoaders.Target::getLabel)
                 .tooltip("Where the compiled program goes")
@@ -106,6 +119,32 @@ final class ProgramView {
                 .shortcut(LOAD_KEY)
                 .tooltip("Load the program, without reset; the memory pauses the computer (" + LOAD_KEY + ")")
                 .enabled(false);
+        inputFile.ifPresent(this::open);
+    }
+
+    private void open(Path file) {
+        try {
+            editor.open(file);
+            editor.focus();
+        } catch (IOException e) {
+            LOGGER.error("Could not open file {}", file, e);
+            status.text("Could not open " + file).style(Style.ERROR);
+        }
+    }
+
+    /**
+     * Asks whether to save the source file, if it is not saved. Call it in the UI thread.
+     *
+     * @return false if emuStudio should not end
+     */
+    boolean confirmClose() {
+        return editor.confirmClose();
+    }
+
+    private void showPosition(Message message) {
+        if (message.position != null && editor.moveTo(message.position)) {
+            editor.focus();
+        }
     }
 
     /**
@@ -142,23 +181,13 @@ final class ProgramView {
             dialogs.showError("Compiler is not set", "Compile");
             return;
         }
-        String text = source.getText().strip();
-        if (text.isEmpty()) {
-            dialogs.showError("Type the path of the source file.", "Compile");
-            return;
-        }
-        Path file;
-        try {
-            file = toPath(text);
-        } catch (InvalidPathException e) {
-            dialogs.showError("Invalid path: " + e.getMessage(), "Compile");
-            return;
-        }
-        if (!Files.isRegularFile(file)) {
-            dialogs.showError("The file " + file + " does not exist.", "Compile");
-            return;
-        }
-        compile(compiler.get(), file);
+        editor.synchronize().ifPresent(file -> {
+            if (Files.isRegularFile(file)) {
+                compile(compiler.get(), file);
+            } else {
+                dialogs.showError("The file " + file + " does not exist.", "Compile");
+            }
+        });
     }
 
     private void compile(Compiler compiler, Path file) {
@@ -177,13 +206,24 @@ final class ProgramView {
             finish(null);
             return;
         }
+        FileType type = Optional.ofNullable(outputType).flatMap(Choice::getSelected).orElse(outputTypes.get(0));
         Path compiled = FileType.replaceExtension(
-                file, compiler.getSourceFileTypes(), outputTypes.get(0).getExtensions().get(0)
+                file, compiler.getSourceFileTypes(), type.getExtensions().get(0)
         );
         CompilerListener listener = new CompilerListener() {
+            private Message firstError; // in the edited file
+
             @Override
             public void onMessage(CompilerMessage message) {
-                add(new Message(message.getType(), message.toString()));
+                Message added = new Message(message.getType(), message.toString(), message.getPosition().orElse(null));
+                add(added);
+                if (firstError == null && added.type == CompilerMessage.Type.ERROR && added.position != null
+                        && editor.moveTo(added.position)) {
+                    firstError = added;
+                }
+                if (firstError != null) {
+                    output.select(firstError);
+                }
             }
         };
         boolean successful = false;
@@ -298,24 +338,20 @@ final class ProgramView {
         output.items(shown).select(message);
     }
 
-    /**
-     * Expands {@code ~} at the beginning to the home directory, as a shell does.
-     */
-    private static Path toPath(String text) {
-        if (text.equals("~") || text.startsWith("~" + File.separator)) {
-            return Path.of(System.getProperty("user.home") + text.substring(1));
-        }
-        return Path.of(text);
-    }
-
     @Immutable
     private static final class Message {
         private final CompilerMessage.Type type;
         private final String text;
+        private final SourceCodePosition position; // null if there is none
 
         private Message(CompilerMessage.Type type, String text) {
+            this(type, text, null);
+        }
+
+        private Message(CompilerMessage.Type type, String text, SourceCodePosition position) {
             this.type = Objects.requireNonNull(type);
             this.text = Objects.requireNonNull(text);
+            this.position = position;
         }
 
         @Override

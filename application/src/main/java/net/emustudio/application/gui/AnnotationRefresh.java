@@ -7,18 +7,29 @@ import net.emustudio.emulib.application.annotations.AnnotationListener;
 
 import javax.swing.*;
 import java.util.Objects;
+import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Refreshes a view in the event dispatch thread after annotations change. Many changes in a row, e.g. from a
+ * Refreshes a view in the UI thread after annotations change. Many changes in a row, e.g. from a
  * compilation, cause one refresh.
  */
 public final class AnnotationRefresh implements AnnotationListener {
     private final Runnable refresh;
+    private final Executor uiThread;
     private final AtomicBoolean scheduled = new AtomicBoolean();
 
     public AnnotationRefresh(Runnable refresh) {
+        this(refresh, SwingUtilities::invokeLater);
+    }
+
+    /**
+     * @param refresh  refreshes the view
+     * @param uiThread runs the refresh later in the UI thread
+     */
+    public AnnotationRefresh(Runnable refresh, Executor uiThread) {
         this.refresh = Objects.requireNonNull(refresh);
+        this.uiThread = Objects.requireNonNull(uiThread);
     }
 
     @Override
@@ -33,7 +44,7 @@ public final class AnnotationRefresh implements AnnotationListener {
 
     private void schedule() {
         if (scheduled.compareAndSet(false, true)) {
-            SwingUtilities.invokeLater(() -> {
+            uiThread.execute(() -> {
                 scheduled.set(false);
                 refresh.run();
             });

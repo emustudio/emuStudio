@@ -45,6 +45,8 @@ final class Views {
             return new ProgressView((ProgressWidget) widget, scheduler);
         } else if (widget instanceof TextAreaWidget) {
             return new TextAreaView((TextAreaWidget) widget, scheduler);
+        } else if (widget instanceof EditorWidget) {
+            return new EditorView((EditorWidget) widget, scheduler);
         } else if (widget instanceof TableWidget) {
             return new TableView((TableWidget) widget, scheduler);
         } else if (widget instanceof ListBoxWidget) {

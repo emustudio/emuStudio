@@ -79,7 +79,8 @@ prints the names and indexes. `--help` prints all options.
 
 The text user interface needs a real terminal, and does not work on Windows yet. If you do not select a virtual
 computer, it asks for one. Plugins which draw pixels, such as graphical displays, cannot show their windows there. The
-log goes to `logs/emuStudio.log` in the current directory.
+schema editor and recording of videos need the graphical interface, too. The log goes to `logs/emuStudio.log` in the
+current directory.
 
 | Key      | Action                          |
 |----------|---------------------------------|
@@ -92,6 +93,17 @@ log goes to `logs/emuStudio.log` in the current directory.
 | `Escape` | close a plugin window or dialog |
 
 The bottom line shows the key of the focused control.
+
+The Program tab has an editor of the source code, without colors of tokens. `Tab` writes a tab there; `Escape` or
+`Shift+Tab` leaves the editor.
+
+| Key                          | Action in the Program tab         |
+|------------------------------|-----------------------------------|
+| `Ctrl+N`, `Ctrl+O`, `Ctrl+S` | new file, open, save              |
+| `Ctrl+Z`, `Ctrl+Y`           | undo, redo                        |
+| `Ctrl+X`, `Ctrl+C`, `Ctrl+V` | cut, copy, paste (not outside)    |
+| `Ctrl+F`, `Ctrl+G`, `Ctrl+R` | find, find next, replace all      |
+| `Shift+F3`                   | load the compiled program         |
 
 #### Automation
 

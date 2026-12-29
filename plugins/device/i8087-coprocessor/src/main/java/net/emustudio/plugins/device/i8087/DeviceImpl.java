@@ -39,14 +39,11 @@ public class DeviceImpl extends AbstractPlugin implements Device {
 
     @Override
     public boolean isGuiSupported() {
-        return applicationApi.getRunMode().isGui();
+        return true;
     }
 
     @Override
     public void showGUI() {
-        if (!isGuiSupported()) {
-            return;
-        }
         if (window == null) {
             window = new StatusWindow(getDescriptor().getTitle(), applicationApi.getGUI(), coprocessor);
         }

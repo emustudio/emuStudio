@@ -17,6 +17,8 @@ import net.emustudio.application.ui.AbstractContainer;
 import net.emustudio.application.ui.AbstractWidget;
 import net.emustudio.application.ui.ButtonWidget;
 import net.emustudio.application.ui.Display;
+import net.emustudio.application.ui.EditorText;
+import net.emustudio.application.ui.EditorWidget;
 import net.emustudio.application.ui.LabelWidget;
 import net.emustudio.application.ui.ListBoxWidget;
 import net.emustudio.application.ui.PluginWindows;
@@ -32,6 +34,8 @@ import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.application.RunMode;
 import net.emustudio.emulib.application.annotations.Annotations;
 import net.emustudio.emulib.plugin.cpu.CPU;
+import net.emustudio.emulib.plugin.cpu.CPUContext;
+import net.emustudio.emulib.ui.Dialogs;
 import net.emustudio.emulib.ui.Key;
 import net.emustudio.emulib.ui.KeyEvent;
 import net.emustudio.emulib.ui.Style;
@@ -44,6 +48,7 @@ import org.junit.rules.TemporaryFolder;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -51,12 +56,18 @@ import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 public class MainScreenTest {
     private static final long TIMEOUT_MILLIS = 10_000;
@@ -193,6 +204,134 @@ public class MainScreenTest {
     }
 
     @Test
+    public void testCompilingSavesTheEditedText() throws Exception {
+        Path file = source("mvi a, 2ah", "hlt");
+        build(Optional.of(file));
+        editor().insert("nop\n");
+        assertTrue(editor().isDirty());
+
+        compileAndLoad();
+
+        assertFalse(editor().isDirty());
+        assertEquals("nop", Files.readAllLines(file).get(0));
+        await(() -> listingRowOf("nop") >= 0);
+        verifyNoInteractions(dialogs);
+    }
+
+    @Test
+    public void testCompilingReadsAFileChangedByAnotherProgram() throws Exception {
+        Path file = source("hlt");
+        build(Optional.of(file));
+        source("nop", "hlt");
+        changeTime(file);
+
+        button("Compile").userPressed();
+
+        assertEquals("nop", editor().getLine(0));
+        assertTrue(button("Load").isEnabled());
+    }
+
+    @Test
+    public void testSavingAsksBeforeItOverwritesAFileChangedByAnotherProgram() throws Exception {
+        Path file = source("hlt");
+        build(Optional.of(file));
+        editor().insert("nop\n");
+        source("other");
+        changeTime(file);
+        when(dialogs.ask(anyString(), anyString())).thenReturn(Dialogs.Answer.NO, Dialogs.Answer.YES);
+
+        button("Save").userPressed();
+        assertEquals(List.of("other"), Files.readAllLines(file));
+        assertTrue(editor().isDirty());
+
+        button("Save").userPressed();
+        assertEquals(List.of("nop", "hlt"), Files.readAllLines(file));
+        assertFalse(editor().isDirty());
+    }
+
+    @Test
+    public void testFirstErrorIsShownInTheText() throws Exception {
+        build(Optional.of(source("hlt", " mvi a, unknown1", " mvi a, unknown2")));
+
+        button("Compile").userPressed();
+
+        assertEquals(1, editor().getCaret().getLine());
+        assertFalse(button("Load").isEnabled());
+        ListBoxWidget<?> messages = messages();
+        int selected = messages.getItems().indexOf(messages.getSelected().orElseThrow());
+        assertTrue(formatted(messages).get(selected).contains("unknown1"));
+
+        editor().moveTo(new EditorText.Position(0, 0), false);
+        messages.userOpened(selected);
+        assertEquals(1, editor().getCaret().getLine());
+    }
+
+    @Test
+    public void testUntitledTextIsSavedToAChosenFileInUtf8() throws Exception {
+        build(Optional.empty());
+        editor().insert("; č\n");
+        button("Compile").userPressed();
+        assertTrue(editor().isDirty());
+
+        Path file = folder.getRoot().toPath().resolve("new.asm");
+        when(dialogs.saveFile(anyString(), any(), any())).thenReturn(Optional.of(file));
+        button("Save as").userPressed();
+        assertEquals(List.of("; č"), Files.readAllLines(file));
+        assertFalse(editor().isDirty());
+    }
+
+    @Test
+    public void testFileInAnotherEncodingIsKept() throws Exception {
+        Path file = folder.getRoot().toPath().resolve("latin.asm");
+        Files.write(file, new byte[]{';', (byte) 0xE9});
+        build(Optional.of(file));
+        assertEquals(";é", editor().getLine(0));
+
+        editor().insert(";");
+        button("Save").userPressed();
+
+        assertArrayEquals(new byte[]{';', ';', (byte) 0xE9}, Files.readAllBytes(file));
+    }
+
+    @Test
+    public void testQuitAsksWhenTheTextIsNotSaved() {
+        build(Optional.empty());
+        window.show();
+        editor().insert("a");
+        when(dialogs.ask(anyString(), anyString())).thenReturn(Dialogs.Answer.CANCEL, Dialogs.Answer.NO);
+
+        button("Quit").userPressed();
+        assertTrue(window.isOpen());
+
+        button("Quit").userPressed();
+        assertFalse(window.isOpen());
+    }
+
+    @Test
+    public void testApplicationWindowsAreShown() {
+        build(Optional.empty());
+        for (String button : List.of("Breakpoints", "Symbols", "Settings", "Computer")) {
+            display.shown.clear();
+            button(button).userPressed();
+            assertEquals(button, 1, display.shown.size());
+        }
+        button("About").userPressed();
+        verify(dialogs).showInfo(contains("emuStudio"), anyString());
+    }
+
+    @Test
+    public void testFrequencyChangesTheCpu() {
+        build(Optional.empty());
+        CPUContext cpu = computer.findContext(computer.getCPU().orElseThrow(), CPUContext.class).orElseThrow();
+        TextFieldWidget frequency = find(section("CPU"), TextFieldWidget.class).get(0);
+
+        frequency.userEdited("3 MHz");
+        frequency.userEnter();
+
+        assertEquals(3000, cpu.getTargetFrequencyKHz(), 0);
+    }
+
+    @Test
     public void testQuitClosesTheWindow() {
         build(Optional.empty());
         window.show();
@@ -209,11 +348,23 @@ public class MainScreenTest {
         screen = new MainScreen(
                 computer, controller, annotations, debugging,
                 DebuggerState.open(ConfigFiles.getDebuggerStatePath(config), annotations, 0, true),
-                programLoaders, appSettings, dialogs, inputFile
+                programLoaders, appSettings, dialogs, windows, Runnable::run, inputFile
         );
         window = (WindowWidget) windows.window("emuStudio");
         screen.build(window);
         await(() -> button("Reset").isEnabled() && button("Step").isEnabled());
+    }
+
+    private EditorText editor() {
+        return find(window, EditorWidget.class).get(0).getText();
+    }
+
+    private ListBoxWidget<?> messages() {
+        return find(tabs().getTabs().get(1).getPanel(), ListBoxWidget.class).get(0);
+    }
+
+    private static void changeTime(Path file) throws IOException {
+        Files.setLastModifiedTime(file, FileTime.fromMillis(Files.getLastModifiedTime(file).toMillis() + 5000));
     }
 
     private boolean press(Key key) {
@@ -342,7 +493,7 @@ public class MainScreenTest {
 
         @Override
         public boolean isUIThread() {
-            return false;
+            return true;
         }
 
         @Override
