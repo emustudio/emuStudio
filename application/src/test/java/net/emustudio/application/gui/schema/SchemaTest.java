@@ -311,6 +311,35 @@ public class SchemaTest {
     }
 
     @Test
+    public void testLongTitlesOfSavedSchemaMakeRoomForThemselves() {
+        PluginDescriptor longTitle = PluginDescriptor.parse(
+                "type: device\npluginClass: test.Plugin\ntitle: One two three four five six seven eight nine ten eleven\n"
+                        + "version: 1.0.0\ncategory: storage\n", "long"
+        );
+        List<PluginConfig> devices = new ArrayList<>();
+        // boxes with one line are 54 pixels high
+        for (Point place : List.of(new Point(300, 200), new Point(300, 260), new Point(300, 320), new Point(600, 260))) {
+            devices.add(PluginConfig.create(
+                    "device" + devices.size(), PluginDescriptor.Type.DEVICE, "Device",
+                    place.y == 320 || place.x == 600 ? "tape.jar" : "long.jar", SchemaPoint.of(place.x, place.y), Config.inMemory()
+            ));
+        }
+        config.setDevices(devices);
+        Schema schema = new Schema(config, appSettings, (type, file) -> file.equals("long.jar") ? longTitle : TAPE);
+
+        measure(schema);
+
+        List<Element> nodes = schema.getAllElements();
+        assertTrue(nodes.get(0).getRectangle().getMaxY() < nodes.get(1).getRectangle().y);
+        assertTrue(nodes.get(1).getRectangle().getMaxY() < nodes.get(2).getRectangle().y);
+        assertEquals("a node out of the way stays", new Point(600, 260), location(nodes.get(3)));
+
+        List<Rectangle> places = nodes.stream().map(Element::getRectangle).collect(Collectors.toList());
+        measure(schema);
+        assertEquals("repaint moves nothing", places, nodes.stream().map(Element::getRectangle).collect(Collectors.toList()));
+    }
+
+    @Test
     public void testWindowOptionsAreSavedWithTheSchema() {
         Schema schema = devices(new Point(100, 100));
 

@@ -61,6 +61,7 @@ public class Element {
     private FontMetrics titleMetrics;
     private FontMetrics fileMetrics;
     private int contentHeight;
+    private int singleLineHeight; // minimum height if the title had just one line
     private int titleBaseline;
     private int fileBaseline;
 
@@ -255,6 +256,14 @@ public class Element {
         titleBaseline = titleMetrics.getAscent();
         fileBaseline = titleHeight + fileMetrics.getAscent();
         minHeight = Math.max(MIN_HEIGHT, contentHeight + PADDING);
+        singleLineHeight = Math.max(MIN_HEIGHT, titleMetrics.getHeight() + fileMetrics.getHeight() + PADDING);
+    }
+
+    /**
+     * @return by how much the element is higher than its saved size, because its title has more lines
+     */
+    int getTitleGrowth() {
+        return getHeight() - Math.max(singleLineHeight, config.getSchemaHeight());
     }
 
     public int getWidth() {
