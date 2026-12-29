@@ -11,9 +11,3 @@ provides:
   - context: net.emustudio.plugins.device.i8087.api.Coprocessor8087
     label: Numeric coprocessor
 requires: []
-
-settings:
-  - name: enabled
-    label: The coprocessor is installed
-    type: boolean
-    default: true

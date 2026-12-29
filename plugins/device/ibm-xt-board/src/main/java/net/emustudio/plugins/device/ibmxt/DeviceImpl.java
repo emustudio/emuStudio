@@ -86,15 +86,15 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
         memory.attach(backing, ramKiB, video, firmware, fixedDisk.optionRom());
         keyboard.setScript(script, (long) inputDelay * clockKhz);
         board = new XtBoard(cpu, clockKhz, memory, keyboard, expansionPorts, pic, pit, dma, floppy, fixedDisk, video,
-                speaker, findCoprocessor(contexts));
+                speaker, contexts.get(Coprocessor8087.class).orElse(null));
         board.reset();
         bus.connect(board);
     }
 
     private int ramKiB() throws PluginInitializationException {
         int ramKiB = settings.getInt(RAM_KB).orElse(XtMemory.MAX_RAM_KIB);
-        if (ramKiB < XtMemory.RAM_BANK_KIB || ramKiB > XtMemory.MAX_RAM_KIB || ramKiB % XtMemory.RAM_BANK_KIB != 0) {
-            throw new PluginInitializationException(RAM_KB + ": must be 64 - 640 in steps of 64");
+        if (ramKiB < XtMemory.RAM_BANK_KIB || ramKiB > XtMemory.MAX_RAM_KIB || ramKiB % XtMemory.RAM_STEP_KIB != 0) {
+            throw new PluginInitializationException(RAM_KB + ": must be 64 - 640 in steps of 16");
         }
         return ramKiB;
     }
@@ -171,10 +171,6 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
         double frequency = cpu.getTargetFrequencyKHz();
         // An unlimited CPU still needs a clock, because devices count time in its cycles
         return frequency >= 1 && frequency <= Integer.MAX_VALUE ? (int) Math.round(frequency) : DEFAULT_CLOCK_KHZ;
-    }
-
-    private static Coprocessor8087 findCoprocessor(ContextPool contexts) throws PluginInitializationException {
-        return contexts.get(Coprocessor8087.class).filter(Coprocessor8087::isInstalled).orElse(null);
     }
 
     // A relative path starts in directory "media" of the emuStudio installation

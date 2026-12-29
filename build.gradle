@@ -5,14 +5,14 @@ import org.apache.tools.ant.filters.ReplaceTokens
 import java.text.SimpleDateFormat
 
 plugins {
-  id 'org.asciidoctor.jvm.convert' version '4.0.4'
+  id 'org.asciidoctor.jvm.convert' version '4.0.5'
 }
 
 apply from: 'test_report.gradle'
 
 ext.versions = [
-        flatlaf: '3.7.1',
-        slf4j: '2.0.6'
+        flatlaf: '3.8.1',
+        slf4j: '2.0.20'
 ]
 
 ext.libs = [
@@ -26,22 +26,22 @@ ext.libs = [
         slf4JApi         : "org.slf4j:slf4j-api:${versions.slf4j}",
         slf4JSimple      : "org.slf4j:slf4j-simple:${versions.slf4j}",
         slf4JNop         : "org.slf4j:slf4j-nop:${versions.slf4j}",
-        logback          : "ch.qos.logback:logback-classic:1.4.5",
+        logback          : "ch.qos.logback:logback-classic:1.6.10",
 
-        picocli          : "info.picocli:picocli:4.7.0",
-        picocliAnnotation: "info.picocli:picocli-codegen:4.7.0",
+        picocli          : "info.picocli:picocli:4.7.7",
+        picocliAnnotation: "info.picocli:picocli-codegen:4.7.7",
 
-        tomlj            : "com.electronwill.night-config:toml:3.6.6",
+        tomlj            : "com.electronwill.night-config:toml:3.9.0",
 
         flatLaf          : "com.formdev:flatlaf:${versions.flatlaf}:no-natives",
         flatLafExtras    : "com.formdev:flatlaf-extras:${versions.flatlaf}",
-        editor           : "com.fifesoft:rsyntaxtextarea:4.0.1",
+        editor           : "com.fifesoft:rsyntaxtextarea:4.2.0",
 
         lanterna         : "com.googlecode.lanterna:lanterna:3.1.5",
 
         junit            : "junit:junit:4.13.2",
-        easyMock         : "org.easymock:easymock:5.6.0",
-        mockito          : "org.mockito:mockito-core:5.23.0"
+        easyMock         : "org.easymock:easymock:5.7.0",
+        mockito          : "org.mockito:mockito-core:5.25.0"
 ]
 
 allprojects {

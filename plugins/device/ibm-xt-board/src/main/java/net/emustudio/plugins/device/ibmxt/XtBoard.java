@@ -79,9 +79,12 @@ final class XtBoard implements Context8086.Bus {
         speaker.setClockKhz(clockKhz);
     }
 
+    /**
+     * RAM on the motherboard, which has only whole banks. The rest is on expansion cards.
+     */
     static int planarRamKiB(int conventionalRamKiB) {
-        if (conventionalRamKiB >= 512) return conventionalRamKiB;
-        return Math.min(conventionalRamKiB, 256);
+        int banksKiB = conventionalRamKiB - conventionalRamKiB % XtMemory.RAM_BANK_KIB;
+        return banksKiB >= 512 ? banksKiB : Math.min(banksKiB, 256);
     }
 
     void reset() {

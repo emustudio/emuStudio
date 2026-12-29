@@ -54,7 +54,12 @@ settings:
     label: Conventional RAM [KiB]
     description: Used after a reset
     type: integer
-    choices: [64, 128, 192, 256, 320, 384, 448, 512, 576, 640]
+    choices: [
+      64, 80, 96, 112, 128, 144, 160, 176, 192, 208, 224, 240,
+      256, 272, 288, 304, 320, 336, 352, 368, 384, 400, 416, 432,
+      448, 464, 480, 496, 512, 528, 544, 560, 576, 592, 608, 624,
+      640
+    ]
     default: 640
   - name: input_file
     label: File with keys typed after start

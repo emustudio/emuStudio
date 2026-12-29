@@ -50,7 +50,7 @@ public class DeviceImplTest {
     private final PcDiskContext disk = createNiceMock(PcDiskContext.class);
     private final VideoContext video = createNiceMock(VideoContext.class);
     private final PicContext pic = createNiceMock(PicContext.class);
-    private final Coprocessor8087 coprocessor = createNiceMock(Coprocessor8087.class);
+    private Coprocessor8087 coprocessor; // null if the computer does not have it
     private final Capture<MemoryContext> memory = newCapture();
     private final Capture<Context8086.Bus> bus = newCapture();
     private final Dialogs dialogs = createMock(Dialogs.class);
@@ -97,8 +97,19 @@ public class DeviceImplTest {
     }
 
     @Test
+    public void ramOutsideWholeBanksIsNotOnTheMotherboard() throws Exception {
+        settings.put("ram_kb", 144);
+        expect(backing.read(0x23fff)).andReturn((byte) 0x35);
+        createDevice().initialize();
+
+        assertEquals(0x35, read(0x23fff));
+        assertEquals(0xff, read(0x24000));
+        assertEquals(0x05, bus.getValue().readPort(0x62) & 0x0f);
+    }
+
+    @Test
     public void installedCoprocessorSetsItsSwitch() throws Exception {
-        expect(coprocessor.isInstalled()).andReturn(true);
+        coprocessor = replayed(Coprocessor8087.class);
         createDevice().initialize();
 
         assertEquals(2, bus.getValue().readPort(0x62) & 2);
@@ -106,7 +117,8 @@ public class DeviceImplTest {
 
     @Test
     public void rejectsInvalidSettings() throws Exception {
-        assertFails("ram_kb", 127, "ram_kb");
+        assertFails("ram_kb", 48, "ram_kb");
+        assertFails("ram_kb", 136, "ram_kb");
         assertFails("ram_kb", 704, "ram_kb");
         assertFails("input_delay_ms", -1, "input_delay_ms");
         assertFails("input_file", files.getRoot().toPath().resolve("missing.txt"), "missing.txt");
@@ -218,7 +230,7 @@ public class DeviceImplTest {
 
     private void assertFails(String setting, Object value, String message) throws Exception {
         Object previous = settings.put(setting, value);
-        reset(pool, backing, cpu, disk, video, pic, coprocessor);
+        reset(pool, backing, cpu, disk, video, pic);
         PluginInitializationException e =
                 assertThrows(PluginInitializationException.class, createDevice()::initialize);
         assertTrue(e.getMessage(), e.getMessage().contains(message));
@@ -248,12 +260,12 @@ public class DeviceImplTest {
         expect(pool.getOrThrow(DmaContext.class)).andStubReturn(replayed(DmaContext.class));
         expect(pool.getOrThrow(FloppyContext.class)).andStubReturn(replayed(FloppyContext.class));
         expect(pool.getOrThrow(SpeakerContext.class)).andStubReturn(replayed(SpeakerContext.class));
-        expect(pool.get(Coprocessor8087.class)).andStubReturn(Optional.of(coprocessor));
+        expect(pool.get(Coprocessor8087.class)).andStubReturn(Optional.ofNullable(coprocessor));
         expect(cpu.getTargetFrequencyKHz()).andStubReturn(frequency);
         expect(disk.optionRom()).andStubReturn(optionRom);
         expect(video.memoryAddress()).andStubReturn(0xb8000);
         expect(video.memorySize()).andStubReturn(0x4000);
-        replay(pool, backing, cpu, disk, video, pic, coprocessor);
+        replay(pool, backing, cpu, disk, video, pic);
 
         ApplicationApi api = createNiceMock(ApplicationApi.class);
         expect(api.getContextPool()).andStubReturn(pool);

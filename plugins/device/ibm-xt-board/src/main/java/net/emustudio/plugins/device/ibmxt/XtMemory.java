@@ -19,6 +19,7 @@ final class XtMemory extends AbstractMemoryContext<Byte> {
     static final int FIXED_ROM = 0xc8000;
     static final int MAX_RAM_KIB = 640;
     static final int RAM_BANK_KIB = 64;
+    static final int RAM_STEP_KIB = 16; // the BIOS looks for RAM in blocks of this size
     private static final byte OPEN_BUS = (byte) 0xff;
 
     private final MemoryListener backingListener = this::notifyMemoryChanged;

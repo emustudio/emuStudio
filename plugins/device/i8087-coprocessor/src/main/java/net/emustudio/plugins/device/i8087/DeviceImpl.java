@@ -9,14 +9,12 @@ import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.plugins.device.i8087.api.Coprocessor8087;
 
 public class DeviceImpl extends AbstractPlugin implements Device {
-    static final String ENABLED = "enabled";
-
     private final NumericCoprocessor coprocessor;
     private StatusWindow window; // UI thread only
 
     public DeviceImpl(long pluginId, ApplicationApi applicationApi, PluginSettings settings) {
         super(pluginId, applicationApi, settings);
-        coprocessor = new NumericCoprocessor(settings.getBoolean(ENABLED).orElse(true));
+        coprocessor = new NumericCoprocessor();
         applicationApi.getContextPool().register(Coprocessor8087.class, coprocessor);
     }
 

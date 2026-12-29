@@ -58,10 +58,7 @@ final class StatusWindow {
         this.snapshot = coprocessor.snapshot();
         this.window = gui.window(title);
 
-        if (!coprocessor.isInstalled()) {
-            window.label("Not installed (see the settings)").style(Style.WARNING);
-        }
-        Panel content = window.column().gap(GROUP_GAP).enabled(coprocessor.isInstalled()).grow();
+        Panel content = window.column().gap(GROUP_GAP).grow();
         table = content.table(new StackTableModel(() -> snapshot)).wholeRows().grow();
         Panel groups = content.row().gap(COLUMN_GAP);
 
