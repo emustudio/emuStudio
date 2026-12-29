@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.audiotapeplayer.gui;
 
+import net.emustudio.emulib.ui.Style;
 import net.emustudio.emulib.ui.TableModel;
 import net.emustudio.plugins.device.audiotapeplayer.TapeEvent;
 import net.jcip.annotations.ThreadSafe;
@@ -11,6 +12,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Table with the content of the tape.
@@ -21,6 +23,7 @@ class TapeEventsModel implements TableModel {
     private static final int[] COLUMN_LENGTHS = {11, 8, 14, 0};
 
     private volatile List<TapeEvent> events = List.of();
+    private volatile int currentEvent = -1;
 
     void setEvents(List<TapeEvent> events) {
         this.events = events;
@@ -28,6 +31,10 @@ class TapeEventsModel implements TableModel {
 
     List<TapeEvent> getEvents() {
         return events;
+    }
+
+    void setCurrentEvent(int currentEvent) {
+        this.currentEvent = currentEvent;
     }
 
     @Override
@@ -59,6 +66,11 @@ class TapeEventsModel implements TableModel {
     public String getText(int row, int column) {
         List<TapeEvent> current = events;
         return (row < current.size()) ? getText(current.get(row), column) : "";
+    }
+
+    @Override
+    public Set<Style> getStyle(int row, int column) {
+        return (row == currentEvent) ? Set.of(Style.HIGHLIGHT) : Set.of();
     }
 
     private static String getText(TapeEvent event, int column) {

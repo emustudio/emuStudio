@@ -18,7 +18,6 @@ import net.emustudio.emulib.ui.Split;
 import net.emustudio.emulib.ui.Style;
 import net.emustudio.emulib.ui.Table;
 import net.emustudio.emulib.ui.Tabs;
-import net.emustudio.emulib.ui.TextField;
 import net.emustudio.emulib.ui.Toolbar;
 import net.emustudio.emulib.ui.Window;
 import net.emustudio.plugins.device.audiotapeplayer.AutomationEvent;
@@ -52,6 +51,8 @@ public class TapePlayerWindow {
     private static final String TITLE_SAVE = "Save tape content";
     private static final String TITLE_ADD = "Add step";
     private static final List<FileType> LOG_TYPES = List.of(new FileType("Tab-separated values", "tsv"));
+    private static final int MAX_DIRECTORIES = 10;
+    private static final int DIRECTORY_LENGTH = 26;
 
     private final PluginSettings settings;
     private final TapePlayer player;
@@ -59,14 +60,14 @@ public class TapePlayerWindow {
     private final Dialogs dialogs;
     private final Window window;
 
-    private final TextField directoryField;
+    private final Choice<Path> directories;
     private final ListBox<Path> tapes;
 
     private final Button play;
     private final Button stop;
     private final Button eject;
     private final Button save;
-    private final TextField tape;
+    private final Label tape;
     private final Label status;
     private final Progress progress;
     private final TapeEventsModel eventsModel = new TapeEventsModel();
@@ -83,6 +84,8 @@ public class TapePlayerWindow {
 
     @GuardedBy("this")
     private int shownEvent = -1;
+    @GuardedBy("this")
+    private int selectedEvent = -1; // the table selects it, unless the user has selected another one
     @GuardedBy("this")
     private AutomationEvent shownStep;
 
@@ -109,7 +112,11 @@ public class TapePlayerWindow {
         Split split = window.splitRow().ratio(0.35).grow();
         Section available = split.first().section("Available tapes").grow();
         Panel directoryRow = available.row();
-        directoryField = directoryRow.textField("").length(24).editable(false).grow();
+        directories = directoryRow.choice("", recentDirectories(directory, loadDirectories()))
+                .format(TapePlayerWindow::shorten)
+                .itemTooltip(Path::toString)
+                .onChange(this::openDirectory)
+                .grow();
         directoryRow.button("Browse...", this::chooseDirectory).icon(icon("open-file"));
         tapes = available.listBox(List.<Path>of())
                 .format(path -> path.getFileName().toString())
@@ -124,7 +131,7 @@ public class TapePlayerWindow {
         Tabs tabs = split.second().tabs().grow();
         Panel playerTab = tabs.tab("Player");
         Toolbar toolbar = playerTab.toolbar();
-        play = toolbar.button("Play", player::play)
+        play = toolbar.button("Play", this::play)
                 .icon(icon("play"))
                 .tooltip("Play the tape from the beginning; it moves when the CPU runs");
         stop = toolbar.button("Stop", player::stop).icon(icon("stop")).tooltip("Stop the tape");
@@ -133,14 +140,17 @@ public class TapePlayerWindow {
         save = toolbar.button("Save content...", this::saveContent)
                 .icon(icon("save"))
                 .tooltip("Save the table to a text file");
-        tape = playerTab.textField("Tape").length(40).editable(false);
+        tape = playerTab.row("Tape").label("").shorten().grow();
         status = playerTab.row("Status").label("").style(Style.BOLD);
         progress = playerTab.progress("Played");
-        eventsTable = playerTab.table(eventsModel).wholeRows().grow();
+        eventsTable = playerTab.table(eventsModel)
+                .wholeRows()
+                .tooltip("Selected rows can be copied by Ctrl+C")
+                .grow();
 
         Panel automationTab = tabs.tab("Automation");
         Toolbar stepsToolbar = automationTab.toolbar();
-        playSteps = stepsToolbar.button("Play", () -> automation.play(steps))
+        playSteps = stepsToolbar.button("Play", this::playSteps)
                 .icon(icon("play"))
                 .tooltip("Perform the steps from the first one");
         stopSteps = stepsToolbar.button("Stop", automation::stop).icon(icon("stop")).tooltip("Stop the automation");
@@ -176,6 +186,7 @@ public class TapePlayerWindow {
      * Opens the window, or brings it to the front.
      */
     public void show() {
+        reloadSteps();
         window.show();
     }
 
@@ -196,6 +207,7 @@ public class TapePlayerWindow {
 
         List<TapeEvent> events = player.getEvents();
         if (events != eventsModel.getEvents()) {
+            eventsModel.setCurrentEvent(-1);
             eventsModel.setEvents(events);
             eventsTable.clearSelection().update();
             shownEvent = -1;
@@ -204,12 +216,16 @@ public class TapePlayerWindow {
         int event = player.getCurrentEvent();
         if (event != shownEvent && event < events.size()) {
             shownEvent = event;
-            if (event >= 0) {
+            eventsModel.setCurrentEvent(event);
+            eventsTable.update();
+            int selected = eventsTable.getSelectedRow();
+            if (event >= 0 && (selected < 0 || selected == selectedEvent)) {
+                selectedEvent = event;
                 eventsTable.select(event, 0);
             }
         }
 
-        playSteps.enabled(!automated && !playing && !steps.isEmpty());
+        playSteps.enabled(!automated && !playing && steps.stream().anyMatch(AutomationEvent::isValid));
         stopSteps.enabled(automated);
         editButtons.forEach(button -> button.enabled(!automated));
         if (currentStep != shownStep) {
@@ -219,15 +235,48 @@ public class TapePlayerWindow {
     }
 
     private void chooseDirectory() {
-        dialogs.chooseDirectory("Directory with tapes", directory).ifPresent(path -> {
-            directory = path.toAbsolutePath();
-            settings.set(DeviceImpl.TAPE_DIRECTORY, directory);
-            showDirectory();
-        });
+        dialogs.chooseDirectory("Directory with tapes", directory)
+                .ifPresent(path -> openDirectory(path.toAbsolutePath()));
+    }
+
+    private void openDirectory(Path newDirectory) {
+        List<Path> previous = new ArrayList<>(List.of(directory));
+        previous.addAll(loadDirectories());
+        List<Path> recent = recentDirectories(newDirectory, previous);
+        directory = newDirectory;
+        settings.set(DeviceImpl.TAPE_DIRECTORY, directory);
+        settings.set(DeviceImpl.RECENT_DIRECTORIES, recent);
+        directories.items(recent).select(directory);
+        showDirectory();
+    }
+
+    private List<Path> loadDirectories() {
+        return settings.getList(DeviceImpl.RECENT_DIRECTORIES, Path.class).orElse(List.of());
+    }
+
+    /**
+     * Returns directories offered to the user, the newest one first.
+     *
+     * @param current  current directory
+     * @param previous directories used before; those which do not exist are left out
+     */
+    static List<Path> recentDirectories(Path current, List<Path> previous) {
+        return Stream.concat(
+                        Stream.of(current),
+                        previous.stream().map(path -> DeviceImpl.inMedia(path).toAbsolutePath()).filter(Files::isDirectory))
+                .distinct()
+                .limit(MAX_DIRECTORIES)
+                .collect(Collectors.toUnmodifiableList());
+    }
+
+    // The end tells more than the beginning. The whole path is in a tooltip.
+    private static String shorten(Path path) {
+        String text = path.toString();
+        return (text.length() <= DIRECTORY_LENGTH) ? text : "..." + text.substring(text.length() - DIRECTORY_LENGTH + 3);
     }
 
     private void showDirectory() {
-        directoryField.text(directory.toString()).tooltip(directory.toString());
+        directories.tooltip(directory.toString());
         try (Stream<Path> files = Files.list(directory)) {
             tapes.items(files
                     .filter(path -> FileLoader.Format.fromPath(path).filter(FileLoader.Format::isTape).isPresent())
@@ -238,6 +287,11 @@ public class TapePlayerWindow {
             LOGGER.warn("Cannot read directory {}", directory, e);
             tapes.items(List.of());
         }
+    }
+
+    private void play() {
+        eventsTable.clearSelection(); // so the table shows the current event again
+        player.play();
     }
 
     private void load(Path path) {
@@ -261,16 +315,34 @@ public class TapePlayerWindow {
     // Automation
 
     private List<AutomationEvent> loadSteps() {
-        try {
-            return AutomationEvent.parseAll(
-                    settings.getList(DeviceImpl.AUTOMATION_EVENTS, String.class).orElse(List.of()));
-        } catch (IllegalArgumentException e) {
-            LOGGER.error("Setting {} is not valid", DeviceImpl.AUTOMATION_EVENTS, e);
-            return List.of();
+        return settings.getList(DeviceImpl.AUTOMATION_EVENTS, String.class).orElse(List.of()).stream()
+                .map(AutomationEvent::parseLeniently)
+                .collect(Collectors.toUnmodifiableList());
+    }
+
+    // The user can change the steps also in the settings of the computer
+    private void reloadSteps() {
+        List<AutomationEvent> stored = loadSteps();
+        if (!serialize(stored).equals(serialize(steps))) {
+            steps = stored;
+            stepsList.items(steps);
+            update();
         }
     }
 
+    private static List<String> serialize(List<AutomationEvent> steps) {
+        return steps.stream().map(AutomationEvent::serialize).collect(Collectors.toList());
+    }
+
+    private void playSteps() {
+        reloadSteps();
+        automation.play(steps.stream().filter(AutomationEvent::isValid).collect(Collectors.toList()));
+    }
+
     private Set<Style> getStepStyle(AutomationEvent step) {
+        if (!step.isValid()) {
+            return Set.of(Style.ERROR);
+        }
         return automation.getCurrent().filter(current -> current == step).isPresent()
                 ? Set.of(Style.HIGHLIGHT)
                 : Set.of();
@@ -278,14 +350,14 @@ public class TapePlayerWindow {
 
     private void setSteps(List<AutomationEvent> newSteps) {
         steps = List.copyOf(newSteps);
-        settings.set(DeviceImpl.AUTOMATION_EVENTS,
-                steps.stream().map(AutomationEvent::serialize).collect(Collectors.toList()));
+        settings.set(DeviceImpl.AUTOMATION_EVENTS, serialize(steps));
         stepsList.items(steps);
         update();
     }
 
     private void addStep() {
         stepType.getSelected().flatMap(this::readStep).ifPresent(step -> {
+            reloadSteps();
             List<AutomationEvent> newSteps = new ArrayList<>(steps);
             newSteps.add(step);
             setSteps(newSteps);
@@ -311,6 +383,7 @@ public class TapePlayerWindow {
     }
 
     private void removeStep() {
+        reloadSteps();
         stepsList.getSelected().ifPresent(step -> {
             List<AutomationEvent> newSteps = new ArrayList<>(steps);
             newSteps.remove(step);
@@ -319,6 +392,7 @@ public class TapePlayerWindow {
     }
 
     private void moveStep(int offset) {
+        reloadSteps();
         stepsList.getSelected().ifPresent(step -> {
             List<AutomationEvent> newSteps = new ArrayList<>(steps);
             int from = newSteps.indexOf(step);
