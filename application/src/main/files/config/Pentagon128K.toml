@@ -1,4 +1,6 @@
 name = "Pentagon 128K (1991)"
+description = "Russian computer compatible with ZX Spectrum 128K, with a Beta 128 disk interface. It needs ROMs, which are not distributed with emuStudio."
+documentationUrl = "https://www.emustudio.net/documentation/user/zxspectrum48k/"
 
 # ROM files are not distributed with emuStudio. Copy your own files to media/pentagon-128k, or set absolute paths.
 

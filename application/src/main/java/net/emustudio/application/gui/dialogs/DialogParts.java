@@ -6,18 +6,25 @@ import net.emustudio.application.gui.GuiUtils;
 import net.emustudio.application.gui.schema.SchemaPreviewPanel;
 import net.emustudio.application.ui.swing.SwingIcons;
 import net.emustudio.emulib.plugin.PluginDescriptor;
+import net.emustudio.emulib.ui.Dialogs;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import javax.swing.*;
 import java.awt.*;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
 import java.awt.event.MouseWheelEvent;
+import java.io.IOException;
+import java.net.URI;
 import java.util.Locale;
+import java.util.concurrent.ExecutionException;
 
 /**
  * Swing components which dialogs with a schema have in common.
  */
 final class DialogParts {
+    private static final Logger LOGGER = LoggerFactory.getLogger(DialogParts.class);
     private static final int FIT_BUTTON_GAP = 8;
 
     private DialogParts() {
@@ -41,6 +48,20 @@ final class DialogParts {
         area.setWrapStyleWord(true);
         area.setFont(UIManager.getFont("Label.font"));
         return area;
+    }
+
+    /**
+     * Adds a component as wide as the panel.
+     *
+     * @param panel     panel with vertical {@link BoxLayout}
+     * @param component component
+     * @param gap       space above the component
+     */
+    static void addRow(JPanel panel, JComponent component, int gap) {
+        JPanel row = new JPanel(new BorderLayout());
+        row.setBorder(BorderFactory.createEmptyBorder(gap, 0, 0, 0));
+        row.add(component, BorderLayout.CENTER);
+        panel.add(row);
     }
 
     static JScrollPane borderlessScroll(JComponent content, int unitIncrement) {
@@ -140,6 +161,31 @@ final class DialogParts {
         button.setToolTipText(text);
         button.getAccessibleContext().setAccessibleName(text);
         return button;
+    }
+
+    /**
+     * Opens a web page in the browser. If that is not possible, shows its address.
+     */
+    static void openDocumentation(URI url, Dialogs dialogs) {
+        new SwingWorker<Void, Void>() {
+            @Override
+            protected Void doInBackground() throws IOException {
+                Desktop.getDesktop().browse(url);
+                return null;
+            }
+
+            @Override
+            protected void done() {
+                try {
+                    get();
+                } catch (ExecutionException e) {
+                    LOGGER.warn("Could not open {}", url, e.getCause());
+                    dialogs.showInfo("Open this address in a web browser:\n" + url, "User documentation");
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        }.execute();
     }
 
     static Color separatorColor() {

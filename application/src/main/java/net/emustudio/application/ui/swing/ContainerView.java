@@ -299,7 +299,8 @@ class ContainerView extends SwingView<AbstractContainer<?>> {
     }
 
     private int top(int y) {
-        return (kind == PanelWidget.Layout.ROW || y == 0) ? 0 : gap(GAP);
+        boolean below = kind != PanelWidget.Layout.ROW && kind != PanelWidget.Layout.STACK && y > 0;
+        return below ? gap(GAP) : 0;
     }
 
     private int rightGap(int index, int x) {

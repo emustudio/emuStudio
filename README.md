@@ -44,6 +44,8 @@ not include. The [media guide](application/src/main/files/media/README.md) lists
 1. [Download emuStudio](https://www.emustudio.net/download/), or [build it from source](#building).
 2. Install or unpack it:
    - Linux: unpack the portable archive and run `emuStudio/bin/emuStudio`.
+   - Linux with [Flatpak](https://flatpak.org/setup/): run `flatpak install --user emuStudio-linux-x64.flatpak`, then
+     `flatpak run net.emustudio.emuStudio`.
    - Windows: run the `.exe` installer. It does not need administrator rights.
    - macOS: open the `.pkg` for Apple Silicon or Intel. If macOS blocks it, follow
      [Apple's instructions](https://support.apple.com/en-us/102445).
@@ -166,17 +168,18 @@ WiX 3.
 | Windows | `packageWindows`  | `testWindowsPackage` | `packageWindowsInstaller`                  |
 | macOS   | `packageMacOS`    | `testMacOSPackage`   | `packageMacOSInstaller`                    |
 
-For example, `./gradlew :application:archiveLinuxImage`. Scripts in `packaging/` copy the files for the user.
+For example, `./gradlew :application:archiveLinuxImage`. [application/packaging/](application/packaging) contains the
+build of these packages and the scripts which copy the files for the user.
 
 To build and run a development Flatpak:
 
 ```bash
 flatpak-builder --user --install-deps-from=flathub --force-clean --install \
-  build-flatpak packaging/flatpak/net.emustudio.emuStudio.yml
+  build-flatpak application/packaging/flatpak/net.emustudio.emuStudio.yml
 flatpak run net.emustudio.emuStudio
 ```
 
-Its launcher copies the user files to `~/.var/app/net.emustudio.emuStudio/config/emustudio` and `Documents/emuStudio`.
+The Flatpak launcher copies the user files to `~/.var/app/net.emustudio.emuStudio/config/emustudio` and `Documents/emuStudio`.
 
 ### Building with local sibling projects
 
@@ -210,6 +213,7 @@ emuStudio uses these projects:
 
 - User documentation: <https://www.emustudio.net/documentation/user/introduction/>
 - Developer documentation: <https://www.emustudio.net/documentation/developer/introduction/>
+- Architecture: [`docs/index.adoc`](docs/index.adoc); `./gradlew doc` generates HTML in `docs/output/`
 - Contributing guide: [`CONTRIBUTING.md`](CONTRIBUTING.md)
 - Terms used in emuStudio: [`GLOSSARY.md`](GLOSSARY.md)
 - Release notes: [`RELEASES.md`](RELEASES.md)

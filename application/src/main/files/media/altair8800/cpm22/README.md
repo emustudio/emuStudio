@@ -26,8 +26,8 @@ reader.
 
 The disk has the format `cpm2-simh`. Run the tool in the emuStudio directory while the disk is not mounted:
 
-    bin/88-dcdd -F config/88-dcdd/cpm-formats.yaml -f cpm2-simh -i media/altair8800/cpm22/cpm22.dsk cpm ls
-    bin/88-dcdd -F config/88-dcdd/cpm-formats.yaml -f cpm2-simh -i media/altair8800/cpm22/cpm22.dsk cpm cp prog.com cpm://PROG.COM
+    bin/88-floppy -F config/88-floppy/cpm-formats.yaml -f cpm2-simh -i media/altair8800/cpm22/cpm22.dsk cpm ls
+    bin/88-floppy -F config/88-floppy/cpm-formats.yaml -f cpm2-simh -i media/altair8800/cpm22/cpm22.dsk cpm cp prog.com cpm://PROG.COM
 
 The tool fills the end of the last record with zeros, but CP/M ends text files with `1Ah`. Before copying a text file, add
 `1Ah` bytes up to a multiple of 128 bytes. Otherwise `SUBMIT` does nothing with it.

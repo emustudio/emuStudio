@@ -16,11 +16,14 @@ import net.emustudio.plugins.cpu.zilogZ80.api.ContextZ80;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ModelProfile;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ZxSpectrumBus;
 import net.jcip.annotations.ThreadSafe;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -28,6 +31,8 @@ import java.util.List;
  */
 @ThreadSafe
 public class DeviceImpl extends AbstractPlugin implements Device {
+    private static final Logger LOGGER = LoggerFactory.getLogger(DeviceImpl.class);
+
     public static final String MODEL = "model";
     public static final String ROMS = "roms";
     public static final String TIMING = "timing";
@@ -62,14 +67,34 @@ public class DeviceImpl extends AbstractPlugin implements Device {
         }
         List<byte[]> roms = new ArrayList<>();
         for (Path file : settings.getList(ROMS, Path.class).orElse(List.of())) {
-            roms.add(readRom(inMedia(file)));
+            roms.add(loadRom(inMedia(file)));
         }
         bus.initialize(contextPool.getOrThrow(ContextZ80.class), memory, roms);
+    }
+
+    // Without a file the plugin still works, but nobody would see the message in automation
+    private void fileFailed(PluginInitializationException e) throws PluginInitializationException {
+        if (applicationApi.getRunMode().isAutomation()) {
+            throw e;
+        }
+        LOGGER.warn(e.getMessage(), e);
+        applicationApi.getDialogs().showError(e.getMessage(), getDescriptor().getTitle());
     }
 
     // A relative path starts in directory "media" of the emuStudio installation
     private static Path inMedia(Path path) {
         return Path.of(System.getProperty("emustudio.home", ""), "media").resolve(path);
+    }
+
+    private byte[] loadRom(Path file) throws PluginInitializationException {
+        try {
+            return readRom(file);
+        } catch (PluginInitializationException e) {
+            fileFailed(e);
+            byte[] emptySocket = new byte[SpectrumMemory.BANK_SIZE];
+            Arrays.fill(emptySocket, (byte) 0xFF);
+            return emptySocket;
+        }
     }
 
     private static byte[] readRom(Path file) throws PluginInitializationException {

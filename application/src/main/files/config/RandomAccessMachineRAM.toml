@@ -1,4 +1,6 @@
 name = "Random Access Machine (RAM)"
+description = "Abstract machine for studying algorithms. The program is separate from the data, so it cannot change itself."
+documentationUrl = "https://www.emustudio.net/documentation/user/ram/"
 
 [MEMORY]
 schemaPoint = "100,240"

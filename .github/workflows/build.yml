@@ -101,7 +101,9 @@ jobs:
           # A second account checks that the installer copies the files for every account.
           sudo sysadminctl -addUser emuprobe -password "$(uuidgen)" -home /Users/emuprobe
           sudo createhomedir -c -u emuprobe
+          applications=$(stat -f '%Su:%Sg %Sp' /Applications)
           sudo installer -pkg application/build/installers/emuStudio-macos-*.pkg -target /
+          test "$(stat -f '%Su:%Sg %Sp' /Applications)" = "$applications" || { echo "Changed /Applications"; exit 1; }
           for path in "/Users/emuprobe/Library/Application Support/emuStudio/emuStudio.toml" \
               /Users/emuprobe/Documents/emuStudio/examples /Users/emuprobe/Documents/emuStudio/media; do
             test "$(sudo stat -f%Su "$path")" = emuprobe || { echo "Missing $path"; exit 1; }
@@ -132,7 +134,7 @@ jobs:
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
       - name: Build, test, and bundle the Flatpak
         run: |
-          manifest="$GITHUB_WORKSPACE/packaging/flatpak/net.emustudio.emuStudio.yml"
+          manifest="$GITHUB_WORKSPACE/application/packaging/flatpak/net.emustudio.emuStudio.yml"
           cd "$RUNNER_TEMP"
           flatpak-builder --user --install-deps-from=flathub --disable-rofiles-fuse --force-clean \
             --repo=flatpak-repo --install flatpak-build "$manifest"
@@ -147,7 +149,7 @@ jobs:
             flatpak-repo "$GITHUB_WORKSPACE/emuStudio-linux-x64.flatpak" net.emustudio.emuStudio
       - uses: actions/upload-artifact@v4
         with:
-          name: flatpak-linux-x64
+          name: installer-flatpak-linux-x64
           path: emuStudio-linux-x64.flatpak
           if-no-files-found: error
 

@@ -1,4 +1,6 @@
 name = "MITS Altair8800"
+description = "Microcomputer from 1975 with Intel 8080 at 2 MHz, floppy disks, a terminal and a front panel with lamps and switches. A CP/M 2.2 boot disk is in drive A."
+documentationUrl = "https://www.emustudio.net/documentation/user/altair8800/"
 
 [MEMORY]
 schemaPoint = "100,240"
@@ -44,14 +46,14 @@ frequency_khz = 2000.0
 
 [[DEVICE]]
 schemaPoint = "280,80"
-path = "88-dcdd.jar"
-name = "88-dcdd"
+path = "88-floppy.jar"
+name = "88-floppy"
 id = "ad934179-3690-4bbc-b6ab-f4634346927a"
 type = "DEVICE"
 
 [DEVICE.settings]
 # CP/M 2.2: run from 0xFF00 to boot it from the drive A. Other SIMH images (e.g. cpm2.dsk from
-# https://schorn.ch/cpm/zip/cpm2.zip) boot in the same way; mount them here or in the 88-DCDD window.
+# https://schorn.ch/cpm/zip/cpm2.zip) boot in the same way; mount them here or in the window of 88-floppy.
 # Relative paths of images start in media/.
 # Lists have one item per drive: A, B, ... An empty image means no image; missing items use the defaults.
 images = ["altair8800/cpm22/cpm22.dsk"]

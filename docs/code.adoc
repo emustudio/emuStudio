@@ -1,0 +1,213 @@
+= C4 Level 4 — Code
+:toc: left
+:icons: font
+:sectanchors:
+
+xref:index.adoc[← Back to overview]
+
+The *Code* level illustrates how a couple of the key responsibilities are realized in classes.
+C4 recommends keeping this level selective, so it focuses on the two contracts that make the platform extensible: *plugin loading / construction* and *plugin communication via contexts*.
+
+== The plugin contract and type hierarchy
+
+Every plugin class implements one of the four specializations of the emuLib `Plugin` interface.
+The descriptor in the plugin JAR names the class, and the application instantiates it through a fixed three-argument constructor.
+
+[plantuml,c4-code-plugin-model,svg]
+----
+@startuml
+skinparam classAttributeIconSize 0
+hide empty members
+
+package "emuLib (SDK)" {
+    interface Plugin {
+        +getDescriptor() : PluginDescriptor
+        +isAutomationSupported() : boolean
+        +initialize()
+        +reset()
+        +destroy()
+    }
+    interface Compiler
+    interface CPU
+    interface Memory
+    interface Device
+
+    Plugin <|-- Compiler
+    Plugin <|-- CPU
+    Plugin <|-- Memory
+    Plugin <|-- Device
+
+    interface ApplicationApi {
+        +getRunMode() : RunMode
+        +getContextPool() : ContextPool
+        +getMachineControl() : MachineControl
+        +getAnnotations() : Annotations
+        +getConsole() : Console
+        +getDebugging() : Debugging
+        +getGUI() : GUI
+        +getDialogs() : Dialogs
+    }
+    interface ContextPool {
+        +register(type, id, context)
+        +get(type, id) : Optional<Context>
+        +getOrThrow(type, id) : Context
+    }
+
+    class PluginDescriptor {
+        +getType() : Type
+        +getPluginClass() : String
+        +getProvides() : List<ContextDescriptor>
+        +getRequires() : List<ContextDescriptor>
+        +getSettings() : List<PluginSetting>
+    }
+}
+
+package "emuStudio application" {
+    class VirtualComputer {
+        +{static} create(config, apiFactory, runMode) : VirtualComputer
+        +initialize()
+        +getCompiler()/getCPU()/getMemory()/getDevices()
+        +findContext(plugin, type) : Optional
+        +isConnected(pluginId, otherId) : boolean
+        +close()
+    }
+    class PluginLoader {
+        +{static} load(jars) : PluginLoader
+        +{static} readDescriptor(jar) : PluginDescriptor
+        +getPlugins() : List<LoadedPlugin>
+        +close()
+    }
+    class ContextPoolImpl {
+        +forPlugin(pluginId, descriptor) : ContextPool
+        +closeRegistration(pluginId)
+    }
+    class "Wiring<K>" as Wiring {
+        +sees(plugin, other) : boolean
+        +resolve(caller, id, contextsAt) : List
+    }
+    class ApplicationApiImpl
+    class "VirtualComputer.ComputerPlugin" as ComputerPlugin {
+        +getId() : long
+        +getConfig() : PluginConfig
+        +getDescriptor() : PluginDescriptor
+        +getInstance() : Plugin
+    }
+}
+
+VirtualComputer --> PluginLoader : uses
+VirtualComputer --> ContextPoolImpl : owns
+VirtualComputer --> ComputerPlugin : holds *
+ContextPoolImpl --> Wiring : finds contexts with
+ComputerPlugin --> Plugin : instance
+ApplicationApiImpl ..|> ApplicationApi
+ApplicationApi --> ContextPool
+ContextPoolImpl ..> ContextPool : creates for each plugin
+PluginLoader ..> PluginDescriptor : reads from JAR
+Plugin ..> ApplicationApi : receives (constructor)
+@enduml
+----
+
+The construction contract is a descriptor `META-INF/emustudio/plugin.yaml`, for example:
+
+[source,yaml]
+----
+type: cpu
+pluginClass: net.example.SampleCpu
+title: Sample CPU
+version: 1.0.0
+
+provides:
+  - context: net.emustudio.emulib.plugin.cpu.CPUContext
+requires:
+  - context: net.emustudio.emulib.plugin.memory.MemoryContext
+    cellType: java.lang.Byte
+----
+
+and a public constructor of the plugin class:
+
+[source,java]
+----
+public SampleCpu(long pluginId, ApplicationApi applicationApi, PluginSettings settings) { … }
+----
+
+`PluginLoader` refuses a JAR without a valid descriptor, and a plugin class which does not implement the interface of its declared `type`. `VirtualComputer` also checks that the type is the one which the computer configuration expects.
+The Javadoc of `PluginDescriptor` in emuLib describes all keys of the descriptor.
+
+== Loading and initializing a virtual computer
+
+The following sequence traces the code path from the launcher to a virtual computer ready to run.
+
+[plantuml,c4-code-load-sequence,svg]
+----
+@startuml
+autonumber
+actor User
+participant "Runner / TerminalMode /\nAutomationCommand" as Runner
+participant "VirtualComputer" as VC
+participant "PluginLoader" as PL
+participant "Plugin" as Plugin
+participant "ContextPoolImpl" as CP
+participant "EmulationController" as EC
+
+User -> Runner : select a virtual computer
+Runner -> VC : create(config, apiFactory, runMode)
+VC -> PL : load(jars)
+PL -> PL : read descriptors, load plugin classes
+PL --> VC : loaded plugins
+
+loop for each plugin
+    VC -> CP : forPlugin(pluginId, descriptor)
+    VC -> Plugin : new (pluginId, applicationApi, settings)
+    Plugin -> CP : register(type, id, context)
+    VC -> CP : closeRegistration(pluginId)
+end
+
+Runner -> VC : initialize()
+loop order: compiler -> memory -> CPU -> devices
+    VC -> Plugin : initialize()
+    Plugin -> CP : getOrThrow(type, id)
+    CP -> CP : Wiring.resolve(pluginId, id)
+    CP --> Plugin : context of a connected plugin
+end
+
+opt the virtual computer has a CPU
+    Runner -> EC : attach(cpu, memory, devices)
+    Runner -> EC : reset()
+end
+@enduml
+----
+
+=== Why registration and lookup are separate
+
+* Plugins register contexts only in their constructor.
+When the first plugin is initialized, contexts of all plugins are therefore registered, and a lookup does not depend on the order of initialization.
+* Plugins must not look up contexts in their constructor, because the other plugins may not exist yet.
+* A lookup returns only contexts of plugins which the caller is connected to.
+This makes wiring explicit and prevents accidental coupling between plugins.
+
+== Emulation control at the code level
+
+`EmulationController` is shared by the user interfaces, automation, and plugins, which see it as `MachineControl`.
+It has two threads:
+
+* The *command thread* executes commands one by one, in the order they were given.
+It is free while the CPU runs, so it can end the run or refuse a command.
+* The *emulation thread* calls `CPU.run()`, `CPU.step()` and `reset()` of plugins.
+Only the command thread gives it work.
+
+Every command returns a `CompletableFuture`.
+The future of `start()` completes when the run has started; run state listeners learn about its end.
+Starting and stepping fail unless the CPU is paused, which is the state after a reset.
+
+`pause()` and `stop()` ask a running CPU at once, even if an earlier command still waits.
+Then the command thread repeats the request until the run ends, because a CPU ignores a request which comes before it begins to run.
+Reset ends the run in the same way, and then resets the memory, the CPU and the devices.
+
+`startTimed()` executes one instruction after another with a delay between them, as one run. `changePaused()` pauses a running CPU, makes a change on the emulation thread, such as loading a program, and leaves the CPU paused.
+
+`close()` stops the CPU and waits for both threads to end.
+If a thread does not end within five seconds, it is interrupted.
+
+A CPU accepts one `StepObserver`, which is notified about executed instructions. `StepObservers` lets the recorder and the jump tracking share it, and removes it when nobody observes, because a CPU without an observer is much faster.
+
+xref:index.adoc[← Back to overview] · xref:components.adoc[← Components]

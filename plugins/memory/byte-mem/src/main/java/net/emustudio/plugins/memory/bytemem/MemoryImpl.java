@@ -20,6 +20,8 @@ import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.memory.bytemem.api.AddressRange;
 import net.emustudio.plugins.memory.bytemem.api.ByteMemoryContext;
 import net.emustudio.plugins.memory.bytemem.gui.MemoryWindow;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -30,6 +32,8 @@ import java.util.Optional;
  * Byte memory of 64 kB or 1 MB, with banks and ROM.
  */
 public class MemoryImpl extends AbstractPlugin implements Memory {
+    private static final Logger LOGGER = LoggerFactory.getLogger(MemoryImpl.class);
+
     public static final String SETTING_SIZE = "size_kb";
     public static final String SETTING_BANKS = "banks";
     public static final String SETTING_COMMON_BOUNDARY = "common_boundary";
@@ -127,9 +131,18 @@ public class MemoryImpl extends AbstractPlugin implements Memory {
             try {
                 image.load(file, (int) Math.min(bank, Integer.MAX_VALUE), (int) address);
             } catch (IOException e) {
-                throw new PluginInitializationException("Cannot load image " + file + ": " + e.getMessage(), e);
+                fileFailed(new PluginInitializationException("Cannot load image " + file + ": " + e.getMessage(), e));
             }
         }
+    }
+
+    // Without a file the plugin still works, but nobody would see the message in automation
+    private void fileFailed(PluginInitializationException e) throws PluginInitializationException {
+        if (applicationApi.getRunMode().isAutomation()) {
+            throw e;
+        }
+        LOGGER.warn(e.getMessage(), e);
+        applicationApi.getDialogs().showError(e.getMessage(), getDescriptor().getTitle());
     }
 
     // A relative path starts in directory "media" of the emuStudio installation

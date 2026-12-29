@@ -1,4 +1,6 @@
 name = "Amstrad ZX Spectrum +2B"
+description = "Later version of ZX Spectrum +2A. Programs run in the same way on both."
+documentationUrl = "https://www.emustudio.net/documentation/user/zxspectrum48k/"
 
 # License of the ROMs: media/zx-spectrum/ROMS-LICENSE.txt. OpenSE BASIC can replace them: media/README.md.
 

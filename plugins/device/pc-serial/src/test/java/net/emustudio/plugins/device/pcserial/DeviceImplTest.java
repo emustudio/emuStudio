@@ -4,10 +4,12 @@ package net.emustudio.plugins.device.pcserial;
 
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.PluginSettings;
+import net.emustudio.emulib.application.RunMode;
 import net.emustudio.emulib.application.plugins.ContextPool;
 import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.plugin.device.DeviceContext.ReadState;
+import net.emustudio.emulib.ui.Dialogs;
 import net.emustudio.plugins.device.ibmxt.api.XtExpansionContext;
 import net.emustudio.plugins.device.pcpic.api.PicContext;
 import org.easymock.Capture;
@@ -37,6 +39,8 @@ public class DeviceImplTest {
     private final XtExpansionContext.Attachment attachment = mock(XtExpansionContext.Attachment.class);
     @SuppressWarnings("unchecked")
     private final DeviceContext<Byte> terminal = mock(DeviceContext.class);
+    private final Dialogs dialogs = mock(Dialogs.class);
+    private RunMode runMode = RunMode.CLI_AUTO;
     private boolean terminalConnected;
 
     @Before
@@ -80,6 +84,25 @@ public class DeviceImplTest {
 
         assertTrue(e.getMessage(), e.getMessage().contains("different files"));
         assertArrayEquals(data, Files.readAllBytes(input));
+    }
+
+    @Test
+    public void withoutUsableFilesPortIsDisconnected() throws Exception {
+        runMode = RunMode.GUI;
+        settings.put("mode", "FILES");
+        settings.put("input_file", folder.getRoot().toPath().resolve("missing.bin"));
+        expect(expansion.attach(eq(0x3F8), eq(8), capture(uart))).andReturn(attachment);
+        attachment.close();
+        dialogs.showError(contains("missing.bin"), anyString());
+        replay(dialogs);
+        DeviceImpl device = createDevice();
+        device.initialize();
+        device.reset();
+
+        assertEquals(0, uart.getValue().read(6));
+        device.destroy();
+
+        verify(dialogs, attachment);
     }
 
     @Test
@@ -152,6 +175,8 @@ public class DeviceImplTest {
         expect(pool.get(DeviceContext.class)).andStubReturn(terminalConnected ? Optional.of(terminal) : Optional.empty());
         ApplicationApi api = niceMock(ApplicationApi.class);
         expect(api.getContextPool()).andStubReturn(pool);
+        expect(api.getRunMode()).andStubReturn(runMode);
+        expect(api.getDialogs()).andStubReturn(dialogs);
         PluginSettings pluginSettings = niceMock(PluginSettings.class);
         expect(pluginSettings.getString(anyString()))
                 .andStubAnswer(() -> Optional.ofNullable((String) settings.get((String) getCurrentArguments()[0])));

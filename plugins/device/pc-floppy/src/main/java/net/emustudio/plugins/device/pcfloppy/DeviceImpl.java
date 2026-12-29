@@ -12,11 +12,15 @@ import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.device.pcdma.api.DmaContext;
 import net.emustudio.plugins.device.pcfloppy.api.FloppyContext;
 import net.emustudio.plugins.device.pcpic.api.PicContext;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.nio.file.Path;
 import java.util.Arrays;
 
 public class DeviceImpl extends AbstractPlugin implements Device {
+    private static final Logger LOGGER = LoggerFactory.getLogger(DeviceImpl.class);
+
     static final String IRQ = "irq";
     static final String DMA_CHANNEL = "dma_channel";
     private static final int DEFAULT_IRQ = 6;
@@ -48,9 +52,22 @@ public class DeviceImpl extends AbstractPlugin implements Device {
         controller.attach(contexts.getOrThrow(DmaContext.class), contexts.getOrThrow(PicContext.class),
                 (MemoryContext<Byte>) contexts.getOrThrow(MemoryContext.class), irq, dmaChannel);
         for (DiskDrive drive : drives) {
-            drive.initialize();
+            try {
+                drive.initialize();
+            } catch (PluginInitializationException e) {
+                fileFailed(e);
+            }
         }
         controller.reset();
+    }
+
+    // Without a file the plugin still works, but nobody would see the message in automation
+    private void fileFailed(PluginInitializationException e) throws PluginInitializationException {
+        if (applicationApi.getRunMode().isAutomation()) {
+            throw e;
+        }
+        LOGGER.warn(e.getMessage(), e);
+        applicationApi.getDialogs().showError(e.getMessage(), getDescriptor().getTitle());
     }
 
     @Override

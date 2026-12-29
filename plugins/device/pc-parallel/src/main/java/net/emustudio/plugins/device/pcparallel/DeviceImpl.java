@@ -10,6 +10,8 @@ import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.plugins.device.ibmxt.api.XtExpansionContext;
 import net.emustudio.plugins.device.pcpic.api.PicContext;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -22,6 +24,8 @@ import java.util.Locale;
 import java.util.Map;
 
 public class DeviceImpl extends AbstractPlugin implements Device {
+    private static final Logger LOGGER = LoggerFactory.getLogger(DeviceImpl.class);
+
     private static final int PORT_REGISTERS = 3;
     private static final int IRQ = 7;
 
@@ -54,15 +58,27 @@ public class DeviceImpl extends AbstractPlugin implements Device {
 
     private PrinterCapture createCapture(Port port, List<Path> usedFiles) throws PluginInitializationException {
         Path file = settings.getPath(port.outputSetting()).map(path -> path.toAbsolutePath().normalize()).orElse(null);
-        try {
-            if (file != null) {
-                checkOutputFile(file, usedFiles);
-                usedFiles.add(file);
-            }
-            return new PrinterCapture(file, port.toString());
-        } catch (IOException e) {
-            throw new PluginInitializationException(port.outputSetting() + ": " + e.getMessage(), e);
+        if (file == null) {
+            return new PrinterCapture();
         }
+        try {
+            checkOutputFile(file, usedFiles);
+            PrinterCapture capture = new PrinterCapture(file, port.toString());
+            usedFiles.add(file);
+            return capture;
+        } catch (IOException e) {
+            fileFailed(new PluginInitializationException(port.outputSetting() + ": " + e.getMessage(), e));
+            return new PrinterCapture();
+        }
+    }
+
+    // Without a file the plugin still works, but nobody would see the message in automation
+    private void fileFailed(PluginInitializationException e) throws PluginInitializationException {
+        if (applicationApi.getRunMode().isAutomation()) {
+            throw e;
+        }
+        LOGGER.warn(e.getMessage(), e);
+        applicationApi.getDialogs().showError(e.getMessage(), getDescriptor().getTitle());
     }
 
     private static void checkOutputFile(Path file, List<Path> usedFiles) throws IOException {

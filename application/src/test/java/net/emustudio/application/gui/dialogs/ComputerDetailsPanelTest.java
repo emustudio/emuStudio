@@ -8,6 +8,7 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 import javax.swing.*;
+import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -19,6 +20,7 @@ import static org.junit.Assert.*;
 public class ComputerDetailsPanelTest {
     @Rule
     public TemporaryFolder folder = new TemporaryFolder();
+    private final List<URI> opened = new ArrayList<>();
 
     @Test
     public void testStoredSettingsAreShownSortedAndFlat() throws Exception {
@@ -42,15 +44,43 @@ public class ComputerDetailsPanelTest {
                 assertEquals(List.of("name=cpu", "path=cpu.jar"), rows(find(panel, JTable.class))));
     }
 
+    @Test
+    public void testDescriptionAndDocumentationAreShown() throws Exception {
+        String url = "https://www.emustudio.net/documentation/user/ssem/";
+        ComputerDetailsPanel panel = show("description = \"First one\"\ndocumentationUrl = \"" + url + "\"\n", "");
+
+        SwingUtilities.invokeAndWait(() -> {
+            assertEquals("Test", find(panel, JLabel.class).getText());
+            assertEquals("First one", find(panel, JTextArea.class).getText());
+            find(panel, JButton.class).doClick();
+            assertEquals(List.of(URI.create(url)), opened);
+        });
+    }
+
+    @Test
+    public void testMissingDescriptionAndInvalidDocumentationAreNotShown() throws Exception {
+        ComputerDetailsPanel panel = show("documentationUrl = \"file:///etc/passwd\"\n", "");
+
+        SwingUtilities.invokeAndWait(() -> {
+            assertEquals("Test", find(panel, JLabel.class).getText());
+            assertNull(find(panel, JTextArea.class));
+            assertNull(find(panel, JButton.class));
+        });
+    }
+
     private ComputerDetailsPanel show(String settings) throws Exception {
+        return show("", settings);
+    }
+
+    private ComputerDetailsPanel show(String about, String settings) throws Exception {
         Path file = folder.newFile("computer.toml").toPath();
-        Files.writeString(file, "name = \"Test\"\n[CPU]\nid = \"cpu\"\ntype = \"CPU\"\nname = \"cpu\"\npath = \"cpu.jar\"\n"
+        Files.writeString(file, "name = \"Test\"\n" + about + "[CPU]\nid = \"cpu\"\ntype = \"CPU\"\nname = \"cpu\"\npath = \"cpu.jar\"\n"
                 + settings);
         ComputerDetailsPanel[] panel = new ComputerDetailsPanel[1];
         try (ComputerConfig computer = ComputerConfig.load(file)) {
             String before = computer.getConfig().toString();
             SwingUtilities.invokeAndWait(() -> {
-                panel[0] = new ComputerDetailsPanel();
+                panel[0] = new ComputerDetailsPanel(opened::add);
                 panel[0].showComputer(computer);
             });
             assertEquals(before, computer.getConfig().toString());

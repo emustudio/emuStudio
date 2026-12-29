@@ -44,7 +44,8 @@ public class DeviceImpl extends AbstractPlugin implements Device {
         try {
             rom = new TrDosRom(inMedia(settings.getPath(ROM_FILE).orElse(DEFAULT_ROM_FILE)));
         } catch (IOException e) {
-            throw new PluginInitializationException(ROM_FILE + ": " + e.getMessage(), e);
+            fileFailed(new PluginInitializationException(ROM_FILE + ": " + e.getMessage(), e));
+            return; // The interface is useless without its ROM, so it stays disconnected
         }
         BetaController newController = new BetaController(rom::isActive);
         Optional<Path> image = settings.getPath(IMAGE);
@@ -52,7 +53,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
             try {
                 newController.mount(inMedia(image.get()));
             } catch (IOException e) {
-                throw new PluginInitializationException(IMAGE + ": " + e.getMessage(), e);
+                fileFailed(new PluginInitializationException(IMAGE + ": " + e.getMessage(), e));
             }
         }
         controller = newController;
@@ -63,6 +64,15 @@ public class DeviceImpl extends AbstractPlugin implements Device {
             newBus.attachDevice(port, newController);
         }
         newBus.addPassedCyclesListener(newController);
+    }
+
+    // Without a file the plugin still works, but nobody would see the message in automation
+    private void fileFailed(PluginInitializationException e) throws PluginInitializationException {
+        if (applicationApi.getRunMode().isAutomation()) {
+            throw e;
+        }
+        LOGGER.warn(e.getMessage(), e);
+        applicationApi.getDialogs().showError(e.getMessage(), getDescriptor().getTitle());
     }
 
     @Override
@@ -99,12 +109,12 @@ public class DeviceImpl extends AbstractPlugin implements Device {
 
     @Override
     public boolean isGuiSupported() {
-        return applicationApi.getRunMode().isGui();
+        return bus != null && applicationApi.getRunMode().isGui();
     }
 
     @Override
     public void showGUI() {
-        if (bus == null || !isGuiSupported()) {
+        if (!isGuiSupported()) {
             return;
         }
         if (window == null) {

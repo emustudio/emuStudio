@@ -7,13 +7,11 @@ import net.emustudio.application.settings.PluginConnection;
 
 import javax.swing.*;
 import javax.swing.table.AbstractTableModel;
-import javax.swing.table.TableCellEditor;
-import javax.swing.table.TableCellRenderer;
 import javax.swing.table.TableColumn;
 import java.awt.*;
 import java.awt.event.MouseEvent;
 import java.util.List;
-import java.util.function.Consumer;
+import java.util.Optional;
 
 /**
  * Edits connections of a plugin.
@@ -22,15 +20,12 @@ final class ConnectionsTable extends JTable {
     private static final int BOTH = 2;
     private static final int FROM_ID = 3;
     private static final int TO_ID = 4;
-    private static final int ACTIONS = 5;
-    private static final String DELETE = "Delete this connection";
 
     /**
      * @param lines    connections to show
      * @param onChange called when a connection is changed
-     * @param onDelete called when the user wants to delete a connection
      */
-    ConnectionsTable(List<ConnectionLine> lines, Runnable onChange, Consumer<ConnectionLine> onDelete) {
+    ConnectionsTable(List<ConnectionLine> lines, Runnable onChange) {
         super(new Model(lines, onChange));
         getAccessibleContext().setAccessibleName("Connections");
         setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
@@ -39,13 +34,12 @@ final class ConnectionsTable extends JTable {
         getTableHeader().setReorderingAllowed(false);
         getColumnModel().getColumn(FROM_ID).setCellEditor(new IdEditor());
         getColumnModel().getColumn(TO_ID).setCellEditor(new IdEditor());
-
-        DeleteCell delete = new DeleteCell(onDelete);
-        getColumnModel().getColumn(ACTIONS).setCellRenderer(delete);
-        getColumnModel().getColumn(ACTIONS).setCellEditor(delete);
-        setRowHeight(Math.max(getRowHeight(), delete.renderer.getPreferredSize().height));
         fitToHeader(BOTH);
-        fitToHeader(ACTIONS);
+    }
+
+    Optional<ConnectionLine> getSelectedConnection() {
+        int row = getSelectedRow();
+        return row < 0 ? Optional.empty() : Optional.of(((Model) getModel()).lines.get(row));
     }
 
     /**
@@ -62,14 +56,8 @@ final class ConnectionsTable extends JTable {
         if (row < 0 || column < 0) {
             return null;
         }
-        switch (column) {
-            case BOTH:
-                return "Each plugin can use contexts of the other one";
-            case ACTIONS:
-                return DELETE;
-            default:
-                return String.valueOf(getValueAt(row, column));
-        }
+        return column == BOTH
+                ? "Each plugin can use contexts of the other one" : String.valueOf(getValueAt(row, column));
     }
 
     private void fitToHeader(int index) {
@@ -83,7 +71,7 @@ final class ConnectionsTable extends JTable {
     }
 
     private static final class Model extends AbstractTableModel {
-        private static final List<String> HEADERS = List.of("From", "To", "Both?", "From port", "To port", "Actions");
+        private static final List<String> HEADERS = List.of("From", "To", "Both?", "From port", "To port");
 
         private final List<ConnectionLine> lines;
         private final Runnable onChange;
@@ -130,17 +118,15 @@ final class ConnectionsTable extends JTable {
                     return line.isBidirectional();
                 case FROM_ID:
                     return line.getFromPort();
-                case TO_ID:
-                    return line.getToPort();
                 default:
-                    return line;
+                    return line.getToPort();
             }
         }
 
         @Override
         public void setValueAt(Object value, int row, int column) {
             ConnectionLine line = lines.get(row);
-            if (column == ACTIONS || value.equals(getValueAt(row, column))) {
+            if (value.equals(getValueAt(row, column))) {
                 return;
             }
             if (column == BOTH) {
@@ -178,43 +164,6 @@ final class ConnectionsTable extends JTable {
         private void showError(boolean invalid) {
             field.putClientProperty("JComponent.outline", invalid ? "error" : null);
             field.setToolTipText(invalid ? ConnectionDialog.ID_RULE : null);
-        }
-    }
-
-    private static final class DeleteCell extends AbstractCellEditor implements TableCellRenderer, TableCellEditor {
-        private final JButton renderer = createButton();
-        private final JButton editor = createButton();
-        private ConnectionLine line;
-
-        private DeleteCell(Consumer<ConnectionLine> onDelete) {
-            editor.addActionListener(e -> {
-                fireEditingCanceled();
-                onDelete.accept(line);
-            });
-        }
-
-        private static JButton createButton() {
-            JButton button = DialogParts.iconButton("delete", DELETE);
-            button.putClientProperty("JButton.buttonType", "toolBarButton");
-            button.setMargin(new Insets(0, 0, 0, 0));
-            return button;
-        }
-
-        @Override
-        public Component getTableCellRendererComponent(JTable table, Object value, boolean selected, boolean hasFocus,
-                                                       int row, int column) {
-            return renderer;
-        }
-
-        @Override
-        public Component getTableCellEditorComponent(JTable table, Object value, boolean selected, int row, int column) {
-            line = (ConnectionLine) value;
-            return editor;
-        }
-
-        @Override
-        public Object getCellEditorValue() {
-            return line;
         }
     }
 }

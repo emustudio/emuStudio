@@ -94,6 +94,21 @@ public class ConfigFilesTest {
         assertFalse(Files.exists(computer.getPath()));
     }
 
+    @Test
+    public void testRenameKeepsDescriptionAndDocumentation() throws IOException {
+        Path configDir = folder.newFolder("config").toPath();
+        ComputerConfig computer = ConfigFiles.createConfiguration(configDir, "Altair");
+        computer.getConfig().set("description", "Famous computer");
+        computer.getConfig().set("documentationUrl", "https://www.emustudio.net/");
+
+        ConfigFiles.renameConfiguration(computer, "Altair 8800");
+
+        ComputerConfig renamed = loadConfigurations(folder.getRoot().toPath()).get(0);
+        assertEquals("Altair 8800", renamed.getName());
+        assertEquals("Famous computer", renamed.getDescription().orElseThrow());
+        assertEquals("https://www.emustudio.net/", renamed.getDocumentationUrl().orElseThrow().toString());
+    }
+
     private List<String> names() throws IOException {
         return loadConfigurations(folder.getRoot().toPath()).stream().map(ComputerConfig::getName)
                 .collect(Collectors.toList());

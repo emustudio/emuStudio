@@ -8,6 +8,7 @@ import net.emustudio.emulib.application.RunMode;
 import net.emustudio.emulib.application.plugins.ContextPool;
 import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
+import net.emustudio.emulib.ui.Dialogs;
 import net.emustudio.plugins.cpu.intel8086.api.Context8086;
 import net.emustudio.plugins.device.i8087.api.Coprocessor8087;
 import net.emustudio.plugins.device.ibmxt.api.XtExpansionContext;
@@ -52,6 +53,8 @@ public class DeviceImplTest {
     private final Coprocessor8087 coprocessor = createNiceMock(Coprocessor8087.class);
     private final Capture<MemoryContext> memory = newCapture();
     private final Capture<Context8086.Bus> bus = newCapture();
+    private final Dialogs dialogs = createMock(Dialogs.class);
+    private RunMode runMode = RunMode.CLI_AUTO;
     private double frequency = CLOCK_KHZ;
     private byte[] optionRom = new byte[0];
 
@@ -108,6 +111,23 @@ public class DeviceImplTest {
         assertFails("input_delay_ms", -1, "input_delay_ms");
         assertFails("input_file", files.getRoot().toPath().resolve("missing.txt"), "missing.txt");
         assertFails("firmware", files.getRoot().toPath().resolve("missing.rom"), "missing.rom");
+    }
+
+    @Test
+    public void startsWithoutUnreadableFiles() throws Exception {
+        runMode = RunMode.GUI;
+        settings.put("firmware", files.getRoot().toPath().resolve("missing.rom"));
+        settings.put("input_file", files.getRoot().toPath().resolve("missing.txt"));
+        dialogs.showError(contains("missing.rom"), anyString());
+        dialogs.showError(contains("missing.txt"), anyString());
+        replay(dialogs);
+        DeviceImpl device = createDevice();
+
+        device.initialize();
+        device.reset();
+
+        assertEquals(0xff, read(0xffff0));
+        verify(dialogs);
     }
 
     @Test
@@ -197,7 +217,8 @@ public class DeviceImplTest {
 
         ApplicationApi api = createNiceMock(ApplicationApi.class);
         expect(api.getContextPool()).andStubReturn(pool);
-        expect(api.getRunMode()).andStubReturn(RunMode.CLI_AUTO);
+        expect(api.getRunMode()).andStubReturn(runMode);
+        expect(api.getDialogs()).andStubReturn(dialogs);
         replay(api);
         return new DeviceImpl(17, api, createPluginSettings());
     }

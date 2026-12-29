@@ -39,8 +39,8 @@ since 2007.
   then follow the instructions in the same folder.
 - The [bundled media guide](media/README.md) lists ROMs, disk images and tapes by virtual computer, and
   where to copy your own ROMs.
-- `config/88-dcdd/cpm-formats.yaml` lists CP/M disk formats. Run `bin/88-dcdd --list-formats` on Linux or
-  `bin\88-dcdd.bat --list-formats` on Windows to see the available formats.
+- `config/88-floppy/cpm-formats.yaml` lists CP/M disk formats. Run `bin/88-floppy --list-formats` on Linux or
+  `bin\88-floppy.bat --list-formats` on Windows to see the available formats.
 
 # License
 

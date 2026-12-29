@@ -14,6 +14,7 @@ import net.emustudio.emulib.ui.Style;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -25,7 +26,7 @@ import java.util.Optional;
  * settings, so the defaults are stored too. An empty widget removes the value.
  */
 final class SettingsPage {
-    private static final int LINE_LENGTH = 70;
+    static final int LINE_LENGTH = 70;
 
     private final PluginSettings settings;
     private final Map<String, PluginSetting> declared = new LinkedHashMap<>();
@@ -86,6 +87,26 @@ final class SettingsPage {
 
     void addValidityListener(Runnable listener) {
         validityListeners.add(listener);
+    }
+
+    /**
+     * Shows only settings which contain all searched words. A word can be also in the text about the plugin.
+     *
+     * @param pluginText text about the plugin
+     * @param words      searched words in lower case
+     * @return true if any setting was found
+     */
+    boolean search(String pluginText, List<String> words) {
+        boolean found = false;
+        for (PluginSetting setting : declared.values()) {
+            String name = setting.getName();
+            String text = String.join(" ", pluginText, setting.getLabel(), name).toLowerCase(Locale.ROOT);
+            boolean matches = words.stream().allMatch(text::contains);
+            fields.get(name).setVisible(matches);
+            errors.get(name).visible(matches && getError(name).isPresent());
+            found |= matches;
+        }
+        return found;
     }
 
     /**

@@ -12,6 +12,8 @@ import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.device.pcdisk.api.PcDiskContext;
 import net.emustudio.plugins.device.pcdma.api.DmaContext;
 import net.emustudio.plugins.device.pcpic.api.PicContext;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -20,6 +22,8 @@ import java.util.Arrays;
 import java.util.Optional;
 
 public class DeviceImpl extends AbstractPlugin implements Device {
+    private static final Logger LOGGER = LoggerFactory.getLogger(DeviceImpl.class);
+
     static final String IRQ = "irq";
     static final String DMA_CHANNEL = "dma_channel";
     static final String OPTION_ROM = "option_rom";
@@ -53,13 +57,17 @@ public class DeviceImpl extends AbstractPlugin implements Device {
         }
         ContextPool contexts = applicationApi.getContextPool();
         byte[] optionRom = loadOptionRom();
-        if (optionRom.length == 0 && Arrays.stream(drives).anyMatch(DiskDrive::isImageConfigured)) {
+        if (settings.getPath(OPTION_ROM).isEmpty() && Arrays.stream(drives).anyMatch(DiskDrive::isImageConfigured)) {
             throw new PluginInitializationException(OPTION_ROM + ": is required if there is a disk image");
         }
         controller.attach(contexts.getOrThrow(DmaContext.class), contexts.getOrThrow(PicContext.class),
                 (MemoryContext<Byte>) contexts.getOrThrow(MemoryContext.class), irq, dmaChannel, optionRom);
         for (DiskDrive drive : drives) {
-            drive.initialize();
+            try {
+                drive.initialize();
+            } catch (PluginInitializationException e) {
+                fileFailed(e);
+            }
         }
         controller.reset();
     }
@@ -87,8 +95,18 @@ public class DeviceImpl extends AbstractPlugin implements Device {
             }
             return rom;
         } catch (IOException e) {
-            throw new PluginInitializationException(OPTION_ROM + ": " + e.getMessage(), e);
+            fileFailed(new PluginInitializationException(OPTION_ROM + ": " + e.getMessage(), e));
+            return new byte[0];
         }
+    }
+
+    // Without a file the plugin still works, but nobody would see the message in automation
+    private void fileFailed(PluginInitializationException e) throws PluginInitializationException {
+        if (applicationApi.getRunMode().isAutomation()) {
+            throw e;
+        }
+        LOGGER.warn(e.getMessage(), e);
+        applicationApi.getDialogs().showError(e.getMessage(), getDescriptor().getTitle());
     }
 
     @Override

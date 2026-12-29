@@ -67,7 +67,14 @@ public final class LabelWidget extends AbstractWidget<Label> implements Label {
         return (longestLine == 0) ? text : wrap(text, longestLine);
     }
 
-    private static String wrap(String text, int longestLine) {
+    /**
+     * Breaks lines of a text between words.
+     *
+     * @param text        text
+     * @param longestLine number of characters in the longest line; a longer word stays whole
+     * @return text with more lines
+     */
+    public static String wrap(String text, int longestLine) {
         StringBuilder wrapped = new StringBuilder();
         String separator = "";
         for (String line : text.split("\n", -1)) {

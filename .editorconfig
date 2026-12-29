@@ -314,7 +314,7 @@ ij_toml_keep_indents_on_empty_lines = false
 [build.yml]
 indent_size = 2
 
-[build.gradle]
+[{build,packaging}.gradle]
 indent_size = 2
 
 [*.bat]

@@ -1,4 +1,6 @@
 name = "Sinclair ZX Spectrum+"
+description = "ZX Spectrum 48K from 1984 with a new keyboard. Programs run in the same way as on the 48K model."
+documentationUrl = "https://www.emustudio.net/documentation/user/zxspectrum48k/"
 
 # License of the ROMs: media/zx-spectrum/ROMS-LICENSE.txt. OpenSE BASIC can replace them: media/README.md.
 

@@ -14,23 +14,18 @@ import net.emustudio.emulib.plugin.PluginDescriptor;
 import net.emustudio.emulib.ui.Dialogs;
 import net.emustudio.emulib.ui.GUI;
 import net.emustudio.emulib.ui.Window;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import javax.swing.*;
 import java.awt.*;
 import java.awt.event.HierarchyEvent;
-import java.io.IOException;
 import java.net.URI;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.ExecutionException;
 
 /**
  * Shows plugins of the computer and its schema.
  */
 public final class ViewComputerDialog {
-    private static final Logger LOGGER = LoggerFactory.getLogger(ViewComputerDialog.class);
     private static final Dimension SIZE = new Dimension(800, 600);
     private static final String NOT_AVAILABLE = "Plug-in is not available. Please select another one.";
 
@@ -124,7 +119,7 @@ public final class ViewComputerDialog {
 
         description.setFocusable(true);
         description.getAccessibleContext().setAccessibleName("Plugin description");
-        documentation.addActionListener(e -> openDocumentation());
+        documentation.addActionListener(e -> DialogParts.openDocumentation(documentationUrl, dialogs));
         JPanel documentationPanel = new JPanel(new FlowLayout(FlowLayout.LEADING, 0, 0));
         documentationPanel.add(documentation);
         descriptionPanel.setBorder(BorderFactory.createCompoundBorder(
@@ -243,28 +238,5 @@ public final class ViewComputerDialog {
             documentation.setVisible(documentationUrl != null);
             documentation.setToolTipText(documentationUrl == null ? null : documentationUrl.toString());
         });
-    }
-
-    private void openDocumentation() {
-        URI url = documentationUrl;
-        new SwingWorker<Void, Void>() {
-            @Override
-            protected Void doInBackground() throws IOException {
-                Desktop.getDesktop().browse(url);
-                return null;
-            }
-
-            @Override
-            protected void done() {
-                try {
-                    get();
-                } catch (ExecutionException e) {
-                    LOGGER.warn("Could not open {}", url, e.getCause());
-                    dialogs.showInfo("Open this address in a web browser:\n" + url, "User documentation");
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                }
-            }
-        }.execute();
     }
 }

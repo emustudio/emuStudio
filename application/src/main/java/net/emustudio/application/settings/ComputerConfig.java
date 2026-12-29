@@ -8,6 +8,8 @@ import net.emustudio.emulib.plugin.PluginDescriptor;
 
 import java.io.Closeable;
 import java.io.IOException;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
@@ -18,6 +20,9 @@ import java.util.Optional;
 import static java.util.stream.Collectors.toList;
 
 public class ComputerConfig implements Closeable {
+    private static final String DESCRIPTION = "description";
+    private static final String DOCUMENTATION_URL = "documentationUrl";
+
     private final FileConfig config;
 
     public ComputerConfig(FileConfig config) {
@@ -58,6 +63,9 @@ public class ComputerConfig implements Closeable {
     }
 
     public void copyTo(ComputerConfig other) {
+        for (String key : List.of(DESCRIPTION, DOCUMENTATION_URL)) {
+            config.getOptional(key).ifPresent(value -> other.config.set(key, value));
+        }
         getCompiler().ifPresent(other::setCompiler);
         getCPU().ifPresent(other::setCPU);
         getMemory().ifPresent(other::setMemory);
@@ -75,6 +83,59 @@ public class ComputerConfig implements Closeable {
 
     public void setName(String name) {
         config.set("name", Objects.requireNonNull(name));
+    }
+
+    public Optional<String> getDescription() {
+        return config.getOptional(DESCRIPTION);
+    }
+
+    /**
+     * @param description description; a blank one is removed
+     */
+    public void setDescription(String description) {
+        setOptionalText(DESCRIPTION, description);
+    }
+
+    /**
+     * @return address of the user documentation; empty if it is missing or it is not a http or https address
+     */
+    public Optional<URI> getDocumentationUrl() {
+        return getDocumentationAddress().flatMap(ComputerConfig::parseWebAddress);
+    }
+
+    /**
+     * @return address of the user documentation as it is in the configuration, even if it is not valid
+     */
+    public Optional<String> getDocumentationAddress() {
+        return config.getOptional(DOCUMENTATION_URL);
+    }
+
+    /**
+     * @param address address of the user documentation; a blank one is removed
+     */
+    public void setDocumentationAddress(String address) {
+        setOptionalText(DOCUMENTATION_URL, address);
+    }
+
+    private void setOptionalText(String key, String text) {
+        if (text.isBlank()) {
+            config.remove(key);
+        } else {
+            config.set(key, text.strip());
+        }
+    }
+
+    /**
+     * @return the parsed address; empty if it is not a http or https address
+     */
+    public static Optional<URI> parseWebAddress(String address) {
+        try {
+            URI uri = new URI(address);
+            boolean isWeb = "https".equals(uri.getScheme()) || "http".equals(uri.getScheme());
+            return isWeb && uri.getHost() != null ? Optional.of(uri) : Optional.empty();
+        } catch (URISyntaxException e) {
+            return Optional.empty();
+        }
     }
 
     public Optional<PluginConfig> getCompiler() {

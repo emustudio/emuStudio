@@ -1,4 +1,6 @@
 name = "ZX Spectrum 48K + AY"
+description = "ZX Spectrum with 48 kB of RAM, extended with an AY sound chip and a Kempston joystick."
+documentationUrl = "https://www.emustudio.net/documentation/user/zxspectrum48k/"
 
 # License of the ROMs: media/zx-spectrum/ROMS-LICENSE.txt. OpenSE BASIC can replace them: media/README.md.
 

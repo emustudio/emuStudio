@@ -31,12 +31,12 @@ import java.util.Optional;
 
 /**
  * Edits the schema of a computer: installed plugins are on the left, the schema is in the middle and details of the
- * selected plugin are on the right.
+ * selected plugin, or of the computer if no plugin is selected, are on the right.
  */
 public final class SchemaEditorDialog {
     private static final Logger LOGGER = LoggerFactory.getLogger(SchemaEditorDialog.class);
     private static final Dimension SIZE = new Dimension(1260, 770);
-    private static final Dimension MIN_SIZE = new Dimension(980, 480);
+    private static final Dimension MIN_SIZE = new Dimension(1130, 480);
     private static final int DETAILS_WIDTH = 350;
     private static final int MIN_GRID_GAP = 5;
     private static final int MAX_GRID_GAP = 250;
@@ -55,7 +55,10 @@ public final class SchemaEditorDialog {
     private final DrawingPanel canvas;
     private final JScrollPane workspace;
     private final PluginLibraryPanel library = new PluginLibraryPanel(this::choosePlace);
+    private final ComputerPropertiesPanel computer;
     private final PluginDetailsPanel details;
+    private final JScrollPane detailsScroll;
+    private final Sidebar sidebar;
     private final ButtonGroup tools = new ButtonGroup();
     private final JButton zoomLevel = new JButton("100%");
 
@@ -72,7 +75,10 @@ public final class SchemaEditorDialog {
         this.dialogs = Objects.requireNonNull(dialogs);
         this.canvas = new DrawingPanel(schema);
         this.workspace = DialogParts.borderlessScroll(canvas, 24);
-        this.details = new PluginDetailsPanel(schema, this::openSettings, canvas::repaint);
+        this.computer = new ComputerPropertiesPanel(schema.getComputerConfig());
+        this.details = new PluginDetailsPanel(schema, computer, this::openSettings, canvas::repaint);
+        this.detailsScroll = DialogParts.borderlessScroll(details, 16);
+        this.sidebar = new Sidebar("details", details.getTitle(), detailsScroll);
 
         this.window = gui.dialog("Schema Editor \u00b7 " + schema.getComputerConfig().getName());
         setupCanvas();
@@ -131,9 +137,7 @@ public final class SchemaEditorDialog {
     }
 
     private JComponent createSplit(JComponent center) {
-        JScrollPane detailsScroll = DialogParts.borderlessScroll(details, 16);
         detailsScroll.setPreferredSize(new Dimension(DETAILS_WIDTH, 0));
-        Sidebar sidebar = new Sidebar("details", details.getTitle(), detailsScroll);
         sidebar.setBorder(BorderFactory.createMatteBorder(0, 1, 0, 0, DialogParts.separatorColor()));
 
         JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, center, sidebar);
@@ -152,25 +156,12 @@ public final class SchemaEditorDialog {
     }
 
     private JComponent createHeader() {
-        zoomLevel.setToolTipText("Show in the original size");
-        zoomLevel.addActionListener(e -> zoom(1));
-        JToolBar zoom = DialogParts.toolbar(SwingConstants.HORIZONTAL);
-        zoom.add(createButton("zoom-out", "Zoom out", () -> zoom(canvas.getZoom() / ZOOM_STEP)));
-        zoom.add(zoomLevel);
-        zoom.add(createButton("zoom-in", "Zoom in", () -> zoom(canvas.getZoom() * ZOOM_STEP)));
-        zoom.add(createButton("zoom-fit", "Fit the computer schema", this::fit));
-        // it does not change its size with the number
-        zoomLevel.setText("888%");
-        zoomLevel.setPreferredSize(zoomLevel.getPreferredSize());
-        zoomLevel.setText("100%");
-
         JButton save = new JButton("Save & Close");
         save.setToolTipText("Save and close the schema editor");
         save.putClientProperty(FlatClientProperties.STYLE, PRIMARY_BUTTON);
         save.addActionListener(e -> save());
 
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.TRAILING, 12, 0));
-        actions.add(zoom);
         actions.add(save);
 
         JPanel header = new JPanel(new BorderLayout(8, 0));
@@ -214,6 +205,8 @@ public final class SchemaEditorDialog {
         actions.add(grid);
         actions.add(Box.createHorizontalStrut(4));
         actions.add(spacing);
+        actions.addSeparator();
+        addZoom(actions);
 
         JLabel title = DialogParts.heading("Computer schema");
         title.setMinimumSize(new Dimension(0, title.getPreferredSize().height));
@@ -222,6 +215,19 @@ public final class SchemaEditorDialog {
         panel.add(title, BorderLayout.CENTER);
         panel.add(actions, BorderLayout.LINE_END);
         return panel;
+    }
+
+    private void addZoom(JToolBar toolbar) {
+        zoomLevel.setToolTipText("Show in the original size");
+        zoomLevel.addActionListener(e -> zoom(1));
+        toolbar.add(createButton("zoom-out", "Zoom out", () -> zoom(canvas.getZoom() / ZOOM_STEP)));
+        toolbar.add(zoomLevel);
+        toolbar.add(createButton("zoom-in", "Zoom in", () -> zoom(canvas.getZoom() * ZOOM_STEP)));
+        toolbar.add(createButton("zoom-fit", "Fit the computer schema", this::fit));
+        // it does not change its size with the number
+        zoomLevel.setText("888%");
+        zoomLevel.setPreferredSize(zoomLevel.getPreferredSize());
+        zoomLevel.setText("100%");
     }
 
     private JToggleButton createTool(String icon, String tooltip, Tool tool) {
@@ -324,7 +330,16 @@ public final class SchemaEditorDialog {
         if (!details.stopEditing()) {
             return;
         }
+        if (!computer.checkInput()) {
+            schema.deselectAll();
+            canvas.repaint();
+            showSelected();
+            sidebar.setExpanded(true);
+            computer.focusDocumentation();
+            return;
+        }
         try {
+            computer.save();
             schema.save();
         } catch (RuntimeException e) {
             LOGGER.error("Could not save the schema", e);

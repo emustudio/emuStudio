@@ -1,4 +1,6 @@
 name = "IBM PC/XT (5160)"
+description = "Personal computer from 1983 with Intel 8088 at 4.77 MHz, floppy and hard disks. It needs a BIOS ROM, which is not distributed with emuStudio."
+documentationUrl = "https://www.emustudio.net/documentation/user/ibmpcxt/"
 
 # The BIOS is not distributed with emuStudio; copy it to media/ibm-pc-xt/xt-bios.bin.
 # The fixed disk adapter also needs its own ROM: copy it to the same directory and set option_rom of pc-disk.

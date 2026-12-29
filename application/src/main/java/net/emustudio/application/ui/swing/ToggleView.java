@@ -42,7 +42,7 @@ final class ToggleView extends SwingView<ToggleWidget> {
         if (widget.isButton()) {
             updateIcons();
         }
-        String text = isIconOnly() ? "" : widget.getText();
+        String text = isIconOnly() ? "" : Parts.text(widget.getText());
         if (!text.equals(button.getText())) {
             button.setText(text);
         }

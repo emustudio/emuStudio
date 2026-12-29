@@ -13,6 +13,7 @@ import net.emustudio.application.gui.dialogs.ViewComputerDialog;
 import net.emustudio.application.gui.editor.TabbedEditor;
 import net.emustudio.application.gui.settings.SettingsDialog;
 import net.emustudio.application.naming.AnnotationOwners;
+import net.emustudio.application.naming.PluginNames;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.PluginSettingsImpl;
 import net.emustudio.application.ui.swing.SwingIcons;
@@ -30,6 +31,7 @@ import java.awt.event.*;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -123,10 +125,9 @@ public class StudioFrame extends JFrame {
         ));
         menuBar.add(createEditMenu());
         menuBar.add(createViewMenu());
-        menuBar.add(createMenu("Project",
-                editorPanel.compile, new GuiAction("View computer...", "computer.svg", this::viewComputer).mnemonic(KeyEvent.VK_V)
-        ));
+        menuBar.add(createMenu("Project", editorPanel.compile));
         menuBar.add(createMenu("Emulation",
+                new GuiAction("View computer...", "computer.svg", this::viewComputer).mnemonic(KeyEvent.VK_V),
                 new GuiAction("Settings...", this::showSettings).mnemonic(KeyEvent.VK_S)
         ));
         menuBar.add(createMenu("Help",
@@ -209,12 +210,13 @@ public class StudioFrame extends JFrame {
      * Opens settings of all plugins of the computer which declare some.
      */
     private void showSettings() {
+        Map<Long, String> names = PluginNames.of(computer);
         List<SettingsDialog.Plugin> plugins = new ArrayList<>();
         for (VirtualComputer.ComputerPlugin plugin : computer.getPlugins()) {
             PluginDescriptor descriptor = plugin.getDescriptor();
             if (!descriptor.getSettings().isEmpty()) {
                 plugins.add(new SettingsDialog.Plugin(
-                        typeName(descriptor.getType()) + ": " + plugin.getConfig().getPluginName(),
+                        names.get(plugin.getId()),
                         descriptor,
                         new PluginSettingsImpl(
                                 descriptor, plugin.getConfig().getPluginSettings(), computer.getComputerConfig(), () -> {
@@ -226,19 +228,6 @@ public class StudioFrame extends JFrame {
             dialogs.showInfo("No plugin of this computer has settings.", "Settings");
         } else {
             new SettingsDialog(gui, plugins, computer.getComputerConfig()::save, dialogs).show();
-        }
-    }
-
-    private static String typeName(PluginDescriptor.Type type) {
-        switch (type) {
-            case COMPILER:
-                return "Compiler";
-            case CPU:
-                return "CPU";
-            case MEMORY:
-                return "Memory";
-            default:
-                return "Device";
         }
     }
 

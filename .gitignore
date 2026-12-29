@@ -142,4 +142,7 @@ gradle-app.setting
 ### Gradle Patch ###
 **/build/
 
+# Generated architecture documentation (./gradlew doc)
+docs/output/
+
 # End of https://www.gitignore.io/api/gradle,eclipse,netbeans,intellij+iml

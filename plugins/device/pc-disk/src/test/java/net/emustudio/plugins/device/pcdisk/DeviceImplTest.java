@@ -3,9 +3,11 @@
 package net.emustudio.plugins.device.pcdisk;
 
 import net.emustudio.emulib.application.ApplicationApi;
+import net.emustudio.emulib.application.RunMode;
 import net.emustudio.emulib.application.plugins.ContextPool;
 import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
+import net.emustudio.emulib.ui.Dialogs;
 import net.emustudio.plugins.device.pcdma.api.DmaContext;
 import net.emustudio.plugins.device.pcpic.api.PicContext;
 import org.junit.After;
@@ -28,6 +30,8 @@ public class DeviceImplTest {
     @Rule
     public final TemporaryFolder temporary = new TemporaryFolder();
     private final Map<String, Object> values = new HashMap<>();
+    private final Dialogs dialogs = createMock(Dialogs.class);
+    private RunMode runMode = RunMode.CLI_AUTO;
     private DeviceImpl device;
 
     @Before
@@ -38,6 +42,8 @@ public class DeviceImplTest {
         expect(contexts.getOrThrow(MemoryContext.class)).andReturn(createNiceMock(MemoryContext.class)).anyTimes();
         ApplicationApi api = createNiceMock(ApplicationApi.class);
         expect(api.getContextPool()).andReturn(contexts).anyTimes();
+        expect(api.getRunMode()).andStubAnswer(() -> runMode);
+        expect(api.getDialogs()).andStubReturn(dialogs);
         replay(contexts, api);
         device = new DeviceImpl(0, api, settings(values));
     }
@@ -66,6 +72,21 @@ public class DeviceImplTest {
         for (byte[] rom : new byte[][]{new byte[0], new byte[513], wrongHeader, tooLongDeclared, wrongChecksum}) {
             assertRejected("option_rom", Files.write(temporary.newFile().toPath(), rom));
         }
+    }
+
+    @Test
+    public void computerStartsWithoutUnusableFiles() throws Exception {
+        runMode = RunMode.GUI;
+        values.put("option_rom", temporary.getRoot().toPath().resolve("missing.rom"));
+        values.put("image_1", temporary.getRoot().toPath().resolve("missing.img"));
+        dialogs.showError(contains("missing.rom"), anyString());
+        dialogs.showError(contains("missing.img"), anyString());
+        replay(dialogs);
+
+        device.initialize();
+        device.reset();
+
+        verify(dialogs);
     }
 
     @Test

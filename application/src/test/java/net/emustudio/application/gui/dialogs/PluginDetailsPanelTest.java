@@ -15,6 +15,7 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 import javax.swing.*;
+import java.awt.*;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -25,7 +26,6 @@ import static org.junit.Assert.*;
 public class PluginDetailsPanelTest {
     private static final int BOTH = 2;
     private static final int FROM_PORT = 3;
-    private static final int ACTIONS = 5;
 
     @Rule
     public TemporaryFolder folder = new TemporaryFolder();
@@ -33,6 +33,7 @@ public class PluginDetailsPanelTest {
     private final AtomicInteger changes = new AtomicInteger();
     private ComputerConfig config;
     private Schema schema;
+    private final JComponent computer = new JPanel();
     private Element cpu;
     private Element memory;
 
@@ -60,7 +61,8 @@ public class PluginDetailsPanelTest {
     public void testDetailsFollowTheShownPlugin() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             PluginDetailsPanel panel = createPanel();
-            assertEquals("Select a plugin", panel.getTitle().getText());
+            assertEquals("Computer", panel.getTitle().getText());
+            assertTrue(SwingUtilities.isDescendingFrom(computer, panel));
 
             panel.showElement(cpu);
             assertEquals("Test", panel.getTitle().getText());
@@ -72,6 +74,7 @@ public class PluginDetailsPanelTest {
 
             panel.showElement(null);
             assertTrue(panel.getElement().isEmpty());
+            assertTrue(SwingUtilities.isDescendingFrom(computer, panel));
             assertNull(find(panel, JTable.class));
         });
     }
@@ -111,14 +114,18 @@ public class PluginDetailsPanelTest {
     }
 
     @Test
-    public void testConnectionIsDeleted() throws Exception {
+    public void testSelectedConnectionIsRemoved() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             PluginDetailsPanel panel = createPanel();
             panel.showElement(memory);
             ConnectionsTable table = find(panel, ConnectionsTable.class);
 
-            assertTrue(table.editCellAt(0, ACTIONS));
-            ((JButton) table.getEditorComponent()).doClick();
+            JButton remove = removeConnectionButton(panel);
+            assertFalse(remove.isEnabled());
+
+            table.setRowSelectionInterval(0, 0);
+            assertTrue(remove.isEnabled());
+            remove.doClick();
 
             assertTrue(schema.getConnectionLines().isEmpty());
             assertNull(find(panel, ConnectionsTable.class));
@@ -126,8 +133,22 @@ public class PluginDetailsPanelTest {
         });
     }
 
+    private static JButton removeConnectionButton(Container container) {
+        for (Component component : container.getComponents()) {
+            if (component instanceof JButton
+                    && "Remove the selected connection".equals(((JButton) component).getToolTipText())) {
+                return (JButton) component;
+            }
+            JButton found = component instanceof Container ? removeConnectionButton((Container) component) : null;
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
     private PluginDetailsPanel createPanel() {
-        return new PluginDetailsPanel(schema, element -> {
+        return new PluginDetailsPanel(schema, computer, element -> {
         }, changes::incrementAndGet);
     }
 

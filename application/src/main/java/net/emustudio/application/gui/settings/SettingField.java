@@ -3,6 +3,7 @@
 package net.emustudio.application.gui.settings;
 
 import net.emustudio.application.settings.ConfigFiles;
+import net.emustudio.application.ui.LabelWidget;
 import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.plugin.PluginSetting;
 import net.emustudio.emulib.ui.Button;
@@ -31,6 +32,8 @@ import java.util.stream.Collectors;
  * Edits the value of one setting. The widget depends on the setting type.
  */
 abstract class SettingField {
+    private static final int LABEL_LENGTH = 36;
+
     private final List<Runnable> changeListeners = new ArrayList<>();
 
     /**
@@ -91,6 +94,11 @@ abstract class SettingField {
     abstract void setValue(Object value);
 
     /**
+     * Shows or hides the widget with its label.
+     */
+    abstract void setVisible(boolean visible);
+
+    /**
      * @param listener called when the user changes the value
      */
     void addChangeListener(Runnable listener) {
@@ -99,6 +107,13 @@ abstract class SettingField {
 
     protected void fireChanged() {
         changeListeners.forEach(Runnable::run);
+    }
+
+    /**
+     * Labels are in more lines, because the longest one determines where the widgets of all settings start.
+     */
+    private static String fieldLabel(String label) {
+        return LabelWidget.wrap(label + ":", LABEL_LENGTH);
     }
 
     /**
@@ -112,7 +127,7 @@ abstract class SettingField {
 
         ValueField(Container<?> container, String label, PluginSetting.Type type) {
             this.type = type;
-            this.text = container.textField(label + ":").onChange(value -> fireChanged());
+            this.text = container.textField(fieldLabel(label)).onChange(value -> fireChanged());
             boolean number = type == PluginSetting.Type.INTEGER || type == PluginSetting.Type.FLOAT;
             if (number || SettingValues.isTemporal(type)) {
                 text.length(SHORT_LENGTH);
@@ -137,6 +152,11 @@ abstract class SettingField {
         void setValue(Object value) {
             text.text(SettingValues.format(value));
         }
+
+        @Override
+        void setVisible(boolean visible) {
+            text.visible(visible);
+        }
     }
 
     /**
@@ -145,12 +165,13 @@ abstract class SettingField {
     static final class PathField extends SettingField {
         private final PluginSetting setting;
         private final Dialogs dialogs;
+        private final Panel row;
         private final TextField text;
 
         PathField(Container<?> container, String label, PluginSetting setting, Dialogs dialogs) {
             this.setting = setting;
             this.dialogs = Objects.requireNonNull(dialogs);
-            Panel row = container.row(label + ":");
+            this.row = container.row(fieldLabel(label));
             this.text = row.textField("").onChange(value -> fireChanged()).grow();
             row.button("Browse…", this::browse);
         }
@@ -168,6 +189,11 @@ abstract class SettingField {
         @Override
         void setValue(Object value) {
             text.text(SettingValues.format(value));
+        }
+
+        @Override
+        void setVisible(boolean visible) {
+            row.visible(visible);
         }
 
         private void browse() {
@@ -205,7 +231,8 @@ abstract class SettingField {
         private final Toggle toggle;
 
         SwitchField(Container<?> container, String label) {
-            this.toggle = container.toggle(label).onChange(on -> fireChanged());
+            this.toggle = container.toggle(LabelWidget.wrap(label, SettingsPage.LINE_LENGTH))
+                    .onChange(on -> fireChanged());
         }
 
         Toggle getToggle() {
@@ -221,6 +248,11 @@ abstract class SettingField {
         void setValue(Object value) {
             toggle.on(Boolean.TRUE.equals(value));
         }
+
+        @Override
+        void setVisible(boolean visible) {
+            toggle.visible(visible);
+        }
     }
 
     /**
@@ -235,7 +267,7 @@ abstract class SettingField {
                 items.add(Optional.empty());
             }
             choices.forEach(item -> items.add(Optional.of(item)));
-            this.choice = container.choice(label + ":", items)
+            this.choice = container.choice(fieldLabel(label), items)
                     .format(item -> item.map(SettingValues::format).orElse("(none)"))
                     .onChange(item -> fireChanged());
         }
@@ -256,6 +288,11 @@ abstract class SettingField {
                 choice.select(item);
             }
         }
+
+        @Override
+        void setVisible(boolean visible) {
+            choice.visible(visible);
+        }
     }
 
     /**
@@ -265,6 +302,7 @@ abstract class SettingField {
         private final PluginSetting setting;
         private final GUI gui;
         private final Dialogs dialogs;
+        private final Panel content;
         private final ListBox<Item> list;
         private final Button edit;
         private final Button remove;
@@ -277,7 +315,8 @@ abstract class SettingField {
             this.gui = Objects.requireNonNull(gui);
             this.dialogs = Objects.requireNonNull(dialogs);
 
-            Panel content = container.row(setting.getLabel() + ":").grow().column().grow();
+            this.content = container.column().grow();
+            content.label(setting.getLabel() + ":").wrap(SettingsPage.LINE_LENGTH);
             this.list = content.listBox(items).grow()
                     .format(item -> SettingValues.format(item.value))
                     .onSelect(item -> updateButtons())
@@ -302,6 +341,11 @@ abstract class SettingField {
                     ? List.of() : ((List<?>) value).stream().map(Item::new).collect(Collectors.toUnmodifiableList());
             list.items(items);
             updateButtons();
+        }
+
+        @Override
+        void setVisible(boolean visible) {
+            content.visible(visible);
         }
 
         void addItem(Object value) {

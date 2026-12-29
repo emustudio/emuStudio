@@ -30,7 +30,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
     private static final int TERMINAL_DATA = 0;
 
     private Uart8250 uart;
-    private SerialFiles files; // null if mode is not FILES
+    private SerialFiles files; // null if mode is not FILES, or the files cannot be used
     private XtExpansionContext.Attachment attachment;
 
     public DeviceImpl(long pluginId, ApplicationApi applicationApi, PluginSettings settings) {
@@ -49,7 +49,9 @@ public class DeviceImpl extends AbstractPlugin implements Device {
         switch (mode) {
             case FILES:
                 files = openFiles(port);
-                uart = new Uart8250(raiseInterrupt, files::write, files::read, files::isWorking);
+                uart = files == null
+                        ? createTerminalUart(raiseInterrupt, null)
+                        : new Uart8250(raiseInterrupt, files::write, files::read, files::isWorking);
                 break;
             case LOOPBACK:
                 uart = new Uart8250(raiseInterrupt, data -> uart.offerInput(data), () -> -1, () -> true);
@@ -74,8 +76,18 @@ public class DeviceImpl extends AbstractPlugin implements Device {
         try {
             return new SerialFiles(settings.getPath(INPUT_FILE).orElse(null), settings.getPath(OUTPUT_FILE).orElse(null));
         } catch (IOException e) {
-            throw new PluginInitializationException(port + ": " + e.getMessage(), e);
+            fileFailed(new PluginInitializationException(port + ": " + e.getMessage(), e));
+            return null;
         }
+    }
+
+    // Without a file the plugin still works, but nobody would see the message in automation
+    private void fileFailed(PluginInitializationException e) throws PluginInitializationException {
+        if (applicationApi.getRunMode().isAutomation()) {
+            throw e;
+        }
+        LOGGER.warn(e.getMessage(), e);
+        applicationApi.getDialogs().showError(e.getMessage(), getDescriptor().getTitle());
     }
 
     @SuppressWarnings("unchecked")

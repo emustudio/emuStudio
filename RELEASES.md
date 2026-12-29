@@ -32,14 +32,16 @@ IBM PC/XT, Space Invaders and Pentagon 128K need ROMs, which emuStudio does not 
 ## Application
 
 - new look (FlatLaf) with a light and a dark theme, see View -> Theme; SVG icons, sharp on HiDPI screens
-- Settings dialog for all plugins of the virtual computer
+- Settings dialog for all plugins of the virtual computer, grouped by their type, with search
 - loading a compiled program can be repeated and does not reset the virtual computer
 - loading a program to the memory pauses the running virtual computer
 - Compile saves all changed files, so that included files are up to date
 - peripheral devices of the same kind are named by their role, e.g. "Abstract tape (Input tape)"
+- a missing or invalid file in plugin settings, e.g. a ROM or a disk image, does not prevent the virtual computer from
+  opening; emuStudio shows an error. Automation still fails
 - emuStudio starts from any directory; `--config-dir` and `--plugins-dir`, or `EMUSTUDIO_CONFIG_DIR` and
   `EMUSTUDIO_PLUGINS_DIR`, select other directories with configurations and plugins
-- installers for Windows and macOS, and a portable Linux archive; all include Java
+- installers for Windows and macOS, a Flatpak and a portable archive for Linux; all include Java
 - fix: wrong size of windows and position of menus in tiling window managers on Linux (e.g. Sway)
 
 ### Terminal and automation
@@ -62,10 +64,13 @@ IBM PC/XT, Space Invaders and Pentagon 128K need ROMs, which emuStudio does not 
 ### Schema editor
 
 - drag plugins from a searchable list; a moved plugin pushes the others aside
-- edit settings and connections next to the schema
+- edit settings and connections next to the schema; if no plugin is selected, edit the description of the computer and
+  the address of its documentation
 - a badge marks plugins with missing or ambiguous connections
 - zoom the schema, also in the dialog for opening a virtual computer (Ctrl+mouse wheel)
 - the dialogs for opening and viewing a virtual computer show settings of its plugins
+- the dialog for opening a virtual computer shows its description and a button for its user documentation; they are
+  optional keys `description` and `documentationUrl` at the top of the computer configuration
 
 ### Debugger
 
@@ -111,15 +116,15 @@ IBM PC/XT, Space Invaders and Pentagon 128K need ROMs, which emuStudio does not 
 ## Altair 8800 devices
 
 - 88-hdsk: new device, SIMH hard disk or MITS 88-HDSK controller (needs 88-pio)
-- 88-mds: new device, MITS minidisk controller; it uses the same ports as 88-dcdd
+- 88-floppy: replaces 88-dcdd. It is MITS 88-DCDD, or the new minidisk controller 88-MDS if `controller_type` is `MDS`
 - 88-pio: new device, MITS parallel boards 88-PIO and 88-4PIO
 - 88-ptr-ptp: new device, paper tape reader and punch
 - altair8800-frontpanel: new device, front panel with lamps and switches; it works only with 8080-cpu
-- 88-dcdd, 88-hdsk: upload, download and delete files of CP/M disk images, and create new images
-- 88-dcdd: drives can be write-protected, and a compiled program can be saved to a CP/M disk image
-- 88-dcdd: the window has two tabs, for drives with their files and for the controller
-- 88-dcdd: CP/M disk formats are in `config/88-dcdd/cpm-formats.yaml`; fix sector skew of the DeRamp formats
-- 88-dcdd: format `cpm2-simh` is for 254-track disks; the format for 77-track disks is now `cpm2-simh-77`
+- 88-floppy, 88-hdsk: upload, download and delete files of CP/M disk images, and create new images
+- 88-floppy: drives can be write-protected, and a compiled program can be saved to a CP/M disk image
+- 88-floppy: the window has two tabs, for drives with their files and for the controller
+- 88-floppy: CP/M disk formats are in `config/88-floppy/cpm-formats.yaml`; fix sector skew of the DeRamp formats
+- 88-floppy: format `cpm2-simh` is for 254-track disks; the format for 77-track disks is now `cpm2-simh-77`
 - 88-sio: can decode the control register of 88-2SIO, which CP/M needs for interrupts
 - simh-pseudo: attach, detach and reset PTP and PTR devices; set the CPU frequency; fix clock addresses
 

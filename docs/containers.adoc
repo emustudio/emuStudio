@@ -1,0 +1,139 @@
+= C4 Level 2 — Containers
+:toc: left
+:icons: font
+:sectanchors:
+
+xref:index.adoc[← Back to overview]
+
+The *Container* diagram zooms into emuStudio and shows the high-level parts that make up the running system, the technologies they use and how they collaborate.
+In C4, a _container_ is a separately runnable/deployable unit or a well-isolated runtime boundary — here: the launcher, the two user interfaces, automation, the emulation runtime, the dynamically loaded plugins, the command-line tools and the configuration store.
+
+== Diagram
+
+[plantuml,c4-container,svg]
+----
+@startuml
+!include <C4/C4_Container>
+
+title Containers — emuStudio
+
+Person(user, "User", "Student, educator or developer")
+
+System_Boundary(emustudio, "emuStudio") {
+    Container(cli, "CLI Launcher", "Java, picocli", "Parses command-line arguments; lists virtual computers; starts the GUI, the text UI or automation")
+    Container(gui, "Desktop Application (GUI)", "Java, Swing, FlatLaf", "Schema editor, source-code editor and emulation debugger")
+    Container(tui, "Text User Interface", "Java, Lanterna", "Compiling, debugger listing, CPU status and plugin windows in a terminal")
+    Container(automation, "Automation", "Java", "Compiles, loads and runs a program without the user, and reports the result")
+    Container(runtime, "Virtual Computer Runtime", "Java", "Loads plugin JARs, constructs, initializes & destroys plugins, mediates plugin communication via the context pool")
+    Container(engine, "Emulation Engine", "Java, command thread + emulation thread", "Owns the run state; runs and resets the CPU, memory and devices")
+    Container(plugins, "Plugins", "Plugin JARs (Compiler / CPU / Memory / Device)", "The building blocks of a virtual computer; loaded dynamically at runtime")
+    Container(tools, "Command-line Tools", "Java, scripts in bin/", "Compile source files and manage disk images without a virtual computer")
+    ContainerDb(config, "Configuration & Settings", "TOML files", "Computer config files and application settings")
+}
+
+System_Ext(emulib, "emuLib", "Java library: plugin API, ApplicationApi, ContextPool, UI helpers")
+System_Ext(fs, "Host File System", "Source & output files")
+System_Ext(hostio, "Host I/O", "Screen, keyboard, audio")
+
+Rel(user, cli, "Runs", "shell")
+Rel(user, gui, "Interacts with", "keyboard/mouse")
+Rel(user, tui, "Interacts with", "keyboard")
+Rel(user, tools, "Runs", "shell")
+
+Rel(cli, gui, "Launches (default)")
+Rel(cli, tui, "Launches (--no-gui)")
+Rel(cli, automation, "Launches (automation)")
+Rel(cli, runtime, "Creates the selected virtual computer via")
+Rel(cli, config, "Lists & loads computer config files")
+
+Rel(gui, config, "Edits computer configurations & settings")
+Rel(gui, engine, "Controls emulation via")
+Rel(tui, engine, "Controls emulation via")
+Rel(automation, engine, "Controls emulation via")
+Rel(runtime, plugins, "Discovers, loads & instantiates")
+Rel(runtime, config, "Reads plugin wiring & settings from")
+Rel(engine, plugins, "Runs CPU & resets CPU, memory and devices")
+Rel(tools, plugins, "Run the main class of")
+
+Rel(plugins, emulib, "Implement API & publish/consume contexts", "in-JVM")
+Rel(runtime, emulib, "Provides ApplicationApi & ContextPool", "in-JVM")
+Rel(plugins, hostio, "Render output / read input / play audio")
+Rel(plugins, fs, "Compile source, write output, read images")
+
+@enduml
+----
+
+== Containers
+
+CLI Launcher (`net.emustudio.application.cmdline.Runner`)::
+The application entry point, built with *picocli*.
+It parses arguments, can list the available virtual computers, and selects one by name, index or file.
+It then starts one of four run modes:
++
+[cols="2,1,3",options="header"]
+|===
+| Command | `RunMode` | Runs
+
+| `emuStudio` | `GUI` | the desktop application
+| `emuStudio --no-gui` | `CLI` | the text user interface in a terminal
+| `emuStudio automation` | `GUI_AUTO` | automation, with windows
+| `emuStudio automation --no-gui` | `CLI_AUTO` | automation, with standard input and output only
+|===
+
+Desktop Application (GUI)::
+A *Swing* UI themed with *FlatLaf*.
+The main window has a *source-code editor* (RSyntaxTextArea) and an *emulator* tab with the debugger, the CPU status and the list of plugin windows.
+The *schema editor*, which draws a virtual computer, opens from the dialog that selects one.
+
+Text User Interface::
+A UI for terminals, drawn with *Lanterna*.
+It compiles and loads a source file, controls the emulation, and shows the debugger listing, the CPU status, watches and plugin windows.
+It has no schema editor.
+
+Automation::
+Performs the unattended *compile → load → reset → run → report* flow.
+Plugins which do not support automation are refused before the emulation starts.
+
+Virtual Computer Runtime::
+Creates a virtual computer from its computer configuration.
+It loads the plugin JARs in a dedicated class loader, constructs each plugin via reflection, and gives it the `ApplicationApi`.
+The `ContextPool` in it offers only *contexts* of the plugins connected to the caller.
+The runtime only constructs, initializes and destroys plugins; compiling, loading programs, emulation and debugging are elsewhere.
+
+Emulation Engine::
+One `EmulationController` per virtual computer controls the CPU for all user interfaces, automation and plugins.
+Its command thread executes commands one by one, and its emulation thread runs the CPU and resets plugins.
+Commands return futures, so user interfaces do not have to wait.
+
+Plugins::
+The interchangeable parts of a virtual computer, shipped as plugin JARs in the
+`compiler/`, `cpu/`, `memory/` and `device/` folders of the distribution.
+Each plugin JAR has a descriptor, `META-INF/emustudio/plugin.yaml`, which names the plugin class, the contexts the plugin provides and requires, and its settings.
+Plugins describe their windows with emuLib widgets, so the same window works in Swing and in a terminal.
+The exception is content drawn as pixels, which a terminal cannot show.
+
+Command-line Tools::
+A plugin JAR with a `Main-Class` in its manifest also works as a command-line program.
+The build generates a script in `bin/` for each of them: the compilers (for example `bin/as-8080`), and the disk image tools `bin/88-floppy` and `bin/zxspectrum-beta128`.
+They run in their own JVM, without the application or a virtual computer.
+
+Configuration & Settings::
+Computer config files use TOML.
+Each file in `config/` has the name of the virtual computer and optionally its description and documentation URL.
+It specifies the plugins (type, plugin JAR path, plugin settings, schema coordinates) and the *connections* between them.
+Application settings are in `emuStudio.toml`.
+
+== External dependencies
+
+* *emuLib* — the shared API/runtime library, loaded into the same JVM.
+* *jcip-annotations* — the application and bundled plugins use `net.jcip.annotations` to document threading contracts.
+* *Host File System* — source files, computer config files, application settings and output files.
+* *Host I/O* — screen, keyboard and audio driven by device plugins.
+
+== Notable design points
+
+* *Dynamic loading*: plugins are ordinary JARs discovered at runtime, not compile-time dependencies of the application, which keeps the platform open and extensible.
+* *Indirect communication*: plugins interact only through contexts in the context pool, gated by the computer configuration's connections.
+* *UI-independent plugins*: the same runtime and plugins back the GUI, the text user interface and automation.
+
+Continue to xref:components.adoc[Level 3 — Components].

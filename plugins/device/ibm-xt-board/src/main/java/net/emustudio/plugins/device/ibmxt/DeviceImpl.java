@@ -20,6 +20,8 @@ import net.emustudio.plugins.device.pcpit.api.PitContext;
 import net.emustudio.plugins.device.pcspeaker.api.SpeakerContext;
 import net.emustudio.plugins.device.pcvideo.api.VideoContext;
 import net.emustudio.plugins.device.pcvideo.api.XtKeyboardContext;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -28,6 +30,8 @@ import java.util.Optional;
 import java.util.Set;
 
 public final class DeviceImpl extends AbstractPlugin implements Device {
+    private static final Logger LOGGER = LoggerFactory.getLogger(DeviceImpl.class);
+
     static final String FIRMWARE = "firmware";
     static final String RAM_KB = "ram_kb";
     static final String INPUT_FILE = "input_file";
@@ -64,7 +68,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
         if (inputDelay < 0) {
             throw new PluginInitializationException(INPUT_DELAY_MS + ": must not be negative");
         }
-        byte[] firmware = readFirmware(inMedia(settings.getPath(FIRMWARE).orElse(DEFAULT_FIRMWARE)));
+        byte[] firmware = loadFirmware();
         byte[] script = readScript();
 
         ContextPool contexts = applicationApi.getContextPool();
@@ -88,6 +92,15 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
         bus.connect(board);
     }
 
+    private byte[] loadFirmware() throws PluginInitializationException {
+        try {
+            return readFirmware(inMedia(settings.getPath(FIRMWARE).orElse(DEFAULT_FIRMWARE)));
+        } catch (PluginInitializationException e) {
+            fileFailed(e);
+            return new byte[0];
+        }
+    }
+
     static byte[] readFirmware(Path file) throws PluginInitializationException {
         try {
             if (FIRMWARE_SIZES.contains(Files.size(file))) {
@@ -107,8 +120,18 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
         try {
             return XtKeyboard.readScript(file.get());
         } catch (IOException e) {
-            throw new PluginInitializationException("Cannot read keys from " + e.getMessage(), e);
+            fileFailed(new PluginInitializationException("Cannot read keys from " + e.getMessage(), e));
+            return new byte[0];
         }
+    }
+
+    // Without a file the plugin still works, but nobody would see the message in automation
+    private void fileFailed(PluginInitializationException e) throws PluginInitializationException {
+        if (applicationApi.getRunMode().isAutomation()) {
+            throw e;
+        }
+        LOGGER.warn(e.getMessage(), e);
+        applicationApi.getDialogs().showError(e.getMessage(), getDescriptor().getTitle());
     }
 
     private static void requireAddressSpace(MemoryContext<Byte> backing) throws PluginInitializationException {

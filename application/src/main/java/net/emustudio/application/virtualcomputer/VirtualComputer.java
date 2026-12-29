@@ -159,9 +159,9 @@ public class VirtualComputer implements AutoCloseable {
         loader = pluginClasses.load(jars);
 
         List<PluginLoader.LoadedPlugin> loaded = loader.getPlugins();
-        for (int i = 0; i < loaded.size(); i++) {
-            PluginLoader.LoadedPlugin plugin = loaded.get(i);
-            PluginConfig pluginConfig = pluginConfigs.get(i);
+        for (int pluginId = 0; pluginId < loaded.size(); pluginId++) {
+            PluginLoader.LoadedPlugin plugin = loaded.get(pluginId);
+            PluginConfig pluginConfig = pluginConfigs.get(pluginId);
             PluginDescriptor descriptor = plugin.getDescriptor();
             if (descriptor.getType() != pluginConfig.getPluginType()) {
                 throw new InvalidPluginException(
@@ -170,7 +170,6 @@ public class VirtualComputer implements AutoCloseable {
                 );
             }
 
-            long pluginId = i;
             PluginSettingsImpl settings;
             if (!runMode.isAutomation()) {
                 settings = new PluginSettingsImpl(

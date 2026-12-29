@@ -107,7 +107,7 @@
     "plugins/device/vt100-terminal/src/main/resources/net/emustudio/plugins/device/vt100/icons": {
         "clear-screen.svg": "plugins/terminal/clear-screen.svg"
     },
-    "plugins/device/88-dcdd/src/main/resources/net/emustudio/plugins/device/mits88dcdd/gui/icons": {
+    "plugins/device/88-floppy/src/main/resources/net/emustudio/plugins/device/mits88floppy/gui/icons": {
         "cpm-delete.svg": "text/delete.svg",
         "cpm-download.svg": "memory/download-file.svg",
         "cpm-refresh.svg": "memory/refresh-files.svg",
@@ -121,10 +121,6 @@
         "cpm-download.svg": "memory/download-file.svg",
         "cpm-refresh.svg": "memory/refresh-files.svg",
         "cpm-upload.svg": "memory/upload-file.svg",
-        "mount.svg": "memory/disk-mounted.svg",
-        "unmount.svg": "memory/eject-media.svg"
-    },
-    "plugins/device/88-mds/src/main/resources/net/emustudio/plugins/device/mits88mds/gui/icons": {
         "mount.svg": "memory/disk-mounted.svg",
         "unmount.svg": "memory/eject-media.svg"
     },

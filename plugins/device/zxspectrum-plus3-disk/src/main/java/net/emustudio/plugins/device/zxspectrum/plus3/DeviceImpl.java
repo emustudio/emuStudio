@@ -10,6 +10,8 @@ import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ZxSpectrumBus;
 import net.emustudio.plugins.device.zxspectrum.plus3.gui.DiskWindow;
 import net.jcip.annotations.ThreadSafe;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -21,6 +23,8 @@ import java.util.function.IntConsumer;
  */
 @ThreadSafe
 public class DeviceImpl extends AbstractPlugin implements Device {
+    private static final Logger LOGGER = LoggerFactory.getLogger(DeviceImpl.class);
+
     public static final String IMAGE = "image";
 
     private volatile ZxSpectrumBus bus;
@@ -41,12 +45,21 @@ public class DeviceImpl extends AbstractPlugin implements Device {
             try {
                 newController.mount(DskImage.open(inMedia(image.get())));
             } catch (IOException e) {
-                throw new PluginInitializationException(IMAGE + ": " + e.getMessage(), e);
+                fileFailed(new PluginInitializationException(IMAGE + ": " + e.getMessage(), e));
             }
         }
         controller = newController;
         bus = newBus;
         forEachPort(port -> newBus.attachDevice(port, newController));
+    }
+
+    // Without a file the plugin still works, but nobody would see the message in automation
+    private void fileFailed(PluginInitializationException e) throws PluginInitializationException {
+        if (applicationApi.getRunMode().isAutomation()) {
+            throw e;
+        }
+        LOGGER.warn(e.getMessage(), e);
+        applicationApi.getDialogs().showError(e.getMessage(), getDescriptor().getTitle());
     }
 
     @Override

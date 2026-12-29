@@ -366,6 +366,22 @@ public class SwingViewsTest {
     }
 
     @Test
+    public void testAllWidgetsOfStackStartAtItsTop() throws Exception {
+        Panel stack = window.stack();
+        stack.label("First").visible(false);
+        stack.label("Second");
+        JPanel panel = draw();
+
+        assertEquals(0, (int) OnSwing.call(() -> {
+            JLabel second = label(panel, "Second");
+            Container parent = second.getParent();
+            parent.setSize(parent.getPreferredSize());
+            parent.doLayout();
+            return second.getY();
+        }));
+    }
+
+    @Test
     public void testOnlyGrowingWidgetsShrinkInNarrowWindow() throws Exception {
         Panel row = window.row().grow();
         row.listBox(List.of("first plugin", "second plugin"));

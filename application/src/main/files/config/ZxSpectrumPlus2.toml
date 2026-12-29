@@ -1,4 +1,6 @@
 name = "Amstrad ZX Spectrum +2"
+description = "ZX Spectrum 128K by Amstrad from 1986, with Sinclair joystick ports."
+documentationUrl = "https://www.emustudio.net/documentation/user/zxspectrum48k/"
 
 # License of the ROMs: media/zx-spectrum/ROMS-LICENSE.txt. OpenSE BASIC can replace them: media/README.md.
 

@@ -52,7 +52,7 @@ public final class OpenComputerDialog {
     private final Dialogs dialogs;
     private final Consumer<ComputerConfig> selectComputer;
     private final SchemaPreviewPanel preview;
-    private final ComputerDetailsPanel details = new ComputerDetailsPanel();
+    private final ComputerDetailsPanel details;
     private final Window window;
     private final JList<ComputerConfig> computers = new JList<>();
     private final JPanel left = new JPanel(new BorderLayout(GAP, 0));
@@ -75,6 +75,7 @@ public final class OpenComputerDialog {
         this.dialogs = Objects.requireNonNull(dialogs);
         this.selectComputer = Objects.requireNonNull(selectComputer);
         this.preview = new SchemaPreviewPanel(null, dialogs);
+        this.details = new ComputerDetailsPanel(url -> DialogParts.openDocumentation(url, dialogs));
 
         this.window = gui.dialog("emuStudio - Open virtual computer");
 

@@ -169,11 +169,21 @@ public class DeviceImpl extends AbstractPlugin implements Device {
             }
             return isGuiSupported() ? AudioSink.open(Mixer.SAMPLE_RATE, Mixer.CHANNELS) : AudioSink.NULL;
         } catch (IOException e) {
-            throw new PluginInitializationException("Cannot write audio file " + file.get(), e);
+            fileFailed(new PluginInitializationException("Cannot write audio file " + file.get(), e));
+            return AudioSink.NULL;
         } catch (LineUnavailableException e) {
             LOGGER.warn("There is no sound, because no audio device can be opened", e);
             return AudioSink.NULL;
         }
+    }
+
+    // Without a file the plugin still works, but nobody would see the message in automation
+    private void fileFailed(PluginInitializationException e) throws PluginInitializationException {
+        if (applicationApi.getRunMode().isAutomation()) {
+            throw e;
+        }
+        LOGGER.warn(e.getMessage(), e);
+        applicationApi.getDialogs().showError(e.getMessage(), getDescriptor().getTitle());
     }
 
     private static double getFrequencyHz(Context8080 cpu) {

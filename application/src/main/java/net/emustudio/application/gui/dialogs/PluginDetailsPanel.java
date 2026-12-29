@@ -17,13 +17,16 @@ import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
+import static net.emustudio.application.gui.dialogs.DialogParts.addRow;
+
 /**
- * Shows a plugin of the schema and edits its settings and connections.
+ * Shows a plugin of the schema and edits its settings and connections. If no plugin is selected, edits the computer.
  */
 final class PluginDetailsPanel extends JPanel implements Scrollable {
-    private static final String NO_PLUGIN = "Select a plugin";
+    private static final String NO_PLUGIN = "Computer";
 
     private final Schema schema;
+    private final JComponent computer;
     private final Runnable onChange;
     private final JLabel title = DialogParts.heading(NO_PLUGIN);
     private final SettingsTable settings;
@@ -34,16 +37,19 @@ final class PluginDetailsPanel extends JPanel implements Scrollable {
 
     /**
      * @param schema       schema with the plugins
+     * @param computer     shown when no plugin is selected
      * @param openSettings opens the settings dialog of a plugin
-     * @param onChange     called when a connection is changed or deleted
+     * @param onChange     called when a connection is changed or removed
      */
-    PluginDetailsPanel(Schema schema, Consumer<Element> openSettings, Runnable onChange) {
+    PluginDetailsPanel(Schema schema, JComponent computer, Consumer<Element> openSettings, Runnable onChange) {
         super(new BorderLayout());
         this.schema = Objects.requireNonNull(schema);
+        this.computer = Objects.requireNonNull(computer);
         this.onChange = Objects.requireNonNull(onChange);
         this.settings = new SettingsTable(() -> openSettings.accept(element));
         setBorder(BorderFactory.createEmptyBorder(0, 10, 10, 10));
         add(rows, BorderLayout.NORTH);
+        showElement(null);
     }
 
     /**
@@ -60,7 +66,7 @@ final class PluginDetailsPanel extends JPanel implements Scrollable {
     /**
      * Shows a plugin. Unfinished editing is cancelled.
      *
-     * @param element element of the plugin; null to show nothing
+     * @param element element of the plugin; null to show the computer
      */
     void showElement(Element element) {
         this.element = element;
@@ -69,6 +75,7 @@ final class PluginDetailsPanel extends JPanel implements Scrollable {
         if (element == null) {
             title.setText(NO_PLUGIN);
             title.setToolTipText(null);
+            addRow(rows, computer, 0);
         } else {
             Optional<PluginDescriptor> descriptor = schema.getDescriptor(element);
             title.setText(descriptor.map(PluginDescriptor::getTitle).orElse(element.getPluginFileName()));
@@ -118,16 +125,29 @@ final class PluginDetailsPanel extends JPanel implements Scrollable {
         connections = new ConnectionsTable(lines, () -> {
             showProblems();
             onChange.run();
-        }, line -> {
-            schema.removeConnectionLine(line);
-            showElement(element);
-            onChange.run();
         });
         JPanel panel = new JPanel(new BorderLayout());
         panel.setBorder(BorderFactory.createLineBorder(DialogParts.separatorColor()));
         panel.add(connections.getTableHeader(), BorderLayout.NORTH);
         panel.add(connections, BorderLayout.CENTER);
         addRow(rows, panel, 5);
+
+        JButton remove = new JButton("Remove");
+        remove.setToolTipText("Remove the selected connection");
+        remove.setEnabled(false);
+        remove.addActionListener(e -> connections.getSelectedConnection().ifPresent(this::removeConnection));
+        connections.getSelectionModel().addListSelectionListener(
+                e -> remove.setEnabled(connections.getSelectedRow() >= 0)
+        );
+        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEADING, 0, 0));
+        buttons.add(remove);
+        addRow(rows, buttons, 5);
+    }
+
+    private void removeConnection(ConnectionLine line) {
+        schema.removeConnectionLine(line);
+        showElement(element);
+        onChange.run();
     }
 
     private void showProblems() {
@@ -143,13 +163,6 @@ final class PluginDetailsPanel extends JPanel implements Scrollable {
         JPanel panel = new JPanel();
         panel.setLayout(new BoxLayout(panel, BoxLayout.PAGE_AXIS));
         return panel;
-    }
-
-    private static void addRow(JPanel panel, JComponent component, int gap) {
-        JPanel row = new JPanel(new BorderLayout());
-        row.setBorder(BorderFactory.createEmptyBorder(gap, 0, 0, 0));
-        row.add(component, BorderLayout.CENTER);
-        panel.add(row);
     }
 
     @Override

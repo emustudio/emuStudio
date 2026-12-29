@@ -1,4 +1,6 @@
 name = "Random-Access Stored Program (RASP)"
+description = "Abstract machine for studying algorithms. The program is in the same memory as the data, so it can change itself."
+documentationUrl = "https://www.emustudio.net/documentation/user/rasp/"
 
 [MEMORY]
 schemaPoint = "100,240"

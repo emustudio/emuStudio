@@ -223,14 +223,15 @@ public class DeviceImplTest {
         expect(button.icon(anyObject())).andReturn(button).anyTimes();
         expect(button.tooltip(anyString())).andReturn(button).anyTimes();
         replay(button);
-        Toolbar toolbar = createMock(Toolbar.class);
+        Toolbar toolbar = createNiceMock(Toolbar.class);
+        expect(toolbar.grow()).andReturn(toolbar).anyTimes();
         expect(toolbar.button(eq("Clear screen"), capture(clear))).andReturn(button).once();
         replay(toolbar);
         Panel row = createMock(Panel.class);
         expect(row.lamp("Waiting for input")).andReturn(lamp).once();
+        expect(row.toolbar()).andReturn(toolbar).once();
         replay(row);
         Window window = createMock(Window.class);
-        expect(window.toolbar()).andReturn(toolbar).once();
         expect(window.textScreen(20, 5)).andReturn(screen).once();
         expect(window.onKey(anyObject())).andReturn(window).once();
         expect(window.row()).andReturn(row).once();
@@ -269,7 +270,8 @@ public class DeviceImplTest {
         Toolbar toolbar = createNiceMock(Toolbar.class);
         Button button = createNiceMock(Button.class);
         Panel row = createNiceMock(Panel.class);
-        expect(window.toolbar()).andReturn(toolbar);
+        expect(row.toolbar()).andReturn(toolbar);
+        expect(toolbar.grow()).andReturn(toolbar);
         expect(toolbar.button(anyString(), anyObject())).andReturn(button);
         expect(button.icon(anyObject())).andReturn(button).anyTimes();
         expect(button.tooltip(anyString())).andReturn(button);

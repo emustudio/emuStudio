@@ -1,4 +1,6 @@
 name = "BrainDuck"
+description = "Abstract computer which runs brainfuck programs. It has a compiler and a terminal for input and output."
+documentationUrl = "https://www.emustudio.net/documentation/user/brainduck/"
 
 [MEMORY]
 schemaPoint = "100,240"

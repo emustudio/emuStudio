@@ -27,6 +27,12 @@ final class PrinterCapture implements AutoCloseable {
     private boolean closing;
     private volatile IOException failure;
 
+    /** Keeps the output only in memory. */
+    PrinterCapture() {
+        path = null;
+        writer = null;
+    }
+
     PrinterCapture(Path path, String portName) throws IOException {
         this.path = path;
         if (path == null) {

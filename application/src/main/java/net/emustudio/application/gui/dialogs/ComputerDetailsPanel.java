@@ -11,20 +11,31 @@ import javax.swing.table.DefaultTableModel;
 import javax.swing.table.TableColumn;
 import java.awt.*;
 import java.awt.event.MouseEvent;
+import java.net.URI;
+import java.util.Objects;
 import java.util.TreeMap;
+import java.util.function.Consumer;
+
+import static net.emustudio.application.gui.dialogs.DialogParts.addRow;
 
 /**
- * Shows plugins of a computer and their settings, as they are in the configuration. Nothing can be edited here.
+ * Shows what a computer is, its plugins and their settings, as they are in the configuration. Nothing can be edited
+ * here.
  */
-final class ComputerDetailsPanel extends JPanel {
+final class ComputerDetailsPanel extends JPanel implements Scrollable {
     private static final int KEY_WIDTH = 180;
     private static final int MIN_ROW_HEIGHT = 26;
     private static final int GAP = 10;
 
     private final JPanel rows = new JPanel();
+    private final Consumer<URI> openDocumentation;
 
-    ComputerDetailsPanel() {
+    /**
+     * @param openDocumentation opens the address of the user documentation
+     */
+    ComputerDetailsPanel(Consumer<URI> openDocumentation) {
         super(new BorderLayout());
+        this.openDocumentation = Objects.requireNonNull(openDocumentation);
         rows.setLayout(new BoxLayout(rows, BoxLayout.PAGE_AXIS));
         setBorder(BorderFactory.createEmptyBorder(4, GAP, GAP, GAP));
         add(rows, BorderLayout.NORTH);
@@ -38,6 +49,9 @@ final class ComputerDetailsPanel extends JPanel {
     void showComputer(ComputerConfig computer) {
         rows.removeAll();
         if (computer != null) {
+            addRow(rows, DialogParts.heading(computer.getName()), 6);
+            computer.getDescription().ifPresent(this::addDescription);
+            computer.getDocumentationUrl().ifPresent(this::addDocumentation);
             computer.getCPU().ifPresent(plugin -> addPlugin("CPU", plugin));
             computer.getMemory().ifPresent(plugin -> addPlugin("Memory", plugin));
             computer.getCompiler().ifPresent(plugin -> addPlugin("Compiler", plugin));
@@ -45,6 +59,21 @@ final class ComputerDetailsPanel extends JPanel {
         }
         rows.revalidate();
         rows.repaint();
+    }
+
+    private void addDescription(String text) {
+        JTextArea description = DialogParts.wrappedText(text);
+        description.setBorder(BorderFactory.createEmptyBorder()); // aligns the text with headings
+        addRow(rows, description, 6);
+    }
+
+    private void addDocumentation(URI url) {
+        JButton button = new JButton("User documentation");
+        button.setToolTipText(url.toString());
+        button.addActionListener(e -> openDocumentation.accept(url));
+        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEADING, 0, 0));
+        buttons.add(button);
+        addRow(rows, buttons, 8);
     }
 
     private void addPlugin(String title, PluginConfig plugin) {
@@ -74,11 +103,10 @@ final class ComputerDetailsPanel extends JPanel {
 
         JLabel heading = new JLabel(title);
         heading.setFont(heading.getFont().deriveFont(Font.BOLD));
-        JPanel row = new JPanel(new BorderLayout(0, 6));
-        row.setBorder(BorderFactory.createEmptyBorder(11, 0, 0, 0));
-        row.add(heading, BorderLayout.NORTH);
-        row.add(table, BorderLayout.CENTER);
-        rows.add(row);
+        JPanel section = new JPanel(new BorderLayout(0, 6));
+        section.add(heading, BorderLayout.NORTH);
+        section.add(table, BorderLayout.CENTER);
+        addRow(rows, section, 11);
     }
 
     private static void addSettings(DefaultTableModel model, String prefix, UnmodifiableConfig settings) {
@@ -92,5 +120,30 @@ final class ComputerDetailsPanel extends JPanel {
                 model.addRow(new Object[]{prefix + key, value});
             }
         });
+    }
+
+    @Override
+    public Dimension getPreferredScrollableViewportSize() {
+        return getPreferredSize();
+    }
+
+    @Override
+    public int getScrollableUnitIncrement(Rectangle visible, int orientation, int direction) {
+        return 16;
+    }
+
+    @Override
+    public int getScrollableBlockIncrement(Rectangle visible, int orientation, int direction) {
+        return visible.height;
+    }
+
+    @Override
+    public boolean getScrollableTracksViewportWidth() {
+        return true; // the description wraps
+    }
+
+    @Override
+    public boolean getScrollableTracksViewportHeight() {
+        return getParent() != null && getParent().getHeight() > getPreferredSize().height;
     }
 }

@@ -6,6 +6,7 @@ import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.PluginSettings;
 import net.emustudio.emulib.application.debugging.Debugging;
 import net.emustudio.emulib.application.debugging.Symbol;
+import net.emustudio.emulib.application.RunMode;
 import net.emustudio.emulib.application.plugins.ContextPool;
 import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.compiler.ByteCode;
@@ -13,6 +14,7 @@ import net.emustudio.emulib.plugin.compiler.CompiledProgram;
 import net.emustudio.emulib.plugin.compiler.CompilerContext;
 import net.emustudio.emulib.plugin.compiler.ProgramLoader;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
+import net.emustudio.emulib.ui.Dialogs;
 import net.emustudio.plugins.memory.bytemem.api.AddressRange;
 import net.emustudio.plugins.memory.bytemem.api.ByteMemoryContext;
 import org.easymock.Capture;
@@ -36,6 +38,8 @@ public class MemoryImplTest {
     @Rule
     public TemporaryFolder folder = new TemporaryFolder();
     private final Settings settings = new Settings();
+    private final Dialogs dialogs = createMock(Dialogs.class);
+    private RunMode runMode = RunMode.CLI_AUTO;
 
     private MemoryImpl createMemory(ContextPool pool) {
         return createMemory(pool, createNiceMock(Debugging.class));
@@ -45,6 +49,8 @@ public class MemoryImplTest {
         ApplicationApi applicationApi = createNiceMock(ApplicationApi.class);
         expect(applicationApi.getContextPool()).andReturn(pool).anyTimes();
         expect(applicationApi.getDebugging()).andReturn(debugging).anyTimes();
+        expect(applicationApi.getRunMode()).andReturn(runMode).anyTimes();
+        expect(applicationApi.getDialogs()).andReturn(dialogs).anyTimes();
         replay(applicationApi, debugging);
         return new MemoryImpl(0L, applicationApi, settings);
     }
@@ -153,11 +159,27 @@ public class MemoryImplTest {
     }
 
     @Test
-    public void testMissingImageFailsInitialization() {
+    public void testMissingImageFailsInitializationInAutomation() {
         settings.values.put(MemoryImpl.SETTING_IMAGES, List.of(folder.getRoot().toPath().resolve("missing.bin")));
 
         PluginInitializationException e = assertThrows(PluginInitializationException.class, this::createContext);
         assertTrue(e.getMessage(), e.getMessage().contains("missing.bin"));
+    }
+
+    @Test
+    public void testMissingImageIsSkipped() throws Exception {
+        runMode = RunMode.GUI;
+        Path rom = Files.write(folder.getRoot().toPath().resolve("rom.bin"), new byte[]{3});
+        settings.values.put(MemoryImpl.SETTING_IMAGES,
+                List.of(folder.getRoot().toPath().resolve("missing.bin"), rom));
+        settings.values.put(MemoryImpl.SETTING_IMAGE_ADDRESSES, List.of(0L, 0x100L));
+        dialogs.showError(contains("missing.bin"), anyString());
+        replay(dialogs);
+
+        ByteMemoryContext context = createContext();
+
+        assertEquals(3, context.peekBank(0, 0x100));
+        verify(dialogs);
     }
 
     @Test

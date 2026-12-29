@@ -1,4 +1,6 @@
 name = "Space Invaders"
+description = "Arcade machine from 1978 with Intel 8080 at 2 MHz. It needs ROMs of the game, which are not distributed with emuStudio."
+documentationUrl = "https://www.emustudio.net/documentation/user/spaceinvaders/"
 
 [MEMORY]
 schemaPoint = "100,240"

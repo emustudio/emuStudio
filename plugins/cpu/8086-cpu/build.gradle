@@ -29,7 +29,7 @@ def corpusDirs = corpora.collectEntries { model, revision ->
 }
 // Each manifest lists upstream paths and byte lengths for its pinned revision.
 def manifests = corpora.collectEntries { model, revision ->
-  [(model): file("single-step-fixtures/${model}-${revision}.txt")]
+  [(model): file("src/test/resources/single-step-fixtures/${model}-${revision}.txt")]
 }
 
 def prepareSingleStepFixtures = tasks.register('prepareSingleStepFixtures') {

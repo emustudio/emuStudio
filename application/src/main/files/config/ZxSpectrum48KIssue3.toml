@@ -1,4 +1,6 @@
 name = "Sinclair ZX Spectrum 48K Issue 3"
+description = "ZX Spectrum with 48 kB of RAM and a later board, Issue 3. Its EAR input behaves differently from Issue 2."
+documentationUrl = "https://www.emustudio.net/documentation/user/zxspectrum48k/"
 
 # License of the ROMs: media/zx-spectrum/ROMS-LICENSE.txt. OpenSE BASIC can replace them: media/README.md.
 

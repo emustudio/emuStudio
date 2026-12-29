@@ -4,8 +4,10 @@ package net.emustudio.plugins.device.pcparallel;
 
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.PluginSettings;
+import net.emustudio.emulib.application.RunMode;
 import net.emustudio.emulib.application.plugins.ContextPool;
 import net.emustudio.emulib.plugin.PluginInitializationException;
+import net.emustudio.emulib.ui.Dialogs;
 import net.emustudio.plugins.device.ibmxt.api.XtExpansionContext;
 import net.emustudio.plugins.device.pcpic.api.PicContext;
 import org.easymock.Capture;
@@ -28,6 +30,8 @@ public class DeviceImplTest {
 
     private final Map<String, Object> settings = new HashMap<>();
     private final XtExpansionContext expansion = mock(XtExpansionContext.class);
+    private final Dialogs dialogs = mock(Dialogs.class);
+    private RunMode runMode = RunMode.CLI_AUTO;
 
     @Test
     public void onlyInstalledPortsAreAttachedAndOutputIsAppended() throws Exception {
@@ -65,6 +69,27 @@ public class DeviceImplTest {
         assertTrue(e.getMessage(), e.getMessage().contains("output_file_278"));
     }
 
+    @Test
+    public void printerWorksWithoutUnusableFile() throws Exception {
+        runMode = RunMode.GUI;
+        settings.put("enabled_3bc", false);
+        settings.put("enabled_278", false);
+        settings.put("output_file_378", folder.getRoot().toPath().resolve("missing").resolve("printer.raw"));
+        Capture<XtExpansionContext.PortDevice> printer = newCapture();
+        expect(expansion.attach(eq(0x378), eq(3), capture(printer)))
+                .andReturn(niceMock(XtExpansionContext.Attachment.class));
+        dialogs.showError(contains("output_file_378"), anyString());
+        replay(dialogs);
+        DeviceImpl device = createDevice();
+        device.initialize();
+
+        printer.getValue().write(0, 'B');
+        printer.getValue().write(2, 0x0D);
+        device.destroy();
+
+        verify(dialogs);
+    }
+
     private DeviceImpl createDevice() throws Exception {
         PicContext pic = niceMock(PicContext.class);
         ContextPool pool = niceMock(ContextPool.class);
@@ -72,6 +97,8 @@ public class DeviceImplTest {
         expect(pool.getOrThrow(PicContext.class)).andStubReturn(pic);
         ApplicationApi api = niceMock(ApplicationApi.class);
         expect(api.getContextPool()).andStubReturn(pool);
+        expect(api.getRunMode()).andStubReturn(runMode);
+        expect(api.getDialogs()).andStubReturn(dialogs);
         PluginSettings pluginSettings = niceMock(PluginSettings.class);
         expect(pluginSettings.getBoolean(anyString()))
                 .andStubAnswer(() -> Optional.ofNullable((Boolean) settings.get((String) getCurrentArguments()[0])));

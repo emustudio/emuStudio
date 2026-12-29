@@ -11,7 +11,9 @@ import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.ui.Lamp;
+import net.emustudio.emulib.ui.Panel;
 import net.emustudio.emulib.ui.TextScreen;
+import net.emustudio.emulib.ui.Toolbar;
 import net.emustudio.emulib.ui.Window;
 import net.jcip.annotations.ThreadSafe;
 import org.slf4j.Logger;
@@ -130,17 +132,19 @@ public class DeviceImpl extends AbstractPlugin implements Device {
             Display current = display;
             Input keys = input;
             window = applicationApi.getGUI().window(getDescriptor().getTitle());
-            window.toolbar()
-                    .button("Clear screen", current::clear)
-                    .icon(DeviceImpl.class.getResource("icons/clear-screen.svg"))
-                    .tooltip("Clears the screen; the input and the output do not change");
             TextScreen screen = window.textScreen(current.getColumns(), current.getRows()).grow();
             screen.onKey(keys::keyChanged);
             window.onKey(keys::keyChanged);
-            Lamp lamp = window.row().lamp("Waiting for input")
+            Panel statusBar = window.row();
+            Lamp lamp = statusBar.lamp("Waiting for input")
                     .tooltip("The program waits for a key. Ctrl+D ends the input until reset.");
             lamp.on(waiting.get());
             waitingLamp = lamp;
+            Toolbar toolbar = statusBar.toolbar().grow();
+            toolbar.space();
+            toolbar.button("Clear screen", current::clear)
+                    .icon(DeviceImpl.class.getResource("icons/clear-screen.svg"))
+                    .tooltip("Clears the screen; the input and the output do not change");
             current.attach(screen);
         }
         window.show();
