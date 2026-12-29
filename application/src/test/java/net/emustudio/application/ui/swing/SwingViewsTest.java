@@ -674,7 +674,9 @@ public class SwingViewsTest {
 
         OnSwing.run(() -> {
             Rectangle cell = swingTable.getCellRect(1, 2, false);
-            swingTable.dispatchEvent(mouse(swingTable, MouseEvent.MOUSE_PRESSED, cell));
+            MouseEvent press = mouse(swingTable, MouseEvent.MOUSE_PRESSED, cell);
+            press.consume(); // Swing would select the cell, which needs a display
+            swingTable.dispatchEvent(press);
         });
         table.update(); // must not discard the click
         OnSwing.run(() -> {
