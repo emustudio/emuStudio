@@ -18,12 +18,13 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * One page (256 cells) of one bank, as the CPU would see it if the bank was selected: 16 rows with 16 cells after the
  * address of the row. Cells show hexadecimal values or characters. Found cells, the current instruction, labels, ROM and
- * banked cells have their own background, in this order. ROM cells cannot be edited. If the memory ends inside the last
- * page, the rest of the page is empty.
+ * banked cells have their own background, in this order; colors of comments are mixed into it. ROM cells cannot be edited.
+ * If the memory ends inside the last page, the rest of the page is empty.
  */
 @ThreadSafe
 public class MemoryTableModel implements TableModel {
@@ -33,6 +34,7 @@ public class MemoryTableModel implements TableModel {
     public static final int COLUMN_ADDRESS = 0;
 
     private static final Pattern HEX_DIGITS = Pattern.compile("[0-9a-fA-F]{1,2}");
+    private static final Pattern LINE_BREAK = Pattern.compile("\\s*\\R\\s*");
     private static final Set<Style> CELL_STYLE = Set.of();
     private static final Set<Style> FOUND_STYLE = Set.of(Style.HIGHLIGHT);
     private static final Set<Style> INSTRUCTION_STYLE = Set.of(Style.HIGHLIGHT, Style.ERROR, Style.MUTED);
@@ -52,7 +54,7 @@ public class MemoryTableModel implements TableModel {
      * Creates the model.
      *
      * @param memory      memory
-     * @param annotations annotations of the memory, for labels
+     * @param annotations annotations of the memory, for labels and comments
      * @param cpu         CPU, for the current instruction; empty if the memory does not know the CPU
      */
     public MemoryTableModel(MemoryContextImpl memory, Annotations annotations, Optional<CPUContext> cpu) {
@@ -218,12 +220,7 @@ public class MemoryTableModel implements TableModel {
      * @return names of the labels of the address, separated by commas; empty if it has none
      */
     public String getLabels(int address) {
-        if (!hasLabel(address)) {
-            return "";
-        }
-        return annotations.get(address).stream()
-                .filter(annotation -> annotation.getKind() == Annotations.Kind.LABEL)
-                .map(Annotation::getText).distinct().collect(Collectors.joining(", "));
+        return find(address, Annotations.Kind.LABEL).map(Annotation::getText).distinct().collect(Collectors.joining(", "));
     }
 
     @Override
@@ -283,6 +280,17 @@ public class MemoryTableModel implements TableModel {
     }
 
     @Override
+    public List<Integer> getMarks(int row, int column) {
+        int address = address(row, column);
+        if (column == COLUMN_ADDRESS || !hasCell(address)) {
+            return List.of();
+        }
+        List<Integer> colors = new ArrayList<>();
+        find(address, Annotations.Kind.COMMENT).forEach(comment -> annotations.getColor(comment).ifPresent(colors::add));
+        return colors;
+    }
+
+    @Override
     public String getTooltip(int row, int column) {
         int address = address(row, column);
         if (column == COLUMN_ADDRESS || !hasCell(address)) {
@@ -296,6 +304,11 @@ public class MemoryTableModel implements TableModel {
         if (!labels.isEmpty()) {
             lines.add("Label: " + labels);
         }
+        find(address, Annotations.Kind.COMMENT)
+                .map(comment -> LINE_BREAK.matcher(comment.getText().trim()).replaceAll(" "))
+                .filter(text -> !text.isEmpty())
+                .distinct()
+                .forEach(text -> lines.add("Annotation: " + text));
         if (memory.isReadOnly(address)) {
             lines.add("Read-only memory");
         }
@@ -323,7 +336,7 @@ public class MemoryTableModel implements TableModel {
         return address < memory.getCommonBoundary();
     }
 
-    // The CPU and labels know only addresses of the selected bank
+    // The CPU and annotations know only addresses of the selected bank
     private boolean isMapped(int address) {
         return !isBanked(address) || bank == memory.getSelectedBank();
     }
@@ -333,6 +346,17 @@ public class MemoryTableModel implements TableModel {
     }
 
     private boolean hasLabel(int address) {
-        return isMapped(address) && annotations.contains(address, Annotations.Kind.LABEL);
+        return has(address, Annotations.Kind.LABEL);
+    }
+
+    private boolean has(int address, Annotations.Kind kind) {
+        return isMapped(address) && annotations.contains(address, kind);
+    }
+
+    private Stream<Annotation> find(int address, Annotations.Kind kind) {
+        if (!has(address, kind)) {
+            return Stream.empty();
+        }
+        return annotations.get(address).stream().filter(annotation -> annotation.getKind() == kind);
     }
 }

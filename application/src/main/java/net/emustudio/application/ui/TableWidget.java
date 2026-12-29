@@ -181,6 +181,10 @@ public final class TableWidget extends AbstractWidget<Table> implements Table {
         return Callbacks.get(getWindow(), () -> model.getStyle(row, column), Set.of());
     }
 
+    public List<Integer> getMarks(int row, int column) {
+        return Callbacks.get(getWindow(), () -> model.getMarks(row, column), List.of());
+    }
+
     public boolean isEditable(int row, int column) {
         return Callbacks.get(getWindow(), () -> model.isEditable(row, column), false);
     }

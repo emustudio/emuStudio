@@ -5,9 +5,14 @@ package net.emustudio.application.gui;
 import com.formdev.flatlaf.FlatDarkLaf;
 import com.formdev.flatlaf.FlatLaf;
 import com.formdev.flatlaf.FlatLightLaf;
+import com.formdev.flatlaf.util.FontUtils;
+import com.formdev.flatlaf.util.SystemInfo;
 import net.emustudio.application.settings.AppSettings;
 
+import javax.swing.*;
+import java.awt.*;
 import java.net.URL;
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -32,6 +37,9 @@ public final class GuiUtils {
                 && System.getenv("WAYLAND_DISPLAY") != null && System.getProperty("sun.java2d.xrender") == null) {
             System.setProperty("sun.java2d.xrender", "false");
         }
+        if (SystemInfo.isLinux && FlatLaf.getPreferredFontFamily() == null) {
+            useBundledFonts();
+        }
         if (settings.getTheme() == AppSettings.Theme.DARK) {
             FlatDarkLaf.setup();
         } else {
@@ -46,6 +54,31 @@ public final class GuiUtils {
         settings.setTheme(theme);
         setupLookAndFeel(settings);
         FlatLaf.updateUI();
+    }
+
+    /**
+     * Returns the font of code, addresses and values.
+     *
+     * @param style style, e.g. {@link Font#BOLD}
+     * @param size  size in points
+     * @return font with characters of the same width
+     */
+    public static Font monospaced(int style, int size) {
+        Font font = UIManager.getFont("monospaced.font");
+        return (font == null) ? new Font(Font.MONOSPACED, style, size) : font.deriveFont(style, size);
+    }
+
+    /**
+     * Linux distributions have different fonts, or none. Other systems have good fonts of their own.
+     */
+    private static void useBundledFonts() {
+        // JDK 11 needs the toolkit before a font is registered
+        Toolkit.getDefaultToolkit();
+        for (String file : List.of("LiberationSans-Regular.ttf", "LiberationSans-Bold.ttf", "LiberationMono-Regular.ttf")) {
+            FontUtils.installFont(Objects.requireNonNull(GuiUtils.class.getResource(file), file));
+        }
+        FlatLaf.setPreferredFontFamily("Liberation Sans");
+        FlatLaf.setPreferredMonospacedFontFamily("Liberation Mono");
     }
 
     /**

@@ -347,6 +347,45 @@ public class SwingViewsTest {
     }
 
     @Test
+    public void testMarkedCellsAreTinted() throws Exception {
+        window.table(new TableModel() {
+            @Override
+            public int getRowCount() {
+                return 1;
+            }
+
+            @Override
+            public int getColumnCount() {
+                return 2;
+            }
+
+            @Override
+            public String getColumnName(int column) {
+                return "";
+            }
+
+            @Override
+            public String getText(int row, int column) {
+                return "x";
+            }
+
+            @Override
+            public List<Integer> getMarks(int row, int column) {
+                return column == 0 ? List.of(0x0000FF) : List.of();
+            }
+        });
+        JPanel panel = draw();
+
+        OnSwing.run(() -> {
+            JTable table = OnSwing.findOne(panel, JTable.class);
+            Color tinted = table.prepareRenderer(table.getCellRenderer(0, 0), 0, 0).getBackground();
+            assertTrue(tinted.getBlue() > tinted.getRed());
+            Color plain = table.prepareRenderer(table.getCellRenderer(0, 1), 0, 1).getBackground();
+            assertEquals(table.getBackground(), plain);
+        });
+    }
+
+    @Test
     public void testDividerMovedByUserStaysOnResizeUntilPluginMovesIt() throws Exception {
         SplitWidget split = (SplitWidget) window.splitRow();
         JPanel panel = draw();

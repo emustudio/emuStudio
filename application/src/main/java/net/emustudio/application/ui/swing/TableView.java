@@ -3,6 +3,7 @@
 package net.emustudio.application.ui.swing;
 
 import net.emustudio.application.Palette;
+import net.emustudio.application.annotations.AnnotationColors;
 import net.emustudio.application.ui.TableWidget;
 import net.emustudio.application.ui.WindowWidget;
 import net.emustudio.emulib.ui.Key;
@@ -29,6 +30,7 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Table of a plugin model. The model is read again when the plugin calls {@link TableWidget#update()}.
@@ -573,6 +575,10 @@ final class TableView extends SwingView<TableWidget> {
         return widget.isNumeric(modelColumn(viewColumn)) ? SwingConstants.TRAILING : SwingConstants.LEADING;
     }
 
+    private List<Color> marks(int row, int column) {
+        return widget.getMarks(row, column).stream().map(Color::new).collect(Collectors.toList());
+    }
+
     private final class StyledRenderer extends DefaultTableCellRenderer {
         private final JCheckBox checkBox = new JCheckBox();
         private final Shortener shortener = new Shortener();
@@ -615,7 +621,7 @@ final class TableView extends SwingView<TableWidget> {
             setFont(SwingStyles.font(table.getFont(), style));
             if (!selected) {
                 setForeground(SwingStyles.foreground(table.getForeground(), style));
-                setBackground(background);
+                setBackground(AnnotationColors.tint(background, marks(row, modelColumn(column))));
             }
             int modelColumn = modelColumn(column);
             if (widget.isToggle(modelColumn)) {

@@ -53,6 +53,7 @@ emuStudio does not include ROMs of [Space Invaders](application/src/main/files/m
 - the About dialog shows the open computer, Java and the system, and can copy them for a bug report; it has links to the
   documentation, the issue tracker and the license
 - installers for Windows and macOS, a Flatpak and a portable archive for Linux; all include Java
+- bundled fonts Liberation Sans and Liberation Mono on Linux, so emuStudio looks the same in all distributions
 - fix: wrong size of windows and position of menus in tiling window managers on Linux (e.g. Sway)
 - fix: names of registers in the CPU panel were cut off on HiDPI screens
 
@@ -72,6 +73,7 @@ emuStudio does not include ROMs of [Space Invaders](application/src/main/files/m
 - toggle comment, go to line, soft wrap, and custom colors of tokens
 - Ctrl+click on an included file opens it
 - click on a compiler message to go to its position, also in included files
+- bundled font JetBrains Mono
 
 ### Schema editor
 
@@ -209,7 +211,8 @@ emuStudio does not include ROMs of [Space Invaders](application/src/main/files/m
 - byte-mem: memory of any size up to 16 MB, see the setting `size`
 - byte-mem: find integers and floats in little or big endian, with the number of matches
 - byte-mem: ROM ranges changed in the window can be saved to the settings
-- byte-mem: labels color their cells; the label of the selected cell is shown below the memory
+- byte-mem: labels and annotations color their cells; the label of the selected cell is shown below the memory, and
+  annotations in the tooltip
 - ram-mem, rasp-mem, ssem-mem: a compiled program can be loaded at start, see the setting `image`; RASP and SSEM can load
   also input data, see `input_file` and `input_address`
 - byte-mem: load CODE files of ZX Spectrum tapes (TAP and TZX) to the addresses in their headers

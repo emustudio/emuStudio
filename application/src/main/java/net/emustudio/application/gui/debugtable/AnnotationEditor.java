@@ -3,6 +3,7 @@
 package net.emustudio.application.gui.debugtable;
 
 import com.formdev.flatlaf.util.UIScale;
+import net.emustudio.application.annotations.AnnotationColors;
 import net.emustudio.application.annotations.AnnotationStore;
 import net.emustudio.application.ui.swing.SwingContent;
 import net.emustudio.emulib.application.annotations.Annotation;

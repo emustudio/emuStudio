@@ -13,6 +13,7 @@ import org.junit.Test;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 
 import static org.easymock.EasyMock.*;
@@ -34,6 +35,24 @@ public class MemoryTableModelTest {
                 Annotation.ofPlugin(1, 0x9005, 0x9006, Annotations.Kind.SOURCE, "nop", null)
         )).anyTimes();
         replay(cpu, annotations);
+    }
+
+    @Test
+    public void testAnnotationsMarkCellsOfSelectedBank() {
+        Annotation comment = Annotation.ofUser(0x20, 0x30, Annotations.Kind.COMMENT, "first\n second");
+        Annotation source = Annotation.ofPlugin(1, 0x21, 0x22, Annotations.Kind.SOURCE, "nop", null);
+        Annotations annotations = createNiceMock(Annotations.class);
+        expect(annotations.contains(0x21, Annotations.Kind.COMMENT)).andReturn(true).anyTimes();
+        expect(annotations.get(0x21)).andReturn(List.of(comment, source)).anyTimes();
+        expect(annotations.getColor(comment)).andReturn(OptionalInt.of(0x0A64FF)).anyTimes();
+        expect(annotations.getColor(source)).andReturn(OptionalInt.of(1)).anyTimes();
+        replay(annotations);
+        MemoryTableModel model = new MemoryTableModel(memory, annotations, Optional.empty());
+
+        assertEquals(List.of(0x0A64FF), model.getMarks(2, 2));
+        assertTrue(model.getTooltip(2, 2).startsWith("Annotation: first second"));
+        assertEquals(List.of(), model.getMarks(2, 3));
+        assertEquals(List.of(), model.getMarks(2, MemoryTableModel.COLUMN_ADDRESS));
     }
 
     @Test

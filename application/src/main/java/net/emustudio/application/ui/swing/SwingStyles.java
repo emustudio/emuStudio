@@ -3,6 +3,7 @@
 package net.emustudio.application.ui.swing;
 
 import net.emustudio.application.Palette;
+import net.emustudio.application.gui.GuiUtils;
 import net.emustudio.emulib.ui.Style;
 
 import javax.swing.*;
@@ -28,7 +29,7 @@ final class SwingStyles {
     static Font font(Font base, Set<Style> styles) {
         Font font = base;
         if (styles.contains(Style.MONOSPACE)) {
-            font = new Font(Font.MONOSPACED, font.getStyle(), font.getSize());
+            font = GuiUtils.monospaced(font.getStyle(), font.getSize());
         }
         if (styles.contains(Style.BOLD) || styles.contains(Style.HIGHLIGHT)) {
             font = font.deriveFont(font.getStyle() | Font.BOLD);

@@ -5,6 +5,7 @@ package net.emustudio.application.gui.debugtable;
 import com.formdev.flatlaf.util.UIScale;
 import net.emustudio.application.Palette;
 import net.emustudio.application.debugging.Evaluation;
+import net.emustudio.application.gui.GuiUtils;
 
 import javax.swing.*;
 import javax.swing.table.TableCellRenderer;
@@ -38,7 +39,7 @@ class TextCellRenderer extends JLabel implements TableCellRenderer {
                                                    boolean isSelected, boolean hasFocus, int row, int column) {
         boolean error = (value instanceof Evaluation) && ((Evaluation) value).isError();
         int style = (error ? Font.ITALIC : Font.PLAIN) | (model.hasBreakpoint(row) ? Font.BOLD : Font.PLAIN);
-        setFont(new Font(Font.MONOSPACED, style, table.getFont().getSize()));
+        setFont(GuiUtils.monospaced(style, table.getFont().getSize()));
         setBackground(table.getRowBackground(row));
         setForeground(error ? Palette.current().error : table.getForeground());
 
