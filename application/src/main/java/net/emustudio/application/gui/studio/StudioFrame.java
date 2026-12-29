@@ -17,6 +17,7 @@ import net.emustudio.application.naming.AnnotationOwners;
 import net.emustudio.application.naming.PluginNames;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.PluginSettingsImpl;
+import net.emustudio.application.settings.WindowOptions;
 import net.emustudio.application.ui.swing.SwingIcons;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.plugin.PluginDescriptor;
@@ -216,20 +217,22 @@ public class StudioFrame extends JFrame {
     }
 
     /**
-     * Opens settings of all plugins of the computer which declare some.
+     * Opens settings of all plugins of the computer which declare some or have a window.
      */
     private void showSettings() {
         Map<Long, String> names = PluginNames.of(computer);
         List<SettingsDialog.Plugin> plugins = new ArrayList<>();
         for (VirtualComputer.ComputerPlugin plugin : computer.getPlugins()) {
             PluginDescriptor descriptor = plugin.getDescriptor();
-            if (!descriptor.getSettings().isEmpty()) {
+            Optional<WindowOptions> window = Optional.of(plugin.getWindowOptions()).filter(o -> plugin.hasWindow());
+            if (!descriptor.getSettings().isEmpty() || window.isPresent()) {
                 plugins.add(new SettingsDialog.Plugin(
                         names.get(plugin.getId()),
                         descriptor,
                         new PluginSettingsImpl(
                                 descriptor, plugin.getConfig().getPluginSettings(), computer.getComputerConfig(), () -> {
-                        })
+                        }),
+                        window
                 ));
             }
         }

@@ -3,6 +3,7 @@
 package net.emustudio.application.gui.settings;
 
 import net.emustudio.emulib.application.PluginSettings;
+import net.emustudio.emulib.number.Numbers;
 import net.emustudio.emulib.plugin.PluginSetting;
 
 import java.nio.file.InvalidPathException;
@@ -12,8 +13,10 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
+import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * Converts values of settings from and to the text which the user types.
@@ -37,16 +40,12 @@ final class SettingValues {
                 return text;
             case INTEGER:
                 try {
-                    return Long.parseLong(text.trim());
+                    return Numbers.parseLong(text.trim());
                 } catch (NumberFormatException e) {
-                    throw new IllegalArgumentException("Enter a whole number", e);
+                    throw new IllegalArgumentException("Enter a whole number, such as 31, 0x1F, 1Fh or 0b11111", e);
                 }
             case FLOAT:
-                try {
-                    return Double.parseDouble(text.trim());
-                } catch (NumberFormatException e) {
-                    throw new IllegalArgumentException("Enter a number, such as 2.5", e);
-                }
+                return parseFloat(text.trim());
             case BOOLEAN:
                 if (text.trim().equalsIgnoreCase("true")) {
                     return true;
@@ -100,13 +99,23 @@ final class SettingValues {
     }
 
     /**
-     * Shows a value as text, which {@link #parse(PluginSetting.Type, String)} reads back.
+     * Shows a value as text, which {@link #parse(PluginSetting.Type, String)} reads back if it is not a list.
      *
-     * @param value value, or null
+     * @param setting declared setting
+     * @param value   value of the setting or of its item, or null
      * @return text; empty for null
      */
-    static String format(Object value) {
-        return value == null ? "" : value.toString();
+    static String format(PluginSetting setting, Object value) {
+        if (value == null) {
+            return "";
+        }
+        if (value instanceof List) {
+            return ((List<?>) value).stream().map(item -> format(setting, item)).collect(Collectors.joining(", "));
+        }
+        if (setting.isHexadecimal() && (Long) value >= 0) {
+            return String.format("0x%02X", (Long) value);
+        }
+        return value.toString();
     }
 
     /**
@@ -153,6 +162,18 @@ final class SettingValues {
 
     static boolean isTemporal(PluginSetting.Type type) {
         return example(type).isPresent();
+    }
+
+    private static Object parseFloat(String text) {
+        try {
+            return Double.parseDouble(text);
+        } catch (NumberFormatException e) {
+            try {
+                return (double) Numbers.parseLong(text); // e.g. 0x1F
+            } catch (NumberFormatException ignored) {
+                throw new IllegalArgumentException("Enter a number, such as 2.5", e);
+            }
+        }
     }
 
     private static Object parseTemporal(PluginSetting.Type type, String text, Function<String, ?> parser) {

@@ -3,6 +3,7 @@
 package net.emustudio.application.gui.dialogs;
 
 import com.formdev.flatlaf.FlatClientProperties;
+import net.emustudio.application.gui.NumberSpinner;
 import net.emustudio.application.gui.schema.ConnectionLine;
 import net.emustudio.application.gui.schema.DrawingPanel;
 import net.emustudio.application.gui.schema.DrawingPanel.Tool;
@@ -181,16 +182,16 @@ public final class SchemaEditorDialog {
         bothDirections.addActionListener(e -> canvas.setFutureLineDirection(bothDirections.isSelected()));
 
         int gap = Math.max(MIN_GRID_GAP, schema.getSchemaGridGap());
-        JSpinner spacing = new JSpinner(new SpinnerNumberModel(gap, MIN_GRID_GAP, Math.max(gap, MAX_GRID_GAP), 1));
+        NumberSpinner spacing = new NumberSpinner(gap, MIN_GRID_GAP, Math.max(gap, MAX_GRID_GAP));
         spacing.setToolTipText("Grid spacing");
         spacing.getAccessibleContext().setAccessibleName("Grid spacing");
         spacing.setEnabled(schema.useSchemaGrid());
-        spacing.addChangeListener(e -> canvas.setGridGap((Integer) spacing.getValue()));
+        spacing.addChangeListener(e -> canvas.setGridGap(spacing.getNumber()));
         JToggleButton grid = DialogParts.iconToggle("grid", "Align plugins to a grid");
         grid.setSelected(schema.useSchemaGrid());
         grid.addActionListener(e -> {
             canvas.setUsingGrid(grid.isSelected());
-            canvas.setGridGap((Integer) spacing.getValue());
+            canvas.setGridGap(spacing.getNumber());
             spacing.setEnabled(grid.isSelected());
         });
 
@@ -315,12 +316,13 @@ public final class SchemaEditorDialog {
             return;
         }
         PluginDescriptor descriptor = found.get();
-        if (descriptor.getSettings().isEmpty()) {
+        if (descriptor.getSettings().isEmpty() && !element.canHaveWindow()) {
             dialogs.showInfo("Plugin " + descriptor.getTitle() + " has no settings.", "Plugin settings");
             return;
         }
         SettingsDialog.Plugin settings = new SettingsDialog.Plugin(
-                descriptor.getTitle(), descriptor, new PluginSettingsImpl(descriptor, element.getPluginSettings())
+                descriptor.getTitle(), descriptor, new PluginSettingsImpl(descriptor, element.getPluginSettings()),
+                Optional.of(element.getWindowOptions()).filter(options -> element.canHaveWindow())
         );
         new SettingsDialog(gui, List.of(settings), () -> {
         }, dialogs).show();

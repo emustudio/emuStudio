@@ -12,6 +12,7 @@ import net.emustudio.application.gui.editor.TabbedEditor;
 import net.emustudio.application.ui.swing.SwingContent;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.io.FileType;
+import net.emustudio.emulib.number.Numbers;
 import net.emustudio.emulib.plugin.compiler.Compiler;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.emulib.ui.Button;
@@ -255,7 +256,7 @@ public class EditorPanel extends JPanel {
         zoom.addActionListener(e -> {
             String value = Objects.toString(zoom.getSelectedItem(), "").replace("%", "").trim();
             try {
-                int percents = Integer.parseInt(value);
+                int percents = Numbers.parseInt(value);
                 if (percents != editor.getZoom()) {
                     editor.setZoom(percents);
                 }

@@ -41,6 +41,7 @@ import static net.emustudio.application.cmdline.Utils.loadAppSettings;
 import static net.emustudio.application.cmdline.Utils.loadComputer;
 import static net.emustudio.application.cmdline.Utils.moveLogToFile;
 import static net.emustudio.application.cmdline.Utils.openDebuggerState;
+import static net.emustudio.application.cmdline.Utils.showWindowsAtStartup;
 
 /**
  * Runs emuStudio in a text terminal ({@code --no-gui}). The log goes to a file, and the terminal is restored on exit.
@@ -144,6 +145,7 @@ final class TerminalMode {
             WindowWidget window = (WindowWidget) appWindows.window("emuStudio - " + computerConfig.get().getName());
             mainScreen.build(window);
             display.showMain(window);
+            showWindowsAtStartup(computer);
             appWindows.awaitClosed();
         } finally {
             mainScreen.dispose();

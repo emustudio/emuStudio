@@ -2,6 +2,8 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.ui.swing;
 
+import com.electronwill.nightconfig.core.Config;
+import net.emustudio.application.settings.WindowOptions;
 import net.emustudio.application.ui.GridModel;
 import net.emustudio.application.ui.PluginWindows;
 import net.emustudio.emulib.ui.Key;
@@ -282,6 +284,31 @@ public class SwingDisplayTest {
         pattern.focus();
 
         OnSwing.await("focus", () -> OnSwing.findOne(shown, JTextField.class) == shown.getMostRecentFocusOwner());
+    }
+
+    @Test
+    public void testPluginWindowStaysOnTopWhenPinned() throws Exception {
+        WindowOptions options = new WindowOptions(Config.inMemory());
+        Window window = windows.forPlugin(options).window("Pinned");
+        window.toolbar().button("Clear", () -> {
+        });
+        window.show();
+        java.awt.Window shown = await("Pinned");
+        JToggleButton pin = OnSwing.call(() ->
+                OnSwing.findOne(OnSwing.findOne(shown, JToolBar.class), JToggleButton.class));
+        assertFalse(shown.isAlwaysOnTop());
+
+        OnSwing.run(pin::doClick);
+        assertTrue(options.isAlwaysOnTop());
+        OnSwing.await("on top", shown::isAlwaysOnTop);
+
+        options.setAlwaysOnTop(false); // in the Settings dialog
+        OnSwing.await("not on top", () -> !shown.isAlwaysOnTop() && !pin.isSelected());
+
+        options.setAlwaysOnTop(true);
+        window.close();
+        window.show();
+        assertTrue(await("Pinned").isAlwaysOnTop());
     }
 
     private static JTable grid(java.awt.Window shown) {

@@ -6,6 +6,7 @@ import net.emustudio.application.gui.schema.ModeSelector.SelectMode;
 
 import java.awt.*;
 import java.awt.event.MouseEvent;
+import java.util.Optional;
 
 /**
  * Moving drawing mode, initial.
@@ -51,6 +52,7 @@ class MovingMode extends AbstractMode {
             // detect if user wants to resize an element
             drawingModel.tmpElem1 = schema.getElementByBorderPoint(clickPoint);
             if (drawingModel.tmpElem1 != null) {
+                drawingModel.resizedBorder = drawingModel.tmpElem1.borderAt(clickPoint).orElseThrow();
                 return SelectMode.RESIZING;
             }
             drawingModel.tmpElem1 = schema.getCrossingElement(clickPoint);
@@ -161,21 +163,10 @@ class MovingMode extends AbstractMode {
         // resize mouse pointers
         if (drawingModel.drawTool == DrawingPanel.Tool.TOOL_NOTHING) {
             drawingModel.tmpElem1 = schema.getElementByBorderPoint(mousePoint);
-            if (drawingModel.tmpElem1 != null) {
-                if (drawingModel.tmpElem1.crossesBottomBorder(mousePoint)) {
-                    panel.setCursor(Cursor.getPredefinedCursor(Cursor.S_RESIZE_CURSOR));
-                } else if (drawingModel.tmpElem1.crossesLeftBorder(mousePoint)) {
-                    panel.setCursor(Cursor.getPredefinedCursor(Cursor.W_RESIZE_CURSOR));
-                } else if (drawingModel.tmpElem1.crossesRightBorder(mousePoint)) {
-                    panel.setCursor(Cursor.getPredefinedCursor(Cursor.E_RESIZE_CURSOR));
-                } else if (drawingModel.tmpElem1.crossesTopBorder(mousePoint)) {
-                    panel.setCursor(Cursor.getPredefinedCursor(Cursor.N_RESIZE_CURSOR));
-                } else {
-                    panel.setCursor(Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR));
-                }
-            } else {
-                panel.setCursor(Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR));
-            }
+            panel.setCursor(Optional.ofNullable(drawingModel.tmpElem1)
+                    .flatMap(element -> element.borderAt(mousePoint))
+                    .map(Element.Border::getCursor)
+                    .orElseGet(Cursor::getDefaultCursor));
         }
 
         // highlight line points

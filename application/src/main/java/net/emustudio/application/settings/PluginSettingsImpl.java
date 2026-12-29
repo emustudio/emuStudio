@@ -6,6 +6,7 @@ import com.electronwill.nightconfig.core.Config;
 import net.emustudio.emulib.application.PluginSettings;
 import net.emustudio.emulib.plugin.PluginDescriptor;
 import net.emustudio.emulib.plugin.PluginSetting;
+import net.emustudio.emulib.ui.Key;
 import net.jcip.annotations.ThreadSafe;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -150,7 +151,7 @@ public class PluginSettingsImpl implements PluginSettings {
     }
 
     static Object toConfigValue(Object value) {
-        if (value instanceof Path) {
+        if (value instanceof Path || value instanceof Key.Code) {
             return value.toString();
         }
         if (value instanceof List) {

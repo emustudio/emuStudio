@@ -2,7 +2,10 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.ui;
 
+import net.emustudio.application.settings.WindowOptions;
 import net.emustudio.emulib.ui.GUI;
+import net.emustudio.emulib.ui.Panel;
+import net.emustudio.emulib.ui.Window;
 import net.jcip.annotations.GuardedBy;
 import net.jcip.annotations.ThreadSafe;
 
@@ -33,17 +36,43 @@ public class PluginWindows implements GUI {
 
     @Override
     public WindowWidget window(String title) {
-        return new WindowWidget(this, title, false);
+        return new WindowWidget(this, title, false, null);
     }
 
     @Override
     public WindowWidget dialog(String title) {
-        return new WindowWidget(this, title, true);
+        return new WindowWidget(this, title, true, null);
     }
 
     @Override
     public PanelWidget panel() {
-        return new PanelWidget(new WindowWidget(this, "Panel", false), PanelWidget.Layout.COLUMN, 1);
+        return new PanelWidget(window("Panel"), PanelWidget.Layout.COLUMN, 1);
+    }
+
+    /**
+     * Returns windows of one plugin, which are closed together with these ones.
+     *
+     * @param options how to show windows of the plugin
+     * @return GUI for the plugin
+     */
+    public GUI forPlugin(WindowOptions options) {
+        Objects.requireNonNull(options);
+        return new GUI() {
+            @Override
+            public Window window(String title) {
+                return new WindowWidget(PluginWindows.this, title, false, options);
+            }
+
+            @Override
+            public Window dialog(String title) {
+                return PluginWindows.this.dialog(title);
+            }
+
+            @Override
+            public Panel panel() {
+                return PluginWindows.this.panel();
+            }
+        };
     }
 
     public Display getDisplay() {

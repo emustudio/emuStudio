@@ -255,6 +255,34 @@ public class SchemaTest {
         assertEquals(new Point(400, 120), location(nodes.get(2)));
     }
 
+    @Test
+    public void testResizedNodePushesTheOthersAndKeepsItsSize() {
+        Schema schema = devices(new Point(100, 100), new Point(300, 100));
+        Element resized = schema.getAllElements().get(0);
+        Element pushed = schema.getAllElements().get(1);
+        Rectangle original = resized.getRectangle();
+
+        schema.resizeElement(resized, Element.Border.RIGHT, new Point(301, 100));
+        schema.save();
+
+        Rectangle expected = new Rectangle(original.x, original.y, 301 - original.x, original.height);
+        assertEquals(expected, resized.getRectangle());
+        assertTrue(expected.getMaxX() < pushed.getRectangle().x);
+        Schema reopened = schema();
+        measure(reopened);
+        assertEquals(expected, reopened.getAllElements().get(0).getRectangle());
+    }
+
+    @Test
+    public void testWindowOptionsAreSavedWithTheSchema() {
+        Schema schema = devices(new Point(100, 100));
+
+        schema.getAllElements().get(0).getWindowOptions().setAlwaysOnTop(true);
+        schema.save();
+
+        assertTrue(schema().getAllElements().get(0).getWindowOptions().isAlwaysOnTop());
+    }
+
     private Schema devices(Point... places) {
         appSettings.setUseSchemaGrid(true);
         appSettings.setSchemaGridGap(20);
@@ -267,10 +295,14 @@ public class SchemaTest {
         }
         config.setDevices(devices);
         Schema schema = schema();
+        measure(schema);
+        return schema;
+    }
+
+    private static void measure(Schema schema) {
         Graphics2D graphics = new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB).createGraphics();
         schema.measure(graphics);
         graphics.dispose();
-        return schema;
     }
 
     private static Point location(Element element) {

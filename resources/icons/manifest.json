@@ -37,6 +37,7 @@
         "page-seek-forward.svg": "pagination/seek-forward.svg",
         "paste.svg": "text/paste.svg",
         "pause.svg": "emulation/pause-emulation.svg",
+        "pin.svg": "application/pin.svg",
         "preserve-case.svg": "text/preserve-case.svg",
         "record.svg": "emulation/record-instructions.svg",
         "redo.svg": "text/redo.svg",

@@ -4,6 +4,7 @@ package net.emustudio.application.settings;
 
 import com.electronwill.nightconfig.core.Config;
 import net.emustudio.emulib.plugin.PluginDescriptor;
+import net.emustudio.emulib.ui.Key;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -38,7 +39,8 @@ public class PluginSettingsImplTest {
                     + "  - {name: time, label: Time, type: local_time}\n"
                     + "  - {name: moment, label: Moment, type: local_date_time}\n"
                     + "  - {name: stamp, label: Stamp, type: offset_date_time}\n"
-                    + "  - {name: disks, label: Disks, type: list, itemType: file, default: [a.dsk, b.dsk]}\n",
+                    + "  - {name: disks, label: Disks, type: list, itemType: file, default: [a.dsk, b.dsk]}\n"
+                    + "  - {name: jump, label: Jump, type: key}\n",
             "test"
     );
 
@@ -102,6 +104,7 @@ public class PluginSettingsImplTest {
             settings.set("moment", LocalDateTime.of(1975, 1, 31, 23, 59, 59));
             settings.set("stamp", stamp);
             settings.set("disks", List.of(Path.of("c.dsk")));
+            settings.set("jump", Key.Code.UP);
         }
 
         try (ComputerConfig computer = ComputerConfig.load(file)) {
@@ -120,6 +123,7 @@ public class PluginSettingsImplTest {
             assertEquals(Optional.of(LocalDateTime.of(1975, 1, 31, 23, 59, 59)), settings.get("moment", LocalDateTime.class));
             assertEquals(Optional.of(stamp), settings.get("stamp", OffsetDateTime.class));
             assertEquals(Optional.of(List.of(Path.of("c.dsk"))), settings.getList("disks", Path.class));
+            assertEquals(Optional.of(Key.Code.UP), settings.get("jump", Key.Code.class));
         }
     }
 

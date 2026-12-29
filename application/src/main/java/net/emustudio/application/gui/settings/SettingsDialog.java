@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.settings;
 
+import net.emustudio.application.settings.WindowOptions;
 import net.emustudio.application.ui.swing.SwingContent;
 import net.emustudio.emulib.application.PluginSettings;
 import net.emustudio.emulib.plugin.PluginDescriptor;
@@ -26,6 +27,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 /**
@@ -57,16 +59,20 @@ public final class SettingsDialog {
         private final String title;
         private final PluginDescriptor descriptor;
         private final PluginSettings settings;
+        private final Optional<WindowOptions> window;
 
         /**
          * @param title      name of the page
          * @param descriptor descriptor which declares the settings
          * @param settings   settings to edit
+         * @param window     options of the plugin window to edit; empty if the plugin has no window
          */
-        public Plugin(String title, PluginDescriptor descriptor, PluginSettings settings) {
+        public Plugin(String title, PluginDescriptor descriptor, PluginSettings settings,
+                      Optional<WindowOptions> window) {
             this.title = Objects.requireNonNull(title);
             this.descriptor = Objects.requireNonNull(descriptor);
             this.settings = Objects.requireNonNull(settings);
+            this.window = Objects.requireNonNull(window);
         }
 
         PluginDescriptor.Type getType() {
@@ -112,7 +118,9 @@ public final class SettingsDialog {
         this.message = stack.label("").style(Style.MUTED);
         for (Plugin plugin : this.plugins) {
             Panel panel = stack.scroll().gap(SETTINGS_GAP).grow();
-            SettingsPage page = new SettingsPage(panel, plugin.descriptor, plugin.settings, gui, dialogs);
+            SettingsPage page = new SettingsPage(
+                    panel, plugin.descriptor, plugin.settings, plugin.window, gui, dialogs
+            );
             page.addValidityListener(this::updateValidity);
             pages.add(page);
             panels.add(panel);

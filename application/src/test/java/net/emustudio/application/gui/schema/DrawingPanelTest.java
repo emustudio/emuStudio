@@ -102,6 +102,32 @@ public class DrawingPanelTest {
         });
     }
 
+    @Test
+    public void testDraggedBorderResizesTheNodeUntilItsMinimum() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            Rectangle original = cpu.getRectangle();
+            Point border = new Point((int) original.getMaxX() + 3, 200);
+
+            drag(border, new Point((int) original.getMaxX() + 100, 210));
+            Rectangle resized = new Rectangle(original.x, original.y, original.width + 100, original.height);
+            assertEquals(resized, cpu.getRectangle());
+
+            drag(new Point(original.x, 200), new Point(original.x + 10, 200));
+            resized.setBounds(original.x + 10, original.y, original.width + 90, original.height);
+            assertEquals(resized, cpu.getRectangle());
+
+            drag(new Point(400, original.y), new Point(400, original.y + 500));
+            assertEquals(resized, cpu.getRectangle());
+        });
+    }
+
+    private void drag(Point from, Point to) {
+        panel.dispatchEvent(event(MouseEvent.MOUSE_MOVED, 0, viewPoint(from)));
+        panel.dispatchEvent(event(MouseEvent.MOUSE_PRESSED, InputEvent.BUTTON1_DOWN_MASK, viewPoint(from)));
+        panel.dispatchEvent(event(MouseEvent.MOUSE_DRAGGED, InputEvent.BUTTON1_DOWN_MASK, viewPoint(to)));
+        panel.dispatchEvent(event(MouseEvent.MOUSE_RELEASED, 0, viewPoint(to)));
+    }
+
     private Point viewPoint(Point schemaPoint) {
         Point origin = panel.schemaPoint(new Point(0, 0));
         double zoom = panel.getZoom();

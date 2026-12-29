@@ -106,9 +106,9 @@ public class SettingsDialogTest extends AbstractSwingTest {
 
     private JDialog show() {
         List<SettingsDialog.Plugin> plugins = List.of(
-                new SettingsDialog.Plugin("terminal", TERMINAL, new PluginSettingsImpl(TERMINAL, Config.inMemory())),
-                new SettingsDialog.Plugin("ram", MEMORY, memorySettings),
-                new SettingsDialog.Plugin("printer", PRINTER, new PluginSettingsImpl(PRINTER, Config.inMemory()))
+                new SettingsDialog.Plugin("terminal", TERMINAL, new PluginSettingsImpl(TERMINAL, Config.inMemory()), Optional.empty()),
+                new SettingsDialog.Plugin("ram", MEMORY, memorySettings, Optional.empty()),
+                new SettingsDialog.Plugin("printer", PRINTER, new PluginSettingsImpl(PRINTER, Config.inMemory()), Optional.empty())
         );
         SwingUtilities.invokeLater(() -> new SettingsDialog(
                 new PluginWindows(new SwingDisplay()), plugins, () -> {}, new NoGuiDialogsImpl()

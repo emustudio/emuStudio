@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.ui;
 
+import net.emustudio.application.settings.WindowOptions;
 import net.emustudio.emulib.ui.KeyEvent;
 import net.emustudio.emulib.ui.KeyListener;
 import net.emustudio.emulib.ui.Window;
@@ -9,6 +10,7 @@ import net.jcip.annotations.GuardedBy;
 import net.jcip.annotations.ThreadSafe;
 
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * A window or a dialog. Its widgets are below each other.
@@ -17,6 +19,7 @@ import java.util.Objects;
 public final class WindowWidget extends AbstractContainer<Window> implements Window {
     private final PluginWindows windows;
     private final boolean modal;
+    private final WindowOptions options;
     private volatile Runnable onClose;
     private volatile KeyListener onKey;
 
@@ -27,9 +30,10 @@ public final class WindowWidget extends AbstractContainer<Window> implements Win
     @GuardedBy("this")
     private String dockGroup;
 
-    WindowWidget(PluginWindows windows, String title, boolean modal) {
+    WindowWidget(PluginWindows windows, String title, boolean modal, WindowOptions options) {
         super(null);
         this.modal = modal;
+        this.options = options;
         this.windows = Objects.requireNonNull(windows);
         this.title = Objects.requireNonNull(title);
     }
@@ -102,6 +106,13 @@ public final class WindowWidget extends AbstractContainer<Window> implements Win
      */
     public boolean isModal() {
         return modal;
+    }
+
+    /**
+     * @return options which the user can change; empty if the window has none, as windows of emuStudio
+     */
+    public Optional<WindowOptions> getOptions() {
+        return Optional.ofNullable(options);
     }
 
     /**

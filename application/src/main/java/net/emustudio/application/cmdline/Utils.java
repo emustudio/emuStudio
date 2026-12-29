@@ -31,6 +31,8 @@ import net.emustudio.emulib.application.RunMode;
 import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
+import net.emustudio.emulib.plugin.device.Device;
+import net.emustudio.emulib.plugin.memory.Memory;
 import net.emustudio.emulib.ui.Dialogs;
 import net.emustudio.emulib.ui.GUI;
 import org.slf4j.ILoggerFactory;
@@ -148,9 +150,9 @@ public class Utils {
         Dialogs pluginDialogs = runMode.isAutomation() ? new NoGuiDialogsImpl() : dialogs;
         VirtualComputer computer = VirtualComputer.create(
                 computerConfig,
-                (pluginId, descriptor, contextPool) -> new ApplicationApiImpl(
+                (pluginId, descriptor, contextPool, windowOptions) -> new ApplicationApiImpl(
                         runMode, contextPool, controller, annotations.forPlugin(pluginId), debugging, pluginDialogs,
-                        windows, (console != null) ? console.forPlugin() : null
+                        windows.forPlugin(windowOptions), (console != null) ? console.forPlugin() : null
                 ),
                 runMode
         );
@@ -199,6 +201,28 @@ public class Utils {
         return Optional.ofNullable(computerConfig.get());
     }
 
+    /**
+     * Shows windows which the user wants to see right after the computer is opened.
+     *
+     * @param computer initialized computer
+     */
+    static void showWindowsAtStartup(VirtualComputer computer) {
+        for (VirtualComputer.ComputerPlugin plugin : computer.getPlugins()) {
+            if (!plugin.hasWindow() || !plugin.getWindowOptions().isShownAtStartup()) {
+                continue;
+            }
+            try {
+                if (plugin.getInstance() instanceof Memory) {
+                    ((Memory) plugin.getInstance()).showGUI();
+                } else {
+                    ((Device) plugin.getInstance()).showGUI();
+                }
+            } catch (RuntimeException e) {
+                LOGGER.error("Could not show the window of {}", plugin.getDescriptor().getTitle(), e);
+            }
+        }
+    }
+
     public static LoadingDialog showSplashScreen(GUI gui) {
         LoadingDialog splash = new LoadingDialog(gui);
         splash.show();
@@ -218,6 +242,7 @@ public class Utils {
             dialogs.setParent(mainWindow);
             display.setOwner(mainWindow);
             mainWindow.setVisible(true);
+            showWindowsAtStartup(computer);
         });
     }
 }

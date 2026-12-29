@@ -3,6 +3,7 @@
 package net.emustudio.application.ui.swing;
 
 import net.emustudio.application.gui.GuiUtils;
+import net.emustudio.application.settings.WindowOptions;
 import net.emustudio.application.ui.AbstractWidget;
 import net.emustudio.application.ui.ComponentWidget;
 import net.emustudio.application.ui.PanelWidget;
@@ -10,6 +11,7 @@ import net.emustudio.application.ui.WindowWidget;
 
 import javax.swing.*;
 import java.awt.*;
+import java.util.Arrays;
 import java.util.function.Consumer;
 
 /**
@@ -24,6 +26,8 @@ final class DockPane extends JPanel {
     private final WindowWidget widget;
     private final ContainerView content;
     private final Header header;
+    private final JToggleButton pin = new JToggleButton(SwingIcons.load(GuiUtils.icon("pin.svg")));
+    private final Runnable optionsChanged = () -> SwingUtilities.invokeLater(this::updateAlwaysOnTop);
     private SwingWindow host;
     private Component lastFocus;
     private JButton defaultButton;
@@ -71,12 +75,69 @@ final class DockPane extends JPanel {
         }
         component.setOpaque(true);
         add(component);
+        widget.getOptions().ifPresent(options -> {
+            addPin(component, options);
+            options.addListener(optionsChanged);
+        });
+    }
+
+    /**
+     * Adds a button which keeps the window on top. It is at the end of a toolbar, or below the content if there is none.
+     */
+    private void addPin(JComponent component, WindowOptions options) {
+        pin.setToolTipText("Always on top");
+        pin.getAccessibleContext().setAccessibleName("Always on top");
+        pin.putClientProperty("JButton.buttonType", "toolBarButton");
+        pin.setFocusable(false);
+        pin.setSelected(options.isAlwaysOnTop());
+        pin.addActionListener(e -> options.setAlwaysOnTop(pin.isSelected()));
+
+        JToolBar toolbar = findToolbar(component);
+        if (toolbar != null) {
+            if (Arrays.stream(toolbar.getComponents()).noneMatch(Box.Filler.class::isInstance)) {
+                toolbar.add(Box.createHorizontalGlue());
+            }
+            toolbar.add(pin);
+        } else {
+            JPanel footer = new JPanel(new FlowLayout(FlowLayout.TRAILING, 4, 2));
+            footer.add(pin);
+            add(footer, BorderLayout.PAGE_END);
+        }
+    }
+
+    /**
+     * @return first toolbar which is always visible; null if there is none
+     */
+    private static JToolBar findToolbar(Container container) {
+        for (Component child : container.getComponents()) {
+            if (child instanceof JToolBar) {
+                return (JToolBar) child;
+            }
+            JToolBar found = (child instanceof Container && !(child instanceof JTabbedPane))
+                    ? findToolbar((Container) child) : null;
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    boolean isAlwaysOnTop() {
+        return widget.getOptions().map(WindowOptions::isAlwaysOnTop).orElse(false);
+    }
+
+    private void updateAlwaysOnTop() {
+        pin.setSelected(isAlwaysOnTop());
+        if (host != null) {
+            host.updateAlwaysOnTop();
+        }
     }
 
     /**
      * Disconnects the views.
      */
     void dispose() {
+        widget.getOptions().ifPresent(options -> options.removeListener(optionsChanged));
         content.dispose();
     }
 

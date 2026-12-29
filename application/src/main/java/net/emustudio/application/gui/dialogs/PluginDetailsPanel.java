@@ -86,14 +86,17 @@ final class PluginDetailsPanel extends JPanel implements Scrollable {
             descriptor.flatMap(PluginDescriptor::getDescription)
                     .ifPresent(text -> addRow(rows, DialogParts.wrappedText(text), 5));
             addRow(rows, DialogParts.heading("Settings"), 12);
-            if (descriptor.isPresent() && !descriptor.get().getSettings().isEmpty()) {
+            boolean hasSettings = descriptor.filter(d -> !d.getSettings().isEmpty()).isPresent();
+            if (!hasSettings) {
+                addRow(rows, DialogParts.wrappedText("The plugin has no settings."), 5);
+            }
+            if (hasSettings || (descriptor.isPresent() && element.canHaveWindow())) {
                 settings.showSettings(
                         descriptor.get(), new PluginSettingsImpl(descriptor.get(), element.getPluginSettings())
                 );
                 addRow(rows, settings, 5);
             } else {
                 settings.showSettings(null, null);
-                addRow(rows, DialogParts.wrappedText("The plugin has no settings."), 5);
             }
             addRow(rows, new JSeparator(), 10);
             addRow(rows, DialogParts.heading("Connections"), 5);
