@@ -22,6 +22,11 @@ settings:
     label: Colors as on the cabinet
     type: boolean
     default: true
+  - name: sound_enabled
+    label: Sound
+    description: If it is off, the audio file and recorded videos are silent too
+    type: boolean
+    default: true
   - name: sound_samples_directory
     label: Directory with sound samples
     description: Files 0.wav - 9.wav

@@ -41,6 +41,8 @@ public class Mixer implements AutoCloseable {
     private AudioSink recorder = AudioSink.NULL;
     @GuardedBy("this")
     private int volume = DEFAULT_VOLUME;
+    @GuardedBy("this")
+    private boolean soundOn = true;
 
     /**
      * Creates the mixer.
@@ -88,6 +90,19 @@ public class Mixer implements AutoCloseable {
      */
     public synchronized void setVolume(int volume) {
         this.volume = volume;
+    }
+
+    public synchronized boolean isSoundOn() {
+        return soundOn;
+    }
+
+    /**
+     * Turns the sound of all outputs on or off. The volume stays.
+     *
+     * @param soundOn false for silence
+     */
+    public synchronized void setSoundOn(boolean soundOn) {
+        this.soundOn = soundOn;
     }
 
     /**
@@ -144,6 +159,9 @@ public class Mixer implements AutoCloseable {
                     positions[sound] = loops[sound] ? 0 : STOPPED;
                 }
             }
+        }
+        if (!soundOn) {
+            return 0;
         }
         return Math.max(Short.MIN_VALUE, Math.min(Short.MAX_VALUE, mix * volume / MAX_VOLUME));
     }

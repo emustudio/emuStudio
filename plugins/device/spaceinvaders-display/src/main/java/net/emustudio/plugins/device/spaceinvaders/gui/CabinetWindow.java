@@ -5,6 +5,7 @@ package net.emustudio.plugins.device.spaceinvaders.gui;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.io.recording.RecordingSession;
+import net.emustudio.emulib.ui.Choice;
 import net.emustudio.emulib.ui.KeyListener;
 import net.emustudio.emulib.ui.PixelScreen;
 import net.emustudio.emulib.ui.Toggle;
@@ -18,6 +19,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Consumer;
 
 /**
  * Window with the monitor of the cabinet, which passes keys to its controls.
@@ -45,13 +47,19 @@ public class CabinetWindow {
      * @param controls       controls of the cabinet
      * @param mixer          sounds
      * @param recorder       video recorder
+     * @param saveSoundOn    called when the user turns the sound on or off
      */
     public CabinetWindow(String title, ApplicationApi applicationApi, Screen screen, KeyListener controls, Mixer mixer,
-                         VideoRecorder recorder) {
+                         VideoRecorder recorder, Consumer<Boolean> saveSoundOn) {
         this.applicationApi = Objects.requireNonNull(applicationApi);
         this.screen = Objects.requireNonNull(screen);
         this.recorder = Objects.requireNonNull(recorder);
         this.window = applicationApi.getGUI().window(title);
+
+        this.pixelScreen = window.pixelScreen(Screen.WIDTH, Screen.HEIGHT)
+                .grow()
+                .tooltip(KEYS_HELP)
+                .onKey(controls);
 
         Toolbar toolbar = window.toolbar();
         this.record = toolbar.toggle("Record")
@@ -59,18 +67,24 @@ public class CabinetWindow {
                 .tooltip("Record the picture and the sound to a video (.mp4)")
                 .onChange(this::setRecording);
         toolbar.separator();
-        toolbar.choice("Volume", VOLUMES)
+        Toggle sound = toolbar.toggle("Sound")
+                .icon(CabinetWindow.class.getResource("icons/volume.svg"))
+                .on(mixer.isSoundOn())
+                .tooltip("Turn the sound on or off");
+        Choice<Integer> volumes = toolbar.choice("Volume", VOLUMES)
                 .format(volume -> volume + " %")
                 .select(mixer.getVolume())
+                .enabled(mixer.isSoundOn())
                 .onChange(volume -> {
                     mixer.setVolume(volume);
                     focus();
                 });
-
-        this.pixelScreen = window.pixelScreen(Screen.WIDTH, Screen.HEIGHT)
-                .grow()
-                .tooltip(KEYS_HELP)
-                .onKey(controls);
+        sound.onChange(on -> {
+            mixer.setSoundOn(on);
+            volumes.enabled(on);
+            saveSoundOn.accept(on);
+            focus();
+        });
         window.onKey(controls).onClose(this::closed);
     }
 

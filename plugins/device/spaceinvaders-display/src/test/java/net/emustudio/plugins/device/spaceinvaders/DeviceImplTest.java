@@ -135,6 +135,23 @@ public class DeviceImplTest {
         assertEquals("The sample takes half a second", 0, level(data, 30_000));
     }
 
+    @Test
+    public void testSoundIsTurnedOffBySetting() throws Exception {
+        Path samples = folder.newFolder("samples").toPath();
+        writeSample(samples.resolve("1.wav"), 11_025);
+        Path file = file("sound.wav");
+        DeviceImpl device = createDevice(
+                Map.of("audio_file", file, "sound_samples_directory", samples, "sound_enabled", false));
+        device.initialize();
+        ports.get(3).write(3, (byte) 0x02);
+        passCycles(1_996_800);
+        device.destroy();
+
+        try (AudioInputStream input = AudioSystem.getAudioInputStream(file.toFile())) {
+            assertEquals(0, level(input.readAllBytes(), 6_000));
+        }
+    }
+
     private static int level(byte[] data, int frame) {
         return data[frame * 4] & 0xFF | data[frame * 4 + 1] << 8;
     }
