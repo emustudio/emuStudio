@@ -15,6 +15,7 @@ import net.emustudio.emulib.ui.Style;
 import net.emustudio.emulib.ui.Table;
 import net.emustudio.emulib.ui.TableModel;
 import net.emustudio.emulib.ui.TextField;
+import net.emustudio.emulib.ui.Toolbar;
 import net.jcip.annotations.Immutable;
 import net.jcip.annotations.ThreadSafe;
 
@@ -79,7 +80,7 @@ public final class WatchesView {
         field.onEnter(this::add);
         table = container.table(new Model()).grow().tooltip("Edit an expression to change it; empty removes it")
                 .onSelect((selectedRow, column) -> updateControls());
-        Panel selected = container.row();
+        Toolbar selected = container.toolbar();
         format = selected.choice("Format", List.of(Format.values()))
                 .tooltip("Format of the selected watch")
                 .onChange(this::changeFormat);

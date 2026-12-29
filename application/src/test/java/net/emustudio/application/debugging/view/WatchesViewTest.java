@@ -5,13 +5,12 @@ package net.emustudio.application.debugging.view;
 import net.emustudio.application.annotations.AnnotationStore;
 import net.emustudio.application.debugging.DebuggingImpl;
 import net.emustudio.application.debugging.Format;
-import net.emustudio.application.ui.AbstractWidget;
 import net.emustudio.application.ui.ButtonWidget;
 import net.emustudio.application.ui.ChoiceWidget;
 import net.emustudio.application.ui.Display;
-import net.emustudio.application.ui.PanelWidget;
 import net.emustudio.application.ui.PluginWindows;
 import net.emustudio.application.ui.TableWidget;
+import net.emustudio.application.ui.ToolbarWidget;
 import net.emustudio.application.ui.WindowWidget;
 import org.junit.Before;
 import org.junit.Test;
@@ -111,7 +110,7 @@ public class WatchesViewTest {
                 .orElseThrow();
     }
 
-    private Stream<AbstractWidget<?>> controls() {
-        return ((PanelWidget) window.getChildren().get(2)).getChildren().stream();
+    private Stream<Object> controls() {
+        return ((ToolbarWidget) window.getChildren().get(2)).getItems().stream();
     }
 }
