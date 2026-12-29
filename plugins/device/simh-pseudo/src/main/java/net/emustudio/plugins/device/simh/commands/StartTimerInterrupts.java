@@ -8,11 +8,13 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.Objects;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Starts timer interrupts. Every {@link SetTimerDelta#timerDelta} milliseconds of emulated time, the CPU gets the
- * instruction CALL {@link SetTimerInterruptAdr#timerInterruptHandler}.
+ * Starts timer interrupts. Every {@link SetTimerDelta#timerDelta} milliseconds of emulated time (or of real time if the
+ * CPU frequency is unlimited), the CPU gets the instruction
+ * CALL {@link SetTimerInterruptAdr#timerInterruptHandler}.
  */
 public class StartTimerInterrupts implements Command {
     public final static StartTimerInterrupts INS = new StartTimerInterrupts();
@@ -51,8 +53,12 @@ public class StartTimerInterrupts implements Command {
 
     // Called on the emulation thread
     private static final class TimerInterrupts implements PassedCyclesListener {
+        // The time is read once per this number of cycles, because reading it after every instruction is slow
+        private static final int UNLIMITED_CHECK_CYCLES = 10_000;
+
         private final Context8080 cpu;
         private long cycles;
+        private long startNanos = System.nanoTime();
 
         private TimerInterrupts(Context8080 cpu) {
             this.cpu = Objects.requireNonNull(cpu);
@@ -61,16 +67,32 @@ public class StartTimerInterrupts implements Command {
         @Override
         public void passedCycles(long passed) {
             cycles += passed;
-            double frequency = cpu.getTargetFrequencyKHz();
-            if (Double.isInfinite(frequency)) {
-                frequency = cpu.getMeasuredFrequencyKHz(); // NaN if it is not known yet; no interrupt comes then
-            }
-            double period = SetTimerDelta.INS.timerDelta * frequency;
-            if (cycles >= period) {
-                cycles = 0;
+            if (isPeriodOver()) {
                 int address = SetTimerInterruptAdr.INS.timerInterruptHandler;
                 cpu.signalInterrupt(new byte[]{(byte) 0xCD, (byte) (address & 0xFF), (byte) (address >>> 8)});
             }
+        }
+
+        private boolean isPeriodOver() {
+            double frequency = cpu.getTargetFrequencyKHz();
+            if (!Double.isInfinite(frequency)) {
+                if (cycles < SetTimerDelta.INS.timerDelta * frequency) {
+                    return false;
+                }
+                cycles = 0;
+                startNanos = System.nanoTime();
+                return true;
+            }
+            if (cycles < UNLIMITED_CHECK_CYCLES) {
+                return false;
+            }
+            cycles = 0;
+            long now = System.nanoTime();
+            if (now - startNanos < TimeUnit.MILLISECONDS.toNanos(SetTimerDelta.INS.timerDelta)) {
+                return false;
+            }
+            startNanos = now;
+            return true;
         }
     }
 }

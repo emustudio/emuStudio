@@ -11,6 +11,7 @@ import org.junit.Test;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -23,6 +24,7 @@ public class KeyboardViewTest {
 
     private final List<Integer> down = new ArrayList<>();
     private final List<Integer> up = new ArrayList<>();
+    private Object pressedKeys;
     private XtKeyboardContext keyboard;
 
     @Before
@@ -36,8 +38,17 @@ public class KeyboardViewTest {
 
     @Test
     public void pictureHasEveryKeyOfTheXtOnce() {
-        new KeyboardPicture(clickingUser(Panel.class), keyboard);
+        new KeyboardPicture(clickingUser(Panel.class), keyboard, 888);
         assertAllKeysWereTyped();
+    }
+
+    @Test
+    public void pictureShowsKeysHeldOnTheHost() {
+        KeyboardView picture = new KeyboardPicture(clickingUser(Panel.class), keyboard, 888);
+        picture.showHostKeys(Set.of(30, 42, 54));
+        assertEquals(Set.of("A", "Left Shift", "Right Shift"), pressedKeys);
+        picture.showHostKeys(Set.of());
+        assertEquals(Set.of(), pressedKeys);
     }
 
     @Test
@@ -56,7 +67,7 @@ public class KeyboardViewTest {
      * @return widget which presses and releases every key as soon as it is added
      */
     @SuppressWarnings("unchecked")
-    private static <T> T clickingUser(Class<T> widget) {
+    private <T> T clickingUser(Class<T> widget) {
         return (T) Proxy.newProxyInstance(widget.getClassLoader(), new Class<?>[]{widget}, (proxy, method, arguments) -> {
             Object action = (arguments == null) ? null : arguments[arguments.length - 1];
             if (action instanceof Runnable) {
@@ -64,6 +75,9 @@ public class KeyboardViewTest {
             } else if (action instanceof Consumer) {
                 ((Consumer<Boolean>) action).accept(true);
                 ((Consumer<Boolean>) action).accept(false);
+            }
+            if (method.getName().equals("pressedKeys")) {
+                pressedKeys = arguments[0];
             }
             Class<?> result = method.getReturnType();
             // Widgets return themselves from methods of the generic Widget

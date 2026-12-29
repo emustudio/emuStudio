@@ -8,46 +8,58 @@ import net.emustudio.plugins.device.pcvideo.api.VideoContext;
 import java.io.IOException;
 import java.nio.charset.Charset;
 import java.util.Arrays;
+import java.util.concurrent.TimeUnit;
 
 /**
  * IBM CGA or MDA adapter with its character ROM and 6845 address, cursor and status registers.
  */
 final class PcVideo implements VideoContext {
-    private static final int[] RGBI = {
+    static final int[] RGBI = {
             0x000000, 0x0000aa, 0x00aa00, 0x00aaaa, 0xaa0000, 0xaa00aa, 0xaa5500, 0xaaaaaa,
             0x555555, 0x5555ff, 0x55ff55, 0x55ffff, 0xff5555, 0xff55ff, 0xffff55, 0xffffff
     };
     private static final int BLACK = 0, MDA_NORMAL = 0x39c969, MDA_BRIGHT = 0x8cffad;
+    static final int VIDEO_ENABLED = 8;
+    static final int CGA_ADDRESS = 0xb8000, CGA_SIZE = 16384;
+    private static final int CGA_DOT_CLOCK_KHZ = 14318;
+    private static final int HOLD_FRAMES = 4;
     private static final char[] CP437 = cp437();
 
     private final boolean monochrome;
     private final int basePort, address, memorySize, visibleLines, cellWidth, cellHeight, width, height;
     private final int[][] glyphs;
     private final int[] crtc = new int[18];
+    private final CgaBeam beam; // null if the picture is smooth
     private MemoryContext<Byte> memory;
     private int scanlineCycles, frameCycles;
     private int index, mode, color, cycle, frames;
+    // BIOS turns the video off for about a frame when it scrolls. The last picture stays, so it does not flicker.
+    private Frame held; // null if the video is on, or off for a longer time
+    private int holdFrames;
+    private boolean frameFinished; // by the beam, and not drawn yet
 
-    PcVideo(boolean monochrome) {
+    /**
+     * @param monochrome true for MDA and false for CGA
+     * @param flicker    true if CGA has the timing, flicker and snow of the original one
+     */
+    PcVideo(boolean monochrome, boolean flicker) {
         this.monochrome = monochrome;
         basePort = monochrome ? 0x3b0 : 0x3d0;
-        address = monochrome ? 0xb0000 : 0xb8000;
-        memorySize = monochrome ? 4096 : 16384;
+        address = monochrome ? 0xb0000 : CGA_ADDRESS;
+        memorySize = monochrome ? 4096 : CGA_SIZE;
         visibleLines = monochrome ? 350 : 200;
         cellWidth = monochrome ? 9 : 8;
         cellHeight = monochrome ? 14 : 8;
         width = monochrome ? 720 : 640;
         height = monochrome ? 350 : 400;
         glyphs = loadCharacterRom(monochrome ? "MDA9.F14" : "CGA.F08");
+        beam = flicker && !monochrome ? new CgaBeam(glyphs) : null;
         setClockKhz(4773);
     }
 
     private void drawGraphics(Frame frame, int[] pixels) {
         boolean highResolution = (frame.mode & 0x10) != 0;
-        int intensity = (frame.color & 0x10) == 0 ? 0 : 8;
-        int[] colors = (frame.mode & 4) != 0 ? new int[]{3, 4, 7} // Burst off: cyan, red, white.
-                : (frame.color & 0x20) != 0 ? new int[]{3, 5, 7} : new int[]{2, 4, 6};
-        int[] palette = {frame.color & 15, colors[0] + intensity, colors[1] + intensity, colors[2] + intensity};
+        int[] palette = palette(frame.mode, frame.color);
         for (int y = 0; y < 200; y++) {
             int row = (y & 1) * 8192 + (y >>> 1) * 80;
             int start = 2 * y * width;
@@ -63,6 +75,13 @@ final class PcVideo implements VideoContext {
             }
             System.arraycopy(pixels, start, pixels, start + width, width);
         }
+    }
+
+    static int[] palette(int mode, int color) {
+        int intensity = (color & 0x10) == 0 ? 0 : 8;
+        int[] colors = (mode & 4) != 0 ? new int[]{3, 4, 7} // Burst off: cyan, red, white.
+                : (color & 0x20) != 0 ? new int[]{3, 5, 7} : new int[]{2, 4, 6};
+        return new int[]{color & 15, colors[0] + intensity, colors[1] + intensity, colors[2] + intensity};
     }
 
     private static char[] cp437() {
@@ -91,26 +110,84 @@ final class PcVideo implements VideoContext {
 
     @Override
     public void setClockKhz(int frequencyKhz) {
+        if (beam != null) {
+            scanlineCycles = Math.max(1, Math.round((float) frequencyKhz * CgaBeam.LINE_DOTS / CGA_DOT_CLOCK_KHZ));
+            frameCycles = scanlineCycles * CgaBeam.LINES;
+            return;
+        }
         scanlineCycles = Math.max(1, (int) (frequencyKhz * (monochrome ? 54L : 64L) / 1000));
         frameCycles = scanlineCycles * (monochrome ? 370 : 262);
     }
 
     void attach(MemoryContext<Byte> memory) {
         this.memory = memory;
+        if (beam != null) beam.attach(memory);
     }
 
     synchronized void reset() {
         Arrays.fill(crtc, 0);
         index = mode = color = cycle = frames = 0;
+        held = null;
+        frameFinished = false;
+        if (beam != null) beam.reset();
         crtc[10] = 0x20;
     }
 
     @Override
     public synchronized void advance(int cycles) {
         cycle += cycles;
-        if (cycle >= frameCycles) {
-            cycle %= frameCycles;
+        while (cycle >= frameCycles) {
+            if (beam != null) finishFrame();
+            cycle -= frameCycles;
             frames++;
+            if (held != null && --holdFrames == 0) held = null;
+        }
+        if (beam != null) beam.moveTo(beamCell(), mode, color, crtc, frames);
+    }
+
+    private void finishFrame() {
+        beam.moveTo(CgaBeam.FRAME_CELLS, mode, color, crtc, frames);
+        beam.finishFrame(crtc);
+        frameFinished = true;
+        notifyAll();
+    }
+
+    private int beamCell() {
+        return cycle / scanlineCycles * CgaBeam.LINE_CELLS
+                + cycle % scanlineCycles * CgaBeam.LINE_CELLS / scanlineCycles;
+    }
+
+    @Override
+    public synchronized int memoryWaitStates() {
+        if (beam == null) return 0;
+        // The CGA lets the CPU use its memory only once per 16 dots
+        int dots = cycle % scanlineCycles * CgaBeam.LINE_DOTS / scanlineCycles;
+        int waitingDots = -dots & 15;
+        return 3 + (waitingDots * scanlineCycles + CgaBeam.LINE_DOTS - 1) / CgaBeam.LINE_DOTS;
+    }
+
+    @Override
+    public synchronized void memoryAccessed(int value) {
+        if (beam != null) beam.disturb(value);
+    }
+
+    /**
+     * @return true if the picture has the timing, flicker and snow of the original CGA. Then every frame should be drawn.
+     */
+    boolean isFlickering() {
+        return beam != null;
+    }
+
+    /**
+     * Waits until the beam finishes a frame which was not drawn yet.
+     *
+     * @param timeoutMillis how long to wait, because a paused computer does not draw frames
+     */
+    synchronized void awaitFrame(long timeoutMillis) throws InterruptedException {
+        long end = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMillis);
+        long rest;
+        while (!frameFinished && (rest = end - System.nanoTime()) > 0) {
+            TimeUnit.NANOSECONDS.timedWait(this, rest);
         }
     }
 
@@ -129,6 +206,7 @@ final class PcVideo implements VideoContext {
             case 7:
                 return index < crtc.length ? crtc[index] : 0xff;
             case 0xa:
+                if (beam != null) return CgaBeam.status(beamCell());
                 boolean verticalBlank = cycle >= visibleLines * scanlineCycles;
                 boolean horizontalBlank = cycle % scanlineCycles >= scanlineCycles * 4 / 5;
                 if (monochrome) return 0xf0 | (verticalBlank ? 8 : 0) | (horizontalBlank ? 1 : 0);
@@ -154,6 +232,12 @@ final class PcVideo implements VideoContext {
                 if (index < crtc.length) crtc[index] = value;
                 break;
             case 8:
+                if ((value & VIDEO_ENABLED) != 0) {
+                    held = null;
+                } else if ((mode & VIDEO_ENABLED) != 0) {
+                    held = snapshot();
+                    holdFrames = HOLD_FRAMES;
+                }
                 mode = value;
                 break;
             case 9:
@@ -165,6 +249,7 @@ final class PcVideo implements VideoContext {
     }
 
     private synchronized Frame snapshot() {
+        if (held != null) return held;
         boolean graphics = !monochrome && (mode & 2) != 0;
         int columns = monochrome || (mode & 1) != 0 ? 80 : 40;
         int start = ((crtc[12] << 8) | crtc[13]) * 2;
@@ -178,7 +263,7 @@ final class PcVideo implements VideoContext {
 
     String text() {
         Frame frame = snapshot();
-        if (frame.graphics || (frame.mode & 8) == 0) return "";
+        if (frame.graphics || (frame.mode & VIDEO_ENABLED) == 0) return "";
         StringBuilder text = new StringBuilder();
         for (int y = 0; y < 25; y++) {
             int row = text.length();
@@ -201,18 +286,29 @@ final class PcVideo implements VideoContext {
 
     /**
      * Renders the visible frame. All modes have the same size; the CGA draws each scanline twice.
+     * <p>
+     * If the picture flickers, it is the last frame finished by the beam. If there is no new one, the computer is paused
+     * and the picture shows the current content of the memory.
      *
      * @param pixels colors {@code 0xRRGGBB} of {@link #width()} x {@link #height()} pixels
      */
     void draw(int[] pixels) {
+        if (drawFinishedFrame(pixels)) return;
         Frame frame = snapshot();
-        if ((frame.mode & 8) == 0) {
+        if ((frame.mode & VIDEO_ENABLED) == 0) {
             Arrays.fill(pixels, BLACK);
         } else if (frame.graphics) {
             drawGraphics(frame, pixels);
         } else {
             drawText(frame, pixels);
         }
+    }
+
+    private synchronized boolean drawFinishedFrame(int[] pixels) {
+        if (!frameFinished) return false;
+        frameFinished = false;
+        beam.copyFinishedFrame(pixels);
+        return true;
     }
 
     private void drawText(Frame frame, int[] pixels) {

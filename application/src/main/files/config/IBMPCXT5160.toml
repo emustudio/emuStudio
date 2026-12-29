@@ -85,6 +85,7 @@ type = "DEVICE"
 [DEVICE.settings]
 display = "CGA"
 no_artwork = false
+cga_flicker = false
 
 [[DEVICE]]
 schemaPoint = "610,80"

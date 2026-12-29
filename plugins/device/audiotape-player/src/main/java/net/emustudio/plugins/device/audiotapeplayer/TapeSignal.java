@@ -29,10 +29,14 @@ final class TapeSignal {
     static final int TSTATES_PER_MS = 3500;
     static final int LEADING_PAUSE_MS = 2000;
     /**
-     * Pause between blocks of a TAP file, which does not store pauses. The ROM makes it too when it saves a program.
-     * Programs need it for their work between blocks, e.g. for clearing the screen.
+     * Pause before a header in a TAP file, which does not store pauses. A program can work before it loads the next
+     * file, e.g. some games draw an animated logo and need almost 4 seconds.
      */
-    static final int TAP_PAUSE_MS = 1000;
+    static final int TAP_HEADER_PAUSE_MS = 5000;
+    /**
+     * Pause before data in a TAP file. The ROM makes it when it saves a file.
+     */
+    static final int TAP_DATA_PAUSE_MS = 1000;
 
     private final long[] edges; // time * 2 + level
     private final long length;
@@ -55,7 +59,7 @@ final class TapeSignal {
         FileLoader.Format format = FileLoader.Format.fromPath(path)
                 .filter(FileLoader.Format::isTape)
                 .orElseThrow(() -> new IOException("It is not a TAP or TZX file"));
-        Builder builder = new Builder(format == FileLoader.Format.TAP ? TAP_PAUSE_MS : 0);
+        Builder builder = new Builder(format == FileLoader.Format.TAP);
         FileLoader.load(path, format, builder);
         return builder.build();
     }
@@ -109,7 +113,7 @@ final class TapeSignal {
         private static final int ZERO_PULSE = 855;
         private static final int ONE_PULSE = 1710;
 
-        private final int blockPauseMs;
+        private final boolean addPauses;
         private final List<TapeEvent> events = new ArrayList<>();
         private long[] edges = new long[4096];
         private int edgeCount;
@@ -119,10 +123,10 @@ final class TapeSignal {
         private boolean afterStandardData;
 
         /**
-         * @param blockPauseMs pause between standard blocks, in milliseconds; 0 if the tape image gives its own pauses
+         * @param addPauses whether to add pauses between standard blocks; false if the tape image gives its own ones
          */
-        Builder(int blockPauseMs) {
-            this.blockPauseMs = blockPauseMs;
+        Builder(boolean addPauses) {
+            this.addPauses = addPauses;
             onPause(LEADING_PAUSE_MS);
         }
 
@@ -137,12 +141,12 @@ final class TapeSignal {
 
         @Override
         public void onStandardData(byte[] packet) {
-            if (afterStandardData && blockPauseMs > 0) {
-                onPause(blockPauseMs);
-            }
-            afterStandardData = true;
             int flag = packet[0] & 0xFF;
             boolean header = flag < 0x80;
+            if (addPauses && afterStandardData) {
+                onPause(header ? TAP_HEADER_PAUSE_MS : TAP_DATA_PAUSE_MS);
+            }
+            afterStandardData = true;
             int pilotPulses = header ? PILOT_HEADER_PULSES : PILOT_DATA_PULSES;
             addEvent(PILOT_PULSE, "PILOT", (header ? "header, " : "data, ") + pilotPulses + " pulses");
             for (int i = 0; i < pilotPulses; i++) {

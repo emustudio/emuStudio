@@ -58,8 +58,8 @@ public class DiskControllerTest {
     @Test
     public void testStatusWithoutSelectedDrive() throws Exception {
         createController();
-        assertEquals(ControllerType.DCDD.noDriveStatus1, controller.readStatus());
-        assertEquals(Drive.SECTOR0, controller.readControl());
+        assertEquals((byte) 0xFF, controller.readStatus());
+        assertEquals((byte) 0xFF, controller.readControl());
         assertEquals(0, controller.readData());
         controller.writeControl(0x04);
         controller.writeData(1);
@@ -70,7 +70,7 @@ public class DiskControllerTest {
     public void testSelectingUnmountedDriveShowsDeadDrive() throws Exception {
         createController();
         controller.writeStatus(1);
-        assertEquals(ControllerType.DCDD.noDriveStatus1, controller.readStatus());
+        assertEquals((byte) 0xFF, controller.readStatus());
     }
 
     @Test

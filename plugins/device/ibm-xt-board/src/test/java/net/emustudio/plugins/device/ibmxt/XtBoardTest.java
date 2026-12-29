@@ -41,6 +41,17 @@ public class XtBoardTest {
     }
 
     @Test
+    public void onlyDisplayMemoryHasWaitStates() {
+        expect(video.memoryWaitStates()).andReturn(5).times(2);
+        XtBoard board = start(false, false);
+
+        assertEquals(0, board.memoryWaitStates(0xb7fff));
+        assertEquals(5, board.memoryWaitStates(0xb8000));
+        assertEquals(5, board.memoryWaitStates(0xbbfff));
+        assertEquals(0, board.memoryWaitStates(0xbc000));
+    }
+
+    @Test
     public void routesEveryDmaPicAndPitRegisterUsingControllerOffsets() {
         for (int i = 0; i < 16; i++) {
             expect(dma.read(i)).andReturn(0x10 + i);

@@ -2,7 +2,6 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.simh.commands;
 
-import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 
@@ -73,7 +72,7 @@ public class GetClockCPM3 implements Command {
     @Override
     public void start(Control control) {
         long delta = SetClockCPM3.INS.ClockCPM3Delta;
-        currentTime = LocalDateTime.ofInstant(Instant.ofEpochSecond(Instant.now().getEpochSecond() + delta), ZoneOffset.UTC);
+        currentTime = LocalDateTime.now().plusSeconds(delta);
         currentTimeValid = true;
         daysCPM3SinceOrg = (int) ((currentTime.toEpochSecond(ZoneOffset.UTC) - CPM3_ORIGIN) / SECONDS_PER_DAY);
         getClockCPM3Pos = 0;

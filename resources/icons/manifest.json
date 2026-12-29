@@ -104,6 +104,7 @@
     },
     "plugins/device/adm3A-terminal/src/main/resources/net/emustudio/plugins/device/adm3a/icons": {
         "clear-screen.svg": "plugins/terminal/clear-screen.svg",
+        "font.svg": "plugins/terminal/font.svg",
         "half-duplex.svg": "plugins/terminal/half-duplex.svg",
         "no-artwork.svg": "plugins/terminal/no-artwork.svg"
     },
@@ -131,7 +132,6 @@
     },
     "plugins/device/zxspectrum-ula/src/main/resources/net/emustudio/plugins/device/zxspectrum/ula/gui/icons": {
         "joystick.svg": "plugins/zxspectrum-ula/joystick.svg",
-        "click-keyboard.svg": "plugins/zxspectrum-ula/click-keyboard.svg",
         "keyboard.svg": "plugins/zxspectrum-ula/show-keyboard.svg",
         "record.svg": "emulation/record-instructions.svg",
         "stop.svg": "emulation/stop-emulation.svg",

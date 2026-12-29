@@ -130,4 +130,52 @@ public class InstrExprTest extends AbstractCompilerTest {
         assertThrows(RuntimeException.class, () -> compile("big equ 1000h\nnop\nld a, big"));
         assertEquals(3, firstError().getPosition().orElseThrow().getLine());
     }
+
+    @Test
+    public void testDisplacementNegatesOnlyFirstTerm() {
+        compile("ld a, (ix - 2 - 1)\nld a, (ix - 2*3 + 1)\nld a, (ix - (2 - 1))");
+        assertProgram(0xDD, 0x7E, 0xFD, 0xDD, 0x7E, 0xFB, 0xDD, 0x7E, 0xFF);
+    }
+
+    @Test
+    public void testDisplacementLimits() {
+        compile("ld a, (ix+127)\nset 0, (iy-128)");
+        assertProgram(0xDD, 0x7E, 0x7F, 0xFD, 0xCB, 0x80, 0xC6);
+
+        assertErrorOnSecondLine("ld a, (ix+128)", "out of bounds");
+        assertErrorOnSecondLine("ld (iy-129), 1", "out of bounds");
+        assertErrorOnSecondLine("rlc (ix+200), b", "out of bounds");
+    }
+
+    @Test
+    public void testNegativeBitNumberIsAnError() {
+        assertErrorOnSecondLine("bit -1, a", "out of bounds");
+    }
+
+    @Test
+    public void testCharactersAsWordOperand() {
+        compile("ld hl, 'A'\nld bc, 'AB'\nld ix, 'A'\nld de, ('A')\njp 'A'\nhalt");
+        assertProgram(
+                0x21, 0x41, 0x00, 0x01, 0x41, 0x42, 0xDD, 0x21, 0x41, 0x00, 0xED, 0x5B, 0x41, 0x00, 0xC3, 0x41, 0x00, 0x76
+        );
+        assertErrorOnSecondLine("ld hl, 'ABC'", "bigger than expected");
+    }
+
+    @Test
+    public void testInstructionsWhichDoNotExist() {
+        for (String instruction : new String[]{
+                "add ix, iy", "add iy, ix", "ld ixh, iyl", "ld iyl, ixh", "ld ixl, iyl"}) {
+            assertErrorOnSecondLine(instruction, "both IX and IY");
+        }
+        assertErrorOnSecondLine("out (c), 5", "only 0");
+
+        compile("add ix, ix\nadd iy, iy\nld ixh, ixl\nld iyl, iyh\nout (c), 0");
+        assertProgram(0xDD, 0x29, 0xFD, 0x29, 0xDD, 0x65, 0xFD, 0x6C, 0xED, 0x71);
+    }
+
+    private void assertErrorOnSecondLine(String statement, String text) {
+        assertThrows(RuntimeException.class, () -> compile("nop\n" + statement));
+        assertTrue(firstError().getText(), firstError().getText().contains(text));
+        assertEquals(2, firstError().getPosition().orElseThrow().getLine());
+    }
 }

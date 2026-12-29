@@ -13,6 +13,8 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeSet;
+import java.util.function.Consumer;
 
 /**
  * Keyboard matrix of the ZX Spectrum: 8 half-rows of 5 keys.
@@ -81,9 +83,13 @@ public class Keyboard implements KeyListener {
     private final Set<Key.Code> heldSymbols = EnumSet.noneOf(Key.Code.class); // guarded by this
     private long clickedShifts; // guarded by this
     private long clickedKeys; // guarded by this
+    private boolean clickHeld; // the mouse button is down; guarded by this
     private int clickFrames; // remaining ones; guarded by this
+    private long hostKeys; // guarded by this
     private volatile long matrix;
-    private volatile Runnable changeListener = () -> {
+    private volatile Runnable shiftsReleasedListener = () -> {
+    };
+    private volatile Consumer<Set<Integer>> hostKeysListener = keys -> {
     };
 
     /**
@@ -123,7 +129,7 @@ public class Keyboard implements KeyListener {
                 Long keys = held.remove(code);
                 boolean used = keys != null;
                 if (used && (keys & ~SHIFTS) != 0) {
-                    clickedShifts = 0;
+                    releaseClickedShifts();
                 }
                 update();
                 return used;
@@ -165,19 +171,29 @@ public class Keyboard implements KeyListener {
     }
 
     /**
-     * Presses a key by the mouse. The key is released after a few frames of the running computer. A shift stays pressed
-     * until the next key is released, or until it is clicked again. Both shifts together are a key which switches to the
-     * extended mode, so the second one is released like other keys.
+     * Presses or releases a key by the mouse. A key stays pressed at least for a few frames of the running computer, so
+     * that it notices also a short click. A pressed shift is released together with the next key, too. Both shifts
+     * together are a key which switches to the extended mode, so they are released after a few frames.
      *
-     * @param key number of the key, see {@link #key(char)}
+     * @param key     number of the key, see {@link #key(char)}
+     * @param pressed true if the key was pressed, false if released
      */
-    public synchronized void click(int key) {
+    public synchronized void click(int key, boolean pressed) {
         long keyMask = mask(key);
-        if ((keyMask & SHIFTS) != 0 && (clickedShifts & ~keyMask) == 0) {
-            clickedShifts ^= keyMask;
-        } else {
+        if ((keyMask & SHIFTS) != 0) {
+            clickedShifts = pressed ? clickedShifts | keyMask : clickedShifts & ~keyMask;
+            if (clickedShifts == SHIFTS) {
+                clickFrames = CLICK_FRAMES;
+            }
+        } else if (pressed) {
             clickedKeys |= keyMask;
+            clickHeld = true;
             clickFrames = CLICK_FRAMES;
+        } else {
+            clickHeld = false;
+            if (clickFrames == 0) {
+                releaseClicked();
+            }
         }
         update();
     }
@@ -186,29 +202,47 @@ public class Keyboard implements KeyListener {
      * Releases all keys pressed by the mouse.
      */
     public synchronized void releaseClicked() {
+        clickHeld = false;
         clickFrames = 0;
         clickedKeys = 0;
-        clickedShifts = 0;
+        releaseClickedShifts();
         update();
+    }
+
+    private void releaseClickedShifts() {
+        if (clickedShifts != 0) {
+            clickedShifts = 0;
+            shiftsReleasedListener.run();
+        }
     }
 
     /**
      * Tells that the computer finished a frame of the picture.
      */
     synchronized void nextFrame() {
-        if (clickFrames > 0 && --clickFrames == 0) {
+        if (clickFrames > 0 && --clickFrames == 0 && !clickHeld) {
             releaseClicked();
         }
     }
 
     /**
-     * Sets a listener of pressed and released keys of the Spectrum. It can be called by any thread, and it must not wait
-     * for another one.
+     * Sets a listener called when shifts pressed by the mouse were released by something else than their click. It can
+     * be called by any thread, and it must not wait for another one.
      *
      * @param listener listener
      */
-    public void setChangeListener(Runnable listener) {
-        changeListener = Objects.requireNonNull(listener);
+    public void setShiftsReleasedListener(Runnable listener) {
+        shiftsReleasedListener = Objects.requireNonNull(listener);
+    }
+
+    /**
+     * Sets a listener called when the user pressed or released keys of the Spectrum by the host keyboard. It gets numbers
+     * of all keys which are held this way. It must not wait for another thread.
+     *
+     * @param listener listener
+     */
+    public void setHostKeysListener(Consumer<Set<Integer>> listener) {
+        hostKeysListener = Objects.requireNonNull(listener);
     }
 
     /**
@@ -217,7 +251,7 @@ public class Keyboard implements KeyListener {
      * @param key number of the key, see {@link #key(char)}
      * @return true if it is pressed
      */
-    public boolean isPressed(int key) {
+    boolean isPressed(int key) {
         return (matrix & mask(key)) != 0;
     }
 
@@ -239,7 +273,7 @@ public class Keyboard implements KeyListener {
     }
 
     private void update() {
-        long keys = clickedShifts | clickedKeys;
+        long keys = 0;
         boolean symbolHeld = !heldSymbols.isEmpty();
         for (Map.Entry<Key.Code, Long> entry : held.entrySet()) {
             // The host Shift writes the symbol already; CAPS SHIFT with SYMBOL SHIFT would mean the extended mode
@@ -247,9 +281,20 @@ public class Keyboard implements KeyListener {
                 keys |= entry.getValue();
             }
         }
-        if (keys != matrix) {
-            matrix = keys;
-            changeListener.run();
+        matrix = keys | clickedShifts | clickedKeys;
+        if (keys != hostKeys) {
+            hostKeys = keys;
+            hostKeysListener.accept(numbers(keys));
         }
+    }
+
+    private static Set<Integer> numbers(long keys) {
+        Set<Integer> numbers = new TreeSet<>();
+        for (int key = 0; key < HALF_ROWS * KEYS_IN_HALF_ROW; key++) {
+            if ((keys & mask(key)) != 0) {
+                numbers.add(key);
+            }
+        }
+        return numbers;
     }
 }

@@ -50,7 +50,13 @@ public class SetClockZSDOS implements Command {
         int tm_min = bcd2bin(mem.read(setClockZSDOSAdr + 4));
         int tm_sec = bcd2bin(mem.read(setClockZSDOSAdr + 5));
 
-        LocalDateTime newTime = LocalDateTime.of(tm_year, tm_mon, tm_mday, tm_hour, tm_min, tm_sec);
+        // Values out of range move to the next or previous unit as in SIMH, e.g. month 0 is the last month of the previous year
+        LocalDateTime newTime = LocalDateTime.of(tm_year, 1, 1, 0, 0)
+                .plusMonths(tm_mon - 1L)
+                .plusDays(tm_mday - 1L)
+                .plusHours(tm_hour)
+                .plusMinutes(tm_min)
+                .plusSeconds(tm_sec);
         ClockZSDOSDelta = newTime.toEpochSecond(ZoneOffset.UTC) - LocalDateTime.now().toEpochSecond(ZoneOffset.UTC);
     }
 }

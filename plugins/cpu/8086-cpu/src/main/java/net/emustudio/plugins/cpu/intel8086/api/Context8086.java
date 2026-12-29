@@ -92,6 +92,17 @@ public interface Context8086 extends CPUContext {
         }
 
         /**
+         * Wait states inserted before sampling READY for a data transfer of one memory bus cycle, which starts now.
+         * Instruction fetches do not use it.
+         *
+         * @param address 20-bit physical address
+         * @return nonnegative number of CPU clocks
+         */
+        default int memoryWaitStates(int address) {
+            return 0;
+        }
+
+        /**
          * Run the interrupt acknowledge cycle for one pending maskable interrupt (INTR/INTA).
          * <p>
          * Called at an instruction boundary only when IF is set, the boundary is not in an interrupt

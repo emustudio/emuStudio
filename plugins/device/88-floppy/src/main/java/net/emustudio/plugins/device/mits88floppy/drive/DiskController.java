@@ -71,7 +71,7 @@ public class DiskController {
     }
 
     public byte readStatus() {
-        return getCurrentDrive().map(Drive::getPort1status).orElse(getType().noDriveStatus1);
+        return getCurrentDrive().map(Drive::getPort1status).orElse(ControllerType.NO_DRIVE_STATUS);
     }
 
     /**
@@ -96,7 +96,7 @@ public class DiskController {
     public byte readControl() {
         Optional<Drive> drive = getCurrentDrive();
         if (drive.isEmpty()) {
-            return getType().noDriveStatus2;
+            return ControllerType.NO_DRIVE_STATUS;
         }
         if (drive.get().nextSectorIfHeadIsLoaded() && settings.isInterruptsSupported()) {
             cpu.signalInterrupt(new byte[]{(byte) (0xC7 | (settings.getInterruptVector() << 3))});

@@ -37,6 +37,7 @@ abstract class SwingView<W extends AbstractWidget<?>> implements View {
     private Font baseFont;
     private Color baseColor;
     private Dimension addedSize = new Dimension(); // how much the window grew when this was shown
+    private double addedAtScale = 1; // see pictureScale()
 
     SwingView(W widget, FrameScheduler scheduler) {
         this.widget = widget;
@@ -234,14 +235,34 @@ abstract class SwingView<W extends AbstractWidget<?>> implements View {
             return;
         }
         int before = pane.getPreferredSize().height;
+        double scale = pictureScale();
         component().setVisible(visible);
         if (visible) {
             Dimension preferred = pane.getPreferredSize();
-            addedSize = window.addSize(Math.max(0, preferred.width - window.widthOf(pane)), preferred.height - before);
+            int scaledBy = (int) Math.round((scale - 1) * component().getPreferredSize().height);
+            addedSize = window.addSize(
+                    Math.max(0, preferred.width - window.widthOf(pane)), preferred.height - before + scaledBy
+            );
+            addedAtScale = pictureScale();
         } else {
-            window.addSize(-addedSize.width, -addedSize.height);
+            window.addSize(-addedSize.width, -(int) Math.round(addedSize.height * scale / addedAtScale));
             addedSize = new Dimension();
         }
+    }
+
+    /**
+     * @return scale of the picture which is scaled together with this one; 1 if there is none
+     */
+    private double pictureScale() {
+        if (widget.isGrow() && isScaledPicture() && parentView instanceof ContainerView) {
+            for (SwingView<?> view : ((ContainerView) parentView).getChildren()) {
+                JComponent other = view.component();
+                if (view != this && view.widget.isGrow() && view.isScaledPicture() && other.getHeight() > 0) {
+                    return (double) other.getHeight() / other.getPreferredSize().height;
+                }
+            }
+        }
+        return 1;
     }
 
     private boolean isNextToScreen() {
@@ -262,6 +283,15 @@ abstract class SwingView<W extends AbstractWidget<?>> implements View {
         if (label() != null && panelText != null) {
             label().setForeground(panelText);
         }
+    }
+
+    /**
+     * Tells whether the component shows a picture which is scaled with it and keeps its proportions.
+     *
+     * @return true for scaled pictures
+     */
+    boolean isScaledPicture() {
+        return false;
     }
 
     /**

@@ -55,12 +55,6 @@ public class SetClockCPM3 implements Command {
                 (long) bcd2bin(mem.read(setClockCPM3Adr + 3)) * SECONDS_PER_MINUTE +
                 bcd2bin(mem.read(setClockCPM3Adr + 4));
 
-        // compute target year, month and day and replace hour, minute and second fields
-        LocalDateTime targetDate = LocalDateTime
-                .ofEpochSecond(targetSeconds, 0, ZoneOffset.UTC)
-                .withHour(bcd2bin(mem.read(setClockCPM3Adr + 2)))
-                .withMinute(bcd2bin(mem.read(setClockCPM3Adr + 3)))
-                .withSecond(bcd2bin(mem.read(setClockCPM3Adr + 4)));
-        ClockCPM3Delta = targetDate.toEpochSecond(ZoneOffset.UTC) - LocalDateTime.now().toEpochSecond(ZoneOffset.UTC);
+        ClockCPM3Delta = targetSeconds - LocalDateTime.now().toEpochSecond(ZoneOffset.UTC);
     }
 }

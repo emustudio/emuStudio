@@ -289,9 +289,15 @@ final class XtKeyboard implements XtKeyboardContext {
         held.forEach(scan -> enqueue(scan | BREAK));
     }
 
-    private Set<Integer> clearHostKeys() {
+    @Override
+    public synchronized Set<Integer> getHostKeys() {
         Set<Integer> scans = new LinkedHashSet<>();
         hostKeys.forEach(hostKey -> scans.add(hostKey & ~SECOND_KEY));
+        return scans;
+    }
+
+    private Set<Integer> clearHostKeys() {
+        Set<Integer> scans = getHostKeys();
         hostKeys.clear();
         return scans;
     }

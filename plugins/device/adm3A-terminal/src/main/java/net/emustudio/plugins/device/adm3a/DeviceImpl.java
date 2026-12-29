@@ -188,6 +188,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
                         settings.set(NO_ARTWORK, on);
                     });
             toolbar.choice("Font", Arrays.asList(Font.values()))
+                    .icon(DeviceImpl.class.getResource("icons/font.svg"))
                     .format(Font::getName)
                     .select(font)
                     .onChange(chosen -> {

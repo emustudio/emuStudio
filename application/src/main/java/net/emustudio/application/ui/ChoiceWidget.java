@@ -6,6 +6,7 @@ import net.emustudio.emulib.ui.Choice;
 import net.jcip.annotations.GuardedBy;
 import net.jcip.annotations.ThreadSafe;
 
+import java.net.URL;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -30,6 +31,8 @@ public final class ChoiceWidget<T> extends AbstractWidget<Choice<T>> implements 
     private List<T> items;
     @GuardedBy("this")
     private int selected;
+    @GuardedBy("this")
+    private URL icon;
 
     ChoiceWidget(AbstractWidget<?> parent, String label, List<T> items) {
         super(Objects.requireNonNull(parent));
@@ -115,6 +118,15 @@ public final class ChoiceWidget<T> extends AbstractWidget<Choice<T>> implements 
     }
 
     @Override
+    public Choice<T> icon(URL image) {
+        synchronized (this) {
+            this.icon = image;
+        }
+        changed();
+        return this;
+    }
+
+    @Override
     public Choice<T> onChange(Consumer<? super T> action) {
         this.onChange = action;
         return this;
@@ -122,6 +134,13 @@ public final class ChoiceWidget<T> extends AbstractWidget<Choice<T>> implements 
 
     public String getLabel() {
         return label;
+    }
+
+    /**
+     * @return icon shown in a toolbar; null for none
+     */
+    public synchronized URL getIcon() {
+        return icon;
     }
 
     public synchronized List<T> getItems() {

@@ -308,6 +308,14 @@ public final class DeferredSource {
             return body;
         }
 
+        /**
+         * Returns true if the statement begins with the word, in any case. A label can precede it.
+         */
+        public boolean startsWith(String word) {
+            Matcher words = WORDS.matcher(removeLabel(source));
+            return words.find() && words.group(1).equalsIgnoreCase(word);
+        }
+
         private void allowRegisterNamesOutsideInstructions(CommonTokenStream tokens) {
             tokens.fill();
             int first = tokens.LT(1).getType() == AsmParser.ID_LABEL ? 2 : 1;

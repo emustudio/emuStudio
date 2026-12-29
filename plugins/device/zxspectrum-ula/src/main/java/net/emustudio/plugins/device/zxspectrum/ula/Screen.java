@@ -51,10 +51,6 @@ public class Screen {
     private final int pictureStart; // position in the frame, where the first line of the picture starts
     @GuardedBy("this")
     private final int[] pixels;
-    @GuardedBy("this")
-    private KeyboardOverlay overlay; // null if it is hidden
-    @GuardedBy("this")
-    private int[] overlaidPixels; // enlarged picture with the overlay
     private final AtomicInteger frames = new AtomicInteger();
     private volatile int border = RESET_BORDER;
     private volatile int timexControl;
@@ -150,42 +146,16 @@ public class Screen {
     }
 
     /**
-     * Sets the widget which shows the picture. The widget gets the size of the picture, which is larger with a keyboard.
+     * Sets the widget which shows the picture.
      *
-     * @param target widget, or null if there is none
+     * @param target widget as large as the picture, or null if there is none
      */
     public synchronized void attach(PixelScreen target) {
-        if (target != null && target != this.target) {
-            resize(target);
-        }
         this.target = target;
     }
 
     public boolean isAttached() {
         return target != null;
-    }
-
-    /**
-     * Shows or hides a keyboard over the picture. The widget gets an enlarged picture then, so the keyboard is readable.
-     * Recorded frames do not have the keyboard.
-     *
-     * @param overlay keyboard, or null to hide it
-     */
-    public synchronized void setOverlay(KeyboardOverlay overlay) {
-        int zoom = overlay == null ? 1 : overlay.getZoom(width);
-        this.overlay = overlay;
-        this.overlaidPixels = overlay == null ? null : new int[width * zoom * height * zoom];
-        PixelScreen current = target;
-        if (current != null) {
-            resize(current);
-        }
-        show();
-    }
-
-    @GuardedBy("this")
-    private void resize(PixelScreen target) {
-        int zoom = overlay == null ? 1 : overlay.getZoom(width);
-        target.resize(width * zoom, height * zoom);
     }
 
     /**
@@ -266,25 +236,8 @@ public class Screen {
     public synchronized void show() {
         PixelScreen current = target;
         if (current != null) {
-            current.draw(overlay == null ? pixels : drawOverlay());
+            current.draw(pixels);
         }
-    }
-
-    @GuardedBy("this")
-    private int[] drawOverlay() {
-        int zoom = overlay.getZoom(width);
-        int zoomedWidth = width * zoom;
-        for (int y = 0; y < height; y++) {
-            int start = y * zoom * zoomedWidth;
-            for (int x = 0; x < zoomedWidth; x++) {
-                overlaidPixels[start + x] = pixels[y * width + x / zoom];
-            }
-            for (int row = 1; row < zoom; row++) {
-                System.arraycopy(overlaidPixels, start, overlaidPixels, start + row * zoomedWidth, zoomedWidth);
-            }
-        }
-        overlay.draw(overlaidPixels, zoomedWidth, height * zoom);
-        return overlaidPixels;
     }
 
     /**

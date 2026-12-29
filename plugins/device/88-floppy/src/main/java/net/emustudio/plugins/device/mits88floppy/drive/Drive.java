@@ -37,7 +37,7 @@ import static java.nio.file.StandardOpenOption.WRITE;
  * W - When 0, write circuit ready to write another byte.
  * M - When 0, head movement is allowed
  * H - When 0, indicates head is loaded for read/write
- * X - not used (will be 0)
+ * X - not used (0 if the drive is selected)
  * I - When 0, indicates interrupts enabled
  * Z - When 0, indicates head is on track 0
  * R - When 0, indicates that read circuit has new byte to read
@@ -258,7 +258,7 @@ public class Drive {
     public synchronized void deselect() {
         selected = false;
         writeBytesRemaining = 0;
-        port1status = type.noDriveStatus1;
+        port1status = ControllerType.NO_DRIVE_STATUS;
     }
 
     public synchronized byte getPort1status() {
@@ -450,7 +450,7 @@ public class Drive {
         writeBytesRemaining = 0;
         sectorOffset = sectorSize;
         sectorTrue = true;
-        port1status = type.noDriveStatus1;
+        port1status = ControllerType.NO_DRIVE_STATUS;
         port2status = SECTOR0;
         interruptsEnabled = false;
     }

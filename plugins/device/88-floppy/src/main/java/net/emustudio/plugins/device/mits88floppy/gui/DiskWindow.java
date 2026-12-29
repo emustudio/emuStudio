@@ -21,6 +21,7 @@ import net.emustudio.emulib.ui.Tabs;
 import net.emustudio.emulib.ui.Toggle;
 import net.emustudio.emulib.ui.Toolbar;
 import net.emustudio.emulib.ui.Window;
+import net.emustudio.plugins.device.mits88floppy.ControllerType;
 import net.emustudio.plugins.device.mits88floppy.CpmFormatCatalog;
 import net.emustudio.plugins.device.mits88floppy.FloppySettings;
 import net.emustudio.plugins.device.mits88floppy.drive.DiskController;
@@ -177,8 +178,8 @@ public class DiskWindow {
 
         Optional<Drive> drive = controller.getCurrentDrive();
         int driveIndex = drive.map(Drive::getIndex).orElse(-1);
-        int port1 = drive.map(d -> d.getPort1status() & 0xFF).orElse(controller.getType().noDriveStatus1 & 0xFF);
-        int port2 = drive.map(d -> d.getPort2status() & 0xFF).orElse(controller.getType().noDriveStatus2 & 0xFF);
+        int port1 = drive.map(d -> d.getPort1status() & 0xFF).orElse(ControllerType.NO_DRIVE_STATUS & 0xFF);
+        int port2 = drive.map(d -> d.getPort2status() & 0xFF).orElse(ControllerType.NO_DRIVE_STATUS & 0xFF);
         int newTrack = drive.map(Drive::getTrack).orElse(-1);
         int newSector = drive.map(Drive::getSector).orElse(-1);
         int newOffset = drive.map(Drive::getOffset).orElse(-1);

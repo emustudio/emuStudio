@@ -58,6 +58,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 /**
@@ -651,6 +652,39 @@ public class SwingViewsTest {
         keyboard.releaseKeys();
         OnSwing.await("released key", () -> painted(component).getRGB(75, 25) == Color.GREEN.getRGB());
         assertEquals("the program is not told about its own change", 3, events.size());
+
+        keyboard.pressedKeys(Set.of("Shift"));
+        OnSwing.await("key pressed by the program", () -> painted(component).getRGB(75, 25) == Color.RED.getRGB());
+        OnSwing.run(() -> {
+            assertEquals("other key", Color.GREEN.getRGB(), painted(component).getRGB(25, 25));
+            AbstractButton shift = (AbstractButton) component.getComponent(1);
+            shift.doClick(0);
+            assertEquals("a click locks also a key pressed by the program", "Shift true", events.get(3));
+            shift.doClick(0);
+            assertEquals("Shift false", events.get(4));
+            assertEquals("still pressed by the program", Color.RED.getRGB(), painted(component).getRGB(75, 25));
+        });
+        keyboard.pressedKeys(Set.of());
+        OnSwing.await("key released by the program", () -> painted(component).getRGB(75, 25) == Color.GREEN.getRGB());
+        assertEquals(5, events.size());
+        assertThrows(IllegalArgumentException.class, () -> keyboard.pressedKeys(Set.of("B")));
+    }
+
+    @Test
+    public void testGrowingPicturesBelowEachOtherAreScaledEqually() throws Exception {
+        WindowWidget pictures = (WindowWidget) new PluginWindows(new SwingDisplay()).window("Pictures");
+        pictures.pixelScreen(400, 200).background(picture("monitor.png", 400, 200, Color.GREEN), 0, 0, 400, 200).grow();
+        pictures.image(picture("keys.png", 800, 200, Color.BLUE)).size(400, 100).grow();
+        JPanel panel = draw(pictures);
+
+        OnSwing.run(() -> {
+            for (double scale : new double[]{0.5, 1, 2}) {
+                panel.setSize(1000, (int) (300 * scale) + ContainerView.GAP);
+                panel.doLayout();
+                assertEquals("monitor", 200 * scale, keyTarget(panel).getHeight(), 1);
+                assertEquals("keyboard", 100 * scale, OnSwing.findOne(panel, JLabel.class).getHeight(), 1);
+            }
+        });
     }
 
     @Test
@@ -832,6 +866,34 @@ public class SwingViewsTest {
             assertEquals(Palette.current().errorBackground, cell.getBackground());
             assertEquals(values.getForeground(), cell.getForeground());
         });
+    }
+
+    @Test
+    public void testIconOfChoiceInToolbarReplacesItsLabel() throws Exception {
+        URL icon = picture("font.png", Color.RED);
+        Choice<String> choice = window.toolbar().choice("Font", List.of("small", "large"));
+        JPanel panel = draw();
+        JComboBox<?> combo = OnSwing.call(() -> OnSwing.findOne(panel, JComboBox.class));
+        int width = OnSwing.call(() -> combo.getPreferredSize().width);
+        assertNull(OnSwing.call(combo::getToolTipText));
+
+        choice.icon(icon);
+
+        OnSwing.await("icon", () -> "Font".equals(combo.getToolTipText()));
+        OnSwing.run(() -> {
+            assertNull(label(panel, "Font"));
+            assertEquals("Font", combo.getAccessibleContext().getAccessibleName());
+            assertTrue(combo.getPreferredSize().width > width);
+            assertEquals(combo.getPreferredSize().width, combo.getMaximumSize().width);
+            assertEquals(Color.RED.getRGB(), color(itemIcon(combo, -1)));
+            assertNull(itemIcon(combo, 0));
+        });
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Icon itemIcon(JComboBox<?> combo, int index) {
+        ListCellRenderer<Object> renderer = (ListCellRenderer<Object>) combo.getRenderer();
+        return ((JLabel) renderer.getListCellRendererComponent(new JList<>(), "small", index, false, false)).getIcon();
     }
 
     @Test

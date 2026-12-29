@@ -89,11 +89,7 @@ public final class StatusPanel extends JPanel implements Scrollable {
     }
 
     private void addGroups(Map<String, List<StatusEntry>> groups) {
-        int labelWidth = groups.entrySet().stream()
-                .filter(group -> !group.getKey().equals(FLAGS) && isNarrow(group.getValue()))
-                .flatMap(group -> group.getValue().stream())
-                .mapToInt(entry -> createLabel(entry.getLabel()).getPreferredSize().width)
-                .max().orElse(0);
+        List<AlignedLabel> aligned = new ArrayList<>();
         Map<String, String> alternates = new LinkedHashMap<>();
         for (String name : groups.keySet()) {
             groups.keySet().stream()
@@ -111,15 +107,15 @@ public final class StatusPanel extends JPanel implements Scrollable {
             if (alternate != null) {
                 JTabbedPane tabs = new JTabbedPane();
                 tabs.putClientProperty(FlatClientProperties.TABBED_PANE_TAB_HEIGHT, 26);
-                tabs.addTab(name, padded(createGrid(group.getValue(), labelWidth)));
-                tabs.addTab(alternate, padded(createGrid(groups.get(alternate), labelWidth)));
+                tabs.addTab(name, padded(createGrid(group.getValue(), aligned)));
+                tabs.addTab(alternate, padded(createGrid(groups.get(alternate), aligned)));
                 addRow(tabs, first ? 0 : 8);
             } else {
                 if (!first) {
                     addRow(new JLabel(name + ":"), 8);
                 }
                 addRow(name.equals(FLAGS)
-                        ? createFlags(group.getValue()) : createGrid(group.getValue(), labelWidth), first ? 0 : 4);
+                        ? createFlags(group.getValue()) : createGrid(group.getValue(), aligned), first ? 0 : 4);
             }
             first = false;
         }
@@ -143,7 +139,7 @@ public final class StatusPanel extends JPanel implements Scrollable {
         return entries.stream().allMatch(entry -> entry.getLabel().length() <= LONGEST_NARROW_LABEL);
     }
 
-    private JComponent createGrid(List<StatusEntry> entries, int labelWidth) {
+    private JComponent createGrid(List<StatusEntry> entries, List<AlignedLabel> aligned) {
         boolean narrow = isNarrow(entries);
         int columns = (narrow && entries.size() != 2) ? COLUMNS : 2;
         JPanel grid = new JPanel(new GridBagLayout());
@@ -151,12 +147,9 @@ public final class StatusPanel extends JPanel implements Scrollable {
         for (int i = 0; i < Math.max(entries.size(), columns); i++) {
             boolean empty = i >= entries.size();
             int column = i % columns;
-            JLabel label = createLabel(empty ? "" : entries.get(i).getLabel());
+            String text = empty ? "" : entries.get(i).getLabel();
+            JLabel label = narrow ? new AlignedLabel(text, aligned) : createLabel(text);
             JTextField field = createField();
-            if (narrow) {
-                label.setPreferredSize(new Dimension(labelWidth, label.getPreferredSize().height));
-                label.setMinimumSize(label.getPreferredSize());
-            }
             if (empty) {
                 field.setBorder(null);
                 field.setFocusable(false);
@@ -368,6 +361,39 @@ public final class StatusPanel extends JPanel implements Scrollable {
         @Override
         public Dimension getMinimumSize() {
             return new Dimension(0, getPreferredSize().height);
+        }
+    }
+
+    /**
+     * Label as wide as the widest one of its group. The width is not constant, because fonts have different metrics after
+     * the panel appears on a HiDPI screen.
+     */
+    private static final class AlignedLabel extends JLabel {
+        private final List<AlignedLabel> group;
+
+        private AlignedLabel(String text, List<AlignedLabel> group) {
+            super(text);
+            this.group = group;
+            setFont(getFont().deriveFont(Font.BOLD));
+            group.add(this);
+        }
+
+        @Override
+        public Dimension getPreferredSize() {
+            Dimension size = super.getPreferredSize();
+            if (group != null) {
+                group.forEach(label -> size.width = Math.max(size.width, label.getOwnWidth()));
+            }
+            return size;
+        }
+
+        @Override
+        public Dimension getMinimumSize() {
+            return getPreferredSize();
+        }
+
+        private int getOwnWidth() {
+            return super.getPreferredSize().width;
         }
     }
 

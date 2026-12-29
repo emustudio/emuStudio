@@ -19,6 +19,7 @@ import org.junit.Test;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Optional;
+import java.util.TimeZone;
 
 import static org.easymock.EasyMock.*;
 import static org.junit.Assert.*;
@@ -167,21 +168,21 @@ public class DeviceImplTest {
     }
 
     @Test
-    public void testTimerOfUnlimitedCpuUsesMeasuredFrequency() throws Exception {
+    public void testTimerOfUnlimitedCpuUsesRealTime() throws Exception {
         Capture<PassedCyclesListener> listener = newCapture();
         expect(cpu.getTargetFrequencyKHz()).andReturn(Double.POSITIVE_INFINITY).anyTimes();
-        expect(cpu.getMeasuredFrequencyKHz()).andReturn(Double.NaN).once();
-        expect(cpu.getMeasuredFrequencyKHz()).andReturn(5000.0).once();
         expect(cpu.isPassedCyclesSupported()).andReturn(true).anyTimes();
         cpu.addPassedCyclesListener(capture(listener));
         cpu.signalInterrupt(anyObject());
         expectLastCall().once();
         initialize();
 
-        command(23, 1, 0);
+        command(23, 0xFF, 0xFF); // over a minute
         command(21);
-        listener.getValue().passedCycles(4999);
-        listener.getValue().passedCycles(1);
+        listener.getValue().passedCycles(1_000_000_000L);
+        command(23, 1, 0);
+        Thread.sleep(2);
+        listener.getValue().passedCycles(1_000_000);
         verify(cpu);
     }
 
@@ -232,6 +233,48 @@ public class DeviceImplTest {
     }
 
     @Test
+    public void testClocksKeepSetTimeInAnyTimeZone() throws Exception {
+        TimeZone timeZone = TimeZone.getDefault();
+        TimeZone.setDefault(TimeZone.getTimeZone("GMT+5"));
+        try {
+            expectMemory(0x100, 0x30, 0x12, 0x25, 0x10, 0x20, 0x00);
+            expectMemory(0x200, 0x01, 0x00, 0x10, 0x20, 0x00);
+            initialize();
+            command(8, 0x00, 0x01, 7);
+            assertReads(0x30, 0x12, 0x25, 0x10, 0x20);
+            command(6); // forget the seconds
+            command(10, 0x00, 0x02, 9);
+            assertReads(0x01, 0x00, 0x10, 0x20);
+        } finally {
+            TimeZone.setDefault(timeZone);
+        }
+    }
+
+    @Test
+    public void testInvalidTimeMovesToNextUnit() throws Exception {
+        expectMemory(0x100, 0x30, 0x00, 0x32, 0x24, 0x60, 0x00); // December 2029 has 31 days
+        expectMemory(0x200, 0x01, 0x00, 0x24, 0x60, 0x00);
+        initialize();
+        command(8, 0x00, 0x01, 7);
+        assertReads(0x30, 0x01, 0x02, 0x01, 0x00);
+        command(6);
+        command(10, 0x00, 0x02, 9);
+        assertReads(0x02, 0x00, 0x01, 0x00);
+    }
+
+    @Test
+    public void testSelectBank() throws Exception {
+        expect(memory.getBanksCount()).andReturn(200).anyTimes();
+        memory.selectBank(199);
+        expectLastCall().once();
+        memory.selectBank(not(eq(199)));
+        expectLastCall().andThrow(new IndexOutOfBoundsException()).anyTimes();
+        initialize();
+        command(12, 199, 12, 200);
+        verify(memory);
+    }
+
+    @Test
     public void testUnfinishedInterruptCommandIsForgottenOnReset() throws Exception {
         cpu.signalInterrupt(aryEq(new byte[]{(byte) 0xCF}));
         expectLastCall().once();
@@ -270,6 +313,12 @@ public class DeviceImplTest {
         command(ATTACH_PTR);
         assertEquals(1, read());
         command(DETACH_PTR);
+    }
+
+    private void assertReads(int... bytes) {
+        for (int expected : bytes) {
+            assertEquals(expected, read());
+        }
     }
 
     private void expectMemory(int address, int... data) {

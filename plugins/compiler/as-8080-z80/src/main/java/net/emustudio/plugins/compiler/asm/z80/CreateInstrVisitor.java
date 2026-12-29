@@ -2,15 +2,18 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.asm.z80;
 
+import net.emustudio.emulib.plugin.compiler.CompileException;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.plugins.compiler.asm.AsmParserBaseVisitor;
 import net.emustudio.plugins.compiler.asm.ast.Node;
 import net.emustudio.plugins.compiler.asm.ast.expr.ExprUnary;
 import net.emustudio.plugins.compiler.asm.ast.expr.UnaryOperator;
 import net.emustudio.plugins.compiler.asm.visitors.CreateExprVisitor;
+import org.antlr.v4.runtime.Token;
 
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
@@ -44,20 +47,40 @@ public class CreateInstrVisitor extends AsmParserBaseVisitor<Node> {
         this.expressions = new CreateExprVisitor(sourceFileName);
     }
 
-    /**
-     * Wraps the displacement expression in a unary minus if the displacement operator is OP_SUBTRACT.
-     */
     private Node visitDisplacementExpr(RDisplacementContext d) {
-        Node expr = expressions.visit(d.n);
-        if (d.op.getType() == OP_SUBTRACT) {
-            ExprUnary unary = new ExprUnary(
-                    new SourceCodePosition(sourceFileName, d.op.getLine(), d.op.getCharPositionInLine()),
-                    UnaryOperator.SUBTRACT
-            );
-            unary.addChild(expr);
-            return unary.setSizeBytes(1);
+        Node expr = d.op.getType() == OP_SUBTRACT ? negateFirstTerm(d.n, d.op) : expressions.visit(d.n);
+        return expr.setRange(Byte.MIN_VALUE, Byte.MAX_VALUE);
+    }
+
+    /**
+     * Negates only the first term, because (IX - 2 - 1) is IX - 3.
+     */
+    private Node negateFirstTerm(RExpressionContext expr, Token minus) {
+        if (expr instanceof ExprInfixContext) {
+            ExprInfixContext infix = (ExprInfixContext) expr;
+            int operator = infix.op.getType();
+            if (operator != OP_MULTIPLY && operator != OP_DIVIDE && operator != OP_MOD && operator != OP_MOD_2) {
+                Node node = expressions.visit(infix);
+                node.replaceChild(node.getChild(0), List.of(negateFirstTerm(infix.expr1, minus)));
+                return node;
+            }
         }
-        return expr.setSizeBytes(1);
+        ExprUnary unary = new ExprUnary(position(minus), UnaryOperator.SUBTRACT);
+        unary.addChild(expressions.visit(expr));
+        return unary;
+    }
+
+    private SourceCodePosition position(Token token) {
+        return new SourceCodePosition(sourceFileName, token.getLine(), token.getCharPositionInLine());
+    }
+
+    /**
+     * One prefix selects either IX or IY for the whole instruction, so operands cannot mix them.
+     */
+    private void checkSamePrefix(int prefix, Token operand) {
+        if (prefix != CompilerTables.prefix.getOrDefault(operand.getType(), prefix)) {
+            throw new CompileException("An instruction cannot use both IX and IY", position(operand));
+        }
     }
 
     @Override
@@ -83,7 +106,7 @@ public class CreateInstrVisitor extends AsmParserBaseVisitor<Node> {
     public Node visitInstrXDCB_N(InstrXDCB_NContext ctx) {
         int prefix = CompilerTables.prefix.get(ctx.d.ii.start.getType());
         Node instr = new InstrXDCB(sourceFileName, ctx.opcode, prefix, 0, 6).setSizeBytes(4);
-        instr.addChild(expressions.visit(ctx.n).setMaxValue(7));
+        instr.addChild(expressions.visit(ctx.n).setRange(0, 7));
         instr.addChild(visitDisplacementExpr(ctx.d));
         return instr;
     }
@@ -93,7 +116,7 @@ public class CreateInstrVisitor extends AsmParserBaseVisitor<Node> {
         int prefix = CompilerTables.prefix.get(ctx.d.ii.start.getType());
         int z = CompilerTables.registers.get(ctx.r.start.getType());
         Node instr = new InstrXDCB(sourceFileName, ctx.opcode, prefix, 0, z).setSizeBytes(4);
-        instr.addChild(expressions.visit(ctx.n).setMaxValue(7));
+        instr.addChild(expressions.visit(ctx.n).setRange(0, 7));
         instr.addChild(visitDisplacementExpr(ctx.d));
         return instr;
     }
@@ -108,6 +131,9 @@ public class CreateInstrVisitor extends AsmParserBaseVisitor<Node> {
     @Override
     public Node visitInstrED_C(InstrED_CContext ctx) {
         int z = (ctx.opcode.getType() == OPCODE_Z80_IN) ? 0 : 1;
+        if (ctx.n != null && !ctx.n.getText().matches("(?i)0+d?")) {
+            throw new CompileException("OUT (C), n can output only 0", position(ctx.n));
+        }
         return new InstrED(sourceFileName, ctx.opcode, 6, z).setSizeBytes(2);
     }
 
@@ -182,7 +208,7 @@ public class CreateInstrVisitor extends AsmParserBaseVisitor<Node> {
     public Node visitInstrCB_N_R(InstrCB_N_RContext ctx) {
         int z = CompilerTables.registers.get(ctx.r.r.getType());
         Node instr = new InstrCB(sourceFileName, ctx.opcode, 0, z).setSizeBytes(2);
-        instr.addChild(expressions.visit(ctx.n).setMaxValue(7));
+        instr.addChild(expressions.visit(ctx.n).setRange(0, 7));
         return instr;
     }
 
@@ -197,6 +223,7 @@ public class CreateInstrVisitor extends AsmParserBaseVisitor<Node> {
     @Override
     public Node visitInstrXD_II_RP(InstrXD_II_RPContext ctx) {
         int prefix = CompilerTables.prefix.get(ctx.ii.start.getType());
+        checkSamePrefix(prefix, ctx.rp);
         int p = CompilerTables.regPairsII.get(ctx.rp.getType());
         return new InstrXD(sourceFileName, ctx.opcode, prefix, 0, 1, p, 1).setSizeBytes(2);
     }
@@ -238,6 +265,7 @@ public class CreateInstrVisitor extends AsmParserBaseVisitor<Node> {
     @Override
     public Node visitInstrXD_IIHL_R(InstrXD_IIHL_RContext ctx) {
         int prefix = CompilerTables.prefix.get(ctx.ii.start.getType());
+        checkSamePrefix(prefix, ctx.r.start);
         int y = CompilerTables.registers.get(ctx.ii.start.getType());
         int z = CompilerTables.registers.get(ctx.r.start.getType());
         return new InstrXD(sourceFileName, ctx.opcode, prefix, 1, y, z).setSizeBytes(2);

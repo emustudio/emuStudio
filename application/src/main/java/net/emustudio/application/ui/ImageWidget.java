@@ -34,6 +34,8 @@ public final class ImageWidget extends AbstractWidget<Image> implements Image {
     private final List<Key> keys = new ArrayList<>();
     @GuardedBy("this")
     private final Set<Key> locked = new HashSet<>();
+    @GuardedBy("this")
+    private Set<String> pressed = Set.of(); // names of keys pressed by the program
 
     ImageWidget(AbstractWidget<?> parent, URL image) {
         super(Objects.requireNonNull(parent));
@@ -92,6 +94,24 @@ public final class ImageWidget extends AbstractWidget<Image> implements Image {
         return this;
     }
 
+    @Override
+    public Image pressedKeys(Set<String> names) {
+        Set<String> newPressed = Set.copyOf(names);
+        synchronized (this) {
+            for (String name : newPressed) {
+                if (keys.stream().noneMatch(key -> key.name.equals(name))) {
+                    throw new IllegalArgumentException("The picture does not have key " + name);
+                }
+            }
+            if (newPressed.equals(pressed)) {
+                return this; // the host repeats held keys
+            }
+            pressed = newPressed;
+        }
+        changed();
+        return this;
+    }
+
     public synchronized URL getImage() {
         return image;
     }
@@ -139,6 +159,16 @@ public final class ImageWidget extends AbstractWidget<Image> implements Image {
      */
     public synchronized boolean isLocked(Key key) {
         return locked.contains(key);
+    }
+
+    /**
+     * Tells whether the program shows a key as pressed.
+     *
+     * @param key key
+     * @return true if it is pressed
+     */
+    public synchronized boolean isPressed(Key key) {
+        return pressed.contains(key.name);
     }
 
     /**

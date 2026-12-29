@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
 public class StatusPanelTest {
     private final DebuggingImpl debugging = new DebuggingImpl(new AnnotationStore());
@@ -44,6 +45,28 @@ public class StatusPanelTest {
 
             panel.setRunning(true);
             assertEquals(List.of("", "", ""), fields(panel));
+        });
+    }
+
+    @Test
+    public void testLabelsFitInAfterFontChanges() throws Exception {
+        debugging.register(Symbol.value("a", "Register", ValueType.number(8), () -> value));
+        debugging.addStatusEntry("Registers", "A", "a");
+        debugging.addStatusEntry("Registers", "(HL)", "a");
+        debugging.finishInitialization();
+
+        SwingUtilities.invokeAndWait(() -> {
+            StatusPanel panel = new StatusPanel(true, debugging.getStatusEntries(), null);
+            List<JLabel> labels = find(panel, JLabel.class).stream()
+                    .filter(label -> List.of("A", "(HL)").contains(label.getText()))
+                    .collect(Collectors.toList());
+            int width = labels.get(1).getPreferredSize().width;
+
+            // Text can become wider also when the panel appears on a HiDPI screen
+            labels.get(1).setFont(labels.get(1).getFont().deriveFont(40f));
+
+            assertTrue(labels.get(1).getMinimumSize().width > width);
+            assertEquals(labels.get(1).getPreferredSize().width, labels.get(0).getPreferredSize().width);
         });
     }
 

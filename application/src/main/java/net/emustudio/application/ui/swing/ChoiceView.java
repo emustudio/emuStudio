@@ -7,9 +7,13 @@ import net.emustudio.application.ui.ChoiceWidget;
 import javax.swing.*;
 import java.awt.Component;
 import java.awt.event.MouseEvent;
+import java.net.URL;
 import java.util.List;
+import java.util.Objects;
 
 final class ChoiceView extends SwingView<ChoiceWidget<?>> {
+    private static final int ICON_SIZE = 16; // does not make the combo box higher
+
     private final JLabel label;
     private final JComboBox<Object> combo = new JComboBox<>() {
         @Override
@@ -19,6 +23,8 @@ final class ChoiceView extends SwingView<ChoiceWidget<?>> {
         }
     };
     private List<?> items = List.of();
+    private URL iconUrl;
+    private Icon icon;
 
     @SuppressWarnings("unchecked")
     ChoiceView(ChoiceWidget<?> widget, FrameScheduler scheduler) {
@@ -38,7 +44,9 @@ final class ChoiceView extends SwingView<ChoiceWidget<?>> {
                 super.getListCellRendererComponent(
                         list, (value == null) ? "" : choice.format(value), index, selected, focused
                 );
-                if (index >= 0 && value != null) {
+                if (index < 0) {
+                    setIcon(icon);
+                } else if (value != null) {
                     Parts.setTooltip(this, choice.getItemTooltip(value));
                     setEnabled(choice.isEnabled(value));
                 }
@@ -72,7 +80,17 @@ final class ChoiceView extends SwingView<ChoiceWidget<?>> {
     @Override
     void update() {
         List<?> newItems = widget.getItems();
-        if (!newItems.equals(items)) {
+        URL newIcon = widget.isInToolbar() ? widget.getIcon() : null;
+        boolean iconChanged = !Objects.equals(newIcon, iconUrl);
+        if (iconChanged) {
+            iconUrl = newIcon;
+            icon = (newIcon == null) ? null : SwingIcons.load(newIcon, ICON_SIZE);
+            if (label != null) {
+                label.setText((newIcon == null) ? Parts.text(widget.getLabel()) : "");
+                combo.getAccessibleContext().setAccessibleName(widget.getLabel());
+            }
+        }
+        if (iconChanged || !newItems.equals(items)) {
             items = newItems;
             combo.setModel(new DefaultComboBoxModel<>(newItems.toArray()));
             if (combo.getParent() instanceof JToolBar) {
@@ -84,5 +102,14 @@ final class ChoiceView extends SwingView<ChoiceWidget<?>> {
             combo.setSelectedIndex(selected);
         }
         combo.repaint();
+    }
+
+    @Override
+    String tooltip(String tooltip) {
+        String text = widget.getLabel();
+        if (iconUrl == null || text.isEmpty()) {
+            return tooltip;
+        }
+        return tooltip.isEmpty() ? text : text + "\n" + tooltip;
     }
 }

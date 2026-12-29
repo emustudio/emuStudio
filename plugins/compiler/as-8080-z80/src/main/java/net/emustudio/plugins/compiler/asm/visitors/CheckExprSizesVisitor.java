@@ -100,6 +100,12 @@ public class CheckExprSizesVisitor extends NodeVisitor {
             checkJumpDistance(node);
             return;
         }
+        if (node.getMinValue() != null) {
+            if (node.value < node.getMinValue() || node.value > node.getMaxValue()) {
+                error(valueOutOfBounds(node, node.getMinValue(), node.getMaxValue()));
+            }
+            return;
+        }
         int value = node.value < 0 ? ((~node.value) * 2) : node.value;
         if (expectedBytes > 0) {
             int wasBits = (int) Math.floor(Math.log10(Math.abs(value)) / Math.log10(2)) + 1;
