@@ -2,93 +2,164 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.zxspectrum.bus;
 
-import net.emustudio.emulib.plugin.Context;
+import net.emustudio.emulib.emulation.PassedCyclesListener;
+import net.emustudio.emulib.number.Numbers;
+import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.cpu.CPU;
-import net.emustudio.emulib.plugin.cpu.CPUContext;
+import net.emustudio.emulib.plugin.cpu.CPUListener;
+import net.emustudio.emulib.plugin.cpu.Decoder;
 import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.plugin.memory.AbstractMemoryContext;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
+import net.emustudio.emulib.plugin.memory.MemoryListener;
 import net.emustudio.plugins.cpu.zilogZ80.api.ContextZ80;
+import net.emustudio.plugins.device.zxspectrum.bus.api.JoystickKeys;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ModelProfile;
-import net.emustudio.plugins.device.zxspectrum.bus.api.SpectrumRomOverlay;
+import net.emustudio.plugins.device.zxspectrum.bus.api.PortDevice;
+import net.emustudio.plugins.device.zxspectrum.bus.api.RomOverlay;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ZxSpectrumBus;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import net.jcip.annotations.ThreadSafe;
 
-import javax.annotation.concurrent.NotThreadSafe;
-import java.util.*;
-import java.util.function.IntConsumer;
-import java.util.stream.Collectors;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
- * Connects the ZX Spectrum CPU, memory, and devices.
- *
- * <p>The active {@link ModelProfile} supplies memory and I/O contention, floating-bus
- * sampling, and interrupt timing. This memory context proxies CPU accesses to the backing
- * byte memory while keeping cycle counters and device attachments local to the virtual computer.
+ * Bus of the ZX Spectrum.
+ * <p>
+ * The CPU reports cycles after each instruction, but the ULA has to know when exactly the memory and ports are accessed.
+ * Therefore the bus counts the cycles of each access itself, and after the instruction it adds the rest of its cycles.
+ * Fields with cycles are used only by the emulation thread.
  */
-@NotThreadSafe
-public class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements ZxSpectrumBus {
-    private static final Logger LOGGER = LoggerFactory.getLogger(ZxSpectrumBusImpl.class);
-    private static final int IO_PORTS = 0x100;
+@ThreadSafe
+final class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements ZxSpectrumBus {
+    private static final int PORTS = 256;
+    private static final int SCREEN_COLUMNS = ModelProfile.SCREEN_WIDTH / 8;
+    private static final int OPCODE_FETCH_CYCLES = 4;
+    private static final int MEMORY_CYCLES = 3;
+    private static final int PORT_CYCLES = 4;
+    private static final int PORT_SAMPLE_CYCLES = 3;
+    private static final int IDLE_BUS = 0xFF;
+    private static final int NO_CELL = -1;
 
     private final ModelProfile profile;
-    private final IntConsumer m1FetchListener = this::onM1Fetch;
-    private final Map<Integer, List<DeviceContext<Integer, Integer>>> attachedDevices = new HashMap<>();
-    private final Set<CPUContext.PassedCyclesListener> deferredListeners = new HashSet<>();
-    private final Set<CPUContext.CPUListener> deferredCPUListeners = new HashSet<>();
-    private ContextZ80 cpu;
-    private MemoryContext<Byte> memory;
-    private SpectrumMemory mappedMemory;
-    private volatile SpectrumRomOverlay romOverlay;
-    private volatile int kempstonState;
-    // Null means the cassette player has released EAR and the line reads idle low.
-    private volatile Byte tapeEarData;
-    private long frameCycles;
-    private boolean startupPortsLogged;
+    private final int screenDelay;
+    private final List<List<DeviceContext<Byte>>> devices = new ArrayList<>(PORTS);
+    private final List<PassedCyclesListener> cyclesListeners = new CopyOnWriteArrayList<>();
+    private final List<CPUListener> cpuListeners = new CopyOnWriteArrayList<>();
+    private final DeviceContext<Byte> tapeEar = new TapeEar();
+    private final DeviceContext<Byte> cpuPorts = new CpuPorts();
+    private final PassedCyclesListener cyclesListener = this::cpuCyclesPassed;
+    private final MemoryListener memoryListener = this::memoryChanged;
+    private final InternalCyclesListener cpuInternalCyclesListener = new InternalCyclesListener() {
+        @Override
+        public void internalCycles(int address, int cycles) {
+            cpuInternalCycles(address, cycles);
+        }
 
-    public ZxSpectrumBusImpl() {
-        this(ModelProfile.DEFAULT);
-    }
+        @Override
+        public void refreshed(int address) {
+            cpuRefreshed(address);
+        }
+    };
+    private final CPUListener cpuListener = new CPUListener() {
+        @Override
+        public void runStateChanged(CPU.RunState state) {
+            cpuListeners.forEach(listener -> listener.runStateChanged(state));
+        }
 
-    public ZxSpectrumBusImpl(ModelProfile profile) {
+        @Override
+        public void internalStateChanged() {
+            cpuListeners.forEach(CPUListener::internalStateChanged);
+        }
+    };
+
+    private volatile ContextZ80 cpu;
+    private volatile MemoryContext<Byte> backingMemory;
+    private volatile SpectrumMemory memory;
+    private volatile int attachedPorts;
+    private volatile int kempston;
+    private volatile InternalCyclesListener internalCyclesListener; // can be null
+    private volatile RomOverlay romOverlay; // can be null
+    private volatile JoystickKeys joystickKeys; // can be null
+    private volatile Boolean tapeLevel; // null if no tape player drives the input
+
+    private int frameCycle;
+    private int countedCycles; // cycles of the current instruction which were counted already
+    private boolean opcodeFetch = true;
+    private boolean indexPrefix; // the previous opcode was DD or FD
+    private boolean addingWaitStates;
+    // Cells disturbed by the last refreshes, one for even and one for odd pairs of columns. The beam comes to a cell up to
+    // 9 cycles after the refresh, and the next pair can be disturbed before that.
+    private final int[] snowCells = {NO_CELL, NO_CELL};
+    private final int[] snowRefreshes = new int[2];
+
+    ZxSpectrumBusImpl(ModelProfile profile, boolean lateTiming) {
         this.profile = Objects.requireNonNull(profile);
-    }
-
-    private static String describePorts(List<Integer> addresses) {
-        int first = addresses.get(0);
-        int last = addresses.get(addresses.size() - 1);
-        if (first != last && addresses.size() == last - first + 1) {
-            return String.format("0x%02X–0x%02X", first, last);
+        this.screenDelay = lateTiming ? 1 : 0;
+        for (int port = 0; port < PORTS; port++) {
+            devices.add(new CopyOnWriteArrayList<>());
         }
-        int variableBits = addresses.stream().reduce(0, (bits, address) -> bits | (first ^ address));
-        if (addresses.size() > 1 && addresses.size() == 1 << Integer.bitCount(variableBits)) {
-            int mask = 0xFF ^ variableBits;
-            return String.format("(port & 0x%02X) == 0x%02X", mask, first & mask);
+    }
+
+    void initialize(ContextZ80 cpu, MemoryContext<Byte> memory, List<byte[]> roms)
+            throws PluginInitializationException {
+        if (!cpu.isPassedCyclesSupported()) {
+            throw new PluginInitializationException("The CPU must count cycles");
         }
-        return addresses.stream().map(port -> String.format("0x%02X", port)).collect(Collectors.joining("/"));
+        this.memory = new SpectrumMemory(profile, memory, roms);
+        this.cpu = cpu;
+        while (attachedPorts < PORTS) {
+            if (!cpu.attachDevice(attachedPorts, cpuPorts)) {
+                throw new PluginInitializationException("Port " + Numbers.formatHex(attachedPorts, 8)
+                        + " of the CPU is used by another device; connect it to the bus");
+            }
+            attachedPorts++;
+        }
+        backingMemory = memory;
+        memory.addMemoryListener(memoryListener);
+        cpu.addCPUListener(cpuListener);
+        cpu.addPassedCyclesListener(cyclesListener);
+        cpu.setInternalCyclesListener(cpuInternalCyclesListener);
     }
 
-    public void initialize(ContextZ80 cpu, MemoryContext<Byte> memory) {
-        initialize(cpu, memory, null);
+    void reset() {
+        frameCycle = 0;
+        countedCycles = 0;
+        opcodeFetch = true;
+        indexPrefix = false;
+        Arrays.fill(snowCells, NO_CELL);
+        RomOverlay overlay = romOverlay;
+        if (overlay != null) {
+            overlay.reset();
+        }
+        SpectrumMemory current = memory;
+        if (current != null) {
+            current.reset();
+            notifyMemoryChanged(0, SpectrumMemory.SIZE - 1);
+        }
     }
 
-    void initialize(ContextZ80 cpu, MemoryContext<Byte> memory, byte[][] rom) {
-        this.cpu = Objects.requireNonNull(cpu);
-        this.memory = Objects.requireNonNull(memory);
-        this.mappedMemory = rom == null ? null : new SpectrumMemory(profile, memory, rom);
-        tapeEarData = null;
+    void destroy() {
+        ContextZ80 currentCpu = cpu;
+        if (currentCpu != null) {
+            while (attachedPorts > 0) {
+                currentCpu.detachDevice(--attachedPorts);
+            }
+            currentCpu.removeCPUListener(cpuListener);
+            currentCpu.removePassedCyclesListener(cyclesListener);
+            currentCpu.setInternalCyclesListener(null);
+        }
+        MemoryContext<Byte> currentMemory = backingMemory;
+        if (currentMemory != null) {
+            currentMemory.removeMemoryListener(memoryListener);
+        }
+    }
 
-        cpu.setInterruptDuration(profile.interruptTstates);
-        attachPortDispatchers();
-
-        deferredListeners.forEach(cpu::addPassedCyclesListener);
-        cpu.addPassedCyclesListener(this);
-        deferredCPUListeners.forEach(cpu::addCPUListener);
-        cpu.addM1FetchListener(m1FetchListener);
-
-        deferredListeners.clear();
-        deferredCPUListeners.clear();
+    DeviceContext<Byte> getTapeEar() {
+        return tapeEar;
     }
 
     @Override
@@ -97,8 +168,390 @@ public class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements Zx
     }
 
     @Override
+    public int getFrameCycle() {
+        return frameCycle;
+    }
+
+    @Override
+    public int getScreenCycle() {
+        return frameCycle - screenDelay;
+    }
+
+    // Memory
+
+    @Override
+    public Class<Byte> getCellType() {
+        return Byte.class;
+    }
+
+    @Override
+    public Byte peek(int address) {
+        Objects.checkIndex(address, SpectrumMemory.SIZE);
+        RomOverlay overlay = romOverlay;
+        return isOverlaid(overlay, address) ? overlay.read(address) : memory.read(address);
+    }
+
+    private static boolean isOverlaid(RomOverlay overlay, int address) {
+        return overlay != null && address < RomOverlay.SIZE && overlay.isActive();
+    }
+
+    @Override
+    public void setRomOverlay(RomOverlay overlay) {
+        romOverlay = overlay;
+        notifyMemoryChanged(0, RomOverlay.SIZE - 1);
+    }
+
+    @Override
+    public boolean isRomOverlaid() {
+        return isOverlaid(romOverlay, 0);
+    }
+
+    @Override
     public boolean isPagingLocked() {
-        return mappedMemory != null && mappedMemory.isPagingLocked();
+        return memory.isPagingLocked();
+    }
+
+    @Override
+    public byte readScreenMemory(int address) {
+        return memory.readScreen(address);
+    }
+
+    @Override
+    public int fetchScreen(int y, int column) {
+        int pair = (column >>> 1) & 1;
+        int source = column;
+        if (snowCells[pair] == y * SCREEN_COLUMNS + column) {
+            snowCells[pair] = NO_CELL;
+            if ((column & 1) == 0) {
+                int refresh = snowRefreshes[pair];
+                return (memory.readSnow(ModelProfile.bitmapAddress(y, column), refresh) & 0xFF) << 8
+                        | memory.readSnow(ModelProfile.attributeAddress(y, column), refresh) & 0xFF;
+            }
+            source = column - 1;
+        }
+        return (readScreenMemory(ModelProfile.bitmapAddress(y, source)) & 0xFF) << 8
+                | readScreenMemory(ModelProfile.attributeAddress(y, source)) & 0xFF;
+    }
+
+    /**
+     * Reads a cell for the CPU.
+     */
+    @Override
+    public Byte read(int address) {
+        waitForMemory(address);
+        if (opcodeFetch) {
+            switchRomOverlay(address);
+        }
+        byte value = peek(address);
+        if (opcodeFetch) {
+            opcodeFetched(value & 0xFF);
+            count(OPCODE_FETCH_CYCLES);
+        } else {
+            count(MEMORY_CYCLES);
+        }
+        return value;
+    }
+
+    private void switchRomOverlay(int address) {
+        RomOverlay overlay = romOverlay;
+        if (overlay != null) {
+            boolean active = overlay.isActive();
+            overlay.opcodeFetch(address, memory.isBasicRomSelected());
+            if (active != overlay.isActive()) {
+                notifyMemoryChanged(0, RomOverlay.SIZE - 1);
+            }
+        }
+    }
+
+    /**
+     * Writes a cell for the CPU.
+     */
+    @Override
+    public void write(int address, Byte value) {
+        waitForMemory(address);
+        writeCell(address, value);
+        opcodeFetch = false;
+        count(MEMORY_CYCLES);
+    }
+
+    /**
+     * Reads cells. The CPU does not use it, so it takes no time.
+     */
+    @Override
+    public Byte[] read(int address, int count) {
+        Objects.checkFromIndexSize(address, count, SpectrumMemory.SIZE);
+        Byte[] values = new Byte[count];
+        for (int i = 0; i < count; i++) {
+            values[i] = peek(address + i);
+        }
+        return values;
+    }
+
+    /**
+     * Writes cells. The CPU does not use it, so it takes no time.
+     */
+    @Override
+    public void write(int address, Byte[] values) {
+        Objects.checkFromIndexSize(address, values.length, SpectrumMemory.SIZE);
+        for (int i = 0; i < values.length; i++) {
+            writeCell(address + i, values[i]);
+        }
+    }
+
+    private void writeCell(int address, byte value) {
+        Objects.checkIndex(address, SpectrumMemory.SIZE);
+        if (!isOverlaid(romOverlay, address) && memory.write(address, value)) {
+            notifyMemoryChanged(address, address);
+        }
+    }
+
+    private void memoryChanged(int from, int to) {
+        if (memory.isLarge()) { // the changed cells can be anywhere, or nowhere
+            notifyMemoryChanged(0, SpectrumMemory.SIZE - 1);
+        } else {
+            notifyMemoryChanged(from, to);
+        }
+    }
+
+    // Time
+
+    /**
+     * Finds out if another opcode fetch follows. After DD CB and FD CB, the CPU reads the rest as data.
+     */
+    private void opcodeFetched(int opcode) {
+        boolean afterIndexPrefix = indexPrefix;
+        indexPrefix = opcode == 0xDD || opcode == 0xFD;
+        opcodeFetch = indexPrefix || opcode == 0xED || opcode == 0xCB && !afterIndexPrefix;
+    }
+
+    private void waitForMemory(int address) {
+        if (memory.isContended(address)) {
+            addWaitStates(profile.getContention(getScreenCycle()));
+        }
+    }
+
+    /**
+     * Counts cycles of the current instruction before the CPU reports them.
+     */
+    private void count(int cycles) {
+        countedCycles += cycles;
+        advance(cycles);
+    }
+
+    /**
+     * Counts cycles without a read or write. The ULA sees only the address, so it can stop the CPU in each of them.
+     */
+    private void cpuInternalCycles(int address, int cycles) {
+        if (memory.isContended(address)) {
+            for (int i = 0; i < cycles; i++) {
+                addWaitStates(profile.getInternalContention(getScreenCycle()));
+                count(1);
+            }
+        } else {
+            count(cycles);
+        }
+        InternalCyclesListener listener = internalCyclesListener;
+        if (listener != null) {
+            listener.internalCycles(address, cycles);
+        }
+    }
+
+    private void cpuRefreshed(int address) {
+        if (profile.hasSnow() && memory.isContended(address)) {
+            int cell = profile.getSnowCell(getScreenCycle());
+            if (cell != NO_CELL) {
+                int pair = (cell >>> 1) & 1;
+                snowCells[pair] = cell;
+                snowRefreshes[pair] = address;
+            }
+        }
+        InternalCyclesListener listener = internalCyclesListener;
+        if (listener != null) {
+            listener.refreshed(address);
+        }
+    }
+
+    private void cpuCyclesPassed(long cycles) {
+        if (addingWaitStates) {
+            advance(cycles);
+            return;
+        }
+        long rest = cycles - countedCycles;
+        opcodeFetch = true;
+        indexPrefix = false;
+        countedCycles = (int) Math.max(0, -rest);
+        if (rest > 0) {
+            advance(rest);
+        }
+    }
+
+    private void advance(long cycles) {
+        frameCycle = (int) ((frameCycle + cycles) % profile.frameTstates);
+        for (PassedCyclesListener listener : cyclesListeners) {
+            listener.passedCycles(cycles);
+        }
+    }
+
+    @Override
+    public void addWaitStates(int cycles) {
+        if (cycles > 0) {
+            addingWaitStates = true;
+            try {
+                cpu.addWaitStates(cycles);
+            } finally {
+                addingWaitStates = false;
+            }
+        }
+    }
+
+    @Override
+    public void setInternalCyclesListener(InternalCyclesListener listener) {
+        internalCyclesListener = listener;
+    }
+
+    @Override
+    public void addPassedCyclesListener(PassedCyclesListener listener) {
+        cyclesListeners.add(Objects.requireNonNull(listener));
+    }
+
+    @Override
+    public void removePassedCyclesListener(PassedCyclesListener listener) {
+        cyclesListeners.remove(listener);
+    }
+
+    // Ports
+
+    @Override
+    public boolean attachDevice(int port, DeviceContext<Byte> device) {
+        Objects.requireNonNull(device);
+        List<DeviceContext<Byte>> attached = devices.get(port);
+        if (!attached.contains(device)) {
+            attached.add(device);
+        }
+        return true;
+    }
+
+    @Override
+    public void detachDevice(int port) {
+        devices.get(port).clear();
+    }
+
+    @Override
+    public void detachDevice(int port, DeviceContext<Byte> device) {
+        devices.get(port).remove(device);
+    }
+
+    @Override
+    public void setJoystickInput(int joystick, int directions) {
+        if (profile.joystick == ModelProfile.Joystick.GAMA) {
+            SpectrumMemory current = memory;
+            if (current != null) {
+                current.setGamaJoystick(joystick, directions);
+            }
+        } else {
+            kempston = Math.max(0, directions);
+        }
+    }
+
+    @Override
+    public void setJoystickKeys(JoystickKeys keys) {
+        joystickKeys = keys;
+    }
+
+    @Override
+    public JoystickKeys getJoystickKeys() {
+        return joystickKeys;
+    }
+
+    private boolean isKempstonPort(int port) {
+        switch (profile.paging) {
+            case TIMEX:
+                return (port & 0x20) == 0;
+            case PENTAGON:
+                return (port & 0xFF) == 0x1F && !isRomOverlaid();
+            default:
+                return false;
+        }
+    }
+
+    private int readPort(int port) {
+        int value = memory.readPort(port);
+        if (value >= 0) {
+            return value;
+        }
+        value = IDLE_BUS;
+        boolean driven = false;
+        for (DeviceContext<Byte> device : devices.get(port & 0xFF)) {
+            if (canRead(device, port)) {
+                value &= device.read(port);
+                driven = true;
+            }
+        }
+        if (isKempstonPort(port)) {
+            return driven ? value | kempston : kempston; // another joystick can be connected, too
+        }
+        if (driven) {
+            return value;
+        }
+        int address = profile.getFloatingBusAddress(getScreenCycle());
+        return address < 0 ? IDLE_BUS : readScreenMemory(address);
+    }
+
+    private static boolean canRead(DeviceContext<Byte> device, int port) {
+        return device.canRead() && (!(device instanceof PortDevice) || ((PortDevice) device).canRead(port));
+    }
+
+    private static boolean canWrite(DeviceContext<Byte> device, int port) {
+        return device.canWrite() && (!(device instanceof PortDevice) || ((PortDevice) device).canWrite(port));
+    }
+
+    private void writePort(int port, byte value) {
+        writePaging(port, value);
+        for (DeviceContext<Byte> device : devices.get(port & 0xFF)) {
+            if (canWrite(device, port)) {
+                device.write(port, value);
+            }
+        }
+    }
+
+    private void writePaging(int port, byte value) {
+        if (memory.writePort(port, value & 0xFF)) {
+            notifyMemoryChanged(0, SpectrumMemory.SIZE - 1);
+        }
+    }
+
+    // Tape
+
+    @Override
+    public boolean isTapeEarHigh() {
+        return Boolean.TRUE.equals(tapeLevel);
+    }
+
+    @Override
+    public boolean isTapeEarDriven() {
+        return tapeLevel != null;
+    }
+
+    @Override
+    public void releaseTapeEarLine() {
+        tapeLevel = null;
+    }
+
+    // CPU
+
+    @Override
+    public void signalInterrupt(byte[] data) {
+        cpu.signalInterrupt(data);
+    }
+
+    @Override
+    public void cancelInterrupt() {
+        cpu.cancelInterrupt();
+    }
+
+    @Override
+    public void signalNonMaskableInterrupt() {
+        cpu.signalNonMaskableInterrupt();
     }
 
     @Override
@@ -112,467 +565,110 @@ public class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements Zx
     }
 
     @Override
-    public float getCpuFrequencyKhz() {
-        return cpu.getCpuFrequencyKhz();
+    public Decoder getDecoder() {
+        return cpu.getDecoder();
     }
 
     @Override
-    public void addM1FetchListener(IntConsumer listener) {
-        cpu.addM1FetchListener(listener);
+    public double getTargetFrequencyKHz() {
+        return cpu.getTargetFrequencyKHz();
     }
 
     @Override
-    public void removeM1FetchListener(IntConsumer listener) {
-        cpu.removeM1FetchListener(listener);
+    public void setTargetFrequencyKHz(double kHz) {
+        cpu.setTargetFrequencyKHz(kHz);
     }
 
     @Override
-    public void addCPUListener(CPUContext.CPUListener listener) {
-        if (cpu == null) deferredCPUListeners.add(Objects.requireNonNull(listener));
-        else cpu.addCPUListener(listener);
+    public double getMeasuredFrequencyKHz() {
+        return cpu.getMeasuredFrequencyKHz();
     }
 
     @Override
-    public void removeCPUListener(CPUContext.CPUListener listener) {
-        if (cpu == null) deferredCPUListeners.remove(listener);
-        else cpu.removeCPUListener(listener);
-    }
-
-    public void reset() {
-        // The ULA frame/interrupt clock also restarts at zero when the virtual computer is reset.
-        frameCycles = 0;
-        kempstonState = 0;
-        if (mappedMemory != null) {
-            mappedMemory.reset();
-            notifyMemoryContentChanged(-1);
-        }
-        SpectrumRomOverlay overlay = romOverlay;
-        if (overlay != null) {
-            overlay.reset();
-        }
-        if (cpu != null && !startupPortsLogged) {
-            startupPortsLogged = true;
-            logStartupPorts();
-        }
-    }
-
-    private void logStartupPorts() {
-        if (!LOGGER.isInfoEnabled()) return;
-        Map<String, List<Integer>> byDevice = new LinkedHashMap<>();
-        new TreeMap<>(attachedDevices).forEach((port, attachments) -> {
-            String names = attachments.stream().map(Context::getName).collect(Collectors.joining(" + "));
-            byDevice.computeIfAbsent(names, name -> new ArrayList<>()).add(port);
-        });
-        StringJoiner assignments = new StringJoiner(System.lineSeparator() + "  ").setEmptyValue("none");
-        byDevice.forEach((name, addresses) -> assignments.add(describePorts(addresses) + " -> " + name));
-        LOGGER.info("ZX Spectrum bus I/O port slots{}  {}", System.lineSeparator(), assignments);
-    }
-
-    @Override
-    public boolean attachDevice(int port, DeviceContext<Integer, Integer> device) {
-        Objects.requireNonNull(device);
-        List<DeviceContext<Integer, Integer>> attachments = attachedDevices.computeIfAbsent(port & 0xFF, key -> new ArrayList<>());
-        if (attachments.stream().noneMatch(attachment -> attachment == device)) {
-            attachments.add(device);
-        }
+    public boolean isPassedCyclesSupported() {
         return true;
     }
 
     @Override
-    public <T extends Context> Optional<T> findAttachedDevice(Class<T> deviceType) {
-        return attachedDevices.values().stream().flatMap(List::stream)
-                .filter(deviceType::isInstance)
-                .map(deviceType::cast)
-                .findFirst();
+    public void addCPUListener(CPUListener listener) {
+        cpuListeners.add(Objects.requireNonNull(listener));
     }
 
     @Override
-    public void detachDevice(int port) {
-        attachedDevices.remove(port & 0xFF);
-    }
-
-    @Override
-    public void detachDevice(int port, DeviceContext<Integer, Integer> device) {
-        int lowPort = port & 0xFF;
-        List<DeviceContext<Integer, Integer>> attachments = attachedDevices.get(lowPort);
-        if (attachments != null) {
-            attachments.removeIf(attachment -> attachment == device);
-            if (attachments.isEmpty()) {
-                attachedDevices.remove(lowPort);
-            }
-        }
-    }
-
-    @Override
-    public void signalNonMaskableInterrupt() {
-        cpu.signalNonMaskableInterrupt();
-    }
-
-    @Override
-    public void addCycles(long tStates) {
-        cpu.addCycles(tStates);
-    }
-
-    @Override
-    public void signalInterrupt(byte[] data) {
-        cpu.signalInterrupt(data);
-    }
-
-    @Override
-    public void clearInterrupt() {
-        cpu.clearInterrupt();
-    }
-
-    @Override
-    public byte readMemoryNotContended(int location) {
-        return peek(location);
-    }
-
-    @Override
-    public byte readScreenMemory(int location) {
-        return mappedMemory == null ? memory.peek(location) : mappedMemory.readScreen(location);
-    }
-
-    @Override
-    public void setRomOverlay(SpectrumRomOverlay overlay) {
-        romOverlay = overlay;
-    }
-
-    @Override
-    public void setJoystickInput(int port, int directions) {
-        if (profile.joystick == ModelProfile.Joystick.GAMA) {
-            mappedMemory.setParallelJoystick(port, directions);
-        } else {
-            kempstonState = Math.max(directions, 0);
-        }
-    }
-
-    private void onM1Fetch(int address) {
-        SpectrumRomOverlay overlay = romOverlay;
-        if (overlay != null) {
-            boolean wasActive = overlay.isActive();
-            overlay.opcodeFetch(address, mappedMemory != null && mappedMemory.isBasicRomSelected());
-            if (wasActive != overlay.isActive()) {
-                notifyMemoryContentChanged(0, 0x3FFF);
-            }
-        }
-    }
-
-    @Override
-    public Byte peek(int location) {
-        SpectrumRomOverlay overlay = romOverlay;
-        if (location < SpectrumMemory.BANK_SIZE && overlay != null && overlay.isActive()) {
-            return overlay.readRom(location);
-        }
-        return mappedMemory == null ? memory.peek(location) : mappedMemory.read(location);
-    }
-
-    @Override
-    public void writeMemoryNotContended(int location, byte data) {
-        if (mappedMemory == null) {
-            memory.write(location, data);
-        } else if (mappedMemory.write(location, data)) {
-            notifyMemoryContentChanged(location);
-        }
-    }
-
-    @Override
-    public void passedCycles(int location, int cycles) {
-        int maskedLocation = location & 0xFFFF;
-        for (int i = 0; i < cycles; i++) {
-            applyMemoryContention(maskedLocation);
-        }
-    }
-
-    @Override
-    public void addPassedCyclesListener(CPUContext.PassedCyclesListener passedCyclesListener) {
-        if (cpu == null) {
-            deferredListeners.add(passedCyclesListener);
-        } else {
-            cpu.addPassedCyclesListener(passedCyclesListener);
-        }
-    }
-
-    @Override
-    public void removePassedCyclesListener(CPUContext.PassedCyclesListener passedCyclesListener) {
-        if (cpu == null) {
-            deferredListeners.remove(passedCyclesListener);
-        } else {
-            cpu.removePassedCyclesListener(passedCyclesListener);
-        }
-    }
-
-    @Override
-    public int getCPUFrequency() {
-        if (cpu == null) {
-            throw new IllegalStateException("ZX Spectrum bus is not initialized");
-        }
-        return cpu.getCPUFrequency();
-    }
-
-    @Override
-    public Byte readData(int address) {
-        return Objects.requireNonNullElse(tapeEarData, (byte) 0);
-    }
-
-    @Override
-    public void writeData(int address, Byte data) {
-        tapeEarData = Objects.requireNonNull(data);
-    }
-
-    @Override
-    public void releaseTapeEarLine() {
-        tapeEarData = null;
-    }
-
-    @Override
-    public boolean isTapeEarDriven() {
-        return tapeEarData != null;
-    }
-
-    @Override
-    public Byte read(int location) {
-        applyMemoryContention(location);
-        return mappedMemory == null ? memory.read(location) : peek(location);
-    }
-
-    @Override
-    public Byte[] read(int location, int count) {
-        applyMemoryContention(location);
-        if (mappedMemory == null) {
-            return memory.read(location, count);
-        }
-        Objects.checkIndex(location, getSize());
-        Byte[] result = new Byte[Math.min(count, getSize() - location)];
-        for (int i = 0; i < result.length; i++) {
-            result[i] = peek(location + i);
-        }
-        return result;
-    }
-
-    @Override
-    public void write(int location, Byte data) {
-        applyMemoryContention(location);
-        writeMemoryNotContended(location, data);
-    }
-
-    @Override
-    public void write(int location, Byte[] data, int count) {
-        applyMemoryContention(location);
-        if (mappedMemory == null) {
-            memory.write(location, data, count);
-            return;
-        }
-        Objects.checkFromIndexSize(location, count, getSize());
-        Objects.checkFromIndexSize(0, count, data.length);
-        int first = -1;
-        int last = -1;
-        try {
-            for (int i = 0; i < count; i++) {
-                int address = location + i;
-                if (mappedMemory.write(address, data[i])) {
-                    if (first < 0) first = address;
-                    last = address;
-                }
-            }
-        } finally {
-            if (first >= 0) notifyMemoryContentChanged(first, last);
-        }
-    }
-
-    @Override
-    public Class<Byte> getCellTypeClass() {
-        return Byte.class;
-    }
-
-    @Override
-    public Class<Byte> getReadType() {
-        return Byte.class;
-    }
-
-    @Override
-    public Class<Byte> getWriteType() {
-        return Byte.class;
-    }
-
-    @Override
-    public String getName() {
-        return "ZX-Spectrum Bus";
-    }
-
-    @Override
-    public void clear() {
-        memory.clear();
-        if (mappedMemory != null) {
-            notifyMemoryContentChanged(-1);
-        }
-    }
-
-    @Override
-    public int getSize() {
-        return mappedMemory == null ? memory.getSize() : 0x10000;
-    }
-
-    @Override
-    public void addMemoryListener(MemoryListener listener) {
-        if (mappedMemory == null) memory.addMemoryListener(listener);
-        else super.addMemoryListener(listener);
-    }
-
-    @Override
-    public void removeMemoryListener(MemoryListener listener) {
-        if (mappedMemory == null) memory.removeMemoryListener(listener);
-        else super.removeMemoryListener(listener);
-    }
-
-    @Override
-    public void setMemoryNotificationsEnabled(boolean enabled) {
-        if (mappedMemory == null) memory.setMemoryNotificationsEnabled(enabled);
-        else super.setMemoryNotificationsEnabled(enabled);
-    }
-
-    @Override
-    public boolean areMemoryNotificationsEnabled() {
-        return mappedMemory == null ? memory.areMemoryNotificationsEnabled() : super.areMemoryNotificationsEnabled();
-    }
-
-    public void destroy() {
-        ContextZ80 tmp = cpu;
-        if (tmp != null) {
-            tmp.removeM1FetchListener(m1FetchListener);
-            tmp.removePassedCyclesListener(this);
-        }
-        attachedDevices.clear();
-    }
-
-    private void applyMemoryContention(int location) {
-        if (isContended(location)) {
-            addWaitStates(profile.contentionDelayAt(frameCycles));
-        }
-    }
-
-    private void addWaitStates(int cycles) {
-        if (cycles > 0) {
-            cpu.addCycles(cycles);
-        }
-    }
-
-    private boolean isContended(int location) {
-        return mappedMemory == null ? profile.isContendedMemoryAddress(location) : mappedMemory.isContended(location);
-    }
-
-    private void attachPortDispatchers() {
-        for (int lowPort = 0; lowPort < IO_PORTS; lowPort++) {
-            if (!cpu.attachDevice(lowPort, new PortDispatcher(lowPort))) {
-                throw new RuntimeException("Could not attach ZX Spectrum bus dispatcher to CPU port " + lowPort);
-            }
-        }
-    }
-
-    @Override
-    public void passedCycles(long tstates) {
-        frameCycles = (frameCycles + tstates) % profile.displayFrameTstates;
+    public void removeCPUListener(CPUListener listener) {
+        cpuListeners.remove(listener);
     }
 
     /**
-     * Routes one CPU low-byte slot and uses the full address for contention and device decoding.
-     * Unclaimed reads sample the floating bus.
+     * Device which the CPU sees on all its ports.
      */
-    private class PortDispatcher implements DeviceContext<Integer, Integer> {
-        // Sample on the last T-state of the 4T I/O read cycle, after contention.
-        private static final int IO_READ_SAMPLE_OFFSET = 3;
-        private final int lowPort;
-
-        private PortDispatcher(int lowPort) {
-            this.lowPort = lowPort;
+    private final class CpuPorts implements DeviceContext<Byte> {
+        @Override
+        public Class<Byte> getDataType() {
+            return Byte.class;
         }
 
         @Override
-        public Class<Integer> getReadType() {
-            return Integer.class;
+        public boolean canRead() {
+            return true;
         }
 
         @Override
-        public Class<Integer> getWriteType() {
-            return Integer.class;
+        public boolean canWrite() {
+            return true;
         }
 
         @Override
-        public Integer readData(int portAddress) {
-            applyPortContention(portAddress);
-            int internal = mappedMemory == null ? -1 : mappedMemory.readPort(portAddress);
-            if (internal >= 0) {
-                return internal;
+        public Byte read(int port) {
+            waitForPort(port);
+            count(PORT_SAMPLE_CYCLES);
+            byte value = (byte) readPort(port);
+            if (profile.paging == ModelProfile.Paging.SPECTRUM_128) {
+                writePaging(port, value); // the paging hardware does not know if the CPU reads or writes
             }
-            if (isKempstonPort(portAddress)) {
-                return kempstonState;
-            }
-            int data = 0xFF;
-            boolean driven = false;
-            // On an overlapping read (for example, ULA and AY), a low bit from either device wins.
-            for (DeviceContext<Integer, Integer> device : attachedDevices.getOrDefault(lowPort, List.of())) {
-                if (device.canRead(portAddress)) {
-                    data &= device.readData(portAddress);
-                    driven = true;
-                }
-            }
-            return driven ? data : readFloatingBus();
+            count(PORT_CYCLES - PORT_SAMPLE_CYCLES);
+            return value;
         }
 
         @Override
-        public void writeData(int portAddress, Integer data) {
-            applyPortContention(portAddress);
-            if (mappedMemory != null && mappedMemory.writePagingPort(portAddress, data)) {
-                notifyMemoryContentChanged(-1);
-            }
-            for (DeviceContext<Integer, Integer> device : attachedDevices.getOrDefault(lowPort, List.of())) {
-                if (device.canWrite(portAddress)) {
-                    device.writeData(portAddress, data);
-                }
-            }
+        public void write(int port, Byte value) {
+            waitForPort(port);
+            writePort(port, value);
+            count(PORT_CYCLES);
+        }
+
+        private void waitForPort(int port) {
+            addWaitStates(profile.getPortContention(getScreenCycle(), port, memory.isContended(port)));
+        }
+    }
+
+    /**
+     * Tape input. Bit 0 is its level.
+     */
+    private final class TapeEar implements DeviceContext<Byte> {
+        @Override
+        public Class<Byte> getDataType() {
+            return Byte.class;
         }
 
         @Override
-        public String getName() {
-            return ZxSpectrumBusImpl.this.getName();
+        public boolean canRead() {
+            return true;
         }
 
-        private void applyPortContention(int portAddress) {
-            addWaitStates(profile.portContentionDelay(frameCycles, portAddress, isContended(portAddress)));
+        @Override
+        public boolean canWrite() {
+            return true;
         }
 
-        private boolean isKempstonPort(int address) {
-            switch (profile.paging) {
-                case TIMEX:
-                    return (address & 0x20) == 0;
-                case PENTAGON:
-                    SpectrumRomOverlay overlay = romOverlay;
-                    return lowPort == 0x1F && (overlay == null || !overlay.isActive());
-                default:
-                    return false;
-            }
+        @Override
+        public Byte read(int address) {
+            return (byte) (isTapeEarHigh() ? 1 : 0);
         }
 
-        private int readFloatingBus() {
-            long sampleCycle = (frameCycles + IO_READ_SAMPLE_OFFSET) % profile.displayFrameTstates;
-            long visibleCycles = sampleCycle - profile.firstFloatingBusTstate;
-            if (visibleCycles < 0) {
-                return profile.undrivenBusDataByte;
-            }
-
-            int line = (int) (visibleCycles / profile.displayLineTstates);
-            int cycleInLine = (int) (visibleCycles % profile.displayLineTstates);
-            if (line < 0 || line >= profile.screenHeightPixels || !profile.isFloatingBusDrivenAtCycle(cycleInLine)) {
-                return profile.undrivenBusDataByte;
-            }
-
-            int column = profile.floatingBusColumnAt(cycleInLine);
-            int floatingBusAddress = profile.isFloatingBusAttributePhase(cycleInLine)
-                    ? profile.attributeAddressAt(line, column)
-                    : profile.screenAddressAt(line, column);
-
-            return Byte.toUnsignedInt(mappedMemory == null
-                    ? memory.read(floatingBusAddress) : mappedMemory.readScreen(floatingBusAddress));
+        @Override
+        public void write(int address, Byte value) {
+            tapeLevel = (value & 1) != 0;
         }
     }
 }

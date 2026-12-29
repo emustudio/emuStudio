@@ -3,443 +3,348 @@
 package net.emustudio.plugins.memory.bytemem;
 
 import net.emustudio.emulib.application.ApplicationApi;
-import net.emustudio.emulib.application.ContextNotFoundException;
-import net.emustudio.emulib.application.ContextPool;
-import net.emustudio.emulib.application.settings.PluginSettings;
-import net.emustudio.emulib.application.ui.Dialogs;
-import net.emustudio.emulib.io.FileType;
+import net.emustudio.emulib.application.PluginSettings;
+import net.emustudio.emulib.application.debugging.Debugging;
+import net.emustudio.emulib.application.debugging.Symbol;
+import net.emustudio.emulib.application.RunMode;
+import net.emustudio.emulib.application.plugins.ContextPool;
 import net.emustudio.emulib.plugin.PluginInitializationException;
-import net.emustudio.emulib.plugin.compiler.AbstractCompiler;
-import net.emustudio.emulib.plugin.compiler.AbstractCompilerContext;
+import net.emustudio.emulib.plugin.compiler.ByteCode;
 import net.emustudio.emulib.plugin.compiler.CompiledProgram;
-import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
-import net.emustudio.emulib.plugin.compiler.payload.ByteCode;
+import net.emustudio.emulib.plugin.compiler.CompilerContext;
+import net.emustudio.emulib.plugin.compiler.ProgramLoader;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
-import org.junit.After;
-import org.junit.Before;
+import net.emustudio.emulib.ui.Dialogs;
+import net.emustudio.plugins.memory.bytemem.api.AddressRange;
+import net.emustudio.plugins.memory.bytemem.api.ByteMemoryContext;
+import org.easymock.Capture;
+import org.easymock.CaptureType;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
-import java.io.IOException;
-import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalInt;
 
 import static org.easymock.EasyMock.*;
 import static org.junit.Assert.*;
 
 public class MemoryImplTest {
-    private static final long PROGRAM_MEMORY_ID = 17L;
     @Rule
-    public TemporaryFolder tempFolder = new TemporaryFolder();
+    public TemporaryFolder folder = new TemporaryFolder();
+    private final Settings settings = new Settings();
+    private final Dialogs dialogs = createMock(Dialogs.class);
+    private RunMode runMode = RunMode.CLI_AUTO;
 
-    private MemoryImpl memory;
-
-    private static MemoryImpl createMemory(PluginSettings settings) {
-        ContextPool pool = createNiceMock(ContextPool.class);
-        try {
-            expect(pool.getCompiler(0L, ByteCode.class))
-                    .andThrow(new ContextNotFoundException("No compiler is configured")).anyTimes();
-        } catch (ContextNotFoundException failure) {
-            throw new AssertionError(failure);
-        }
-        replay(pool);
-        return createMemory(0L, settings, pool);
+    private MemoryImpl createMemory(ContextPool pool) {
+        return createMemory(pool, createNiceMock(Debugging.class));
     }
 
-    private static MemoryImpl connectProgramCompiler(ContextPool pool, CompilerBuilds compiler)
-            throws ContextNotFoundException {
-        expect(pool.getCompiler(PROGRAM_MEMORY_ID, ByteCode.class)).andReturn(compiler.output);
-        replay(pool);
-        return createMemory(PROGRAM_MEMORY_ID, settings().mock(), pool);
-    }
-
-    private static MemoryImpl createMemory(long pluginId, PluginSettings settings, ContextPool pool) {
+    private MemoryImpl createMemory(ContextPool pool, Debugging debugging) {
         ApplicationApi applicationApi = createNiceMock(ApplicationApi.class);
         expect(applicationApi.getContextPool()).andReturn(pool).anyTimes();
-        expect(applicationApi.getDialogs()).andReturn(createNiceMock(Dialogs.class)).anyTimes();
-        replay(applicationApi);
-        return new MemoryImpl(pluginId, applicationApi, settings);
+        expect(applicationApi.getDebugging()).andReturn(debugging).anyTimes();
+        expect(applicationApi.getRunMode()).andReturn(runMode).anyTimes();
+        expect(applicationApi.getDialogs()).andReturn(dialogs).anyTimes();
+        replay(applicationApi, debugging);
+        return new MemoryImpl(0L, applicationApi, settings);
     }
 
-    private static CompiledProgram<ByteCode> programAt(int address, byte value) {
-        return new CompiledProgram<>(new ByteCode(address, new byte[]{value}), OptionalInt.empty(),
-                List.of(), Map.of(), List.of());
-    }
-
-    static MemoryContextImpl context(MemoryImpl memory) {
-        try {
-            Field field = MemoryImpl.class.getDeclaredField("context");
-            field.setAccessible(true);
-            return (MemoryContextImpl) field.get(memory);
-        } catch (ReflectiveOperationException e) {
-            throw new AssertionError(e);
-        }
-    }
-
-    static PluginSettingsMock settings() {
-        return new PluginSettingsMock().set("banksCount", 1).set("commonBoundary", 0).set("memorySize", 256);
-    }
-
-    @Before
-    public void setUp() {
-        memory = createMemory(new PluginSettingsMock().mock());
-    }
-
-    @After
-    public void tearDown() {
-        if (memory != null) {
-            memory.destroy();
-        }
-    }
-
-    @Test
-    public void metadataIsAvailable() {
-        assertNotEquals("(unknown)", memory.getPluginDescriptor().version());
-        assertNotEquals("(unknown)", memory.getPluginDescriptor().copyright());
-        assertFalse(memory.getPluginDescriptor().description().isEmpty());
-    }
-
-    @Test
-    public void initializeNormalizesCoreSettings() throws PluginInitializationException {
-        assertInitialization(settings(), 1, 0);
-        assertInitialization(settings().set("banksCount", -1), 1, 0);
-        assertInitialization(settings().set("banksCount", 0), 1, 0);
-        assertInitialization(settings().set("banksCount", 3).set("commonBoundary", 128), 3, 128);
-        assertInitialization(settings().set("commonBoundary", -5), 1, 0);
-    }
-
-    @Test
-    public void loadsAnEarlierBuildExplicitlyIntoNativeMemory() throws Exception {
-        ContextPool pool = createNiceMock(ContextPool.class);
-        expect(pool.get(PROGRAM_MEMORY_ID, MemoryContext.class))
-                .andThrow(new ContextNotFoundException("No connected memory view"));
-        CompilerBuilds compiler = new CompilerBuilds();
-        MemoryImpl memory = connectProgramCompiler(pool, compiler);
-        CompiledProgram<ByteCode> first = programAt(4, (byte) 42);
-        CompiledProgram<ByteCode> next = programAt(4, (byte) 10);
-
-        try {
-            memory.initialize();
-            compiler.publish(first);
-            compiler.publish(next);
-
-            assertSame(next, compiler.output.getCompiledProgram().orElseThrow());
-            var target = compiler.output.getCompiledProgramListeners().keySet().iterator().next();
-            assertTrue(target.canLoadProgram(first));
-            assertTrue(target.canLoadProgram(next));
-            assertEquals(Byte.valueOf((byte) 0), context(memory).read(4));
-
-            target.loadProgram(first);
-
-            assertEquals(Byte.valueOf((byte) 42), context(memory).read(4));
-        } finally {
-            memory.destroy();
-        }
-
-        assertTrue(compiler.output.getCompiledProgramListeners().isEmpty());
-    }
-
-    @Test
-    public void loadsThroughConnectedByteMemoryView() throws Exception {
-        MemoryContextImpl addressView = new MemoryContextImpl();
-        addressView.init(16, 1, 0);
-        ContextPool pool = createNiceMock(ContextPool.class);
-        expect(pool.get(PROGRAM_MEMORY_ID, MemoryContext.class)).andReturn(addressView);
-        CompilerBuilds compiler = new CompilerBuilds();
-        MemoryImpl memory = connectProgramCompiler(pool, compiler);
-        CompiledProgram<ByteCode> program = programAt(4, (byte) 42);
-
-        try {
-            memory.initialize();
-            compiler.publish(program);
-            compiler.output.getCompiledProgramListeners().keySet().iterator().next().loadProgram(program);
-
-            assertEquals(Byte.valueOf((byte) 42), addressView.read(4));
-            assertEquals(Byte.valueOf((byte) 0), context(memory).read(4));
-        } finally {
-            memory.destroy();
-        }
-    }
-
-    @Test
     @SuppressWarnings("unchecked")
-    public void connectedNonByteMemoryCannotLoadCompiledBytes() throws Exception {
-        MemoryContext<Integer> addressView = createNiceMock(MemoryContext.class);
-        expect(addressView.getCellTypeClass()).andReturn(Integer.class);
-        replay(addressView);
+    private ByteMemoryContext createContext() throws PluginInitializationException {
+        Capture<ByteMemoryContext> context = newCapture();
         ContextPool pool = createNiceMock(ContextPool.class);
-        expect(pool.get(PROGRAM_MEMORY_ID, MemoryContext.class)).andReturn(addressView);
-        CompilerBuilds compiler = new CompilerBuilds();
-        MemoryImpl memory = connectProgramCompiler(pool, compiler);
-        CompiledProgram<ByteCode> program = programAt(4, (byte) 42);
+        pool.register(same(ByteMemoryContext.class), capture(context));
+        expect(pool.get(CompilerContext.class)).andReturn(Optional.empty()).anyTimes();
+        replay(pool);
+        createMemory(pool).initialize();
+        return context.getValue();
+    }
 
-        try {
-            memory.initialize();
-            compiler.publish(program);
+    @Test
+    public void testVersionIsFromTheBuild() {
+        MemoryImpl memory = createMemory(createNiceMock(ContextPool.class));
+        assertFalse(memory.getDescriptor().getVersion().contains("@"));
+    }
 
-            assertTrue(compiler.output.getCompiledProgramListeners().isEmpty());
-            assertEquals(Byte.valueOf((byte) 0), context(memory).read(4));
-        } finally {
-            memory.destroy();
+    @SuppressWarnings("unchecked")
+    @Test
+    public void testMemoryContextsAreRegistered() {
+        Capture<MemoryContext<Byte>> memoryContext = newCapture();
+        Capture<ByteMemoryContext> byteContext = newCapture();
+        ContextPool pool = createMock(ContextPool.class);
+        pool.register(same(MemoryContext.class), capture(memoryContext));
+        expectLastCall().once();
+        pool.register(same(ByteMemoryContext.class), capture(byteContext));
+        expectLastCall().once();
+        replay(pool);
+
+        createMemory(pool);
+
+        verify(pool);
+        assertEquals(Byte.class, memoryContext.getValue().getCellType());
+        assertSame(memoryContext.getValue(), byteContext.getValue());
+    }
+
+    @Test
+    public void testBanksAreFromSettings() throws Exception {
+        settings.values.put(MemoryImpl.SETTING_BANKS, 4L);
+        settings.values.put(MemoryImpl.SETTING_COMMON_BOUNDARY, 0xC000L);
+
+        ByteMemoryContext context = createContext();
+
+        assertEquals(4, context.getBanksCount());
+        assertEquals(0xC000, context.getCommonBoundary());
+    }
+
+    @Test
+    public void testSizeIsFromSettings() throws Exception {
+        assertEquals(0x10000, createContext().getSize());
+
+        settings.values.put(MemoryImpl.SETTING_SIZE, "48K");
+        assertEquals(0xC000, createContext().getSize());
+    }
+
+    @Test
+    public void testSizeIsNumberWithOptionalUnit() {
+        assertEquals(1024 * 1024, MemoryImpl.parseSize("1M"));
+        assertEquals(16 * 1024 * 1024, MemoryImpl.parseSize("16 m"));
+        assertEquals(48 * 1024, MemoryImpl.parseSize(" 48k "));
+        assertEquals(32 * 1024, MemoryImpl.parseSize("0x20K"));
+        assertEquals(1, MemoryImpl.parseSize("1"));
+        assertEquals(0x4000, MemoryImpl.parseSize("4000h"));
+        assertEquals(5, MemoryImpl.parseSize("101b"));
+        assertEquals(1000, MemoryImpl.parseSize("1000d"));
+    }
+
+    @Test
+    public void testWrongSizeIsRejected() {
+        for (String size : new String[]{"", "K", "0", "-1", "17M", "0x1000001", "64KB", "1.5M", "0x7FFFFFFFFFFFFFFFK"}) {
+            IllegalArgumentException e = assertThrows(size, IllegalArgumentException.class,
+                    () -> MemoryImpl.parseSize(size));
+            assertTrue(e.getMessage(), e.getMessage().endsWith("but it is '" + size + "'"));
         }
     }
 
     @Test
-    public void parsesHumanReadableMemorySizes() {
-        assertEquals(65536, MemoryImpl.parseSizeString("64K"));
-        assertEquals(65536, MemoryImpl.parseSizeString("64k"));
-        assertEquals(1048576, MemoryImpl.parseSizeString("1M"));
-        assertEquals(1048576, MemoryImpl.parseSizeString("1m"));
-        assertEquals(512, MemoryImpl.parseSizeString("512"));
+    public void testRomRangesAreFromSettings() throws Exception {
+        settings.values.put(MemoryImpl.SETTING_ROM_STARTS, List.of(0xF800L, 0x0000L));
+        settings.values.put(MemoryImpl.SETTING_ROM_ENDS, List.of(0xFFFFL, 0x00FFL));
+
+        ByteMemoryContext context = createContext();
+        context.write(0xF900, (byte) 1);
+
+        assertEquals(List.of(new AddressRange(0, 0xFF), new AddressRange(0xF800, 0xFFFF)),
+                context.getReadOnlyRanges());
+        assertEquals(0, (byte) context.read(0xF900));
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    public void testSavedRomRangesAreUsedByNextComputer() throws Exception {
+        Capture<ByteMemoryContext> context = newCapture();
+        ContextPool pool = createNiceMock(ContextPool.class);
+        pool.register(same(ByteMemoryContext.class), capture(context));
+        replay(pool);
+        MemoryImpl memory = createMemory(pool);
+        List<AddressRange> ranges = List.of(new AddressRange(0, 0xFF), new AddressRange(0xF800, 0xFFFF));
+        ranges.forEach(range -> ((MemoryContextImpl) context.getValue()).setReadOnly(range, true));
+
+        assertEquals(List.of(), createContext().getReadOnlyRanges());
+        memory.saveRomRanges();
+        assertEquals(ranges, createContext().getReadOnlyRanges());
     }
 
     @Test
-    public void rejectsInvalidHumanReadableMemorySizes() {
-        for (String size : List.of("", "K", "1G", "-1", "0", "0K", "-1M", "2048M")) {
-            try {
-                MemoryImpl.parseSizeString(size);
-                fail("Expected invalid memory size: " + size);
-            } catch (NumberFormatException ignored) {
-            }
-        }
+    public void testRomRangesWithDifferentCountsAreRejected() {
+        settings.values.put(MemoryImpl.SETTING_ROM_STARTS, List.of(0xF800L, 0L));
+        settings.values.put(MemoryImpl.SETTING_ROM_ENDS, List.of(0xFFFFL));
+
+        assertThrows(IllegalArgumentException.class, () -> createMemory(createNiceMock(ContextPool.class)));
     }
 
     @Test
-    public void initializesFromPositiveMemorySizes() throws PluginInitializationException {
-        for (String key : List.of("size", "memorySize")) {
-            assertMemorySize(settings().set(key, 65536), 65536);
-            assertMemorySize(settings().set(key, "64K"), 65536);
-            assertMemorySize(settings().set(key, "1M"), 1048576);
-        }
+    public void testRomRangeOutOfMemoryIsRejected() {
+        settings.values.put(MemoryImpl.SETTING_ROM_STARTS, List.of(0xF800L));
+        settings.values.put(MemoryImpl.SETTING_ROM_ENDS, List.of(0x10000L));
+
+        assertThrows(IllegalArgumentException.class, () -> createMemory(createNiceMock(ContextPool.class)));
     }
 
     @Test
-    public void initializeLoadsImagesAndRomRanges() throws Exception {
-        Path image = image("init.bin", (byte) 1, (byte) 2, (byte) 3);
-        MemoryImpl mem = createMemory(settings()
-                .set("imageName0", image.toString()).set("imageAddress0", 0).set("imageBank0", 0)
-                .set("ROMfrom0", 0).set("ROMto0", 1).mock());
-        try {
-            mem.initialize();
-            MemoryContextImpl context = context(mem);
-            assertEquals(Byte.valueOf((byte) 1), context.read(0));
-            assertEquals(Byte.valueOf((byte) 3), context.read(2));
-            assertTrue(context.isReadOnly(0));
-            assertTrue(context.isReadOnly(1));
-            assertFalse(context.isReadOnly(2));
-        } finally {
-            mem.destroy();
-        }
+    public void testImagesAreLoadedAtStart() throws Exception {
+        Path boot = folder.getRoot().toPath().resolve("boot.bin");
+        Files.write(boot, new byte[]{1, 2});
+        Path rom = folder.getRoot().toPath().resolve("rom.bin");
+        Files.write(rom, new byte[]{3, 4});
+        Path basic = folder.getRoot().toPath().resolve("basic.bin");
+        Files.write(basic, new byte[]{5});
+        settings.values.put(MemoryImpl.SETTING_BANKS, 2L);
+        settings.values.put(MemoryImpl.SETTING_COMMON_BOUNDARY, 0x8000L);
+        settings.values.put(MemoryImpl.SETTING_ROM_STARTS, List.of(0xFF00L));
+        settings.values.put(MemoryImpl.SETTING_ROM_ENDS, List.of(0xFFFFL));
+        settings.values.put(MemoryImpl.SETTING_IMAGES, List.of(boot, rom, basic));
+        settings.values.put(MemoryImpl.SETTING_IMAGE_ADDRESSES, List.of(0x100L, 0xFF00L));
+        settings.values.put(MemoryImpl.SETTING_IMAGE_BANKS, List.of(1L));
+
+        ByteMemoryContext context = createContext();
+
+        assertEquals(1, context.peekBank(1, 0x100));
+        assertEquals(2, context.peekBank(1, 0x101));
+        assertEquals(0, context.peekBank(0, 0x100));
+        assertEquals(3, context.peekBank(0, 0xFF00));
+        assertEquals(4, context.peekBank(1, 0xFF01));
+        assertEquals(5, context.peekBank(0, 0));
+        assertEquals(0, context.getSelectedBank());
     }
 
     @Test
-    public void initializeIgnoresMissingImage() throws PluginInitializationException {
-        MemoryImpl mem = createMemory(settings()
-                .set("imageName0", "/nonexistent/file.bin").set("imageAddress0", 0).set("imageBank0", 0).mock());
-        try {
-            mem.initialize();
-            assertEquals(256, context(mem).getSize());
-        } finally {
-            mem.destroy();
-        }
+    public void testMissingImageFailsInitializationInAutomation() {
+        settings.values.put(MemoryImpl.SETTING_IMAGES, List.of(folder.getRoot().toPath().resolve("missing.bin")));
+
+        PluginInitializationException e = assertThrows(PluginInitializationException.class, this::createContext);
+        assertTrue(e.getMessage(), e.getMessage().contains("missing.bin"));
     }
 
     @Test
-    public void initializeRejectsNonPositiveMemorySizes() {
-        for (String key : List.of("size", "memorySize")) {
-            for (int size : List.of(0, -1)) {
-                assertInvalidMemorySize(settings().set(key, size), key);
-                assertInvalidMemorySize(settings().set(key, String.valueOf(size)), key);
-            }
-            assertInvalidMemorySize(settings().set(key, (long) Integer.MIN_VALUE - 1), key);
-        }
+    public void testMissingImageIsSkipped() throws Exception {
+        runMode = RunMode.GUI;
+        Path rom = Files.write(folder.getRoot().toPath().resolve("rom.bin"), new byte[]{3});
+        settings.values.put(MemoryImpl.SETTING_IMAGES,
+                List.of(folder.getRoot().toPath().resolve("missing.bin"), rom));
+        settings.values.put(MemoryImpl.SETTING_IMAGE_ADDRESSES, List.of(0L, 0x100L));
+        dialogs.showError(contains("missing.bin"), anyString());
+        replay(dialogs);
+
+        ByteMemoryContext context = createContext();
+
+        assertEquals(3, context.peekBank(0, 0x100));
+        verify(dialogs);
     }
 
     @Test
-    public void loadImageLoadsBytesAndMissingFileThrows() throws Exception {
-        MemoryImpl mem = createMemory(settings().mock());
-        Path image = image("direct.bin", (byte) 0x12, (byte) 0x34);
-        Files.writeString(image.resolveSibling("direct.bin.meta"), "invalid sidecar");
-        try {
-            mem.initialize();
-            mem.loadImage(image, 0, 0);
-            assertEquals(Byte.valueOf((byte) 0x12), context(mem).read(0));
-            try {
-                mem.loadImage(Path.of("/nonexistent/file.bin"), 0, 0);
-                fail("Expected IOException");
-            } catch (IOException ignored) {
-            }
-        } finally {
-            mem.destroy();
-        }
+    public void testMoreImageAddressesThanImagesFailInitialization() {
+        settings.values.put(MemoryImpl.SETTING_IMAGE_ADDRESSES, List.of(0L));
+
+        assertThrows(PluginInitializationException.class, this::createContext);
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    public void testLoaderOfCompiledProgramsIsRegisteredAndLoads() throws Exception {
+        Capture<MemoryContext<Byte>> context = newCapture();
+        Capture<ProgramLoader<ByteCode>> loader = newCapture();
+        CompilerContext<ByteCode> compiler = createMock(CompilerContext.class);
+        compiler.addProgramLoader(eq("memory"), capture(loader));
+        expectLastCall().once();
+        replay(compiler);
+        ContextPool pool = createNiceMock(ContextPool.class);
+        pool.register(same(MemoryContext.class), capture(context));
+        expect(pool.get(CompilerContext.class)).andReturn(Optional.of(compiler));
+        replay(pool);
+
+        createMemory(pool).initialize();
+        verify(compiler);
+
+        CompiledProgram<ByteCode> program = new CompiledProgram<>(
+                new ByteCode(List.of(new ByteCode.Block(0x100, new byte[]{0x3E, 0x05, 0x76}))),
+                Path.of("program.asm"), OptionalInt.of(0x100));
+        assertTrue(loader.getValue().canLoad(program));
+        loader.getValue().load(program);
+        assertArrayEquals(new Byte[]{0x3E, 0x05, 0x76}, context.getValue().read(0x100, 3));
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    public void testLoaderRejectsProgramOutOfMemory() throws Exception {
+        Capture<ProgramLoader<ByteCode>> loader = newCapture();
+        CompilerContext<ByteCode> compiler = createNiceMock(CompilerContext.class);
+        compiler.addProgramLoader(eq("memory"), capture(loader));
+        replay(compiler);
+        ContextPool pool = createNiceMock(ContextPool.class);
+        expect(pool.get(CompilerContext.class)).andReturn(Optional.of(compiler));
+        replay(pool);
+
+        createMemory(pool).initialize();
+
+        CompiledProgram<ByteCode> program = new CompiledProgram<>(
+                new ByteCode(List.of(new ByteCode.Block(0xFFFF, new byte[2]))), Path.of("big.asm"), OptionalInt.empty());
+        assertFalse(loader.getValue().canLoad(program));
     }
 
     @Test
-    public void tapeFileClipsCodeAtTheEndOfMemoryAndKeepsEarlierWrites() throws Exception {
-        byte[] validBlock = {
-                0x13, 0, 0, 3, 0x51, 0x41, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20,
-                1, 0, (byte) 0xFE, (byte) 0xFF, 0, 0, 0x13,
-                3, 0, (byte) 0xFF, 0x5A, (byte) 0xA5
-        };
-        byte[] overflowingBlock = {
-                0x13, 0, 0, 3, 0x51, 0x41, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20,
-                2, 0, (byte) 0xFF, (byte) 0xFF, 0, 0, 0x11,
-                4, 0, (byte) 0xFF, (byte) 0xAA, (byte) 0xBB, (byte) 0xEE
-        };
-        byte[] tape = new byte[validBlock.length + overflowingBlock.length];
-        System.arraycopy(validBlock, 0, tape, 0, validBlock.length);
-        System.arraycopy(overflowingBlock, 0, tape, validBlock.length, overflowingBlock.length);
-        Path image = image("overflow.tap", tape);
-        MemoryImpl mem = createMemory(settings()
-                .set("size", "64K").set("banksCount", 2).set("commonBoundary", 65536).mock());
-        try {
-            mem.initialize();
-            MemoryContextImpl context = context(mem);
+    public void testInitializeWithoutCompilerWorks() throws Exception {
+        ContextPool pool = createNiceMock(ContextPool.class);
+        expect(pool.get(CompilerContext.class)).andReturn(Optional.empty());
+        replay(pool);
 
-            mem.loadImage(image, 0, 1);
-
-            assertEquals(1, context.getSelectedBank());
-            assertEquals(Byte.valueOf((byte) 0), context.readBank(0xFFFE, 0));
-            assertEquals(Byte.valueOf((byte) 0), context.readBank(0xFFFF, 0));
-            assertEquals(Byte.valueOf((byte) 0x5A), context.read(0xFFFE));
-            assertEquals(Byte.valueOf((byte) 0xAA), context.read(0xFFFF));
-        } finally {
-            mem.destroy();
-        }
+        createMemory(pool).initialize();
     }
 
+    @SuppressWarnings("unchecked")
     @Test
-    public void saveCoreSettingsRewritesAndRemovesImages() {
-        PluginSettingsMock settings = settings()
-                .set("imageName0", "old0.bin").set("imageAddress0", 7)
-                .set("imageName1", "old1.bin").set("imageAddress1", 8);
-        MemoryImpl mem = createMemory(settings.mock());
-        try {
-            mem.saveCoreSettings(2, 100, List.of("a.bin", "b.bin"), List.of(1, 2), List.of(0, 1));
-            assertEquals(2, settings.getInt("banksCount", 0));
-            assertEquals(100, settings.getInt("commonBoundary", 0));
-            assertEquals(Optional.of("b.bin"), settings.getString("imageName1"));
-            assertEquals(Optional.of(1), settings.getInt("imageBank1"));
-            mem.saveCoreSettings(1, 0, Collections.emptyList(), Collections.emptyList(), Collections.emptyList());
-            assertFalse(settings.contains("imageName0"));
-            assertFalse(settings.contains("imageName1"));
-        } finally {
-            mem.destroy();
+    public void testSelectedBankAndCellsAreSymbols() throws Exception {
+        settings.values.put(MemoryImpl.SETTING_BANKS, 3L);
+        settings.values.put(MemoryImpl.SETTING_COMMON_BOUNDARY, 0x4000L);
+        Capture<ByteMemoryContext> context = newCapture();
+        ContextPool pool = createNiceMock(ContextPool.class);
+        pool.register(same(ByteMemoryContext.class), capture(context));
+        expect(pool.get(CompilerContext.class)).andReturn(Optional.empty());
+        replay(pool);
+        Capture<Symbol<?>> symbols = newCapture(CaptureType.ALL);
+        Debugging debugging = createNiceMock(Debugging.class);
+        debugging.register(capture(symbols));
+        expectLastCall().anyTimes();
+
+        createMemory(pool, debugging).initialize();
+        context.getValue().selectBank(2);
+        context.getValue().write(0x10, (byte) 0xAB);
+
+        Map<String, Symbol<?>> byName = new HashMap<>();
+        for (Symbol<?> symbol : symbols.getValues()) {
+            byName.put(symbol.getName(), symbol);
         }
-    }
-
-    @Test
-    public void saveRomRangesRewritesAndRemovesRanges() throws PluginInitializationException {
-        PluginSettingsMock settings = settings();
-        MemoryImpl mem = createMemory(settings.mock());
-        try {
-            mem.initialize();
-            MemoryContextImpl context = context(mem);
-            context.setReadOnly(new RangeTree.Range(10, 15));
-            mem.saveROMRanges();
-            assertEquals(Optional.of(10), settings.getInt("ROMfrom0"));
-            assertEquals(Optional.of(15), settings.getInt("ROMto0"));
-            context.setReadWrite(new RangeTree.Range(10, 15));
-            mem.saveROMRanges();
-            assertFalse(settings.contains("ROMfrom0"));
-        } finally {
-            mem.destroy();
-        }
-    }
-
-    @Test
-    public void guiSupportTracksNoGuiFlag() {
-        MemoryImpl supported = createMemory(settings().mock());
-        assertTrue(supported.isShowSettingsSupported());
-        supported.destroy();
-        MemoryImpl mem = createMemory(new PluginSettingsMock().set(PluginSettings.EMUSTUDIO_NO_GUI, true).mock());
-        try {
-            assertFalse(mem.isShowSettingsSupported());
-            mem.showSettings(null);
-        } finally {
-            mem.destroy();
-        }
-    }
-
-    private void assertMemorySize(PluginSettingsMock settings, int expectedSize) throws PluginInitializationException {
-        MemoryImpl mem = createMemory(settings.mock());
-        try {
-            mem.initialize();
-            assertEquals(expectedSize, context(mem).getSize());
-        } finally {
-            mem.destroy();
-        }
-    }
-
-    private void assertInvalidMemorySize(PluginSettingsMock settings, String key) {
-        MemoryImpl mem = createMemory(settings.mock());
-        try {
-            PluginInitializationException failure = assertThrows(PluginInitializationException.class, mem::initialize);
-            assertTrue(failure.getMessage(), failure.getMessage().contains("'" + key + "'"));
-            assertTrue(failure.getMessage(), failure.getMessage().contains("positive"));
-        } finally {
-            mem.destroy();
-        }
-    }
-
-    private void assertInitialization(PluginSettingsMock settings, int banks, int commonBoundary)
-            throws PluginInitializationException {
-        MemoryImpl mem = createMemory(settings.mock());
-        try {
-            mem.initialize();
-            assertEquals(256, context(mem).getSize());
-            assertEquals(banks, context(mem).getBanksCount());
-            assertEquals(commonBoundary, context(mem).getCommonBoundary());
-        } finally {
-            mem.destroy();
-        }
-    }
-
-    private Path image(String name, byte... bytes) throws IOException {
-        return Files.write(tempFolder.newFile(name).toPath(), bytes);
-    }
-
-    private static final class CompilerBuilds extends AbstractCompiler {
-        private final AbstractCompilerContext<ByteCode> output = new AbstractCompilerContext<>() {
+        assertEquals(2, byName.get("bank").getNumber());
+        assertEquals(0xAB, byName.get("mem").getNumber(new Symbol.Arguments() {
             @Override
-            public Class<ByteCode> getPayloadClass() {
-                return ByteCode.class;
+            public long number(int index) {
+                return 0x10;
             }
 
             @Override
-            public String getName() {
-                return "Test compiler";
+            public String text(int index) {
+                throw new IndexOutOfBoundsException();
             }
-        };
+        }));
+    }
 
-        private CompilerBuilds() {
-            super(1L, ApplicationApi.UNAVAILABLE, PluginSettings.UNAVAILABLE);
-        }
+    private static final class Settings implements PluginSettings {
+        private final Map<String, Object> values = new HashMap<>();
 
-        void publish(CompiledProgram<ByteCode> program) {
-            publishProgram(output, program);
+        @Override
+        public <T> Optional<T> get(String name, Class<T> type) {
+            return Optional.ofNullable(values.get(name)).map(type::cast);
         }
 
         @Override
-        protected void compile(Path inputPath, Path outputPath) {
+        @SuppressWarnings("unchecked")
+        public <T> Optional<List<T>> getList(String name, Class<T> itemType) {
+            return Optional.ofNullable((List<T>) values.get(name));
         }
 
         @Override
-        public LexicalAnalyzer createLexer() {
-            return null;
+        public void set(String name, Object value) {
+            values.put(name, value);
         }
 
         @Override
-        public List<FileType> getSourceFileTypes() {
-            return List.of();
-        }
-
-        @Override
-        public List<FileType> getOutputFileTypes() {
-            return List.of();
+        public void remove(String name) {
+            values.remove(name);
         }
     }
 }

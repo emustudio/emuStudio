@@ -3,97 +3,103 @@
 package net.emustudio.plugins.device.zxspectrum.beta128;
 
 import net.emustudio.emulib.application.ApplicationApi;
-import net.emustudio.emulib.application.settings.PluginSettings;
+import net.emustudio.emulib.application.PluginSettings;
 import net.emustudio.emulib.plugin.AbstractPlugin;
 import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.device.Device;
+import net.emustudio.plugins.device.zxspectrum.beta128.gui.DiskWindow;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ZxSpectrumBus;
+import net.jcip.annotations.ThreadSafe;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import javax.swing.*;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Optional;
 
-public final class DeviceImpl extends AbstractPlugin implements Device {
-    static final String ROM_SETTING = "romFileName";
-    static final String IMAGE_SETTING = "imageFileName";
-    static final String DEFAULT_ROM = "trdos.rom";
-
+/**
+ * Beta 128 disk interface: its ROM with TR-DOS and the disk controller, which answers only while the ROM is active.
+ */
+@ThreadSafe
+public class DeviceImpl extends AbstractPlugin implements Device {
     private static final Logger LOGGER = LoggerFactory.getLogger(DeviceImpl.class);
-    private static final int[] PORTS = {BetaController.STATUS_PORT, BetaController.TRACK_PORT, BetaController.SECTOR_PORT,
-            BetaController.DATA_PORT, BetaController.SYSTEM_PORT};
 
-    private final BetaController controller = new BetaController();
-    private final boolean guiSupported;
-    private ZxSpectrumBus bus;
-    private TrDosRom rom;
-    private DriveDialog driveDialog;
-    private SettingsDialog settingsDialog;
+    public static final String ROM_FILE = "rom_file";
+    public static final String IMAGE = "image";
+    private static final Path DEFAULT_ROM_FILE = Path.of("zx-spectrum", "trdos.rom");
 
-    public DeviceImpl(long pluginID, ApplicationApi applicationApi, PluginSettings settings) {
-        super(pluginID, applicationApi, settings);
-        guiSupported = !settings.getBoolean(PluginSettings.EMUSTUDIO_NO_GUI).orElse(false);
+    private volatile ZxSpectrumBus bus;
+    private volatile TrDosRom rom;
+    private volatile BetaController controller;
+
+    private DiskWindow window; // UI thread only
+
+    public DeviceImpl(long pluginId, ApplicationApi applicationApi, PluginSettings settings) {
+        super(pluginId, applicationApi, settings);
     }
 
     @Override
     public void initialize() throws PluginInitializationException {
-        ZxSpectrumBus spectrumBus = applicationApi.getContextPool().get(pluginID, ZxSpectrumBus.class);
+        ZxSpectrumBus newBus = applicationApi.getContextPool().getOrThrow(ZxSpectrumBus.class);
         try {
-            rom = new TrDosRom(Path.of(settings.getString(ROM_SETTING).orElse(DEFAULT_ROM).trim()));
-            String disk = settings.getString(IMAGE_SETTING).orElse("").trim();
-            if (!disk.isEmpty()) {
-                controller.mount(Path.of(disk));
+            rom = new TrDosRom(inMedia(settings.getPath(ROM_FILE).orElse(DEFAULT_ROM_FILE)));
+        } catch (IOException e) {
+            fileFailed(new PluginInitializationException(ROM_FILE + ": " + e.getMessage(), e));
+            return; // The interface is useless without its ROM, so it stays disconnected
+        }
+        BetaController newController = new BetaController(rom::isActive);
+        Optional<Path> image = settings.getPath(IMAGE);
+        if (image.isPresent()) {
+            try {
+                newController.mount(inMedia(image.get()));
+            } catch (IOException e) {
+                fileFailed(new PluginInitializationException(IMAGE + ": " + e.getMessage(), e));
             }
-        } catch (IOException | IllegalArgumentException error) {
-            throw new PluginInitializationException("Beta 128 Disk: " + error.getMessage(), error);
         }
+        controller = newController;
+        bus = newBus;
 
-        bus = spectrumBus;
-        bus.setRomOverlay(rom);
-        controller.setRom(rom);
-        for (int port : PORTS) {
-            bus.attachDevice(port, controller);
+        newBus.setRomOverlay(rom);
+        for (int port : BetaController.PORTS) {
+            newBus.attachDevice(port, newController);
         }
-        bus.addPassedCyclesListener(controller);
+        newBus.addPassedCyclesListener(newController);
+    }
+
+    // Without a file the plugin still works, but nobody would see the message in automation
+    private void fileFailed(PluginInitializationException e) throws PluginInitializationException {
+        if (applicationApi.getRunMode().isAutomation()) {
+            throw e;
+        }
+        LOGGER.warn(e.getMessage(), e);
+        applicationApi.getDialogs().showError(e.getMessage(), getDescriptor().getTitle());
     }
 
     @Override
     public void reset() {
-        controller.reset();
-        if (rom != null) {
+        if (bus != null) {
             rom.reset();
+            controller.reset();
         }
     }
 
     @Override
     public void destroy() {
-        if (driveDialog != null) {
-            driveDialog.dispose();
-            driveDialog = null;
+        ZxSpectrumBus current = bus;
+        if (current == null) {
+            return;
         }
-        if (settingsDialog != null) {
-            settingsDialog.dispose();
-            settingsDialog = null;
+        bus = null;
+        current.removePassedCyclesListener(controller);
+        for (int port : BetaController.PORTS) {
+            current.detachDevice(port, controller);
         }
-        if (bus != null) {
-            bus.removePassedCyclesListener(controller);
-            for (int port : PORTS) {
-                bus.detachDevice(port, controller);
-            }
-            bus.setRomOverlay(null);
-            bus = null;
-        }
+        current.setRomOverlay(null);
         try {
             controller.eject();
-        } catch (IOException error) {
-            LOGGER.warn("Cannot close Beta 128 disk image", error);
+        } catch (IOException e) {
+            LOGGER.error("Cannot close the disk image", e);
         }
-    }
-
-    @Override
-    public boolean isGuiSupported() {
-        return guiSupported;
     }
 
     @Override
@@ -102,28 +108,31 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
     }
 
     @Override
-    public void showGUI(JFrame parent) {
-        if (guiSupported) {
-            if (driveDialog == null || !driveDialog.isDisplayable()) {
-                driveDialog = new DriveDialog(parent, applicationApi.getGUI(), applicationApi.getDialogs(), controller);
-            }
-            driveDialog.setVisible(true);
+    public boolean isGuiSupported() {
+        return bus != null && applicationApi.getRunMode().isGui();
+    }
+
+    @Override
+    public void showGUI() {
+        if (!isGuiSupported()) {
+            return;
         }
+        if (window == null) {
+            window = new DiskWindow(getDescriptor().getTitle(), applicationApi, controller, this::saveImage);
+        }
+        window.show();
     }
 
-    @Override
-    public boolean isShowSettingsSupported() {
-        return guiSupported;
+    // A relative path starts in directory "media" of the emuStudio installation
+    private static Path inMedia(Path path) {
+        return Path.of(System.getProperty("emustudio.home", ""), "media").resolve(path);
     }
 
-    @Override
-    public void showSettings(JFrame parent) {
-        if (guiSupported) {
-            if (settingsDialog == null || !settingsDialog.isDisplayable()) {
-                settingsDialog = new SettingsDialog(parent, applicationApi.getGUI(), applicationApi.getDialogs(),
-                        settings, controller);
-            }
-            settingsDialog.setVisible(true);
+    private void saveImage(Path image) {
+        if (image == null) {
+            settings.remove(IMAGE);
+        } else {
+            settings.set(IMAGE, image);
         }
     }
 }

@@ -1,152 +1,211 @@
-/* SPDX-FileCopyrightText: 2006-2026 Peter Jakubčo
+/* SPDX-FileCopyrightText: 2016-2017 Michal Šipoš
+   SPDX-FileCopyrightText: 2006-2026 Peter Jakubčo
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.memory.rasp;
 
-import net.emustudio.emulib.ReadWriteLockSupport;
 import net.emustudio.emulib.plugin.memory.AbstractMemoryContext;
 import net.emustudio.plugins.memory.rasp.api.RaspLabel;
 import net.emustudio.plugins.memory.rasp.api.RaspMemoryContext;
-import net.emustudio.programs.RaspProgram;
+import net.emustudio.plugins.memory.rasp.api.RaspProgram;
+import net.jcip.annotations.GuardedBy;
+import net.jcip.annotations.ThreadSafe;
 
 import java.io.IOException;
+import java.io.Writer;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.*;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.Consumer;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.TreeMap;
 
+@ThreadSafe
 public class MemoryContextImpl extends AbstractMemoryContext<Integer> implements RaspMemoryContext {
-    private final Map<Integer, Integer> memory = new HashMap<>();
+    @GuardedBy("this")
+    private final int[] cells = new int[SIZE];
+    @GuardedBy("this")
     private final Map<Integer, RaspLabel> labels = new HashMap<>();
-    private final List<Integer> inputs = new ArrayList<>();
-    private final ReadWriteLockSupport rwl = new ReadWriteLockSupport();
-    protected MemoryContextImpl() {
-    }
-
-    @Override
-    public String getName() {
-        return "RASP program memory";
-    }
-
-    @Override
-    public void clear() {
-        rwl.lockWrite(() -> {
-            memory.clear();
-            labels.clear();
-            inputs.clear();
-        });
-        notifyMemoryContentChanged(-1);
-        notifyMemorySizeChanged();
-    }
-
-    @Override
-    public int getSize() {
-        return rwl.lockRead(() -> memory.keySet().stream().max(Comparator.naturalOrder()).orElse(0));
-    }
+    @GuardedBy("this")
+    private List<Integer> inputs = List.of();
+    @GuardedBy("this")
+    private int entryPoint;
+    @GuardedBy("this")
+    private int used;
 
     @Override
     public Integer read(int address) {
-        return rwl.lockRead(() -> memory.getOrDefault(address, 0));
+        return peek(address);
     }
 
     @Override
     public Integer[] read(int address, int count) {
-        List<Integer> copy = new ArrayList<>();
-        rwl.lockRead(() -> {
-            for (int i = address; i < address + count; i++) {
-                copy.add(memory.getOrDefault(i, 0));
+        checkRange(address, count);
+        Integer[] result = new Integer[count];
+        synchronized (this) {
+            for (int i = 0; i < count; i++) {
+                result[i] = cells[address + i];
             }
-        });
-        return copy.toArray(new Integer[0]);
+        }
+        return result;
     }
 
     @Override
     public void write(int address, Integer value) {
-        AtomicBoolean sizeChanged = new AtomicBoolean();
-        rwl.lockWrite(() -> {
-            sizeChanged.set(!memory.containsKey(address));
-            memory.put(address, value);
-        });
-        if (sizeChanged.get()) {
-            notifyMemorySizeChanged();
-        }
-        notifyMemoryContentChanged(address);
+        write(address, new Integer[]{value});
     }
 
     @Override
-    public void write(int address, Integer[] values, int count) {
-        AtomicBoolean sizeChanged = new AtomicBoolean();
-        rwl.lockWrite(() -> {
-            for (int i = 0; i < count; i++) {
-                sizeChanged.set(sizeChanged.get() || !memory.containsKey(address + i));
-                memory.put(address + i, values[i]);
+    public void write(int address, Integer[] values) {
+        checkRange(address, values.length);
+        if (values.length == 0) {
+            return;
+        }
+        synchronized (this) {
+            for (int i = 0; i < values.length; i++) {
+                cells[address + i] = values[i];
             }
-        });
-        if (sizeChanged.get()) {
-            notifyMemorySizeChanged();
+            used = Math.max(used, address + values.length);
         }
-        for (int i = 0; i < count; i++) {
-            notifyMemoryContentChanged(address + i);
+        notifyMemoryChanged(address, address + values.length - 1);
+    }
+
+    @Override
+    public Integer peek(int address) {
+        checkRange(address, 1);
+        synchronized (this) {
+            return cells[address];
         }
     }
 
     @Override
-    public void setLabels(List<RaspLabel> labels) {
-        rwl.lockWrite(() -> {
-            this.labels.clear();
-            for (RaspLabel label : labels) {
-                this.labels.put(label.getAddress(), label);
-            }
-        });
+    public synchronized List<Integer> getInputs() {
+        return inputs;
     }
 
     @Override
-    public Optional<RaspLabel> getLabel(int address) {
-        return rwl.lockRead(() -> Optional.ofNullable(labels.get(address)));
+    public synchronized Optional<RaspLabel> getLabel(int address) {
+        return Optional.ofNullable(labels.get(address));
     }
 
-    @Override
-    public List<Integer> getInputs() {
-        return rwl.lockRead(() -> List.copyOf(inputs));
+    /**
+     * Returns the address of the first instruction of the loaded program.
+     *
+     * @return the address; 0 if no program was loaded
+     */
+    public synchronized int getEntryPoint() {
+        return entryPoint;
     }
 
-    @Override
-    public void setInputs(List<Integer> inputs) {
-        rwl.lockWrite(() -> {
-            this.inputs.clear();
-            this.inputs.addAll(inputs);
-        });
+    /**
+     * Returns the number of cells up to the last one which a program or the CPU has set.
+     *
+     * @return the number of cells which are worth showing
+     */
+    public synchronized int getUsedSize() {
+        return used;
     }
 
-    void replaceProgram(RaspProgram program) {
-        rwl.lockWrite(() -> {
+    /**
+     * Replaces the content of the memory with a program.
+     *
+     * @param program the program
+     */
+    public void load(RaspProgram program) {
+        int changed;
+        synchronized (this) {
+            changed = used;
+            Arrays.fill(cells, 0);
             labels.clear();
-            program.labels.forEach((address, name) -> labels.put(address, new RaspLabel() {
-                @Override
-                public int getAddress() {
-                    return address;
-                }
-
-                @Override
-                public String getLabel() {
-                    return name;
-                }
-            }));
-            inputs.clear();
-            inputs.addAll(program.inputs);
-            memory.clear();
-            memory.putAll(program.cells);
-        });
-        notifyMemoryContentChanged(-1);
-        notifyMemorySizeChanged();
+            used = 0;
+            for (Map.Entry<Integer, Integer> cell : program.getCells().entrySet()) {
+                cells[cell.getKey()] = cell.getValue();
+                used = Math.max(used, cell.getKey() + 1);
+            }
+            for (RaspLabel label : program.getLabels()) {
+                labels.put(label.getAddress(), label);
+                used = Math.min(SIZE, Math.max(used, label.getAddress() + 1));
+            }
+            inputs = program.getInputs();
+            entryPoint = program.getEntryPoint();
+            changed = Math.max(changed, used);
+        }
+        if (changed > 0) {
+            notifyMemoryChanged(0, changed - 1);
+        }
     }
 
-    public void deserialize(String filename, Consumer<Integer> setProgramLocation) throws IOException, ClassNotFoundException {
-        RaspProgram program = RaspProgram.read(Path.of(filename));
-        setProgramLocation.accept(program.programLocation);
-        replaceProgram(program);
+    /**
+     * Returns the content of the memory as a program, with the entry point of the loaded program.
+     *
+     * @return the program
+     */
+    public synchronized RaspProgram toProgram() {
+        Map<Integer, Integer> content = new TreeMap<>();
+        for (int address = 0; address < used; address++) {
+            if (cells[address] != 0) {
+                content.put(address, cells[address]);
+            }
+        }
+        return new RaspProgram(content, new ArrayList<>(labels.values()), inputs, entryPoint);
     }
 
-    public void destroy() {
-        clear();
+    /**
+     * Returns the cells which are worth showing, with the entry point of the loaded program.
+     *
+     * @return the snapshot
+     */
+    public synchronized Disassembly disassemble() {
+        return new Disassembly(Arrays.copyOf(cells, used), entryPoint);
+    }
+
+    /**
+     * Saves the memory as text, one cell per line.
+     *
+     * @param file the file
+     * @throws IOException if the file cannot be written
+     */
+    public void dumpText(Path file) throws IOException {
+        Disassembly disassembly = disassemble();
+        List<String> lines = new ArrayList<>();
+        for (int address = 0; address < disassembly.size(); address++) {
+            String label = getLabel(address).map(l -> l.getName() + ":").orElse("");
+            lines.add(String.format("%05d  %-15s %11d  %s", address, label, disassembly.getValue(address),
+                    disassembly.getInstruction(address).orElse("")).stripTrailing());
+        }
+        try (Writer writer = Files.newBufferedWriter(file, StandardCharsets.UTF_8)) {
+            for (String line : lines) {
+                writer.write(line);
+                writer.write('\n');
+            }
+        }
+    }
+
+    /**
+     * Sets all cells to 0, and forgets the labels and the input.
+     */
+    public void clear() {
+        int changed;
+        synchronized (this) {
+            changed = used;
+            Arrays.fill(cells, 0);
+            labels.clear();
+            inputs = List.of();
+            entryPoint = 0;
+            used = 0;
+        }
+        if (changed > 0) {
+            notifyMemoryChanged(0, changed - 1);
+        }
+    }
+
+    private static void checkRange(int address, int count) {
+        if (address < 0 || count < 0 || address > SIZE - count) {
+            throw new IndexOutOfBoundsException("Addresses " + address + ".." + (address + count - 1)
+                    + " are out of the memory (0 - " + (SIZE - 1) + ")");
+        }
     }
 }

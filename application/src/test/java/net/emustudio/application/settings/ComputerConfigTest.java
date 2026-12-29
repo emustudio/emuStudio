@@ -3,7 +3,7 @@
 package net.emustudio.application.settings;
 
 import com.electronwill.nightconfig.core.Config;
-import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
+import net.emustudio.emulib.plugin.PluginDescriptor;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Rule;
@@ -14,18 +14,17 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
-import static org.junit.Assert.*;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
 public class ComputerConfigTest {
 
     @Rule
     public final TemporaryFolder temporaryFolder = new TemporaryFolder();
     private ComputerConfig config;
-
-    private static PluginConfig plugin(String id, PLUGIN_TYPE type, String file) {
-        return PluginConfig.create(id, type, id, file, SchemaPoint.of(0, 0), Config.inMemory());
-    }
 
     @Before
     public void setup() throws IOException {
@@ -51,16 +50,17 @@ public class ComputerConfigTest {
         assertTrue(config.getConnections().isEmpty());
     }
 
+
     @Test
     public void testChangePluginConfig() {
         PluginConfig cpu = PluginConfig.create(
-                "someId", PLUGIN_TYPE.CPU, "cpu baby", "emptyfile.jar", SchemaPoint.of(10, 10), Config.inMemory()
+                "someId", PluginDescriptor.Type.CPU, "cpu baby", "emptyfile.jar", SchemaPoint.of(10, 10), Config.inMemory()
         );
         config.setCPU(cpu);
 
         assertEquals(cpu.getPluginId(), "someId");
         assertEquals(cpu.getPluginName(), "cpu baby");
-        assertEquals(cpu.getPluginType(), PLUGIN_TYPE.CPU);
+        assertEquals(cpu.getPluginType(), PluginDescriptor.Type.CPU);
         assertEquals(cpu.getPluginFile(), "emptyfile.jar");
         assertEquals(cpu.getSchemaPoint(), SchemaPoint.of(10, 10));
 
@@ -70,37 +70,36 @@ public class ComputerConfigTest {
     }
 
     @Test
-    public void savingAnOrdinaryConnectionOmitsDefaultPortIds() throws IOException {
-        var cpu = plugin("cpu", PLUGIN_TYPE.CPU, "rasp-cpu.jar");
-        var tape = plugin("tape", PLUGIN_TYPE.DEVICE, "abstract-tape.jar");
-        config.setCPU(cpu);
-        config.setDevices(List.of(tape));
-        config.setConnections(List.of(PluginConnection.create("cpu", "tape", false, List.of(), "input", "default")));
+    public void testOldAltairDisksAreMigrated() throws IOException {
+        String content = String.join("\n",
+                "name = \"Altair\"",
+                "[[DEVICE]]", "type = \"DEVICE\"", "path = \"88-dcdd.jar\"", "settings = { }",
+                "[[DEVICE]]", "type = \"DEVICE\"", "path = \"88-mds.jar\"",
+                "[[DEVICE]]", "type = \"DEVICE\"", "path = \"88-hdsk.jar\"", "settings = { controllerType = \"MITS\" }",
+                "[[DEVICE]]", "type = \"DEVICE\"", "path = \"88-hdsk.jar\"", "settings = { controller_type = \"SIMH\" }"
+        );
+        Path file = Files.writeString(temporaryFolder.newFile("old.toml").toPath(), content);
 
-        try (ComputerConfig opened = ComputerConfig.load(config.getPath())) {
-            opened.setSchema(null, cpu, null, List.of(tape),
-                    List.of(PluginConnection.create("cpu", "tape", false, List.of())));
+        try (ComputerConfig computer = ComputerConfig.load(file)) {
+            assertAltairDisksAreMigrated(computer);
+            assertEquals(content, Files.readString(file));
+            computer.save();
         }
-
-        try (ComputerConfig reopened = ComputerConfig.load(config.getPath())) {
-            PluginConnection saved = reopened.getConnections().get(0);
-            assertTrue(saved.isOrdinary());
-            assertTrue(saved.connectedPort("cpu", "input").isEmpty());
-            assertFalse(saved.getConfig().contains("from_port"));
-            assertFalse(saved.getConfig().contains("to_port"));
+        assertTrue(Files.readString(file).contains("88-floppy.jar"));
+        try (ComputerConfig computer = ComputerConfig.load(file)) {
+            assertAltairDisksAreMigrated(computer);
         }
     }
 
-    @Test
-    public void copyToPreservesDebuggerSettings() throws IOException {
-        config.getConfig().set("debugger.watches", List.of("A + 1"));
-        Path target = config.getPath().resolveSibling("renamed.toml");
-        try (ComputerConfig copy = ComputerConfig.create("Renamed", target)) {
-            config.copyTo(copy);
-        }
-        try (ComputerConfig copy = ComputerConfig.load(target)) {
-            assertEquals("Renamed", copy.getName());
-            assertEquals(List.of("A + 1"), copy.getConfig().get("debugger.watches"));
-        }
+    private static void assertAltairDisksAreMigrated(ComputerConfig computer) {
+        List<PluginConfig> devices = computer.getDevices();
+        assertEquals(
+                List.of("88-floppy.jar", "88-floppy.jar", "88-hdsk.jar", "88-hdsk.jar"),
+                devices.stream().map(PluginConfig::getPluginFile).collect(Collectors.toList())
+        );
+        assertTrue(devices.get(0).getPluginSettings().isEmpty());
+        assertEquals("MDS", devices.get(1).getPluginSettings().get("controller_type"));
+        assertEquals(Map.of("controller_type", "MITS"), devices.get(2).getPluginSettings().valueMap());
+        assertEquals(Map.of("controller_type", "SIMH"), devices.get(3).getPluginSettings().valueMap());
     }
 }

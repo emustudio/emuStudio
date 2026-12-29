@@ -2,7 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.mits88sio;
 
-import net.emustudio.emulib.plugin.device.DeviceContext;
+import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import org.junit.Before;
 import org.junit.Test;
@@ -11,513 +11,190 @@ import static org.easymock.EasyMock.*;
 import static org.junit.Assert.*;
 
 public class UARTTest {
-    private SioUnitSettings settings;
-    private Context8080 context;
-
-    private static SioUnitSettings settings(boolean interruptsSupported, boolean use2SioControlRegister) {
-        SioUnitSettings settings = mock(SioUnitSettings.class);
-        expect(settings.uses2SioControlRegister()).andReturn(use2SioControlRegister).anyTimes();
-        expect(settings.getInterruptsSupported()).andReturn(interruptsSupported).anyTimes();
-        expect(settings.getInputInterruptVector()).andReturn(7).anyTimes();
-        expect(settings.getOutputInterruptVector()).andReturn(7).anyTimes();
-        settings.addObserver(anyObject());
-        expectLastCall().once();
-        replay(settings);
-        return settings;
-    }
+    private Context8080 cpu;
+    private TerminalStub terminal;
+    private TestSettings pluginSettings;
 
     @Before
-    public void setup() {
-        this.settings = settings(true, false);
-        this.context = mock(Context8080.class);
-        replay(context);
+    public void setUp() {
+        cpu = createMock(Context8080.class);
+        terminal = new TerminalStub();
+        pluginSettings = new TestSettings();
     }
 
-    @Test
-    public void testGetNoDeviceWhenDisconnected() {
-        assertNull(new UART(context, settings).getDevice());
-    }
-
-    @Test
-    public void testGetInitiallyDisconnected() {
-        assertNull(new UART(context, settings).getDevice());
-    }
-
-    @Test
-    public void testSetNullDeviceDoesNotThrow() {
-        new UART(context, settings).setDevice(null);
-    }
-
-    @Test
-    public void testInitialStatusIs0x02() {
-        assertEquals(2, new UART(context, settings).getStatus());
-    }
-
-    @Test
-    public void testResetOnEmptyBufferSetStatusTo0x02() {
-        UART uart = new UART(context, settings);
-        uart.reset(false);
-        assertEquals(0x02, uart.getStatus());
-    }
-
-    @Test
-    public void testWriteToStatus0x03OnEmptyBufferSetStatusTo0x02() {
-        UART uart = new UART(context, settings);
-        uart.setStatus((byte) 0x03);
-        assertEquals(0x02, uart.getStatus());
-    }
-
-    @Test
-    public void testWriteFromDeviceSetsInputDeviceReady() {
-        UART uart = new UART(context, settings);
-        uart.receiveFromDevice((byte) 5);
-        assertEquals(1, uart.getStatus() & 0x01);
-    }
-
-    @Test
-    public void testReadBufferResetInputDeviceReady() {
-        UART uart = new UART(context, settings);
-        uart.receiveFromDevice((byte) 5);
-
-        assertEquals(5, uart.readBuffer());
-        assertEquals(0, uart.getStatus() & 0x01);
-    }
-
-    @Test
-    public void testInputInterruptIsTriggered() {
-        Context8080 context = mock(Context8080.class);
-        expect(context.isInterruptSupported()).andReturn(true).once();
-        context.signalInterrupt(new byte[]{(byte) 0xFF});
-        expectLastCall().once();
-
-        replay(context);
-        UART uart = new UART(context, settings);
-        uart.setStatus((byte) 1);
-        uart.receiveFromDevice((byte) 1);
-
-        verify(context);
-    }
-
-    @Test
-    public void testOutputInterruptIsTriggered() {
-        Context8080 context = mock(Context8080.class);
-        expect(context.isInterruptSupported()).andReturn(true).once();
-        context.signalInterrupt(new byte[]{(byte) 0xFF});
-        expectLastCall().once();
-
-        DeviceContext<Byte, Byte> device = mock(DeviceContext.class);
-        expect(device.getName()).andStubReturn("Test serial device");
-        device.writeData(0, (byte) 1);
-        expectLastCall().once();
-
-        replay(context, device);
-        UART uart = new UART(context, settings);
-        uart.setDevice(device);
-        uart.setStatus((byte) 2);
-        uart.sendToDevice((byte) 1);
-
-        verify(context);
-    }
-
-    @Test
-    public void test2SioCpmInitializationLeavesReceiveInterruptDisabled() {
-        UART uart = new UART(context, settings(true, true));
-        ControlChannel control = new ControlChannel(uart);
-
-        control.writeData(0x10, 0x03); // ACIA master reset
-        control.writeData(0x10, 0x11); // CP/M console setup
-        uart.receiveFromDevice((byte) 'D');
-
-        assertEquals(1, control.readData(0x10) & 1);
-        assertEquals('D', uart.readBuffer());
-        verify(context);
-    }
-
-    @Test
-    public void test2SioReceiveInterruptUsesBit7AndMasterResetDisablesIt() {
-        Context8080 cpu = mock(Context8080.class);
-        expect(cpu.isInterruptSupported()).andReturn(true).once();
-        cpu.signalInterrupt(new byte[]{(byte) 0xFF});
-        expectLastCall().once();
+    private UART createUart() throws PluginInitializationException {
         replay(cpu);
-        UART uart = new UART(cpu, settings(true, true));
-
-        uart.setStatus((byte) 0x91);
-        uart.receiveFromDevice((byte) 'D');
-        verify(cpu);
-
-        uart.setStatus((byte) 0x93);
-        uart.receiveFromDevice((byte) 'I');
+        return new UART(cpu, terminal, new SioSettings(pluginSettings));
     }
 
     @Test
-    public void test2SioEnablingTransmitInterruptSignalsAnAlreadyEmptyTransmitter() {
-        Context8080 cpu = mock(Context8080.class);
-        expect(cpu.isInterruptSupported()).andReturn(true).once();
-        cpu.signalInterrupt(new byte[]{(byte) 0xFF});
-        expectLastCall().once();
+    public void testInitialStatusIsTransmitterEmpty() throws PluginInitializationException {
+        UART uart = createUart();
+        assertEquals(UART.TRANSMITTER_EMPTY, uart.readStatus());
+        assertEquals(-1, uart.getReceivedData());
+    }
+
+    @Test
+    public void testStatusReadReceivesByteFromTerminal() throws PluginInitializationException {
+        UART uart = createUart();
+        terminal.type("A");
+        assertEquals(0x23, uart.readStatus());
+        assertEquals('A', uart.getReceivedData());
+        assertTrue(terminal.keys.isEmpty());
+    }
+
+    @Test
+    public void testReceivedByteWaitsUntilCpuReadsIt() throws PluginInitializationException {
+        UART uart = createUart();
+        terminal.type("AB");
+        uart.readStatus();
+        uart.readStatus();
+        assertEquals(1, terminal.stateReads);
+        assertEquals('A', uart.readData());
+        assertEquals(UART.TRANSMITTER_EMPTY, uart.getStatus());
+        assertEquals('B', uart.readData());
+    }
+
+    @Test
+    public void testReadDataWithoutInputReturnsZero() throws PluginInitializationException {
+        UART uart = createUart();
+        assertEquals(0, uart.readData());
+    }
+
+    @Test
+    public void testNoTerminal() throws PluginInitializationException {
         replay(cpu);
-        UART uart = new UART(cpu, settings(true, true));
+        UART uart = new UART(cpu, null, new SioSettings(pluginSettings));
+        assertEquals(UART.TRANSMITTER_EMPTY, uart.readStatus());
+        assertEquals(0, uart.readData());
+        uart.writeData((byte) 'A');
+    }
 
-        uart.setStatus((byte) 0x31);
-        uart.setStatus((byte) 0x31);
-
+    @Test
+    public void testWriteDataPrintsOnTerminal() throws PluginInitializationException {
+        UART uart = createUart();
+        uart.writeData((byte) 'X');
+        assertEquals((byte) 'X', (byte) terminal.printed.get(0));
         verify(cpu);
     }
 
     @Test
-    public void test2SioTransmitInterruptUsesControlBits5And6() {
-        Context8080 cpu = mock(Context8080.class);
-        expect(cpu.isInterruptSupported()).andReturn(true).times(2);
-        cpu.signalInterrupt(new byte[]{(byte) 0xFF});
-        expectLastCall().times(2);
-        DeviceContext<Byte, Byte> device = niceMock(DeviceContext.class);
-        replay(cpu, device);
-        UART uart = new UART(cpu, settings(true, true));
-        uart.setDevice(device);
+    public void testControlEnablesInterruptsAndResetDisablesThem() throws PluginInitializationException {
+        UART uart = createUart();
+        terminal.type("A");
+        uart.writeControl((byte) 3);
+        assertTrue(uart.isInputInterruptEnabled());
+        assertTrue(uart.isOutputInterruptEnabled());
+        uart.writeControl((byte) 2);
+        assertFalse(uart.isInputInterruptEnabled());
+        assertTrue(uart.isOutputInterruptEnabled());
 
-        uart.setStatus((byte) 0x31);
-        uart.sendToDevice((byte) 'D');
+        uart.readStatus();
+        uart.reset();
+        assertFalse(uart.isOutputInterruptEnabled());
+        assertEquals(-1, uart.getReceivedData());
+    }
+
+    @Test
+    public void test2SioControlRegisterDecodesAciaBits() throws PluginInitializationException {
+        pluginSettings.with(SioSettings.USE_2SIO_CONTROL_REGISTER, true);
+        UART uart = createUart();
+        uart.writeControl((byte) 0x91);
+        assertTrue(uart.isInputInterruptEnabled());
+        assertFalse(uart.isOutputInterruptEnabled());
+        uart.writeControl((byte) 0x11);
+        assertFalse(uart.isInputInterruptEnabled());
+        uart.writeControl((byte) 0x93);
+        assertFalse(uart.isInputInterruptEnabled());
+        uart.writeControl((byte) 0x51);
+        assertFalse(uart.isOutputInterruptEnabled());
         verify(cpu);
-
-        uart.setStatus((byte) 0x71);
-        uart.sendToDevice((byte) 'I');
     }
 
     @Test
-    public void testReadBufferWhenEmptyReturnsZero() {
-        UART uart = new UART(context, settings);
-        assertEquals(0, uart.readBuffer());
-    }
-
-    @Test
-    public void testReadBufferWhenEmptyKeepsXmitterBufferEmpty() {
-        UART uart = new UART(context, settings);
-        uart.readBuffer();
-        // Status should remain XMITTER_BUFFER_EMPTY (0x02)
-        assertEquals(0x02, uart.getStatus());
-    }
-
-    @Test
-    public void testFirstReceiveFromDeviceSetsDataOverflow() {
-        // Per implementation: when buffer is empty on receive, DATA_OVERFLOW is set
-        UART uart = new UART(context, settings);
-        uart.receiveFromDevice((byte) 1);
-
-        int status = uart.getStatus();
-        assertEquals(0x10, status & 0x10); // overflow bit set on first receive
-        assertEquals(0x20, status & 0x20); // data available
-        assertEquals(0x01, status & 0x01); // input device ready
-    }
-
-    @Test
-    public void testSecondReceiveFromDeviceClearsDataOverflow() {
-        // Per implementation: when buffer is NOT empty on receive, DATA_OVERFLOW is cleared
-        UART uart = new UART(context, settings);
-        uart.receiveFromDevice((byte) 1);
-        uart.receiveFromDevice((byte) 2);
-
-        int status = uart.getStatus();
-        assertEquals(0, status & 0x10);    // overflow cleared on second receive
-        assertEquals(0x20, status & 0x20); // data available
-        assertEquals(0x01, status & 0x01); // input device ready
-    }
-
-    @Test
-    public void testReadBufferReturnsFirstReceivedData() {
-        UART uart = new UART(context, settings);
-        uart.receiveFromDevice((byte) 10);
-        uart.receiveFromDevice((byte) 20);
-
-        assertEquals(10, uart.readBuffer());
-    }
-
-    @Test
-    public void testReadBufferWithRemainingDataKeepsDataAvailable() {
-        UART uart = new UART(context, settings);
-        uart.receiveFromDevice((byte) 10);
-        uart.receiveFromDevice((byte) 20);
-
-        uart.readBuffer(); // reads 10, 20 still in buffer
-
-        int status = uart.getStatus();
-        assertEquals(0x20, status & 0x20); // DATA_AVAILABLE still set
-        assertEquals(0x01, status & 0x01); // INPUT_DEVICE_READY still set
-        assertEquals(0x02, status & 0x02); // XMITTER_BUFFER_EMPTY still set
-    }
-
-    @Test
-    public void testReadAllDataFromBuffer() {
-        UART uart = new UART(context, settings);
-        uart.receiveFromDevice((byte) 10);
-        uart.receiveFromDevice((byte) 20);
-
-        assertEquals(10, uart.readBuffer());
-        assertEquals(20, uart.readBuffer());
-        assertEquals(0x02, uart.getStatus()); // back to XMITTER_BUFFER_EMPTY only
-    }
-
-    @Test
-    public void testResetClearsBufferWhenGuiSupported() {
-        UART uart = new UART(context, settings);
-        uart.receiveFromDevice((byte) 10);
-        uart.reset(true);
-
-        assertEquals(0, uart.readBuffer()); // buffer should be cleared
-        assertEquals(0x02, uart.getStatus());
-    }
-
-    @Test
-    public void testResetDoesNotClearBufferWhenGuiNotSupported() {
-        UART uart = new UART(context, settings);
-        uart.receiveFromDevice((byte) 10);
-        uart.reset(false);
-
-        // buffer should NOT be cleared, but status is reset
-        assertEquals(0x02, uart.getStatus());
-        // data is still in buffer
-        assertEquals(10, uart.readBuffer());
-    }
-
-    @Test
-    public void testResetDisablesInterrupts() {
-        UART uart = new UART(context, settings);
-        uart.setStatus((byte) 3); // enable both interrupts
-        uart.reset(false);
-        // After reset, setStatus(0) is called which disables both interrupts
-        // Status register is then set to XMITTER_BUFFER_EMPTY
-        assertEquals(0x02, uart.getStatus());
-    }
-
-    @Test
-    public void testSendToDeviceWhenNoDeviceDoesNotThrow() {
-        UART uart = new UART(context, settings);
-        uart.sendToDevice((byte) 42); // should not throw
-    }
-
-    @Test
-    public void testSendToDeviceCallsWriteData() {
-        DeviceContext<Byte, Byte> device = mock(DeviceContext.class);
-        expect(device.getName()).andStubReturn("Test serial device");
-        device.writeData(eq(0), eq((byte) 42));
+    public void test2SioEnablingOutputInterruptsSignalsOnce() throws PluginInitializationException {
+        pluginSettings.with(SioSettings.USE_2SIO_CONTROL_REGISTER, true);
+        cpu.signalInterrupt(aryEq(new byte[]{(byte) 0xFF}));
         expectLastCall().once();
-        replay(device);
-
-        UART uart = new UART(context, settings);
-        uart.setDevice(device);
-        uart.sendToDevice((byte) 42);
-
-        verify(device);
+        UART uart = createUart();
+        uart.writeControl((byte) 0x31);
+        uart.writeControl((byte) 0x31);
+        assertTrue(uart.isOutputInterruptEnabled());
+        assertFalse(uart.isInputInterruptEnabled());
+        uart.writeControl((byte) 0x33);
+        assertFalse(uart.isOutputInterruptEnabled());
+        verify(cpu);
     }
 
     @Test
-    public void testSetStatusEnablesInputInterrupt() {
-        // setStatus with bit 0 set -> input interrupt enabled
-        Context8080 context = mock(Context8080.class);
-        expect(context.isInterruptSupported()).andReturn(true).once();
-        context.signalInterrupt(aryEq(new byte[]{(byte) 0xFF}));
+    public void testInputInterruptIsSignalledWhenByteIsReceived() throws PluginInitializationException {
+        pluginSettings.with(SioSettings.INPUT_INTERRUPT_VECTOR, 5L);
+        cpu.signalInterrupt(aryEq(new byte[]{(byte) 0xEF}));
         expectLastCall().once();
-        replay(context);
-
-        UART uart = new UART(context, settings);
-        uart.setStatus((byte) 1); // enable input interrupt
-        uart.receiveFromDevice((byte) 1);
-
-        verify(context);
+        UART uart = createUart();
+        uart.writeControl((byte) 1);
+        terminal.type("A");
+        uart.readStatus();
+        uart.readStatus();
+        verify(cpu);
     }
 
     @Test
-    public void testSetStatusEnablesOutputInterrupt() {
-        // setStatus with bit 1 set -> output interrupt enabled
-        Context8080 context = mock(Context8080.class);
-        expect(context.isInterruptSupported()).andReturn(true).once();
-        context.signalInterrupt(aryEq(new byte[]{(byte) 0xFF}));
+    public void testInputInterruptIsNotSignalledIfUnsupported() throws PluginInitializationException {
+        pluginSettings.with(SioSettings.INTERRUPTS_SUPPORTED, false);
+        UART uart = createUart();
+        uart.writeControl((byte) 3);
+        terminal.type("A");
+        uart.readStatus();
+        uart.writeData((byte) 'A');
+        verify(cpu);
+    }
+
+    @Test
+    public void testOutputInterruptIsSignalledAfterWrite() throws PluginInitializationException {
+        cpu.signalInterrupt(aryEq(new byte[]{(byte) 0xFF}));
         expectLastCall().once();
+        UART uart = createUart();
+        uart.writeData((byte) 'A');
+        uart.writeControl((byte) 2);
+        uart.writeData((byte) 'B');
+        verify(cpu);
+    }
 
-        DeviceContext<Byte, Byte> device = mock(DeviceContext.class);
-        expect(device.getName()).andStubReturn("Test serial device");
-        device.writeData(0, (byte) 1);
+    @Test
+    public void testPassedCyclesPollTerminalOnlyWithInputInterrupts() throws PluginInitializationException {
+        cpu.signalInterrupt(aryEq(new byte[]{(byte) 0xFF}));
         expectLastCall().once();
+        UART uart = createUart();
+        terminal.type("A");
+        uart.passedCycles(UART.INTERRUPT_POLL_CYCLES * 2);
+        assertEquals(0, terminal.stateReads);
 
-        replay(context, device);
-
-        UART uart = new UART(context, settings);
-        uart.setDevice(device);
-        uart.setStatus((byte) 2); // enable output interrupt
-        uart.sendToDevice((byte) 1);
-
-        verify(context);
+        uart.writeControl((byte) 1);
+        uart.passedCycles(UART.INTERRUPT_POLL_CYCLES - 1);
+        assertEquals(0, terminal.stateReads);
+        uart.passedCycles(1);
+        assertEquals(1, terminal.stateReads);
+        assertEquals('A', uart.getReceivedData());
+        verify(cpu);
     }
 
     @Test
-    public void testInputInterruptNotTriggeredWhenNotEnabled() {
-        // Interrupts supported but not enabled (setStatus not called with bit 0)
-        Context8080 context = niceMock(Context8080.class);
-        replay(context);
-
-        UART uart = new UART(context, settings);
-        // don't enable input interrupt
-        uart.receiveFromDevice((byte) 1);
-
-        // context.signalInterrupt should NOT have been called
-        verify(context);
+    public void testChangeListenerIsCalledWhenByteIsReceived() throws PluginInitializationException {
+        UART uart = createUart();
+        int[] changes = new int[1];
+        uart.setChangeListener(() -> changes[0]++);
+        uart.readStatus();
+        assertEquals(0, changes[0]);
+        terminal.type("A");
+        uart.readStatus();
+        assertEquals(1, changes[0]);
     }
 
     @Test
-    public void testOutputInterruptNotTriggeredWhenNotEnabled() {
-        Context8080 context = niceMock(Context8080.class);
-        replay(context);
-
-        DeviceContext<Byte, Byte> device = niceMock(DeviceContext.class);
-        replay(device);
-
-        UART uart = new UART(context, settings);
-        uart.setDevice(device);
-        // don't enable output interrupt
-        uart.sendToDevice((byte) 1);
-
-        verify(context);
-    }
-
-    @Test
-    public void testInputInterruptNotTriggeredWhenCpuDoesNotSupport() {
-        Context8080 context = mock(Context8080.class);
-        expect(context.isInterruptSupported()).andReturn(false).anyTimes();
-        replay(context);
-
-        UART uart = new UART(context, settings);
-        uart.setStatus((byte) 1); // enable input interrupt
-        uart.receiveFromDevice((byte) 1);
-
-        // signalInterrupt should NOT be called
-        verify(context);
-    }
-
-    @Test
-    public void testOutputInterruptNotTriggeredWhenCpuDoesNotSupport() {
-        Context8080 context = mock(Context8080.class);
-        expect(context.isInterruptSupported()).andReturn(false).anyTimes();
-        replay(context);
-
-        DeviceContext<Byte, Byte> device = niceMock(DeviceContext.class);
-        replay(device);
-
-        UART uart = new UART(context, settings);
-        uart.setDevice(device);
-        uart.setStatus((byte) 2); // enable output interrupt
-        uart.sendToDevice((byte) 1);
-
-        verify(context);
-    }
-
-    @Test
-    public void testObserverNotifiedOnReceiveFromDevice() {
-        UART uart = new UART(context, settings);
-
-        UART.Observer observer = mock(UART.Observer.class);
-        observer.dataAvailable(eq((byte) 42));
-        expectLastCall().once();
-        observer.statusChanged(anyInt());
-        expectLastCall().anyTimes();
-        replay(observer);
-
-        uart.addObserver(observer);
-        uart.receiveFromDevice((byte) 42);
-
-        verify(observer);
-    }
-
-    @Test
-    public void testObserverNotifiedOnReadBuffer() {
-        UART uart = new UART(context, settings);
-        uart.receiveFromDevice((byte) 42);
-
-        UART.Observer observer = mock(UART.Observer.class);
-        observer.noData();
-        expectLastCall().once();
-        observer.statusChanged(anyInt());
-        expectLastCall().anyTimes();
-        replay(observer);
-
-        uart.addObserver(observer);
-        uart.readBuffer();
-
-        verify(observer);
-    }
-
-    @Test
-    public void testObserverStatusChangedOnReceiveFromDevice() {
-        UART uart = new UART(context, settings);
-
-        UART.Observer observer = mock(UART.Observer.class);
-        observer.dataAvailable(eq((byte) 10));
-        expectLastCall().once();
-        observer.statusChanged(anyInt());
-        expectLastCall().atLeastOnce();
-        replay(observer);
-
-        uart.addObserver(observer);
-        uart.receiveFromDevice((byte) 10);
-
-        verify(observer);
-    }
-
-    @Test
-    public void testGetAttachedDevice() {
-        DeviceContext<Byte, Byte> device = niceMock(DeviceContext.class);
-        replay(device);
-
-        UART uart = new UART(context, settings);
-        uart.setDevice(device);
-
-        assertSame(device, uart.getDevice());
-    }
-
-    @Test
-    public void testInputInterruptNotTriggeredWhenInterruptsNotSupported() {
-        SioUnitSettings noInterruptSettings = settings(false, false);
-
-        Context8080 context = niceMock(Context8080.class);
-        replay(context);
-
-        UART uart = new UART(context, noInterruptSettings);
-        uart.setStatus((byte) 1); // enable input interrupt
-        uart.receiveFromDevice((byte) 1);
-
-        // signalInterrupt should NOT be called because interruptsSupported = false
-        verify(context);
-    }
-
-    @Test
-    public void testOutputInterruptNotTriggeredWhenInterruptsNotSupported() {
-        SioUnitSettings noInterruptSettings = settings(false, false);
-
-        Context8080 context = niceMock(Context8080.class);
-        replay(context);
-
-        DeviceContext<Byte, Byte> device = niceMock(DeviceContext.class);
-        replay(device);
-
-        UART uart = new UART(context, noInterruptSettings);
-        uart.setDevice(device);
-        uart.setStatus((byte) 2); // enable output interrupt
-        uart.sendToDevice((byte) 1);
-
-        verify(context);
-    }
-
-    @Test
-    public void testReceiveFromDeviceSetsDataAvailableFlag() {
-        UART uart = new UART(context, settings);
-        uart.receiveFromDevice((byte) 5);
-        assertEquals(0x20, uart.getStatus() & 0x20);
-    }
-
-    @Test
-    public void testSetStatusDoesNotAffectStatusRegister() {
-        // setStatus only enables/disables interrupts; it does not change the visible statusRegister
-        UART uart = new UART(context, settings);
-        uart.setStatus((byte) 0xFF);
-        assertEquals(0x02, uart.getStatus()); // still XMITTER_BUFFER_EMPTY
+    public void testRstInstructions() {
+        assertArrayEquals(new byte[]{(byte) 0xC7}, UART.rst(0));
+        assertArrayEquals(new byte[]{(byte) 0xD7}, UART.rst(2));
+        assertArrayEquals(new byte[]{(byte) 0xFF}, UART.rst(7));
     }
 }

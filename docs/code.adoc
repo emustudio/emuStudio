@@ -10,8 +10,8 @@ C4 recommends keeping this level selective, so it focuses on the two contracts t
 
 == The plugin contract and type hierarchy
 
-Every plugin implements the emuLib `Plugin` interface (or one of its four specializations) and is annotated with `@PluginRoot`.
-The application discovers that root class, then instantiates it through a fixed three-argument constructor.
+Every plugin class implements one of the four specializations of the emuLib `Plugin` interface.
+The descriptor in the plugin JAR names the class, and the application instantiates it through a fixed three-argument constructor.
 
 [plantuml,c4-code-plugin-model,svg]
 ----
@@ -21,12 +21,11 @@ hide empty members
 
 package "emuLib (SDK)" {
     interface Plugin {
+        +getDescriptor() : PluginDescriptor
+        +isAutomationSupported() : boolean
         +initialize()
         +reset()
         +destroy()
-        +getTitle() : String
-        +getVersion() : String
-        +isAutomationSupported() : boolean
     }
     interface Compiler
     interface CPU
@@ -39,139 +38,176 @@ package "emuLib (SDK)" {
     Plugin <|-- Device
 
     interface ApplicationApi {
+        +getRunMode() : RunMode
         +getContextPool() : ContextPool
-        +getDialogs() : Dialogs
+        +getMachineControl() : MachineControl
+        +getAnnotations() : Annotations
+        +getConsole() : Console
+        +getDebugging() : Debugging
         +getGUI() : GUI
+        +getDialogs() : Dialogs
     }
     interface ContextPool {
-        +register(pluginId, context, type)
-        +get(pluginId, type) : Context
+        +register(type, id, context)
+        +get(type, id) : Optional<Context>
+        +getOrThrow(type, id) : Context
     }
 
-    annotation PluginRoot
+    class PluginDescriptor {
+        +getType() : Type
+        +getPluginClass() : String
+        +getProvides() : List<ContextDescriptor>
+        +getRequires() : List<ContextDescriptor>
+        +getSettings() : List<PluginSetting>
+    }
 }
 
 package "emuStudio application" {
     class VirtualComputer {
-        +create(config, api, settings) : VirtualComputer
-        -constructPlugins(...) : Map<Long, PluginMeta>
-        -createPluginInstance(id, class, api, settings) : Plugin
-        +initialize(contextPool)
-        +isConnected(a, b) : boolean
+        +{static} create(config, apiFactory, runMode) : VirtualComputer
+        +initialize()
         +getCompiler()/getCPU()/getMemory()/getDevices()
+        +findContext(plugin, type) : Optional
+        +isConnected(pluginId, otherId) : boolean
+        +close()
     }
     class PluginLoader {
-        +loadPlugins(files) : LoadResult
-        -isLoadablePlugin(class) : boolean
+        +{static} load(jars) : PluginLoader
+        +{static} readDescriptor(jar) : PluginDescriptor
+        +getPlugins() : List<LoadedPlugin>
+        +close()
     }
-    class ContextPoolImpl
+    class ContextPoolImpl {
+        +forPlugin(pluginId, descriptor) : ContextPool
+        +closeRegistration(pluginId)
+    }
+    class "Wiring<K>" as Wiring {
+        +sees(plugin, other) : boolean
+        +resolve(caller, id, contextsAt) : List
+    }
     class ApplicationApiImpl
-    class "VirtualComputer.PluginMeta" as PluginMeta {
-        +pluginInstance : Plugin
-        +pluginConfig : PluginConfig
-        +pluginSettings : PluginSettings
+    class "VirtualComputer.ComputerPlugin" as ComputerPlugin {
+        +getId() : long
+        +getConfig() : PluginConfig
+        +getDescriptor() : PluginDescriptor
+        +getInstance() : Plugin
     }
 }
 
 VirtualComputer --> PluginLoader : uses
-VirtualComputer --> PluginMeta : holds *
-PluginMeta --> Plugin : instance
-VirtualComputer ..> ApplicationApi : passes to plugins
+VirtualComputer --> ContextPoolImpl : owns
+VirtualComputer --> ComputerPlugin : holds *
+ContextPoolImpl --> Wiring : finds contexts with
+ComputerPlugin --> Plugin : instance
 ApplicationApiImpl ..|> ApplicationApi
-ContextPoolImpl ..|> ContextPool
-PluginLoader ..> PluginRoot : requires on root class
+ApplicationApi --> ContextPool
+ContextPoolImpl ..> ContextPool : creates for each plugin
+PluginLoader ..> PluginDescriptor : reads from JAR
 Plugin ..> ApplicationApi : receives (constructor)
 @enduml
 ----
 
-The construction contract (as enforced in `VirtualComputer.createPluginInstance`) is a single constructor with the signature:
+The construction contract is a descriptor `META-INF/emustudio/plugin.yaml`, for example:
+
+[source,yaml]
+----
+type: cpu
+pluginClass: net.example.SampleCpu
+title: Sample CPU
+version: 1.0.0
+
+provides:
+  - context: net.emustudio.emulib.plugin.cpu.CPUContext
+requires:
+  - context: net.emustudio.emulib.plugin.memory.MemoryContext
+    cellType: java.lang.Byte
+----
+
+and a public constructor of the plugin class:
 
 [source,java]
 ----
-@PluginRoot(type = PLUGIN_TYPE.CPU, title = "…")
-public SamplePlugin(long pluginId, ApplicationApi emustudio, PluginSettings settings) { … }
+public SampleCpu(long pluginId, ApplicationApi applicationApi, PluginSettings settings) { … }
 ----
 
-`PluginLoader.isLoadablePlugin(...)` accepts a class only if it is not an interface, is annotated with `@PluginRoot`, and implements `Plugin`. `VirtualComputer` then additionally checks that the class implements the interface matching its declared
-`PLUGIN_TYPE` before instantiating it.
+`PluginLoader` refuses a JAR without a valid descriptor, and a plugin class which does not implement the interface of its declared `type`. `VirtualComputer` also checks that the type is the one which the computer configuration expects.
+The Javadoc of `PluginDescriptor` in emuLib describes all keys of the descriptor.
 
 == Loading and initializing a virtual computer
 
-The following sequence traces the code path from the launcher to a running virtual computer.
+The following sequence traces the code path from the launcher to a virtual computer ready to run.
 
 [plantuml,c4-code-load-sequence,svg]
 ----
 @startuml
 autonumber
 actor User
-participant "Runner" as Runner
+participant "Runner / TerminalMode /\nAutomationCommand" as Runner
 participant "VirtualComputer" as VC
 participant "PluginLoader" as PL
-participant "Plugin\n(root class)" as Plugin
+participant "Plugin" as Plugin
 participant "ContextPoolImpl" as CP
+participant "EmulationController" as EC
 
 User -> Runner : select a virtual computer
-Runner -> VC : create(config, applicationApi, appSettings)
-VC -> PL : loadPlugins(jarFiles)
-PL -> PL : findMainClass() + isLoadablePlugin()
-PL --> VC : LoadResult(classLoader, classesByFile)
+Runner -> VC : create(config, apiFactory, runMode)
+VC -> PL : load(jars)
+PL -> PL : read descriptors, load plugin classes
+PL --> VC : loaded plugins
 
-loop for each plugin (compiler, CPU, memory, devices)
-    VC -> VC : check type implements PLUGIN_TYPE interface
-    VC -> Plugin : new (pluginId, applicationApi, pluginSettings)
-    Plugin --> VC : instance (wrapped in PluginMeta)
+loop for each plugin
+    VC -> CP : forPlugin(pluginId, descriptor)
+    VC -> Plugin : new (pluginId, applicationApi, settings)
+    Plugin -> CP : register(type, id, context)
+    VC -> CP : closeRegistration(pluginId)
 end
 
-Runner -> VC : initialize(contextPool)
-VC -> CP : setComputer(this)
+Runner -> VC : initialize()
 loop order: compiler -> memory -> CPU -> devices
     VC -> Plugin : initialize()
-    Plugin -> CP : register/getContext(...)
-    CP -> VC : isConnected(pluginA, pluginB)
-    VC --> CP : true / false
+    Plugin -> CP : getOrThrow(type, id)
+    CP -> CP : Wiring.resolve(pluginId, id)
+    CP --> Plugin : context of a connected plugin
+end
+
+opt the virtual computer has a CPU
+    Runner -> EC : attach(cpu, memory, devices)
+    Runner -> EC : reset()
 end
 @enduml
 ----
 
-=== Why the order and the connection check matter
+=== Why registration and lookup are separate
 
-* Plugins are initialized *compiler → memory → CPU → devices* so that, by the time a plugin asks for another plugin's context, that context has already been registered.
-* Plugins must not fetch contexts in their constructor — only in
-`initialize()` — precisely because registration order is fixed and earlier plugins may not have published their contexts yet.
-* Before the `ContextPool` hands one plugin a context owned by another, it calls
-`VirtualComputer.isConnected(a, b)`, which consults the *connections* declared in the computer configuration.
-This is what makes wiring explicit and prevents accidental coupling between plugins.
+* Plugins register contexts only in their constructor.
+When the first plugin is initialized, contexts of all plugins are therefore registered, and a lookup does not depend on the order of initialization.
+* Plugins must not look up contexts in their constructor, because the other plugins may not exist yet.
+* A lookup returns only contexts of plugins which the caller is connected to.
+This makes wiring explicit and prevents accidental coupling between plugins.
 
 == Emulation control at the code level
 
-`VirtualComputer` owns one `EmulationController` shared by GUI commands, automation, and debug scripts.
-The controller owns two executors: a command scheduler and a machine worker.
-The scheduler is the sole owner of lifecycle transitions and remains available while the worker invokes synchronous `CPU.execute()`, `CPU.step()`, or
-`CPU.reset(int)`. `AbstractCPU` supplies plugin conveniences and owns no threads.
+`EmulationController` is shared by the user interfaces, automation, and plugins, which see it as `MachineControl`.
+It has two threads:
 
-Commands return explicit completion futures.
-Starting acknowledges entry into the running state separately from the eventual execution result.
-The worker reports that result only after the CPU call returns; cancelling a future is not proof of execution exit.
-State listeners observe transitions and never release command latches or run another CPU operation directly.
-Natural halt and failure results are preserved when they race a pause or stop request.
+* The *command thread* executes commands one by one, in the order they were given.
+It is free while the CPU runs, so it can end the run or refuse a command.
+* The *emulation thread* calls `CPU.run()`, `CPU.step()` and `reset()` of plugins.
+Only the command thread gives it work.
 
-Pause and stop request interruption cooperatively.
-Reset remains pending until the loop exits, then orders memory reset, device resets, and CPU reset on the worker.
-Close likewise waits for actual exit before machine resources are released.
-Neither operation has a timeout or force-kill path.
-While stopping, resetting, or closing, new start, step, reset, and edit requests are rejected rather than queued.
-Swing callers use asynchronous completion; they never wait on the event thread.
+Every command returns a `CompletableFuture`.
+The future of `start()` completes when the run has started; run state listeners learn about its end.
+Starting and stepping fail unless the CPU is paused, which is the state after a reset.
 
-Paused register, instruction-location, and memory edits use the same worker through
-`mutate`; the host rejects edits made stale by intervening execution.
-Compilation uses the controller too, including memory changes in CPU-less configurations.
-Debugger generation invalidation surrounds actual machine work.
-Its locks and revision guards still protect concurrent UI reads and analysis publication.
+`pause()` and `stop()` ask a running CPU at once, even if an earlier command still waits.
+Then the command thread repeats the request until the run ends, because a CPU ignores a request which comes before it begins to run.
+Reset ends the run in the same way, and then resets the memory, the CPU and the devices.
 
-Timed stepping uses a fixed delay after each completed instruction.
-Pause, stop, reset, manual step, replacement timed runs, and close cancel the current timer; a generation check prevents cancelled work from resuming its old sequence.
-The CPU context exposes measured frequency through `getCpuFrequencyKhz()`, so
-`FrequencyCalculator` needs no sampling executor.
-Instruction pacing remains inside the CPU worker's `AccurateFrequencyRunner` loop.
+`startTimed()` executes one instruction after another with a delay between them, as one run. `changePaused()` pauses a running CPU, makes a change on the emulation thread, such as loading a program, and leaves the CPU paused.
+
+`close()` stops the CPU and waits for both threads to end.
+If a thread does not end within five seconds, it is interrupted.
+
+A CPU accepts one `StepObserver`, which is notified about executed instructions. `StepObservers` lets the recorder and the jump tracking share it, and removes it when nobody observes, because a CPU without an observer is much faster.
 
 xref:index.adoc[← Back to overview] · xref:components.adoc[← Components]

@@ -2,12 +2,18 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.mits88hdsk;
 
-import net.emustudio.emulib.plugin.cpu.CPU;
+import net.emustudio.emulib.application.ApplicationApi;
+import net.emustudio.emulib.application.annotations.Annotations;
+import net.emustudio.emulib.application.debugging.Debugging;
+import net.emustudio.emulib.application.plugins.ContextPool;
+import net.emustudio.emulib.plugin.cpu.CPU.RunState;
 import net.emustudio.emulib.plugin.device.DeviceContext;
+import net.emustudio.emulib.plugin.memory.AbstractMemoryContext;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
-import net.emustudio.plugins.cpu.intel8080.Context8080Impl;
-import net.emustudio.plugins.cpu.intel8080.EmulatorEngine;
+import net.emustudio.plugins.cpu.intel8080.CpuImpl;
+import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import net.emustudio.plugins.device.mits88pio.PioBoard;
+import org.easymock.Capture;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -15,111 +21,154 @@ import org.junit.rules.TemporaryFolder;
 import java.io.InputStream;
 import java.io.RandomAccessFile;
 import java.nio.file.Path;
-import java.util.Arrays;
 
-import static org.easymock.EasyMock.*;
-import static org.junit.Assert.*;
+import static org.easymock.EasyMock.anyObject;
+import static org.easymock.EasyMock.capture;
+import static org.easymock.EasyMock.createNiceMock;
+import static org.easymock.EasyMock.eq;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.newCapture;
+import static org.easymock.EasyMock.replay;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
 
 public class MhdskBootTest {
+    private static final int BOOT_ADDRESS = 0xFC00;
+
     @Rule
     public TemporaryFolder files = new TemporaryFolder();
 
-    @Test
-    public void unmodifiedSimhBootRomLoadsSectorThroughReal8080And4Pio() throws Exception {
-        Byte[] ram = new Byte[65536];
-        Arrays.fill(ram, (byte) 0);
-        @SuppressWarnings("unchecked") MemoryContext<Byte> memory = createNiceMock(MemoryContext.class);
-        expect(memory.getCellTypeClass()).andReturn(Byte.class).anyTimes();
-        expect(memory.read(anyInt())).andAnswer(() -> ram[(int) getCurrentArguments()[0]]).anyTimes();
-        expect(memory.read(anyInt(), anyInt())).andAnswer(() -> {
-            int address = (int) getCurrentArguments()[0], count = (int) getCurrentArguments()[1];
-            return Arrays.copyOfRange(ram, address, address + count);
-        }).anyTimes();
-        memory.write(anyInt(), anyObject(Byte.class));
-        expectLastCall().andAnswer(() -> {
-            ram[(int) getCurrentArguments()[0]] = (Byte) getCurrentArguments()[1];
-            return null;
-        }).anyTimes();
-        memory.write(anyInt(), anyObject(Byte[].class), anyInt());
-        expectLastCall().andAnswer(() -> {
-            Object[] args = getCurrentArguments();
-            System.arraycopy(args[1], 0, ram, (int) args[0], (int) args[2]);
-            return null;
-        }).anyTimes();
-        replay(memory);
+    private final Ram ram = new Ram();
 
+    @Test
+    public void testSimhBootRomLoadsSectorThrough8080AndPio() throws Exception {
         try (InputStream input = getClass().getResourceAsStream("/mhdsk-boot.bin")) {
             assertNotNull(input);
             byte[] rom = input.readAllBytes();
-            assertEquals(256, rom.length);
-            for (int i = 0; i < rom.length; i++) {
-                ram[0xFC00 + i] = rom[i];
-            }
+            System.arraycopy(rom, 0, ram.cells, BOOT_ADDRESS, rom.length);
         }
         byte[] sector = new byte[256];
         for (int i = 0; i < sector.length; i++) {
             sector[i] = (byte) (i * 7);
         }
-        sector[0] = 0x76; // Loaded program halts at address zero.
+        sector[0] = 0x76; // the loaded program is HLT
         sector[40] = sector[41] = sector[43] = 0;
-        sector[42] = 1; // HDBL header: first sector zero, one sector to load.
-        Path image = files.getRoot().toPath().resolve("boot.dsk");
-        MhdskController.createImage(image);
-        try (RandomAccessFile file = new RandomAccessFile(image.toFile(), "rw")) {
-            file.write(sector);
-        }
+        sector[42] = 1; // HDBL header: first sector zero, one sector to load
 
-        Context8080Impl cpu = new Context8080Impl();
         PioBoard pio = new PioBoard(0xA0, 2);
-        for (int port = 0xA0; port <= 0xA7; port++) {
-            assertTrue(cpu.attachDevice(port, pio));
-        }
-        DeviceContext<Integer, Integer> switchesAndConsole = new DeviceContext<Integer, Integer>() {
-            @Override
-            public Class<Integer> getReadType() {
-                return Integer.class;
+        try (MhdskController controller = new MhdskController(pio)) {
+            Path image = files.getRoot().toPath().resolve("boot.dsk");
+            controller.createImage(image);
+            try (RandomAccessFile file = new RandomAccessFile(image.toFile(), "rw")) {
+                file.write(sector);
             }
-
-            @Override
-            public Class<Integer> getWriteType() {
-                return Integer.class;
-            }
-
-            @Override
-            public Integer readData(int port) {
-                return (port & 255) == 0x10 ? 2 : 0;
-            }
-
-            @Override
-            public void writeData(int port, Integer data) {
-            }
-
-            @Override
-            public String getName() {
-                return "Boot console and switches";
-            }
-        };
-        cpu.attachDevice(0x10, switchesAndConsole);
-        cpu.attachDevice(0x11, switchesAndConsole);
-        cpu.attachDevice(0xFF, switchesAndConsole);
-        MhdskController controller = new MhdskController(pio);
-        try {
             controller.attach(0, image, false);
             pio.attachPeripheral(controller);
-            EmulatorEngine engine = new EmulatorEngine(memory, cpu);
-            cpu.setCpu(engine);
-            engine.reset(0xFC00);
-            CPU.RunState state = CPU.RunState.STATE_STOPPED_BREAK;
-            for (int steps = 0; steps < 200000 && state != CPU.RunState.STATE_STOPPED_NORMAL; steps++) {
-                state = engine.step();
+
+            CpuImpl cpu = createCpu(pio);
+            cpu.reset(BOOT_ADDRESS);
+            RunState state = RunState.STATE_STOPPED_BREAK;
+            for (int steps = 0; steps < 200000 && state == RunState.STATE_STOPPED_BREAK; steps++) {
+                state = cpu.step();
             }
-            assertEquals("Boot must reach loaded HLT", CPU.RunState.STATE_STOPPED_NORMAL, state);
-            assertEquals(1, engine.PC);
+
+            assertEquals(RunState.STATE_STOPPED_NORMAL, state);
             for (int i = 0; i < sector.length; i++) {
-                assertEquals("Loaded byte " + i, sector[i], ram[i].byteValue());
+                assertEquals("Byte " + i, sector[i], ram.cells[i]);
             }
-        } finally {
-            controller.close();
+        }
+    }
+
+    private CpuImpl createCpu(PioBoard pio) throws Exception {
+        Capture<Context8080> context = newCapture();
+        ContextPool pool = createNiceMock(ContextPool.class);
+        pool.register(eq(Context8080.class), capture(context));
+        expect(pool.getOrThrow(MemoryContext.class)).andReturn(ram).anyTimes();
+
+        Annotations annotations = createNiceMock(Annotations.class);
+        Debugging debugging = createNiceMock(Debugging.class);
+        ApplicationApi api = createNiceMock(ApplicationApi.class);
+        expect(api.getContextPool()).andReturn(pool).anyTimes();
+        expect(api.getAnnotations()).andReturn(annotations).anyTimes();
+        expect(api.getDebugging()).andReturn(debugging).anyTimes();
+        replay(pool, annotations, debugging, api);
+
+        CpuImpl cpu = new CpuImpl(0, api, new TestSettings());
+        cpu.initialize();
+        for (int port = 0xA0; port <= 0xA7; port++) {
+            assertTrue(context.getValue().attachDevice(port, pio));
+        }
+        ConsoleAndSwitches console = new ConsoleAndSwitches();
+        for (int port : new int[]{0x10, 0x11, 0xFF}) {
+            assertTrue(context.getValue().attachDevice(port, console));
+        }
+        return cpu;
+    }
+
+    private static final class Ram extends AbstractMemoryContext<Byte> {
+        private final byte[] cells = new byte[0x10000];
+
+        @Override
+        public Byte read(int address) {
+            return cells[address];
+        }
+
+        @Override
+        public Byte[] read(int address, int count) {
+            Byte[] values = new Byte[count];
+            for (int i = 0; i < count; i++) {
+                values[i] = cells[address + i];
+            }
+            return values;
+        }
+
+        @Override
+        public Byte peek(int address) {
+            return cells[address];
+        }
+
+        @Override
+        public void write(int address, Byte value) {
+            cells[address] = value;
+        }
+
+        @Override
+        public void write(int address, Byte[] values) {
+            for (int i = 0; i < values.length; i++) {
+                cells[address + i] = values[i];
+            }
+        }
+
+        @Override
+        public Class<Byte> getCellType() {
+            return Byte.class;
+        }
+    }
+
+    private static final class ConsoleAndSwitches implements DeviceContext<Byte> {
+        @Override
+        public Class<Byte> getDataType() {
+            return Byte.class;
+        }
+
+        @Override
+        public boolean canRead() {
+            return true;
+        }
+
+        @Override
+        public boolean canWrite() {
+            return true;
+        }
+
+        @Override
+        public Byte read(int port) {
+            return (byte) ((port & 0xFF) == 0x10 ? 2 : 0); // the transmitter is ready
+        }
+
+        @Override
+        public void write(int port, Byte value) {
         }
     }
 }

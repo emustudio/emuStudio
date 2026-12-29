@@ -3,30 +3,31 @@
 package net.emustudio.plugins.device.pcpit;
 
 import net.emustudio.emulib.application.ApplicationApi;
-import net.emustudio.emulib.application.settings.PluginSettings;
+import net.emustudio.emulib.application.PluginSettings;
 import net.emustudio.emulib.plugin.AbstractPlugin;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.plugins.device.pcpit.api.PitContext;
 
-import javax.swing.*;
-
-public final class DeviceImpl extends AbstractPlugin implements Device {
+public class DeviceImpl extends AbstractPlugin implements Device {
     private final Pit8253 controller = new Pit8253();
-    private StatusDialog statusDialog;
+    private StatusWindow window; // UI thread only
 
-    public DeviceImpl(long id, ApplicationApi api, PluginSettings settings) {
-        super(id, api, settings);
-        api.getContextPool().register(id, controller, PitContext.class);
+    public DeviceImpl(long pluginId, ApplicationApi applicationApi, PluginSettings settings) {
+        super(pluginId, applicationApi, settings);
+        applicationApi.getContextPool().register(PitContext.class, controller);
     }
 
-    private static void onEventThread(Runnable action) {
-        if (SwingUtilities.isEventDispatchThread()) action.run();
-        else SwingUtilities.invokeLater(action);
+    @Override
+    public void initialize() {
     }
 
     @Override
     public void reset() {
         controller.reset();
+    }
+
+    @Override
+    public void destroy() {
     }
 
     @Override
@@ -36,29 +37,17 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
 
     @Override
     public boolean isGuiSupported() {
-        return applicationApi.getGUI() != null;
+        return applicationApi.getRunMode().isGui();
     }
 
     @Override
-    public void showGUI(JFrame parent) {
-        if (parent == null || !isGuiSupported()) return;
-        onEventThread(() -> {
-            if (statusDialog == null) {
-                statusDialog = new StatusDialog(parent, applicationApi.getGUI(), controller);
-            }
-            statusDialog.setVisible(true);
-            statusDialog.toFront();
-        });
-    }
-
-    @Override
-    public void destroy() {
-        if (!isGuiSupported()) return;
-        onEventThread(() -> {
-            if (statusDialog != null) {
-                statusDialog.dispose();
-                statusDialog = null;
-            }
-        });
+    public void showGUI() {
+        if (!isGuiSupported()) {
+            return;
+        }
+        if (window == null) {
+            window = new StatusWindow(getDescriptor().getTitle(), applicationApi.getGUI(), controller);
+        }
+        window.show();
     }
 }

@@ -2,33 +2,33 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.ay38910;
 
+import net.emustudio.emulib.emulation.PassedCyclesListener;
 import net.emustudio.emulib.io.audio.AudioSink;
-import net.emustudio.emulib.plugin.cpu.CPUContext;
-import net.emustudio.emulib.plugin.device.DeviceContext;
+import net.emustudio.plugins.device.zxspectrum.bus.api.PortDevice;
+import net.jcip.annotations.GuardedBy;
+import net.jcip.annotations.ThreadSafe;
 
-import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
 import java.util.Arrays;
 import java.util.Objects;
-import java.util.function.IntSupplier;
+import java.util.function.DoubleSupplier;
 
 /**
- * AY-3-8910 Programmable Sound Generator with configurable port wiring.
- *
- * <p>The implementation models the three tone channels, shared noise generator, shared envelope
- * generator, and the 16 visible PSG registers. Register writes are timed from CPU T-states via
- * {@link CPUContext.PassedCyclesListener}, then resampled into host PCM audio at a fixed rate.
+ * Programmable sound generator AY-3-8910: three tone channels, noise, envelope and 16 registers.
+ * <p>
+ * The emulation thread makes samples from passed CPU cycles. The chip has half of the CPU frequency.
  */
-public class Ay38910Chip implements DeviceContext<Integer, Integer>, CPUContext.PassedCyclesListener, AutoCloseable {
-    public static final int DEFAULT_SAMPLE_RATE = 48_000;
+@ThreadSafe
+public class Ay38910Chip implements PortDevice, PassedCyclesListener, AutoCloseable {
+    public static final int SAMPLE_RATE = 48_000;
     public static final int CHANNELS = 2;
-    public static final int BYTES_PER_SAMPLE = 2;
-    public static final int FRAME_SIZE = CHANNELS * BYTES_PER_SAMPLE;
-    public static final int AUDIO_DEFAULT_BATCH_FRAMES = 512;
+    public static final int MAX_VOLUME = 100;
+    public static final int MAX_AMPLITUDE = (int) (Short.MAX_VALUE * 0.18);
+    static final int NO_INPUT = -1;
+    private static final int FRAME_SIZE = CHANNELS * Short.BYTES;
+    private static final int BUFFER_SIZE = 512 * FRAME_SIZE;
     private static final int REGISTERS_COUNT = 16;
-    private static final int DEFAULT_VOLUME = 100;
-    private static final int MAX_SAMPLE_AMPLITUDE = (int) (Short.MAX_VALUE * 0.18);
     private static final int WAVEFORM_SAMPLES = 2048;
+    private static final byte IDLE_BUS = (byte) 0xFF;
     private static final int[] REGISTER_MASKS = {
             0xFF, 0x0F, 0xFF, 0x0F, 0xFF, 0x0F, 0x1F, 0xFF,
             0x1F, 0x1F, 0x1F, 0xFF, 0xFF, 0x0F, 0xFF, 0xFF
@@ -39,126 +39,115 @@ public class Ay38910Chip implements DeviceContext<Integer, Integer>, CPUContext.
             0.080867, 0.117825, 0.170744, 0.246387,
             0.354376, 0.516394, 0.732772, 1.000000
     };
-    private final AudioSink primarySink;
-    private final AyPortWiring portWiring;
+
+    private final AudioSink output;
+    private final PortWiring wiring;
     private final int ioPortAInput;
-    private final int sampleRate;
-    private final ByteBuffer sampleBuffer;
-    private final short[] waveformBuffer = new short[WAVEFORM_SAMPLES];
+    private final DoubleSupplier frequencyHz;
+    @GuardedBy("this")
+    private final byte[] buffer = new byte[BUFFER_SIZE];
+    @GuardedBy("this")
+    private int length;
+    @GuardedBy("this")
+    private final short[] waveform = new short[WAVEFORM_SAMPLES];
+    @GuardedBy("this")
+    private int waveformIndex; // the oldest sample
+    @GuardedBy("this")
     private final int[] registers = new int[REGISTERS_COUNT];
+    @GuardedBy("this")
     private final long[] toneCounters = new long[3];
-    private final boolean[] toneOutputs = new boolean[]{true, true, true};
-    private final IntSupplier cpuFrequencyKHzSupplier;
+    @GuardedBy("this")
+    private final boolean[] toneOutputs = new boolean[3];
+    @GuardedBy("this")
     private long noiseCounter;
-    private int noiseLfsr = 0x1FFFF;
-    private boolean noiseOutput = true;
+    @GuardedBy("this")
+    private int noiseLfsr;
+    @GuardedBy("this")
+    private boolean noiseOutput;
+    @GuardedBy("this")
     private long envelopeCounter;
+    @GuardedBy("this")
     private int envelopeVolume;
+    @GuardedBy("this")
     private int envelopeStep;
+    @GuardedBy("this")
     private int envelopeDirection;
+    @GuardedBy("this")
     private boolean envelopeHolding;
-    private long samplePhase;
+    @GuardedBy("this")
+    private long samplePhase; // CPU cycles * sample rate since the last sample
+    @GuardedBy("this")
     private int selectedRegister;
-    private int volumePercent = DEFAULT_VOLUME;
-    private int waveformWriteIndex;
-    private boolean waveformBufferFilled;
-    private int currentCpuClockHz;
-    public Ay38910Chip(AudioSink sink, int sampleRate, IntSupplier cpuFrequencyKHzSupplier, AyPortWiring portWiring) {
-        this(sink, sampleRate, cpuFrequencyKHzSupplier, portWiring, -1);
-    }
-    Ay38910Chip(AudioSink sink, int sampleRate, IntSupplier cpuFrequencyKHzSupplier, AyPortWiring portWiring,
-                int ioPortAInput) {
-        this.cpuFrequencyKHzSupplier = Objects.requireNonNull(cpuFrequencyKHzSupplier);
-        this.portWiring = Objects.requireNonNull(portWiring);
+    @GuardedBy("this")
+    private int volume = MAX_VOLUME;
+
+    /**
+     * Creates the chip.
+     *
+     * @param output       where to play the sound; the chip closes it
+     * @param frequencyHz  frequency of the CPU
+     * @param wiring       ports of the chip
+     * @param ioPortAInput input of the I/O port A (0 - 255), or {@link #NO_INPUT} if I/O ports only remember values
+     */
+    Ay38910Chip(AudioSink output, DoubleSupplier frequencyHz, PortWiring wiring, int ioPortAInput) {
+        this.output = Objects.requireNonNull(output);
+        this.frequencyHz = Objects.requireNonNull(frequencyHz);
+        this.wiring = Objects.requireNonNull(wiring);
         this.ioPortAInput = ioPortAInput;
-        this.currentCpuClockHz = readCpuClockHz();
-        if (sampleRate <= 0) {
-            throw new IllegalArgumentException("Sample rate must be > 0");
-        }
-        this.primarySink = Objects.requireNonNull(sink);
-        this.sampleRate = sampleRate;
-        this.sampleBuffer = ByteBuffer.allocate(AUDIO_DEFAULT_BATCH_FRAMES * FRAME_SIZE).order(ByteOrder.LITTLE_ENDIAN);
         reset();
     }
 
     @Override
-    public Class<Integer> getReadType() {
-        return Integer.class;
-    }
-
-    @Override
-    public Class<Integer> getWriteType() {
-        return Integer.class;
-    }
-
-    @Override
     public boolean canRead(int port) {
-        return portWiring.readsRegister(port);
+        return wiring.isRead(port);
     }
 
     @Override
     public boolean canWrite(int port) {
-        return portWiring.canWrite(port);
-    }
-
-    private int readCpuClockHz() {
-        // CPUContext#getCPUFrequency() reports kHz; the resampler needs Hz to match the sample rate.
-        return Math.max(1, cpuFrequencyKHzSupplier.getAsInt()) * 1000;
+        return wiring.isSelect(port) || wiring.isData(port);
     }
 
     @Override
-    public synchronized Integer readData(int portAddress) {
-        if (!portWiring.readsRegister(portAddress)) return 0xFF;
-        if (ioPortAInput >= 0) {
+    public synchronized Byte read(int port) {
+        if (!wiring.isRead(port)) {
+            return IDLE_BUS;
+        }
+        if (ioPortAInput != NO_INPUT) {
             if (selectedRegister == 14) {
-                return (registers[7] & 0x40) == 0 ? ioPortAInput : registers[14] & ioPortAInput;
+                return (byte) ((registers[7] & 0x40) == 0 ? ioPortAInput : registers[14] & ioPortAInput);
             }
             if (selectedRegister == 15 && (registers[7] & 0x80) == 0) {
-                return 0xFF;
+                return IDLE_BUS;
             }
         }
-        return registers[selectedRegister];
+        return (byte) registers[selectedRegister];
     }
 
     @Override
-    public synchronized void writeData(int portAddress, Integer data) {
-        if (portWiring.selectsRegister(portAddress)) {
-            selectedRegister = data & 0x0F;
-            return;
+    public synchronized void write(int port, Byte value) {
+        if (wiring.isSelect(port)) {
+            selectedRegister = value & 0x0F;
+        } else if (wiring.isData(port)) {
+            registers[selectedRegister] = value & REGISTER_MASKS[selectedRegister];
+            if (selectedRegister == 13) {
+                restartEnvelope();
+            }
         }
-        if (!portWiring.canWrite(portAddress)) {
-            return;
-        }
-
-        int value = data & REGISTER_MASKS[selectedRegister];
-        registers[selectedRegister] = value;
-
-        if (selectedRegister == 13) {
-            restartEnvelope();
-        }
-    }
-
-    @Override
-    public String getName() {
-        return "AY-3-8910";
     }
 
     @Override
     public synchronized void passedCycles(long cycles) {
-        if (cycles <= 0) {
-            return;
-        }
-
+        long clock = Math.max(1, Math.round(frequencyHz.getAsDouble()));
         long remaining = cycles;
         while (remaining > 0) {
-            long cyclesUntilSample = cyclesUntilNextSample();
-            long step = Math.min(remaining, cyclesUntilSample);
+            long untilSample = Math.max(1, (clock - samplePhase + SAMPLE_RATE - 1) / SAMPLE_RATE);
+            long step = Math.min(remaining, untilSample);
             advanceGenerators(step);
             remaining -= step;
 
-            samplePhase += step * sampleRate;
-            if (samplePhase >= currentCpuClockHz) {
-                samplePhase -= currentCpuClockHz;
+            samplePhase += step * SAMPLE_RATE;
+            if (samplePhase >= clock) {
+                samplePhase = Math.min(samplePhase - clock, clock); // the frequency could change
                 writeSample(mixSample());
             }
         }
@@ -168,7 +157,8 @@ public class Ay38910Chip implements DeviceContext<Integer, Integer>, CPUContext.
         Arrays.fill(registers, 0);
         Arrays.fill(toneCounters, 0);
         Arrays.fill(toneOutputs, true);
-        Arrays.fill(waveformBuffer, (short) 0);
+        Arrays.fill(waveform, (short) 0);
+        waveformIndex = 0;
         noiseCounter = 0;
         noiseLfsr = 0x1FFFF;
         noiseOutput = true;
@@ -179,50 +169,40 @@ public class Ay38910Chip implements DeviceContext<Integer, Integer>, CPUContext.
         envelopeHolding = false;
         samplePhase = 0;
         selectedRegister = 0;
-        waveformWriteIndex = 0;
-        waveformBufferFilled = false;
-        sampleBuffer.clear();
-        primarySink.flushAudio();
-        this.currentCpuClockHz = readCpuClockHz();
+        length = 0;
+        output.flushAudio();
     }
 
-    public synchronized int getVolumePercent() {
-        return volumePercent;
+    public synchronized int getVolume() {
+        return volume;
     }
 
-    public synchronized void setVolumePercent(int volumePercent) {
-        this.volumePercent = Math.max(0, Math.min(100, volumePercent));
+    /**
+     * Sets the volume.
+     *
+     * @param volume volume, 0 - {@value #MAX_VOLUME}
+     */
+    public synchronized void setVolume(int volume) {
+        this.volume = volume;
     }
 
-    public synchronized short[] copyRecentWaveform() {
-        int size = waveformBufferFilled ? waveformBuffer.length : waveformWriteIndex;
-        short[] output = new short[size];
-        if (size == 0) {
-            return output;
-        }
-        if (!waveformBufferFilled) {
-            System.arraycopy(waveformBuffer, 0, output, 0, size);
-            return output;
-        }
-
-        int tail = waveformBuffer.length - waveformWriteIndex;
-        System.arraycopy(waveformBuffer, waveformWriteIndex, output, 0, tail);
-        System.arraycopy(waveformBuffer, 0, output, tail, waveformWriteIndex);
-        return output;
+    /**
+     * Returns the last samples of the sound.
+     *
+     * @return samples from the oldest one
+     */
+    public synchronized short[] getWaveform() {
+        short[] samples = new short[waveform.length];
+        int tail = waveform.length - waveformIndex;
+        System.arraycopy(waveform, waveformIndex, samples, 0, tail);
+        System.arraycopy(waveform, 0, samples, tail, waveformIndex);
+        return samples;
     }
 
     @Override
     public synchronized void close() {
-        try {
-            flushSamples();
-        } finally {
-            primarySink.close();
-        }
-    }
-
-    private long cyclesUntilNextSample() {
-        long remainingPhase = currentCpuClockHz - samplePhase;
-        return Math.max(1L, (remainingPhase + sampleRate - 1) / sampleRate);
+        flush();
+        output.close();
     }
 
     private void advanceGenerators(long cpuCycles) {
@@ -261,9 +241,7 @@ public class Ay38910Chip implements DeviceContext<Integer, Integer>, CPUContext.
     }
 
     private void advanceEnvelope(long cpuCycles) {
-        // fE = clock / (256 * EP) for a full 16-step ramp, so one step takes 16*EP chip clocks.
-        // The chip is clocked at half the CPU rate (matching the 16*TP tone / 32*NP noise scaling),
-        // hence 32*EP CPU cycles per envelope step.
+        // All 16 steps take 256 * EP cycles of the chip, so one step takes 32 * EP cycles of the CPU.
         long stepPeriod = 32L * Math.max(1, envelopePeriod());
         envelopeCounter += cpuCycles;
         long steps = envelopeCounter / stepPeriod;
@@ -283,7 +261,7 @@ public class Ay38910Chip implements DeviceContext<Integer, Integer>, CPUContext.
 
         if (envelopeStep < 15) {
             envelopeStep++;
-            envelopeVolume = clampEnvelopeVolume(envelopeVolume + envelopeDirection);
+            envelopeVolume = Math.max(0, Math.min(15, envelopeVolume + envelopeDirection));
             return;
         }
 
@@ -328,13 +306,6 @@ public class Ay38910Chip implements DeviceContext<Integer, Integer>, CPUContext.
         return ((shape & 0x04) != 0) ? 15 : 0;
     }
 
-    private int clampEnvelopeVolume(int value) {
-        if (value < 0) {
-            return 0;
-        }
-        return Math.min(value, 15);
-    }
-
     private int tonePeriod(int channel) {
         int fine = registers[channel * 2];
         int coarse = registers[channel * 2 + 1] & 0x0F;
@@ -346,19 +317,11 @@ public class Ay38910Chip implements DeviceContext<Integer, Integer>, CPUContext.
     }
 
     private short mixSample() {
-        double mixed = 0.0;
+        double level = 0;
         for (int channel = 0; channel < 3; channel++) {
-            mixed += channelLevel(channel);
+            level += channelLevel(channel);
         }
-        mixed /= 3.0;
-
-        int pcm = (int) Math.round(mixed * MAX_SAMPLE_AMPLITUDE * volumePercent / 100.0);
-        if (pcm > Short.MAX_VALUE) {
-            pcm = Short.MAX_VALUE;
-        } else if (pcm < Short.MIN_VALUE) {
-            pcm = Short.MIN_VALUE;
-        }
-        return (short) pcm;
+        return (short) Math.round(level / 3 * MAX_AMPLITUDE * volume / MAX_VOLUME);
     }
 
     private double channelLevel(int channel) {
@@ -379,25 +342,22 @@ public class Ay38910Chip implements DeviceContext<Integer, Integer>, CPUContext.
         return gateHigh ? level : -level;
     }
 
-    private void writeSample(short sampleValue) {
-        waveformBuffer[waveformWriteIndex] = sampleValue;
-        waveformWriteIndex = (waveformWriteIndex + 1) % waveformBuffer.length;
-        if (waveformWriteIndex == 0) {
-            waveformBufferFilled = true;
+    private void writeSample(short sample) {
+        waveform[waveformIndex] = sample;
+        waveformIndex = (waveformIndex + 1) % waveform.length;
+        for (int channel = 0; channel < CHANNELS; channel++) {
+            buffer[length++] = (byte) sample;
+            buffer[length++] = (byte) (sample >> 8);
         }
-        sampleBuffer.putShort(sampleValue);
-        sampleBuffer.putShort(sampleValue);
-        if (!sampleBuffer.hasRemaining()) {
-            flushSamples();
+        if (length == buffer.length) {
+            flush();
         }
     }
 
-    private void flushSamples() {
-        int length = sampleBuffer.position();
-        if (length == 0) {
-            return;
+    private void flush() {
+        if (length > 0) {
+            output.accept(buffer, length);
+            length = 0;
         }
-        primarySink.accept(sampleBuffer.array(), length);
-        sampleBuffer.clear();
     }
 }

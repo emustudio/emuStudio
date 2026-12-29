@@ -4,7 +4,6 @@ package net.emustudio.plugins.cpu.intel8086;
 
 import net.emustudio.emulib.plugin.cpu.DecodedInstruction;
 import net.emustudio.plugins.cpu.intel8086.api.Context8086;
-import net.emustudio.plugins.cpu.intel8086.gui.DecoderImpl;
 import org.junit.Test;
 
 import java.util.ArrayList;
@@ -438,6 +437,31 @@ public class EmulatorEngineTest {
     }
 
     @Test
+    public void memoryWaitStatesAreAddedToEachByteOfAn8088WordTransfer() {
+        List<Integer> addresses = new ArrayList<>();
+        int[] elapsed = new int[2];
+        for (int waitStates = 0; waitStates < 2; waitStates++) {
+            int delay = waitStates;
+            addresses.clear();
+            TestMemory memory = new TestMemory();
+            memory.load(0x100, 0xa3, 0xff, 0x04); // MOV [04FFh],AX
+            Clock clock = new Clock() {
+                @Override
+                public int memoryWaitStates(int address) {
+                    addresses.add(address);
+                    return address == 0x500 ? 6 * delay : 0;
+                }
+            };
+            EmulatorEngine cpu = start8088(memory, clock, 0x100);
+            cpu.dispatch();
+            elapsed[waitStates] = cpu.elapsed();
+        }
+
+        assertEquals(List.of(0x4ff, 0x500), addresses);
+        assertEquals(6, elapsed[1] - elapsed[0]);
+    }
+
+    @Test
     public void resetRomReadsIoAndServicesAnExternalInterruptOnBothModels() {
         for (boolean eightBitBus : new boolean[]{true, false}) {
             String model = eightBitBus ? "8088" : "8086";
@@ -629,17 +653,17 @@ public class EmulatorEngineTest {
         assertDecoded(decoder, memory, "REP MOVSW", 0x2e, 0xf3, 0xa5);
         assertDecoded(decoder, memory, "ES: ADD [BX+SI], AL", 0xf0, 0x26, 0x00, 0x00);
         assertDecoded(decoder, memory, "LOCK XCHG [BX], AL", 0xf0, 0x86, 0x07);
-        assertDecoded(decoder, memory, "MOV [BP+80h], 1234h", 0xc7, 0x86, 0x80, 0, 0x34, 0x12);
+        assertDecoded(decoder, memory, "MOV WORD PTR [BP+80h], 1234h", 0xc7, 0x86, 0x80, 0, 0x34, 0x12);
         assertDecoded(decoder, memory, "MOV CX, [BP-2h]", 0x8b, 0x4e, 0xfe);
         assertDecoded(decoder, memory, "DS: MOV [1234h], DL", 0x3e, 0x88, 0x16, 0x34, 0x12);
         assertDecoded(decoder, memory, "SUB SP, BX", 0x29, 0xdc);
-        assertDecoded(decoder, memory, "CMP [DI+7h], FEh", 0x83, 0x7d, 0x07, 0xfe);
+        assertDecoded(decoder, memory, "CMP WORD PTR [DI+7h], -2h", 0x83, 0x7d, 0x07, 0xfe);
         assertDecoded(decoder, memory, "TEST AL, 33h", 0xf6, 0xc0, 0x33);
         assertDecoded(decoder, memory, "NOT AL", 0xf6, 0xd0);
-        assertDecoded(decoder, memory, "SHL [SI], CL", 0xd2, 0x24);
+        assertDecoded(decoder, memory, "SHL BYTE PTR [SI], CL", 0xd2, 0x24);
         assertDecoded(decoder, memory, "SETMO AX, 1", 0xd1, 0xf0);
         assertDecoded(decoder, memory, "SETMOC AL, CL", 0xd2, 0xf0);
-        assertDecoded(decoder, memory, "SETMOC [BX+SI], CL", 0xd3, 0x30);
+        assertDecoded(decoder, memory, "SETMOC WORD PTR [BX+SI], CL", 0xd3, 0x30);
         assertDecoded(decoder, memory, "MOV ES, AX", 0x8e, 0xc0);
         assertDecoded(decoder, memory, "PUSH [BX]", 0xff, 0x37);
         assertDecoded(decoder, memory, "ESC 08h, [BP+SI]", 0xd9, 0x02);
@@ -653,8 +677,8 @@ public class EmulatorEngineTest {
             throws Exception {
         memory.load(0x100, encoding);
         DecodedInstruction instruction = decoder.decode(0x100);
-        assertEquals(mnemonic, instruction.mnemonic());
-        assertEquals(mnemonic, encoding.length, instruction.length());
+        assertEquals(mnemonic, instruction.getText());
+        assertEquals(mnemonic, encoding.length, instruction.getLength());
     }
 
     private static class Clock implements Context8086.Bus {

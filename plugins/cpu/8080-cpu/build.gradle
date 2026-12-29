@@ -1,8 +1,8 @@
 /* SPDX-FileCopyrightText: 2006-2026 Peter Jakubčo
    SPDX-License-Identifier: GPL-3.0-or-later */
-
+// The root build.gradle configures all bundled plugins
 plugins {
-  id 'net.emustudio.edigen-gradle-plugin' version '1.6.2-SNAPSHOT'
+  id 'net.emustudio.edigen-gradle-plugin'
 }
 
 dependencies {
@@ -10,7 +10,5 @@ dependencies {
 }
 
 edigen {
-  decoderName = 'net.emustudio.plugins.cpu.intel8080.gui.DecoderImpl'
+  decoderName = 'net.emustudio.plugins.cpu.intel8080.DecoderImpl'
 }
-
-apply from: "$rootDir/gradle/conventions/java-conventions.gradle"

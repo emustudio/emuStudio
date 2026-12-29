@@ -3,89 +3,78 @@
 package net.emustudio.plugins.device.zxspectrum.plus3;
 
 import net.emustudio.emulib.application.ApplicationApi;
-import net.emustudio.emulib.application.settings.PluginSettings;
-import net.emustudio.emulib.application.ui.Dialogs;
-import net.emustudio.emulib.io.FileType;
+import net.emustudio.emulib.application.PluginSettings;
 import net.emustudio.emulib.plugin.AbstractPlugin;
 import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ZxSpectrumBus;
+import net.emustudio.plugins.device.zxspectrum.plus3.gui.DiskWindow;
+import net.jcip.annotations.ThreadSafe;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import javax.swing.*;
 import java.io.IOException;
-import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
-import java.util.List;
 import java.util.Optional;
 import java.util.function.IntConsumer;
 
-public final class DeviceImpl extends AbstractPlugin implements Device {
-    static final String IMAGE_FILE_NAME = "imageFileName";
-    private static final List<FileType> IMAGE_TYPES = List.of(new FileType("Spectrum +3 disk images", "dsk", "edsk"));
-    private ZxSpectrumBus bus;
-    private final FloppyController controller = new FloppyController(() -> bus.isPagingLocked());
-    private DriveDialog driveDialog;
-    private SettingsDialog settingsDialog;
+/**
+ * Built-in disk drive of ZX Spectrum +3.
+ */
+@ThreadSafe
+public class DeviceImpl extends AbstractPlugin implements Device {
+    private static final Logger LOGGER = LoggerFactory.getLogger(DeviceImpl.class);
 
-    public DeviceImpl(long id, ApplicationApi api, PluginSettings settings) {
-        super(id, api, settings);
-    }
+    public static final String IMAGE = "image";
 
-    private static void forEachPort(IntConsumer operation) {
-        for (int port = 0; port < 256; port++) {
-            if ((port & 2) == 0) {
-                operation.accept(port);
-            }
-        }
-    }
+    private volatile ZxSpectrumBus bus;
+    private volatile FloppyController controller;
 
-    static Optional<Path> chooseImage(Dialogs dialogs, String action, String current) {
-        Path hint = null;
-        if (!current.isBlank()) {
-            try {
-                hint = Path.of(current);
-            } catch (InvalidPathException ignored) {
-                // Let the picker replace an invalid path.
-            }
-        }
-        return dialogs.chooseFile("Open disk image", action, hint, false, IMAGE_TYPES);
+    private DiskWindow window; // UI thread only
+
+    public DeviceImpl(long pluginId, ApplicationApi applicationApi, PluginSettings settings) {
+        super(pluginId, applicationApi, settings);
     }
 
     @Override
     public void initialize() throws PluginInitializationException {
-        String path = settings.getString(IMAGE_FILE_NAME).orElse("");
-        if (!path.isBlank()) {
+        ZxSpectrumBus newBus = applicationApi.getContextPool().getOrThrow(ZxSpectrumBus.class);
+        FloppyController newController = new FloppyController(newBus::isPagingLocked);
+        Optional<Path> image = settings.getPath(IMAGE);
+        if (image.isPresent()) {
             try {
-                controller.mount(DskImage.open(Path.of(path)));
-            } catch (IOException | InvalidPathException error) {
-                throw new PluginInitializationException("Cannot mount the +3 startup disk image '" + path
-                        + "': " + error.getMessage(), error);
+                newController.mount(DskImage.open(inMedia(image.get())));
+            } catch (IOException e) {
+                fileFailed(new PluginInitializationException(IMAGE + ": " + e.getMessage(), e));
             }
         }
-        bus = applicationApi.getContextPool().get(pluginID, ZxSpectrumBus.class);
-        forEachPort(port -> bus.attachDevice(port, controller));
+        controller = newController;
+        bus = newBus;
+        forEachPort(port -> newBus.attachDevice(port, newController));
+    }
+
+    // Without a file the plugin still works, but nobody would see the message in automation
+    private void fileFailed(PluginInitializationException e) throws PluginInitializationException {
+        if (applicationApi.getRunMode().isAutomation()) {
+            throw e;
+        }
+        LOGGER.warn(e.getMessage(), e);
+        applicationApi.getDialogs().showError(e.getMessage(), getDescriptor().getTitle());
     }
 
     @Override
     public void reset() {
-        controller.reset();
+        if (bus != null) {
+            controller.reset();
+        }
     }
 
     @Override
     public void destroy() {
-        if (bus != null) {
-            forEachPort(port -> bus.detachDevice(port, controller));
+        ZxSpectrumBus current = bus;
+        if (current != null) {
             bus = null;
-        }
-        controller.reset();
-        controller.mount(null);
-        if (driveDialog != null) {
-            driveDialog.dispose();
-            driveDialog = null;
-        }
-        if (settingsDialog != null) {
-            settingsDialog.dispose();
-            settingsDialog = null;
+            forEachPort(port -> current.detachDevice(port, controller));
         }
     }
 
@@ -96,33 +85,38 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
 
     @Override
     public boolean isGuiSupported() {
-        return applicationApi.getGUI() != null;
+        return applicationApi.getRunMode().isGui();
     }
 
     @Override
-    public boolean isShowSettingsSupported() {
-        return isGuiSupported();
+    public void showGUI() {
+        if (bus == null || !isGuiSupported()) {
+            return;
+        }
+        if (window == null) {
+            window = new DiskWindow(getDescriptor().getTitle(), applicationApi, controller, this::saveImage);
+        }
+        window.show();
     }
 
-    @Override
-    public void showGUI(JFrame parent) {
-        if (isGuiSupported()) {
-            if (driveDialog == null || !driveDialog.isDisplayable()) {
-                driveDialog = new DriveDialog(parent, getPluginDescriptor().title(), applicationApi.getGUI(),
-                        applicationApi.getDialogs(), controller);
-            }
-            driveDialog.setVisible(true);
+    // A relative path starts in directory "media" of the emuStudio installation
+    private static Path inMedia(Path path) {
+        return Path.of(System.getProperty("emustudio.home", ""), "media").resolve(path);
+    }
+
+    private void saveImage(Path image) {
+        if (image == null) {
+            settings.remove(IMAGE);
+        } else {
+            settings.set(IMAGE, image);
         }
     }
 
-    @Override
-    public void showSettings(JFrame parent) {
-        if (isShowSettingsSupported()) {
-            if (settingsDialog == null || !settingsDialog.isDisplayable()) {
-                settingsDialog = new SettingsDialog(parent, getPluginDescriptor().title(), applicationApi.getGUI(),
-                        applicationApi.getDialogs(), settings);
+    private static void forEachPort(IntConsumer action) {
+        for (int port = 0; port <= 0xFF; port++) {
+            if (FloppyController.isLowByteDecoded(port)) {
+                action.accept(port);
             }
-            settingsDialog.setVisible(true);
         }
     }
 }

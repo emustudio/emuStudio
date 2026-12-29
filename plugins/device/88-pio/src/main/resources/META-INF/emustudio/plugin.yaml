@@ -1,0 +1,53 @@
+type: device
+pluginClass: net.emustudio.plugins.device.mits88pio.DeviceImpl
+title: MITS 88-PIO
+version: "@project.version@"
+description: Parallel boards MITS 88-PIO and 88-4PIO. A device can be connected to the pins of the board.
+documentationUrl: https://www.emustudio.net/documentation/user/altair8800/88-pio
+copyright: © Copyright 2006-@today.year@, Peter Jakubčo
+category: communication
+
+# The board registers PioContext if it is 88-4PIO, or DeviceContext if it is 88-PIO
+provides:
+  - context: net.emustudio.plugins.device.mits88pio.api.PioContext
+  - context: net.emustudio.emulib.plugin.device.DeviceContext
+    cellType: java.lang.Byte
+requires:
+  - context: net.emustudio.plugins.cpu.intel8080.api.Context8080
+    label: CPU
+
+settings:
+  - name: board_type
+    label: Board
+    description: 88-PIO has one 8-bit port, 88-4PIO has up to four 6820 chips. Hard disks connect through 88-4PIO.
+    type: string
+    choices: [88-4PIO, 88-PIO]
+    presets:
+      88-4PIO: {base_port: 0xA0}
+      88-PIO: {base_port: 0x04}
+    section: Connection with CPU
+    default: 88-4PIO
+  - name: base_port
+    label: First CPU port
+    description: >-
+      88-PIO: an even number; the board uses two ports, status and data. 88-4PIO: a multiple of 16; each 6820 chip uses
+      four ports: A control, A data, B control, B data. Empty means 0x04 for 88-PIO and 0xA0 for 88-4PIO.
+    type: integer
+    min: 0
+    max: 0xFE
+    format: hex
+    section: Connection with CPU
+  - name: pia_count
+    label: Number of 6820 chips
+    description: 88-4PIO only
+    type: integer
+    choices: [1, 2, 3, 4]
+    section: Connection with CPU
+    default: 2
+  - name: interrupt_vector
+    label: Interrupt vector
+    description: RST 0 - 7
+    type: integer
+    choices: [0, 1, 2, 3, 4, 5, 6, 7]
+    section: Interrupts
+    default: 7

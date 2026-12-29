@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.mits88hdsk;
 
+import net.emustudio.emulib.io.cpmfs.CpmFormat;
 import net.emustudio.plugins.device.mits88pio.api.PioContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -9,6 +10,8 @@ import org.slf4j.LoggerFactory;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Emulates the MITS 88-HDSK controller firmware command protocol.
@@ -22,7 +25,7 @@ import java.util.Arrays;
  * Media is modelled by up to {@link #PLATTER_COUNT} {@link Platter} images. A logical "unit" is a
  * pair of platters (two surfaces), so unit {@code u} maps to platters {@code 2u} and {@code 2u+1}.
  */
-public final class MhdskController implements PioContext.Peripheral, AutoCloseable {
+final class MhdskController implements PioContext.Peripheral, DriveController {
     /**
      * Maximum number of platter images (4 units × 2 surfaces).
      */
@@ -56,35 +59,36 @@ public final class MhdskController implements PioContext.Peripheral, AutoCloseab
      */
     private int commandLow, buffer, index, count, ivAddress, status;
     /**
-     * Human-readable description of the last command, for the GUI.
+     * High byte of the last command, for the user; -1 after reset.
      */
-    private String activity = "Reset";
+    private int lastCommand = -1;
+    private volatile Runnable changeListener = () -> {
+    };
+
     /**
      * @param pio the 88-4PIO this controller is wired to; must provide at least four channels
      * @throws IllegalArgumentException if fewer than two 6820 PIAs (four channels) are available
      */
     public MhdskController(PioContext pio) {
         if (pio.getChannelCount() < 4) {
-            throw new IllegalArgumentException("MHDSK requires two 6820 PIAs");
+            throw new IllegalArgumentException("MITS 88-HDSK requires two 6820 PIAs");
         }
         this.pio = pio;
     }
 
-    /**
-     * Create a new blank, correctly sized MHDSK image at the given path.
-     */
-    public static void createImage(Path path) throws IOException {
+    @Override
+    public void createImage(Path path) throws IOException {
         Platter.create(path);
+    }
+
+    @Override
+    public String getTitle() {
+        return "MITS 88-HDSK";
     }
 
     @Override
     public void outputChanged(int channel, int data, int outputMask) {
         // Data changes are irrelevant until a handshake strobe arrives; see controlOutputChanged.
-    }
-
-    @Override
-    public String getName() {
-        return "MITS 88-HDSK";
     }
 
     @Override
@@ -121,6 +125,7 @@ public final class MhdskController implements PioContext.Peripheral, AutoCloseab
         iv[2] = result;
         pio.setInputPins(0, result);
         pulse(0);
+        changeListener.run();
     }
 
     /**
@@ -135,7 +140,7 @@ public final class MhdskController implements PioContext.Peripheral, AutoCloseab
         int command = high >>> 4;
         index = 0;
         count = commandLow == 0 ? 256 : commandLow;
-        activity = String.format("Command %X, unit %d, buffer %d", command, unit, buffer);
+        lastCommand = high;
         pulse(1); // CMDACK also releases PIA1-B's handshake output for the next command.
         switch (command) {
             case 0:
@@ -321,7 +326,7 @@ public final class MhdskController implements PioContext.Peripheral, AutoCloseab
             // Raw images represent formatted data; a raw unformatted read has a CRC mismatch.
             complete((platter.readOnly ? WRITE_PROTECT : 0) | (command == 10 ? DATA_CRC : 0));
         } catch (IOException e) {
-            LOGGER.warn("MHDSK media access failed", e);
+            LOGGER.warn("MITS 88-HDSK media access failed", e);
             complete(NOT_READY);
         }
     }
@@ -373,21 +378,13 @@ public final class MhdskController implements PioContext.Peripheral, AutoCloseab
             }
             pio.setInputPins(2, 255);
             complete(255); // Power-on response documented by MITS.
-            activity = "Reset";
+            lastCommand = -1;
         }
     }
 
-    /**
-     * Attach a disk image to a platter slot, replacing any image already there.
-     *
-     * @param index    platter slot in {@code [0, PLATTER_COUNT)}
-     * @param path     image file; must be exactly {@link Platter#CAPACITY} bytes
-     * @param readOnly whether the platter should be write-protected
-     * @throws IOException if the image is invalid or the previous platter cannot be released
-     */
+    @Override
     public void attach(int index, Path path, boolean readOnly) throws IOException {
         synchronized (pio) {
-            checkPlatter(index);
             Platter replacement = new Platter(path, readOnly);
             try {
                 detach(index);
@@ -396,76 +393,115 @@ public final class MhdskController implements PioContext.Peripheral, AutoCloseab
                 throw e;
             }
             platters[index] = replacement;
+            changeListener.run();
         }
     }
 
-    /**
-     * Detach and close the image in the given platter slot, if any.
-     */
+    @Override
     public void detach(int index) throws IOException {
         synchronized (pio) {
-            checkPlatter(index);
             if (platters[index] != null) {
                 platters[index].close();
                 platters[index] = null;
+                changeListener.run();
             }
         }
     }
 
-    /**
-     * @return the image path attached to the slot, or {@code null} if empty.
-     */
-    public Path getImage(int index) {
+    @Override
+    public Optional<Path> getImage(int index) {
         synchronized (pio) {
-            checkPlatter(index);
-            return platters[index] == null ? null : platters[index].path;
+            return Optional.ofNullable(platters[index]).map(platter -> platter.path);
         }
     }
 
-    /**
-     * @return {@code true} if the slot holds a write-protected image.
-     */
+    @Override
     public boolean isReadOnly(int index) {
         synchronized (pio) {
-            checkPlatter(index);
             return platters[index] != null && platters[index].readOnly;
         }
     }
 
-    HdskCpmFiles.Image cpmImage(int index) {
-        synchronized (pio) {
-            checkPlatter(index);
-            Platter platter = platters[index];
-            return platter == null ? null : new HdskCpmFiles.Image(index, platter.path, platter.imageChannel(),
-                    platter.readOnly, HdskCpmFormat.MITS);
-        }
+    @Override
+    public int getDriveCount() {
+        return PLATTER_COUNT;
     }
 
-    <T> T accessCpmImage(HdskCpmFiles.Image image, boolean write, HdskCpmFiles.Operation<T> operation) throws IOException {
+    @Override
+    public String getDriveName(int drive) {
+        return (drive / 2) + ((drive & 1) == 0 ? ", removable cartridge" : ", fixed disk");
+    }
+
+    @Override
+    public int getSectorSize(int drive) {
+        return Platter.SECTOR_SIZE;
+    }
+
+    @Override
+    public int getSectorsPerTrack(int drive) {
+        return Platter.SECTORS;
+    }
+
+    @Override
+    public int getTracks(int drive) {
+        return Platter.CYLINDERS;
+    }
+
+    @Override
+    public boolean isGeometryEditable() {
+        return false;
+    }
+
+    @Override
+    public void setGeometry(int drive, int sectorSize, int sectorsPerTrack) {
+        throw new UnsupportedOperationException("MITS 88-HDSK has a fixed geometry");
+    }
+
+    @Override
+    public CpmFormat getCpmFormat() {
+        return HdskCpmFormat.MITS;
+    }
+
+    @Override
+    public <T> T accessCpm(int drive, Path image, boolean write, CpmOperation<T> operation) throws IOException {
         synchronized (pio) {
-            if (write) {
-                if (transfer != Transfer.NONE) throw new IOException("A guest disk transfer is in progress");
-                for (boolean pending : writeBuffers) {
-                    if (pending) throw new IOException("A guest disk write is in progress");
-                }
+            Platter platter = platters[drive];
+            if (platter == null || !image.equals(platter.path)) {
+                throw new IOException("Drive " + getDriveName(drive) + " has a different image");
             }
-            return image.access(cpmImage(image.drive), write, operation);
+            if (write && platter.readOnly) {
+                throw new IOException("The image is write protected");
+            }
+            if (write && isTransferring()) {
+                throw new IOException("The computer is transferring data; try it again");
+            }
+            return MountedCpm.access(HdskCpmFormat.MITS, platter.imageChannel(), write, operation);
         }
     }
 
-    /**
-     * @return a GUI-friendly description of the last command and status byte.
-     */
+    // Data in a write buffer belong to a sector which is not on the disk yet
+    private boolean isTransferring() {
+        boolean transferring = transfer != Transfer.NONE;
+        for (boolean pending : writeBuffers) {
+            transferring |= pending;
+        }
+        return transferring;
+    }
+
+    @Override
     public String getActivity() {
         synchronized (pio) {
-            return activity + String.format("; status %02Xh", status);
+            if (lastCommand < 0) {
+                return "none";
+            }
+            return String.format("Command %X, unit %d, buffer %d; status %02Xh", lastCommand >>> 4, (lastCommand >>> 2) & 3,
+                    lastCommand & 3, status);
         }
     }
 
-    private void checkPlatter(int index) {
-        if (index < 0 || index >= PLATTER_COUNT) {
-            throw new IllegalArgumentException("Invalid platter number");
-        }
+    @Override
+    public void setChangeListener(Runnable listener) {
+        changeListener = Objects.requireNonNull(listener);
     }
 
     @Override
@@ -476,7 +512,7 @@ public final class MhdskController implements PioContext.Peripheral, AutoCloseab
                 try {
                     detach(index);
                 } catch (IOException e) {
-                    LOGGER.warn("Could not close MHDSK platter", e);
+                    LOGGER.warn("Could not close MITS 88-HDSK platter", e);
                 }
             }
         }

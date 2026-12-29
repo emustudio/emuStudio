@@ -61,10 +61,14 @@ public final class CreateProgramVisitor extends As8086BaseVisitor<Program> {
     public Program createProgram(Token firstToken, List<LineContext> lines) {
         program = new Program(position(firstToken));
         for (LineContext line : lines) {
-            for (LabelContext label : line.label()) visit(label);
+            for (LabelContext label : line.label()) {
+                visit(label);
+            }
             if (line.statement() != null) {
                 visit(line.statement());
-                if (line.statement().END() != null) break;
+                if (line.statement().END() != null) {
+                    break;
+                }
             }
         }
         return program;
@@ -107,7 +111,9 @@ public final class CreateProgramVisitor extends As8086BaseVisitor<Program> {
             program.statements.add(new Directive.AssertZero(position, expressions.visit(context.expression())));
         } else if (context.dataWidth() != null) {
             int width = width(context.dataWidth().getText());
-            if (context.ID() != null) declare(context.ID(), width, null);
+            if (context.ID() != null) {
+                declare(context.ID(), width, null);
+            }
             program.statements.add(new Directive.Data(position, width,
                     context.initializer().stream().map(this::initializer).collect(Collectors.toList())));
         } else if (context.instruction() != null) {
@@ -117,16 +123,17 @@ public final class CreateProgramVisitor extends As8086BaseVisitor<Program> {
     }
 
     /**
-     * Captures a mnemonic, prefix, and operands. Expressions remain symbolic until code generation.
+     * Captures a mnemonic, prefixes, and operands. Expressions remain symbolic until code generation.
      *
      * @param context parsed instruction
      * @return the program under construction
      */
     @Override
     public Program visitInstruction(InstructionContext context) {
-        String prefix = context.PREFIX() == null ? "" : upper(context.PREFIX().getText());
+        List<String> prefixes = context.prefix().stream()
+                .map(prefix -> upper(prefix.start.getText())).collect(Collectors.toList());
         program.statements.add(new Instruction(position(context.start), upper(context.mnemonic().getText()),
-                prefix, context.operand().stream().map(this::operand).collect(Collectors.toList())));
+                prefixes, context.operand().stream().map(this::operand).collect(Collectors.toList())));
         return program;
     }
 
@@ -146,15 +153,18 @@ public final class CreateProgramVisitor extends As8086BaseVisitor<Program> {
         Register segment = context.SEGREG() == null ? null : register(context.SEGREG().getText());
         if (context.register() != null) {
             if (width != 0 || segment != null) {
-                throw new CompileException(position(context.start), "Register cannot have a size or segment override");
+                throw new CompileException("Register cannot have a size or segment override", position(context.start));
             }
             return new Operand(width, distance, null, register(context.register().getText()), null, null, null);
         }
-        if (context.memory() != null) return memory(context.memory(), width, distance, segment);
+        if (context.memory() != null) {
+            return memory(context.memory(), width, distance, segment);
+        }
         Expression expression = expressions.visit(context.expression(0));
         Expression farOffset = context.expression().size() == 2 ? expressions.visit(context.expression(1)) : null;
-        if (farOffset != null && (width != 0 || segment != null))
+        if (farOffset != null && (width != 0 || segment != null)) {
             throw expression.error("Invalid segment:offset operand");
+        }
         return new Operand(width, distance, segment, null, expression, farOffset, null);
     }
 
@@ -170,8 +180,9 @@ public final class CreateProgramVisitor extends As8086BaseVisitor<Program> {
                 AddressTermContext term = (AddressTermContext) child;
                 SourceCodePosition position = position(term.start);
                 if (term.register() != null) {
-                    if (operator.equals("-"))
-                        throw new CompileException(position, "Cannot subtract an address register");
+                    if (operator.equals("-")) {
+                        throw new CompileException("Cannot subtract an address register", position);
+                    }
                     registers.add(register(term.register().getText()));
                 } else {
                     Expression value = expressions.visit(term.product());
@@ -183,7 +194,9 @@ public final class CreateProgramVisitor extends As8086BaseVisitor<Program> {
                 }
             }
         }
-        if (displacement == null) displacement = new Expression.NumberLiteral(position(context.start), 0);
+        if (displacement == null) {
+            displacement = new Expression.NumberLiteral(position(context.start), 0);
+        }
         registers.sort(Register::compareTo);
         return new Operand(width, distance, segment, null, displacement, null, registers);
     }

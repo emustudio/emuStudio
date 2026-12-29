@@ -3,8 +3,10 @@
 package net.emustudio.application.gui.editor;
 
 import net.emustudio.application.gui.AbstractSwingTest;
-import net.emustudio.emulib.application.ui.Dialogs;
+import net.emustudio.emulib.ui.Dialogs;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
+import net.emustudio.emulib.plugin.compiler.Token;
+import net.emustudio.emulib.plugin.compiler.TokenType;
 import org.fife.ui.rsyntaxtextarea.SyntaxConstants;
 import org.fife.ui.rsyntaxtextarea.TextEditorPane;
 import org.junit.Rule;
@@ -147,6 +149,30 @@ public class TabbedEditorTest extends AbstractSwingTest {
     }
 
     @Test
+    public void savesAllChangedFilesAndKeepsTheSelectedTab() throws Exception {
+        Path include = source("include.asm", "NOP");
+        Path main = source("main.asm", "HLT");
+        Dialogs dialogs = mock(Dialogs.class);
+        TabbedEditor editor = onEdt(() -> editor(dialogs, null, List.of(include, main)));
+        JTabbedPane tabs = (JTabbedPane) editor.getView();
+        runOnEdt(() -> {
+            editor.newFile();
+            editor.activeEditor().textPane().setText("draft");
+            tabs.setSelectedIndex(0);
+            editor.activeEditor().textPane().append("\nRET");
+            tabs.setSelectedIndex(1);
+        });
+
+        assertTrue(onEdt(editor::saveAll));
+
+        assertEquals("NOP\nRET", Files.readString(include));
+        assertEquals(List.of("include.asm", "main.asm", "Untitled*"),
+                onEdt(() -> List.of(tabs.getTitleAt(0), tabs.getTitleAt(1), tabs.getTitleAt(2))));
+        assertEquals(main, editor.getCurrentFile().orElseThrow().toPath());
+        verifyNoInteractions(dialogs);
+    }
+
+    @Test
     public void closeButtonClosesSplitDocumentAndRestoresOtherTab() throws Exception {
         Path first = source("first.asm", "NOP");
         Path second = source("second.asm", "HLT");
@@ -215,28 +241,27 @@ public class TabbedEditorTest extends AbstractSwingTest {
         Path first = source("first.asm", "HLT");
         Path project = temporaryFolder.newFolder("project").toPath();
         Path include = Files.writeString(project.resolve("library.asm"), "NOP");
-        Path main = Files.writeString(project.resolve("main.asm"), "include \"library.asm\"");
-        TabbedEditor editor = onEdt(() -> editor(mock(Dialogs.class), null, List.of(first, main)));
+        Path main = Files.writeString(project.resolve("main.asm"), "library.asm");
+        TabbedEditor editor = onEdt(() -> editor(mock(Dialogs.class),
+                CompilerStub.create(List.of(new Token(TokenType.INCLUDE_PATH, 0, "library.asm"))), List.of(first, main)));
+        runOnEdt(() -> editor.setIncludeOpener(editor::openFile));
         JTabbedPane tabs = (JTabbedPane) editor.getView();
         assertEquals(1, onEdt(tabs::getSelectedIndex).intValue());
         showInFrame(tabs);
         TextEditorPane textPane = findComponent(
                 (Container) onEdt(tabs::getSelectedComponent), TextEditorPane.class, pane -> true
         );
-        int offset = "include \"".length();
-        Rectangle2D location = onEdt(() -> textPane.modelToView2D(offset));
+        Rectangle2D location = onEdt(() -> textPane.modelToView2D(0));
 
-        runOnEdt(() -> textPane.dispatchEvent(new MouseEvent(
-                textPane,
-                MouseEvent.MOUSE_CLICKED,
-                System.currentTimeMillis(),
-                InputEvent.CTRL_DOWN_MASK,
-                (int) location.getCenterX(),
-                (int) location.getCenterY(),
-                1,
-                false,
-                MouseEvent.BUTTON1
-        )));
+        runOnEdt(() -> {
+            for (int event : new int[]{MouseEvent.MOUSE_MOVED, MouseEvent.MOUSE_PRESSED, MouseEvent.MOUSE_RELEASED,
+                    MouseEvent.MOUSE_CLICKED}) {
+                boolean move = event == MouseEvent.MOUSE_MOVED;
+                textPane.dispatchEvent(new MouseEvent(textPane, event, System.currentTimeMillis(),
+                        InputEvent.CTRL_DOWN_MASK, (int) location.getCenterX() + 2, (int) location.getCenterY(),
+                        move ? 0 : 1, false, move ? MouseEvent.NOBUTTON : MouseEvent.BUTTON1));
+            }
+        });
 
         assertEquals(3, onEdt(tabs::getTabCount).intValue());
         assertEquals("library.asm", onEdt(() -> tabs.getTitleAt(2)));
@@ -250,11 +275,11 @@ public class TabbedEditorTest extends AbstractSwingTest {
         TabbedEditor editor = onEdt(() -> editor(mock(Dialogs.class), null, List.of(first)));
         JTabbedPane tabs = (JTabbedPane) editor.getView();
 
-        assertTrue(onEdt(() -> editor.synchronizePosition(SourceCodePosition.of(2, 2, mapped.toString()))));
+        assertTrue(onEdt(() -> editor.synchronizePosition(new SourceCodePosition(mapped, 2, 2))));
 
         assertEquals(2, onEdt(tabs::getTabCount).intValue());
         assertEquals(mapped, onEdt(() -> editor.getCurrentFile().orElseThrow().toPath()));
-        assertEquals(SourceCodePosition.of(2, 2, mapped.toString()),
+        assertEquals(new SourceCodePosition(mapped, 2, 2),
                 onEdt(() -> editor.currentSourcePosition().orElseThrow()));
     }
 
@@ -269,10 +294,10 @@ public class TabbedEditorTest extends AbstractSwingTest {
         });
         JTabbedPane tabs = (JTabbedPane) editor.getView();
         Component split = onEdt(tabs::getSelectedComponent);
-        runOnEdt(() -> editor.synchronizePosition(SourceCodePosition.of(3, 0, file.toString())));
+        runOnEdt(() -> editor.synchronizePosition(new SourceCodePosition(file, 3, 0)));
         assertSame(split, onEdt(tabs::getSelectedComponent));
         assertTrue(selected.isEmpty());
-        assertEquals(3, onEdt(() -> editor.currentSourcePosition().orElseThrow().line).intValue());
+        assertEquals(3, onEdt(() -> editor.currentSourcePosition().orElseThrow().getLine()).intValue());
     }
 
     @Test
@@ -299,7 +324,7 @@ public class TabbedEditorTest extends AbstractSwingTest {
         List<SourceCodePosition> notifications = new ArrayList<>();
         runOnEdt(() -> {
             editor.setSourcePositionChanged(notifications::add);
-            editor.synchronizePosition(SourceCodePosition.of(3, 0, file.toString()));
+            editor.synchronizePosition(new SourceCodePosition(file, 3, 0));
         });
         assertSame(split, onEdt(tabs::getSelectedComponent));
         assertEquals(2, onEdt(() -> right.getLineOfOffset(right.getCaretPosition())).intValue());

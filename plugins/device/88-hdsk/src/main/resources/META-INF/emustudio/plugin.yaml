@@ -1,0 +1,57 @@
+type: device
+pluginClass: net.emustudio.plugins.device.mits88hdsk.DeviceImpl
+title: Altair HDSK
+version: "@project.version@"
+description: Hard disks of Altair 8800, compatible with the simh AltairZ80 emulator (HDSK and MITS 88-HDSK).
+documentationUrl: https://www.emustudio.net/documentation/user/altair8800/88-hdsk
+copyright: © Copyright 2006-@today.year@, Peter Jakubčo
+category: storage
+
+provides: []
+requires:
+  - context: net.emustudio.plugins.cpu.intel8080.api.Context8080
+    label: CPU (SIMH controller)
+    optional: true
+  - context: net.emustudio.emulib.plugin.memory.MemoryContext
+    cellType: java.lang.Byte
+    label: Memory (SIMH controller)
+    optional: true
+  - context: net.emustudio.plugins.device.mits88pio.api.PioContext
+    label: 88-4PIO board (MITS controller)
+    optional: true
+
+settings:
+  - name: controller_type
+    label: Controller
+    description: SIMH uses the CPU port FDh, MITS needs the 88-4PIO board
+    type: string
+    choices: [SIMH, MITS]
+    default: SIMH
+  - name: images
+    label: Disk images mounted at start
+    description: SIMH has drives A - P, MITS has units 0 - 3
+    type: list
+    itemType: file
+    extensions: [dsk, img]
+    itemLabels: [Drive A / 0 removable, Drive B / 0 fixed, Drive C / 1 removable, Drive D / 1 fixed, Drive E / 2 removable, Drive F / 2 fixed, Drive G / 3 removable, Drive H / 3 fixed, Drive I, Drive J, Drive K, Drive L, Drive M, Drive N, Drive O, Drive P]
+    default: []
+  - name: read_only
+    label: Write-protected drives
+    type: list
+    itemType: boolean
+    itemLabels: [Drive A / 0 removable, Drive B / 0 fixed, Drive C / 1 removable, Drive D / 1 fixed, Drive E / 2 removable, Drive F / 2 fixed, Drive G / 3 removable, Drive H / 3 fixed, Drive I, Drive J, Drive K, Drive L, Drive M, Drive N, Drive O, Drive P]
+    default: []
+  - name: sector_sizes
+    label: Sector sizes in bytes
+    description: 128, 256, 512 or 1024, SIMH controller only. An empty value means 128.
+    type: list
+    itemType: integer
+    itemLabels: [Drive A / 0 removable, Drive B / 0 fixed, Drive C / 1 removable, Drive D / 1 fixed, Drive E / 2 removable, Drive F / 2 fixed, Drive G / 3 removable, Drive H / 3 fixed, Drive I, Drive J, Drive K, Drive L, Drive M, Drive N, Drive O, Drive P]
+    default: []
+  - name: sectors_per_track
+    label: Sectors per track
+    description: 1 - 255, SIMH controller only. An empty value means 32.
+    type: list
+    itemType: integer
+    itemLabels: [Drive A / 0 removable, Drive B / 0 fixed, Drive C / 1 removable, Drive D / 1 fixed, Drive E / 2 removable, Drive F / 2 fixed, Drive G / 3 removable, Drive H / 3 fixed, Drive I, Drive J, Drive K, Drive L, Drive M, Drive N, Drive O, Drive P]
+    default: []

@@ -2,18 +2,11 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.brainduck.ast;
 
-import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.plugins.compiler.brainduck.BraincParser;
 import net.emustudio.plugins.compiler.brainduck.BraincParserBaseVisitor;
-import org.antlr.v4.runtime.Token;
 
 public class ProgramParser extends BraincParserBaseVisitor<Program> {
     private final Program program = new Program();
-    private final String fileName;
-
-    public ProgramParser(String fileName) {
-        this.fileName = fileName;
-    }
 
     public Program getProgram() {
         return program;
@@ -21,10 +14,8 @@ public class ProgramParser extends BraincParserBaseVisitor<Program> {
 
     @Override
     public Program visitStatement(BraincParser.StatementContext ctx) {
-        Token token = ctx.instr;
-        if (token != null) {
-            SourceCodePosition position = SourceCodePosition.of(token.getLine(), token.getCharPositionInLine(), fileName);
-            program.add(new Instruction(token.getType(), position));
+        if (ctx.instr != null) {
+            program.add(new Instruction(ctx.instr.getType(), ctx.instr.getLine(), ctx.instr.getCharPositionInLine()));
         }
         return program;
     }

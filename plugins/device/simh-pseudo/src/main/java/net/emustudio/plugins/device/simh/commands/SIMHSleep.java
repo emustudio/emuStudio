@@ -14,7 +14,7 @@ public class SIMHSleep implements Command {
         // Otherwise, there is the possibility that such interrupts are skipped.
 
         // time to sleep and SIO not attached to a file.
-        if (StartTimerInterrupts.INS.callback.get() == null) {
+        if (!StartTimerInterrupts.INS.isRunning()) {
             try {
                 Thread.sleep(SIMHSleepMillis);
             } catch (InterruptedException e) {

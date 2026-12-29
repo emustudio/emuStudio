@@ -2,22 +2,24 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.ibmxt;
 
+import net.emustudio.emulib.ui.Key;
+import net.emustudio.emulib.ui.KeyEvent;
 import net.emustudio.plugins.device.pcpic.api.PicContext;
 import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
-import java.awt.*;
-import java.awt.event.KeyEvent;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 
-import static java.awt.event.KeyEvent.*;
+import static net.emustudio.emulib.ui.Key.Code.*;
 import static org.easymock.EasyMock.*;
 import static org.junit.Assert.*;
 
@@ -35,8 +37,6 @@ public class XtKeyboardTest {
     private final PicContext pic = mock(PicContext.class);
     private final List<Integer> interrupts = new ArrayList<>();
     private final XtKeyboard keyboard = new XtKeyboard();
-    private final Component source = new Component() {
-    };
 
     private static void assertCodes(Path script, int... expected) throws IOException {
         byte[] codes = new byte[expected.length];
@@ -206,166 +206,163 @@ public class XtKeyboardTest {
     }
 
     @Test
-    public void mapsXtRowsFunctionKeysAndKeypad() {
-        assertScanCodes(new int[]{VK_1, VK_0, VK_MINUS, VK_EQUALS}, 0x02, 0x0b, 0x0c, 0x0d);
-        assertScanCodes(new int[]{VK_Q, VK_P, VK_OPEN_BRACKET, VK_CLOSE_BRACKET}, 0x10, 0x19, 0x1a, 0x1b);
-        assertScanCodes(new int[]{VK_A, VK_L, VK_SEMICOLON, VK_QUOTE}, 0x1e, 0x26, 0x27, 0x28);
-        assertScanCodes(new int[]{VK_Z, VK_M, VK_COMMA, VK_PERIOD, VK_SLASH}, 0x2c, 0x32, 0x33, 0x34, 0x35);
-        assertScanCodes(new int[]{VK_F1, VK_F5, VK_F10}, 0x3b, 0x3f, 0x44);
-        assertScanCodes(new int[]{VK_NUMPAD0, VK_NUMPAD1, VK_NUMPAD2, VK_NUMPAD3, VK_NUMPAD4,
-                        VK_NUMPAD5, VK_NUMPAD6, VK_NUMPAD7, VK_NUMPAD8, VK_NUMPAD9},
-                0x52, 0x4f, 0x50, 0x51, 0x4b, 0x4c, 0x4d, 0x47, 0x48, 0x49);
-        assertScanCodes(new int[]{VK_ESCAPE, VK_BACK_SPACE, VK_TAB, VK_ENTER, VK_BACK_QUOTE, VK_BACK_SLASH,
-                        VK_SPACE, VK_CAPS_LOCK, VK_NUM_LOCK, VK_SCROLL_LOCK}, 1, 0x0e, 0x0f, 0x1c, 0x29, 0x2b,
-                0x39, 0x3a, 0x45, 0x46);
-        assertScanCodes(new int[]{VK_HOME, VK_UP, VK_PAGE_UP, VK_LEFT, VK_RIGHT, VK_END, VK_DOWN, VK_PAGE_DOWN,
-                        VK_INSERT, VK_DELETE, VK_DECIMAL, VK_SUBTRACT, VK_ADD}, 0x47, 0x48, 0x49, 0x4b, 0x4d, 0x4f,
-                0x50, 0x51, 0x52, 0x53, 0x53, 0x4a, 0x4e);
-    }
-
-    @Test
-    public void handlesShiftLocationsOtherModifierKeysAndUnmappedKeys() {
-        assertEquals(0x2a, XtKeyboard.scanCode(keyEvent(KEY_PRESSED, VK_SHIFT, KEY_LOCATION_LEFT)));
-        assertEquals(0x36, XtKeyboard.scanCode(keyEvent(KEY_PRESSED, VK_SHIFT, KEY_LOCATION_RIGHT)));
-        assertScanCodes(new int[]{VK_CONTROL, VK_ALT, VK_ALT_GRAPH, VK_MULTIPLY, VK_PRINTSCREEN},
-                0x1d, 0x38, 0x38, 0x37, 0x37);
-        assertScanCodes(new int[]{VK_UNDEFINED, VK_F11, VK_F12, VK_WINDOWS, -1}, 0, 0, 0, 0, 0);
-    }
-
-    @Test
-    public void consumesMappedPressesAndReleasesAndEmitsMakeAndBreakCodes() {
-        KeyEvent press = keyEvent(KEY_PRESSED, VK_A);
-        KeyEvent release = keyEvent(KEY_RELEASED, VK_A);
-
-        keyboard.keyPressed(press);
-        keyboard.keyReleased(release);
-
-        assertTrue(press.isConsumed());
-        assertTrue(release.isConsumed());
-        assertEquals(0x1e, nextScanCode());
-        assertEquals(0x9e, nextScanCode());
-        assertEquals(0, nextScanCode());
-        assertEquals(2, interrupts.size());
+    public void mapsKeysOfTheHost() {
+        assertScanCodes(List.of(DIGIT_1, DIGIT_0, MINUS, EQUALS), 0x02, 0x0b, 0x0c, 0x0d);
+        assertScanCodes(List.of(Q, P, OPEN_BRACKET, CLOSE_BRACKET), 0x10, 0x19, 0x1a, 0x1b);
+        assertScanCodes(List.of(A, L, SEMICOLON, QUOTE), 0x1e, 0x26, 0x27, 0x28);
+        assertScanCodes(List.of(Z, M, COMMA, PERIOD, SLASH), 0x2c, 0x32, 0x33, 0x34, 0x35);
+        assertScanCodes(List.of(F1, F5, F10), 0x3b, 0x3f, 0x44);
+        assertScanCodes(List.of(NUMPAD_0, NUMPAD_1, NUMPAD_2, NUMPAD_3, NUMPAD_4, NUMPAD_5, NUMPAD_6, NUMPAD_7, NUMPAD_8,
+                NUMPAD_9), 0x52, 0x4f, 0x50, 0x51, 0x4b, 0x4c, 0x4d, 0x47, 0x48, 0x49);
+        assertScanCodes(List.of(NUMPAD_DECIMAL, NUMPAD_SUBTRACT, NUMPAD_ADD, NUMPAD_MULTIPLY, NUMPAD_ENTER),
+                0x53, 0x4a, 0x4e, 0x37, 0x1c);
+        assertScanCodes(List.of(HOME, UP, PAGE_UP, LEFT, RIGHT, END, DOWN, PAGE_DOWN, INSERT, DELETE),
+                0x47, 0x48, 0x49, 0x4b, 0x4d, 0x4f, 0x50, 0x51, 0x52, 0x53);
+        assertScanCodes(List.of(ESCAPE, BACKSPACE, TAB, ENTER, BACK_QUOTE, BACK_SLASH, SPACE, CAPS_LOCK, NUM_LOCK,
+                SCROLL_LOCK), 0x01, 0x0e, 0x0f, 0x1c, 0x29, 0x2b, 0x39, 0x3a, 0x45, 0x46);
+        assertScanCodes(List.of(SHIFT, CTRL, ALT, ALT_GRAPH, PRINT_SCREEN), 0x2a, 0x1d, 0x38, 0x38, 0x37);
+        assertScanCodes(List.of(F11, F12, META, PAUSE, NUMPAD_DIVIDE, OTHER), 0, 0, 0, 0, 0, 0);
     }
 
     @Test
     public void emitsRepeatedMakeCodesButOnlyOneBreakForARepeatedKey() {
-        KeyEvent repeated = keyEvent(KEY_PRESSED, VK_A);
-        KeyEvent extraRelease = keyEvent(KEY_RELEASED, VK_A);
+        assertTrue(press(A));
+        assertTrue(press(A));
+        assertTrue(release(A));
+        assertFalse(release(A));
 
-        keyboard.keyPressed(keyEvent(KEY_PRESSED, VK_A));
-        keyboard.keyPressed(repeated);
-        keyboard.keyReleased(keyEvent(KEY_RELEASED, VK_A));
-        keyboard.keyReleased(extraRelease);
-
-        assertTrue(repeated.isConsumed());
-        assertFalse(extraRelease.isConsumed());
-        assertEquals(0x1e, nextScanCode());
-        assertEquals(0x1e, nextScanCode());
-        assertEquals(0x9e, nextScanCode());
-        assertEquals(0, nextScanCode());
-        assertEquals(3, interrupts.size());
+        assertScanCodes(0x1e, 0x1e, 0x9e);
     }
 
     @Test
-    public void leavesUnmappedEventsAndUnmatchedReleasesForTheHost() {
-        KeyEvent unmappedPress = keyEvent(KEY_PRESSED, VK_F12);
-        KeyEvent unmappedRelease = keyEvent(KEY_RELEASED, VK_F12);
-        KeyEvent unmatchedRelease = keyEvent(KEY_RELEASED, VK_A);
+    public void leavesUnmappedKeysAndUnmatchedReleasesForTheHost() {
+        assertFalse(press(F12));
+        assertFalse(release(F12));
+        assertFalse(release(A));
 
-        keyboard.keyPressed(unmappedPress);
-        keyboard.keyReleased(unmappedRelease);
-        keyboard.keyReleased(unmatchedRelease);
-
-        assertFalse(unmappedPress.isConsumed());
-        assertFalse(unmappedRelease.isConsumed());
-        assertFalse(unmatchedRelease.isConsumed());
-        assertEquals(0, nextScanCode());
-        assertEquals(0, interrupts.size());
+        assertScanCodes();
     }
 
     @Test
     public void releasingAllKeysClearsBothSourcesAndEmitsEachBreakOnce() {
-        keyboard.keyPressed(keyEvent(KEY_PRESSED, VK_A));
+        press(A);
         keyboard.setOverlayKey(0x1e, true);
         keyboard.setOverlayKey(0x30, true);
-        keyboard.keyPressed(keyEvent(KEY_PRESSED, VK_C));
-        keyboard.keyReleased(keyEvent(KEY_RELEASED, VK_C));
-
-        assertEquals(0x1e, nextScanCode());
-        assertEquals(0x30, nextScanCode());
-        assertEquals(0x2e, nextScanCode());
-        assertEquals(0xae, nextScanCode());
+        press(C);
+        release(C);
+        assertScanCodes(0x1e, 0x30, 0x2e, 0xae);
 
         keyboard.releaseKeys();
         keyboard.releaseKeys();
-        KeyEvent physicalRelease = keyEvent(KEY_RELEASED, VK_A);
-        keyboard.keyReleased(physicalRelease);
 
-        assertEquals(Set.of(0x9e, 0xb0), Set.of(nextScanCode(), nextScanCode()));
-        assertEquals(0, nextScanCode());
-        assertFalse(physicalRelease.isConsumed());
-        assertEquals(6, interrupts.size());
+        assertFalse(release(A));
+        assertScanCodes(0x9e, 0xb0);
     }
 
     @Test
-    public void sendsXtMakesAndBreaksForModifiersFunctionKeysAndNavigation() {
-        int[] keys = {VK_SHIFT, VK_SHIFT, VK_CONTROL, VK_ALT, VK_F1, VK_F2, VK_F3, VK_F4, VK_F5,
-                VK_F6, VK_F7, VK_F8, VK_F9, VK_F10, VK_HOME, VK_END, VK_PAGE_UP, VK_PAGE_DOWN,
-                VK_INSERT, VK_DELETE, VK_UP, VK_LEFT, VK_RIGHT, VK_DOWN,
-                VK_KP_UP, VK_KP_LEFT, VK_KP_RIGHT, VK_KP_DOWN, VK_CLEAR};
-        int[] scans = {0x2a, 0x36, 0x1d, 0x38, 0x3b, 0x3c, 0x3d, 0x3e, 0x3f,
-                0x40, 0x41, 0x42, 0x43, 0x44, 0x47, 0x4f, 0x49, 0x51,
-                0x52, 0x53, 0x48, 0x4b, 0x4d, 0x50, 0x48, 0x4b, 0x4d, 0x50, 0x4c};
-
-        for (int i = 0; i < keys.length; i++) {
-            int location = i == 1 ? KEY_LOCATION_RIGHT : i >= 24 ? KEY_LOCATION_NUMPAD : KEY_LOCATION_STANDARD;
-            keyboard.keyPressed(keyEvent(KEY_PRESSED, keys[i], location));
-            assertEquals(getKeyText(keys[i]), scans[i], nextScanCode());
-            keyboard.keyReleased(keyEvent(KEY_RELEASED, keys[i], location));
-            assertEquals(getKeyText(keys[i]), scans[i] | 0x80, nextScanCode());
-        }
-        assertEquals(0, nextScanCode());
-        assertEquals(keys.length * 2, interrupts.size());
-    }
-
-    @Test
-    public void releasesAnXtKeyOnlyAfterAllSourcesLetGo() {
+    public void lostFocusReleasesOnlyKeysOfTheHost() {
+        press(A);
+        press(SHIFT);
         keyboard.setOverlayKey(0x2a, true);
-        keyboard.keyPressed(keyEvent(KEY_PRESSED, VK_SHIFT));
-        assertEquals(0x2a, nextScanCode());
-        keyboard.setOverlayKey(0x2a, false);
-        assertEquals(0, nextScanCode());
-        keyboard.keyReleased(keyEvent(KEY_RELEASED, VK_SHIFT));
-        assertEquals(0xaa, nextScanCode());
+        keyboard.setOverlayKey(0x1d, true);
+        assertScanCodes(0x1e, 0x2a, 0x1d);
 
-        keyboard.keyPressed(keyEvent(KEY_PRESSED, VK_UP, KEY_LOCATION_STANDARD));
-        keyboard.keyPressed(keyEvent(KEY_PRESSED, VK_KP_UP, KEY_LOCATION_NUMPAD));
-        keyboard.setOverlayKey(0x48, true);
-        assertEquals(0x48, nextScanCode());
-        keyboard.keyReleased(keyEvent(KEY_RELEASED, VK_UP, KEY_LOCATION_STANDARD));
-        // The numeric keypad key can change its host code before release.
-        keyboard.keyReleased(keyEvent(KEY_RELEASED, VK_NUMPAD8, KEY_LOCATION_NUMPAD));
-        assertEquals(0, nextScanCode());
-        keyboard.setOverlayKey(0x48, false);
-        assertEquals(0xc8, nextScanCode());
-        assertEquals(0, nextScanCode());
-        assertEquals(4, interrupts.size());
+        keyboard.focusLost();
+        assertScanCodes(0x9e);
+
+        keyboard.setOverlayKey(0x2a, false);
+        keyboard.setOverlayKey(0x1d, false);
+        assertScanCodes(0xaa, 0x9d);
+    }
+
+    @Test
+    public void releasesAnXtKeyOnlyAfterHostAndOverlayLetGo() {
+        keyboard.setOverlayKey(0x2a, true);
+        press(SHIFT);
+        assertScanCodes(0x2a);
+        keyboard.setOverlayKey(0x2a, false);
+        assertScanCodes();
+        release(SHIFT);
+        assertScanCodes(0xaa);
+    }
+
+    @Test
+    public void releasesAKeypadKeyWhoseHostCodeChangedWithNumLock() {
+        press(UP);
+        release(NUMPAD_8);
+
+        assertScanCodes(0x48, 0xc8);
+    }
+
+    @Test
+    public void shiftKeysHaveTheirOwnCodes() {
+        press(SHIFT);
+        pressRight(SHIFT);
+        assertScanCodes(0x2a, 0x36);
+        release(SHIFT);
+        assertScanCodes(0xaa);
+        releaseRight(SHIFT);
+        assertScanCodes(0xb6);
+    }
+
+    @Test
+    public void releasesAnXtKeyAfterTheLastOfTwoHostKeys() {
+        press(CTRL);
+        pressRight(CTRL);
+        press(ENTER);
+        press(NUMPAD_ENTER);
+        press(ALT);
+        press(ALT_GRAPH);
+        assertScanCodes(0x1d, 0x1c, 0x38);
+        release(CTRL);
+        release(NUMPAD_ENTER);
+        release(ALT);
+        assertScanCodes();
+        releaseRight(CTRL);
+        release(ENTER);
+        release(ALT_GRAPH);
+        assertScanCodes(0x9d, 0x9c, 0xb8);
+    }
+
+    @Test
+    public void lostFocusReleasesTwoHostKeysOnce() {
+        press(CTRL);
+        pressRight(CTRL);
+        assertScanCodes(0x1d);
+
+        keyboard.focusLost();
+
+        assertScanCodes(0x9d);
     }
 
     @Test
     public void ignoresHostAndOverlayInputWhileDisconnected() {
         keyboard.connect(null, 0);
-        KeyEvent press = keyEvent(KEY_PRESSED, VK_A);
 
-        keyboard.keyPressed(press);
+        assertFalse(press(A));
         keyboard.setOverlayKey(0x30, true);
+        keyboard.focusLost();
         keyboard.releaseKeys();
         keyboard.connect(pic, 10);
 
-        assertFalse(press.isConsumed());
-        assertEquals(0, nextScanCode());
-        assertEquals(0, interrupts.size());
+        assertScanCodes();
+    }
+
+    @Test
+    public void hostKeysAreMakeCodesOfHeldKeys() {
+        pressRight(SHIFT);
+        press(ENTER);
+        press(NUMPAD_ENTER);
+        keyboard.setOverlayKey(0x1e, true);
+        assertEquals(Set.of(0x36, 0x1c), keyboard.getHostKeys());
+
+        release(ENTER);
+        assertEquals("The other Enter is still held", Set.of(0x36, 0x1c), keyboard.getHostKeys());
+        release(NUMPAD_ENTER);
+        assertEquals(Set.of(0x36), keyboard.getHostKeys());
+
+        keyboard.focusLost();
+        assertEquals(Set.of(), keyboard.getHostKeys());
     }
 
     @Test
@@ -411,27 +408,45 @@ public class XtKeyboardTest {
         }
         Files.write(script, new byte[]{(byte) 0x9c});
         IOException error = assertThrows(IOException.class, () -> XtKeyboard.readScript(script));
-        assertTrue(error.getMessage().contains("keys.txt must contain ASCII text"));
+        assertTrue(error.getMessage().contains("keys.txt - only ASCII text is allowed"));
     }
 
-    private void assertScanCodes(int[] keys, int... scans) {
-        assertEquals(keys.length, scans.length);
-        for (int i = 0; i < keys.length; i++) {
-            assertEquals(getKeyText(keys[i]), scans[i], XtKeyboard.scanCode(keyEvent(KEY_PRESSED, keys[i])));
+    private boolean press(Key.Code key) {
+        return keyboard.keyChanged(new KeyEvent(Key.of(key), KeyEvent.NO_CHARACTER, true));
+    }
+
+    private boolean release(Key.Code key) {
+        return keyboard.keyChanged(new KeyEvent(Key.of(key), KeyEvent.NO_CHARACTER, false));
+    }
+
+    private void pressRight(Key.Code key) {
+        keyboard.keyChanged(new KeyEvent(Key.of(key), KeyEvent.NO_CHARACTER, true, true));
+    }
+
+    private void releaseRight(Key.Code key) {
+        keyboard.keyChanged(new KeyEvent(Key.of(key), KeyEvent.NO_CHARACTER, false, true));
+    }
+
+    private static void assertScanCodes(List<Key.Code> keys, int... scans) {
+        assertEquals(keys.size(), scans.length);
+        for (int i = 0; i < scans.length; i++) {
+            assertEquals(keys.get(i).toString(), scans[i], XtKeyboard.scanCode(keys.get(i)));
         }
+    }
+
+    // Takes all waiting codes
+    private void assertScanCodes(int... scans) {
+        List<Integer> expected = Arrays.stream(scans).boxed().collect(Collectors.toList());
+        List<Integer> actual = new ArrayList<>();
+        for (int code = nextScanCode(); code != 0; code = nextScanCode()) {
+            actual.add(code);
+        }
+        assertEquals(expected, actual);
     }
 
     private void clearLatch() {
         keyboard.control(CLOCK | CLEAR);
         keyboard.control(CLOCK);
-    }
-
-    private KeyEvent keyEvent(int id, int key) {
-        return keyEvent(id, key, KEY_LOCATION_STANDARD);
-    }
-
-    private KeyEvent keyEvent(int id, int key, int location) {
-        return new KeyEvent(source, id, 0, 0, key, CHAR_UNDEFINED, location);
     }
 
     private int nextScanCode() {

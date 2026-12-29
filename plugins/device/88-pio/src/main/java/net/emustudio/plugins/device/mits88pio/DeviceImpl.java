@@ -3,153 +3,108 @@
 package net.emustudio.plugins.device.mits88pio;
 
 import net.emustudio.emulib.application.ApplicationApi;
-import net.emustudio.emulib.application.ContextNotFoundException;
-import net.emustudio.emulib.application.settings.PluginSettings;
+import net.emustudio.emulib.application.PluginSettings;
+import net.emustudio.emulib.number.Numbers;
 import net.emustudio.emulib.plugin.AbstractPlugin;
-import net.emustudio.emulib.plugin.Context;
 import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import net.emustudio.plugins.device.mits88pio.api.PioContext;
+import net.emustudio.plugins.device.mits88pio.gui.PioWindow;
 
-import javax.swing.*;
+import java.util.ArrayList;
+import java.util.List;
 
-@SuppressWarnings("unused")
-public final class DeviceImpl extends AbstractPlugin implements Device {
-    private final PioUnit pio;
-    private final PioBoard fourPio;
-    private final DeviceContext<Integer, Integer> ports;
-    private final int portCount;
-    private final int basePort;
-    private final int interruptVector;
-    private final boolean guiSupported;
-    private int attachedPorts;
+/**
+ * Parallel boards MITS 88-PIO and 88-4PIO. The setting {@link PioSettings#BOARD_TYPE} selects the board.
+ * <p>
+ * 88-4PIO is available to devices as {@link PioContext}, 88-PIO as a {@link DeviceContext} of bytes.
+ */
+public class DeviceImpl extends AbstractPlugin implements Device {
+    private final PioSettings pioSettings;
+    private final PioUnit unit; // null for 88-4PIO
+    private final PioBoard board; // null for 88-PIO
+    private final List<Integer> attachedPorts = new ArrayList<>();
     private Context8080 cpu;
-    private DeviceContext<Byte, Byte> attachedDevice;
-    private PioGui gui;
+    private PioWindow window; // UI thread only
 
-    private SettingsDialog settingsDialog;
-
-    public DeviceImpl(long pluginID, ApplicationApi applicationApi, PluginSettings settings) {
-        super(pluginID, applicationApi, settings);
-        String boardType = settings.getString("boardType").orElse("88-4PIO");
-        if (!boardType.equals("88-PIO") && !boardType.equals("88-4PIO")) {
-            throw new IllegalArgumentException("boardType must be 88-PIO or 88-4PIO");
-        }
-        boolean originalPio = boardType.equals("88-PIO");
-        basePort = settings.getInt("basePort").orElse(originalPio ? 0x04 : 0xA0);
-        interruptVector = settings.getInt("interruptVector").orElse(7);
-        if (interruptVector < 0 || interruptVector > 7) {
-            throw new IllegalArgumentException("interruptVector must be between 0 and 7");
-        }
-        pio = originalPio ? new PioUnit(basePort) : null;
-        fourPio = originalPio ? null : new PioBoard(basePort, settings.getInt("piaCount").orElse(2));
-        ports = originalPio ? pio : fourPio;
-        portCount = originalPio ? 2 : fourPio.getPortCount();
-        guiSupported = !settings.getBoolean(PluginSettings.EMUSTUDIO_NO_GUI).orElse(false);
-        if (originalPio) {
-            applicationApi.getContextPool().register(pluginID, pio.peripheral(), DeviceContext.class);
+    public DeviceImpl(long pluginId, ApplicationApi applicationApi, PluginSettings settings) {
+        super(pluginId, applicationApi, settings);
+        pioSettings = new PioSettings(settings);
+        if (pioSettings.isFourPio()) {
+            unit = null;
+            board = new PioBoard(pioSettings.getBasePort(), pioSettings.getPiaCount());
+            applicationApi.getContextPool().register(PioContext.class, board);
         } else {
-            applicationApi.getContextPool().register(pluginID, fourPio, PioContext.class);
+            unit = new PioUnit(pioSettings.getBasePort());
+            board = null;
+            applicationApi.getContextPool().register(DeviceContext.class, unit.getPeripheral());
         }
     }
 
     @Override
     public void initialize() throws PluginInitializationException {
-        cpu = applicationApi.getContextPool().get(pluginID, Context8080.class);
-        if (pio != null) {
-            try {
-                attachedDevice = applicationApi.getContextPool().getDevice(pluginID, Byte.class, Byte.class);
-            } catch (ContextNotFoundException e) {
-                attachedDevice = null;
-            }
-        }
-        Runnable interrupt = () -> {
-            if (cpu != null && cpu.isInterruptSupported()) {
-                cpu.signalInterrupt(new byte[]{(byte) (0xC7 | (interruptVector << 3))});
-            }
-        };
-        if (pio != null) {
-            pio.setInterruptHandler(interrupt);
+        cpu = applicationApi.getContextPool().getOrThrow(Context8080.class);
+
+        byte[] rst = {(byte) (0xC7 | (pioSettings.getInterruptVector() << 3))};
+        Runnable interrupt = () -> cpu.signalInterrupt(rst.clone());
+        if (board != null) {
+            board.setInterruptHandler(interrupt);
+            attach(board, board.getPortCount());
         } else {
-            fourPio.setInterruptHandler(interrupt);
+            unit.setInterruptHandler(interrupt);
+            attach(unit, 2);
         }
-        for (int port = basePort; port < basePort + portCount; port++) {
-            if (!cpu.attachDevice(port, ports)) {
-                detachPorts();
-                throw new PluginInitializationException(
-                        String.format("88-PIO cannot attach to CPU port %02Xh", port));
+    }
+
+    private void attach(DeviceContext<Byte> device, int portCount) throws PluginInitializationException {
+        for (int i = 0; i < portCount; i++) {
+            int port = pioSettings.getBasePort() + i;
+            if (!cpu.attachDevice(port, device)) {
+                throw new PluginInitializationException(getDescriptor().getTitle() + " cannot use the port "
+                        + Numbers.formatHex(port, 8) + ", another device uses it");
             }
-            attachedPorts++;
+            attachedPorts.add(port);
         }
     }
 
     @Override
     public void reset() {
-        if (pio != null) {
-            pio.reset();
+        if (board != null) {
+            board.reset();
         } else {
-            fourPio.reset();
+            unit.reset();
         }
     }
 
     @Override
     public void destroy() {
-        if (settingsDialog != null) settingsDialog.dispose();
-        settingsDialog = null;
-        detachPorts();
-        attachedDevice = null;
-        if (gui != null) {
-            gui.dispose();
-            gui = null;
-        }
-    }
-
-    private void detachPorts() {
         if (cpu != null) {
-            while (attachedPorts > 0) {
-                cpu.detachDevice(basePort + --attachedPorts);
+            for (int port : attachedPorts) {
+                cpu.detachDevice(port);
             }
-            cpu = null;
+            attachedPorts.clear();
         }
-    }
-
-    @Override
-    public void showGUI(JFrame parent) {
-        if (guiSupported) {
-            if (gui == null) {
-                gui = new PioGui(parent, pio, fourPio, basePort, applicationApi.getGUI(), this::getAttachedDevice);
-            }
-            gui.setVisible(true);
-        }
-    }
-
-    @Override
-    public boolean isGuiSupported() {
-        return guiSupported;
-    }
-
-    Context getAttachedDevice() {
-        return fourPio == null ? attachedDevice : fourPio.getPeripheral();
-    }
-
-    @Override
-    public void showSettings(JFrame parent) {
-        if (!guiSupported) return;
-        if (settingsDialog == null || !settingsDialog.isDisplayable()) {
-            settingsDialog = new SettingsDialog(parent, settings, applicationApi.getDialogs(), applicationApi.getGUI());
-        }
-        settingsDialog.setVisible(true);
-    }
-
-    @Override
-    public boolean isShowSettingsSupported() {
-        return guiSupported;
     }
 
     @Override
     public boolean isAutomationSupported() {
         return true;
+    }
+
+    @Override
+    public boolean isGuiSupported() {
+        return true;
+    }
+
+    @Override
+    public void showGUI() {
+        if (window == null) {
+            window = board != null
+                    ? PioWindow.of(applicationApi.getGUI(), board, pioSettings)
+                    : PioWindow.of(applicationApi.getGUI(), unit, pioSettings);
+        }
+        window.show();
     }
 }

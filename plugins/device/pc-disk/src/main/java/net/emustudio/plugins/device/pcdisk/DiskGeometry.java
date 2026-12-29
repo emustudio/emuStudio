@@ -25,9 +25,9 @@ enum DiskGeometry {
         sectors = cylinders * heads * sectorsPerTrack;
     }
 
-    static Optional<DiskGeometry> find(int sectors) {
+    static Optional<DiskGeometry> findByCapacity(long bytes) {
         for (DiskGeometry geometry : values()) {
-            if (geometry.sectors == sectors) return Optional.of(geometry);
+            if ((long) geometry.sectors * DiskDrive.SECTOR_BYTES == bytes) return Optional.of(geometry);
         }
         return Optional.empty();
     }

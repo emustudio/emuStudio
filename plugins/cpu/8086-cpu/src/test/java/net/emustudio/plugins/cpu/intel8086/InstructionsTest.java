@@ -5,9 +5,6 @@ package net.emustudio.plugins.cpu.intel8086;
 import net.emustudio.cpu.testsuite.CpuRunner;
 import net.emustudio.cpu.testsuite.CpuVerifier;
 import net.emustudio.cpu.testsuite.TestRunner;
-import net.emustudio.emulib.application.ApplicationApi;
-import net.emustudio.emulib.application.ContextPool;
-import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.plugin.cpu.CPU.RunState;
 import net.emustudio.emulib.plugin.cpu.DecodedInstruction;
 import net.emustudio.emulib.plugin.cpu.InvalidInstructionException;
@@ -19,11 +16,9 @@ import org.junit.runners.Parameterized;
 
 import java.util.Arrays;
 import java.util.List;
-import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
-import static org.easymock.EasyMock.*;
 import static org.junit.Assert.assertEquals;
 
 @RunWith(Parameterized.class)
@@ -49,14 +44,7 @@ public abstract class InstructionsTest {
 
     @Before
     public void setUp() throws Exception {
-        ContextPool pool = createNiceMock(ContextPool.class);
-        expect(pool.getMemory(0L, Byte.class)).andReturn(memory);
-        ApplicationApi api = createNiceMock(ApplicationApi.class);
-        expect(api.getContextPool()).andReturn(pool).anyTimes();
-        PluginSettings settings = createNiceMock(PluginSettings.class);
-        expect(settings.getString("model")).andReturn(Optional.of(model));
-        expect(settings.getInt("frequency_khz")).andReturn(Optional.empty());
-        expect(pool.get(0L, Context8086.Bus.class)).andReturn(new Context8086.Bus() {
+        cpu = new CpuFixture(memory, model, new Context8086.Bus() {
             @Override
             public int readPort(int port) {
                 assertEquals(0x20, port);
@@ -68,10 +56,7 @@ public abstract class InstructionsTest {
                 outputPort = port;
                 outputValue = value;
             }
-        });
-        replay(pool, api, settings);
-        cpu = new CpuImpl(0L, api, settings);
-        cpu.initialize();
+        }).cpu;
         runner = new Runner();
         verifier = new Verifier();
     }
@@ -88,8 +73,8 @@ public abstract class InstructionsTest {
             setup.accept(r);
             try {
                 DecodedInstruction instruction = cpu.getDecoder().decode(CODE);
-                assertEquals(CODE, instruction.address());
-                assertEquals(encoding.length, instruction.length());
+                assertEquals(CODE, instruction.getAddress());
+                assertEquals(encoding.length, instruction.getLength());
             } catch (InvalidInstructionException e) {
                 throw new AssertionError("Edigen could not decode the instruction at the test address", e);
             }
@@ -124,7 +109,7 @@ public abstract class InstructionsTest {
         @Override
         public void reset() {
             cpu.reset(CODE);
-            expectRunState(RunState.STATE_RUNNING);
+            expectRunState(RunState.STATE_STOPPED_BREAK);
         }
 
         @Override

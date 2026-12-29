@@ -2,11 +2,15 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.editor;
 
-import net.emustudio.application.gui.actions.editor.CloseTabAction;
+import net.emustudio.application.annotations.AnnotationStore;
+import net.emustudio.application.gui.GuiUtils;
+import net.emustudio.application.naming.AnnotationOwners;
 import net.emustudio.application.settings.AppSettings;
-import net.emustudio.emulib.application.ui.Dialogs;
+import net.emustudio.application.ui.swing.SwingIcons;
 import net.emustudio.emulib.plugin.compiler.Compiler;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
+import net.emustudio.emulib.ui.Dialogs;
+import org.fife.ui.rtextarea.RTextArea;
 
 import javax.swing.*;
 import javax.swing.event.MenuEvent;
@@ -24,20 +28,29 @@ import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 
+/**
+ * Source editor with a tab for each open file. Two files, or two places of one file, can be shown side by side.
+ */
 public class TabbedEditor implements Editor {
+    public static final KeyStroke CLOSE_TAB = KeyStroke.getKeyStroke(
+            RTextArea.isOSX() ? KeyEvent.VK_W : KeyEvent.VK_F4, RTextArea.getDefaultModifier()
+    );
     private static final String UNTITLED = "Untitled";
 
     private final Dialogs dialogs;
     private final Compiler compiler;
     private final JTabbedPane tabs = new JTabbedPane();
     private final List<REditor> editors = new ArrayList<>();
-    private final List<Runnable> fontSizeChangeListeners = new ArrayList<>();
+    private final List<Runnable> zoomListeners = new ArrayList<>();
     private EditorState state = new EditorState(null);
     private REditor focusedEditor, splitMirror;
     private SplitPaneView leftSplit, rightSplit;
     private int splitIndex = -1, secondaryIndex = -1;
     private InlineSearchBar searchBar;
     private boolean synchronizingPosition;
+    private Consumer<REditor> breakpoints = editor -> {
+    };
+    private Consumer<Path> includeOpener = this::openFile;
     private Consumer<SourceCodePosition> sourcePositionChanged = position -> {
     };
 
@@ -56,12 +69,31 @@ public class TabbedEditor implements Editor {
             } else focusedEditor = null;
             if (!editors.isEmpty()) {
                 notifyActiveEditorChanged();
-                notifyFontSizeChanged();
+                notifyZoomChanged();
                 notifySourcePosition(activeEditor());
             }
         });
     }
 
+    /**
+     * Shows breakpoints in the margin of all files. Call it only if the CPU supports breakpoints.
+     */
+    public void showBreakpoints(AnnotationStore annotations, AnnotationOwners owners) {
+        breakpoints = editor -> editor.showBreakpoints(annotations, owners);
+        editors.forEach(breakpoints);
+        if (splitMirror != null) breakpoints.accept(splitMirror);
+    }
+
+    @Override
+    public void setIncludeOpener(Consumer<Path> opener) {
+        includeOpener = opener;
+        editors.forEach(editor -> editor.setIncludeOpener(opener));
+        if (splitMirror != null) splitMirror.setIncludeOpener(opener);
+    }
+
+    /**
+     * @param activeEditorChanged called when another file is edited, or when its name or dirty state changes
+     */
     public void setActiveEditorChanged(Runnable activeEditorChanged) {
         this.activeEditorChanged = Objects.requireNonNull(activeEditorChanged);
     }
@@ -92,19 +124,12 @@ public class TabbedEditor implements Editor {
                 int line = active.textPane().getLineOfOffset(offset);
                 int start = active.textPane().getLineStartOffset(line);
                 String prefix = active.textPane().getText(start, offset - start);
-                return Optional.of(SourceCodePosition.of(line + 1, prefix.codePointCount(0, prefix.length()),
-                        file.toPath().toAbsolutePath().normalize().toString()));
+                return Optional.of(new SourceCodePosition(file.toPath().toAbsolutePath().normalize(), line + 1,
+                        prefix.codePointCount(0, prefix.length())));
             } catch (BadLocationException e) {
                 return Optional.empty();
             }
         });
-    }
-
-    /**
-     * Open buffer text, including unsaved edits and split mirrors; empty for files not open.
-     */
-    public Optional<String> openSourceText(Path path) {
-        return openSourceEditor(path).map(candidate -> candidate.textPane().getText());
     }
 
     public boolean isSourceDirty(Path path) {
@@ -113,28 +138,23 @@ public class TabbedEditor implements Editor {
 
     private Optional<REditor> openSourceEditor(Path path) {
         Path normalized = path.toAbsolutePath().normalize();
-        for (REditor candidate : editors) {
-            if (candidate.getCurrentFile().map(File::toPath).map(Path::toAbsolutePath)
-                    .map(Path::normalize).filter(normalized::equals).isPresent())
-                return Optional.of(candidate);
-        }
-        return Optional.empty();
+        return editors.stream()
+                .filter(editor -> editor.getCurrentFile()
+                        .filter(file -> file.toPath().toAbsolutePath().normalize().equals(normalized))
+                        .isPresent())
+                .findFirst();
     }
 
     /**
-     * Follow a debugger selection without stealing focus or closing a split.
+     * Shows a position without taking the focus or closing the split view.
+     *
+     * @return false if the file cannot be opened
      */
     public boolean synchronizePosition(SourceCodePosition position) {
         synchronizingPosition = true;
         try {
-            Path path = Path.of(position.fileName).toAbsolutePath().normalize();
-            REditor target = null;
-            for (REditor candidate : editors)
-                if (candidate.getCurrentFile().map(File::toPath).map(Path::toAbsolutePath)
-                        .map(Path::normalize).filter(path::equals).isPresent()) {
-                    target = candidate;
-                    break;
-                }
+            Path path = position.getFile();
+            REditor target = openSourceEditor(path).orElse(null);
             if (target == null) {
                 target = createEditor();
                 if (!target.openFile(path)) {
@@ -148,7 +168,7 @@ public class TabbedEditor implements Editor {
                 if (index != secondaryIndex) tabs.setSelectedIndex(index);
                 focusedEditor = target;
             } else target = activeEditor();
-            target.setPosition(position);
+            target.setPosition(position.getLine(), position.getColumn());
             notifyActiveEditorChanged();
             return true;
         } finally {
@@ -180,7 +200,7 @@ public class TabbedEditor implements Editor {
             addEditor(createEditor());
         }
         notifyActiveEditorChanged();
-        notifyFontSizeChanged();
+        notifyZoomChanged();
         grabFocus();
         return true;
     }
@@ -210,23 +230,23 @@ public class TabbedEditor implements Editor {
 
     @Override
     public boolean openFile() {
-        return activeEditor().chooseFileToOpen().map(this::openFile).orElse(false);
+        return activeEditor().chooseFile().map(this::openFile).orElse(false);
     }
 
     @Override
     public boolean openFile(Path fileName) {
         unsplit();
         Path normalized = fileName.toAbsolutePath().normalize();
-        for (int i = 0; i < editors.size(); i++) {
-            if (editors.get(i).getCurrentFile().map(File::toPath).map(Path::toAbsolutePath).map(Path::normalize).filter(normalized::equals).isPresent()) {
-                tabs.setSelectedIndex(i);
-                notifyActiveEditorChanged();
-                return true;
-            }
+        Optional<REditor> open = openSourceEditor(normalized);
+        if (open.isPresent()) {
+            tabs.setSelectedIndex(editors.indexOf(open.get()));
+            notifyActiveEditorChanged();
+            return true;
         }
 
         REditor editor = reusableUntitledEditor().orElseGet(this::createEditor);
         if (!editor.openFile(normalized)) {
+            if (!editors.contains(editor)) editor.dispose();
             return false;
         }
         if (!editors.contains(editor)) {
@@ -243,6 +263,24 @@ public class TabbedEditor implements Editor {
         return saved(activeEditor(), REditor::saveFile);
     }
 
+    /**
+     * Saves the edited file and all other changed files, because the edited one can include them. Other tabs which were
+     * never saved are skipped; no file can include them.
+     *
+     * @return false if a file was not saved
+     */
+    public boolean saveAll() {
+        if (!saveFile()) {
+            return false;
+        }
+        for (REditor editor : editors) {
+            if (editor.isDirty() && editor.getCurrentFile().isPresent() && !saved(editor, REditor::saveFile)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     @Override
     public boolean saveFileAs() {
         return saved(activeEditor(), REditor::saveFileAs);
@@ -252,6 +290,8 @@ public class TabbedEditor implements Editor {
         boolean saved = save.test(editor);
         if (saved) {
             updateTitle(editor);
+            if (splitMirror != null) splitMirror.currentFileChanged();
+            notifyActiveEditorChanged();
         }
         return saved;
     }
@@ -261,14 +301,18 @@ public class TabbedEditor implements Editor {
         return activeEditor().isDirty();
     }
 
+    /**
+     * @return true if the text was found; empty if there is nothing to search for yet
+     */
     public Optional<Boolean> findNext() {
-        if (searchBar != null && !searchBar.find.getText().isEmpty()) return Optional.of(searchBar.next(true));
-        return Optional.empty();
+        return (searchBar == null) ? Optional.empty() : searchBar.findNext(true);
     }
 
+    /**
+     * @return true if the text was found; empty if there is nothing to search for yet
+     */
     public Optional<Boolean> findPrevious() {
-        if (searchBar != null && !searchBar.find.getText().isEmpty()) return Optional.of(searchBar.next(false));
-        return Optional.empty();
+        return (searchBar == null) ? Optional.empty() : searchBar.findNext(false);
     }
 
     @Override
@@ -282,29 +326,29 @@ public class TabbedEditor implements Editor {
     }
 
     @Override
-    public float getFontSize() {
-        return activeEditor().getFontSize();
+    public int getZoom() {
+        return activeEditor().getZoom();
     }
 
     @Override
-    public void setFontSize(float size) {
-        activeEditor().setFontSize(size);
+    public void setZoom(int percents) {
+        activeEditor().setZoom(percents);
     }
 
     @Override
-    public void addFontSizeChangeListener(Runnable listener) {
-        fontSizeChangeListeners.add(Objects.requireNonNull(listener));
+    public void addZoomListener(Runnable listener) {
+        zoomListeners.add(Objects.requireNonNull(listener));
     }
 
-    private void notifyFontSizeChanged() {
+    private void notifyZoomChanged() {
         if (!editors.isEmpty()) {
-            fontSizeChangeListeners.forEach(Runnable::run);
+            zoomListeners.forEach(Runnable::run);
         }
     }
 
     @Override
-    public void setPosition(SourceCodePosition position) {
-        activeEditor().setPosition(position);
+    public void setPosition(int line, int column) {
+        activeEditor().setPosition(line, column);
     }
 
     @Override
@@ -321,10 +365,11 @@ public class TabbedEditor implements Editor {
         REditor editor = new REditor(dialogs, compiler);
         editor.configure(state);
         observe(editor);
-        editor.setOpenFileHandler(this::openFile);
-        editor.addFontSizeChangeListener(() -> {
+        breakpoints.accept(editor);
+        editor.setIncludeOpener(includeOpener);
+        editor.addZoomListener(() -> {
             if (editors.contains(editor) && editor == activeEditor()) {
-                notifyFontSizeChanged();
+                notifyZoomChanged();
             }
         });
         editor.addChangeListener(() -> SwingUtilities.invokeLater(() -> {
@@ -384,9 +429,9 @@ public class TabbedEditor implements Editor {
             activeEditor().commands().editMenuItems().forEach(menu::add);
             menu.addSeparator();
             JMenu split = new JMenu("Split view");
-            addCommand(split, "Split with another file…", () -> split(false));
+            addCommand(split, "Split with another file...", () -> split(false)).setEnabled(editors.size() > 1);
             addCommand(split, "Split current file", () -> split(true));
-            addCommand(split, "Close split", this::unsplit);
+            addCommand(split, "Close split", this::unsplit).setEnabled(splitIndex >= 0);
             menu.add(split);
         };
         menu.addMenuListener(new MenuListener() {
@@ -409,7 +454,7 @@ public class TabbedEditor implements Editor {
             try {
                 command.run();
             } catch (IllegalArgumentException | UncheckedIOException ex) {
-                JOptionPane.showMessageDialog(tabs, ex.getMessage(), name, JOptionPane.ERROR_MESSAGE);
+                dialogs.showError(ex.getMessage(), name);
             }
         });
         return menu.add(item);
@@ -424,15 +469,17 @@ public class TabbedEditor implements Editor {
         if (sameFile) {
             splitMirror = original.mirror();
             observe(splitMirror);
+            breakpoints.accept(splitMirror);
+            splitMirror.addZoomListener(this::notifyZoomChanged);
             right = splitMirror;
         } else {
             if (editors.size() < 2) return;
             List<REditor> options = new ArrayList<>(editors);
             options.remove(original);
-            String[] labels = options.stream().map(editor -> title(editor) + " (tab " + (editors.indexOf(editor) + 1) + ")").toArray(String[]::new);
-            String choice = (String) JOptionPane.showInputDialog(tabs, "File", "Split editor", JOptionPane.PLAIN_MESSAGE, null, labels, labels[0]);
-            if (choice == null) return;
-            right = options.get(Arrays.asList(labels).indexOf(choice));
+            Optional<REditor> choice = dialogs.choose("File", "Split editor", options, options.get(0),
+                    editor -> title(editor) + " (tab " + (editors.indexOf(editor) + 1) + ")");
+            if (choice.isEmpty()) return;
+            right = choice.get();
             other = editors.indexOf(right);
             tabs.setComponentAt(other, new JLabel("Shown in split editor"));
         }
@@ -524,6 +571,12 @@ public class TabbedEditor implements Editor {
             add(editor.getView());
         }
 
+        @Override
+        public void updateUI() {
+            super.updateUI();
+            if (heading != null) SwingUtilities.invokeLater(TabbedEditor.this::updatePaneContext); // sets colors
+        }
+
         void update(REditor active) {
             boolean selected = editor == active;
             heading.setText(side + " — " + title(editor) + (selected ? " — Active" : ""));
@@ -536,28 +589,7 @@ public class TabbedEditor implements Editor {
 
     private final class TabHeader extends JPanel {
         private final JLabel label = new JLabel();
-        private final JButton close = new JButton(new Icon() {
-            public int getIconWidth() {
-                return 10;
-            }
-
-            public int getIconHeight() {
-                return 10;
-            }
-
-            public void paintIcon(Component component, Graphics graphics, int x, int y) {
-                Graphics2D g = (Graphics2D) graphics.create();
-                try {
-                    g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                    g.setColor(component.getForeground());
-                    g.setStroke(new BasicStroke(1.5f));
-                    g.drawLine(x + 1, y + 1, x + 8, y + 8);
-                    g.drawLine(x + 8, y + 1, x + 1, y + 8);
-                } finally {
-                    g.dispose();
-                }
-            }
-        });
+        private final JButton close = new JButton(SwingIcons.load(GuiUtils.icon("close.svg"), 12));
 
         TabHeader(REditor editor) {
             super(new FlowLayout(FlowLayout.LEFT, 0, 0));
@@ -565,11 +597,10 @@ public class TabbedEditor implements Editor {
             label.setOpaque(false);
             label.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 5));
             close.setFocusable(false);
-            close.setContentAreaFilled(false);
-            close.setBorder(BorderFactory.createEmptyBorder(3, 3, 3, 3));
-            KeyStroke shortcut = CloseTabAction.SHORTCUT;
-            close.setToolTipText("Close tab (" + KeyEvent.getModifiersExText(shortcut.getModifiers())
-                    + "+" + KeyEvent.getKeyText(shortcut.getKeyCode()) + ")");
+            close.putClientProperty("JButton.buttonType", "toolBarButton");
+            close.setMargin(new Insets(1, 1, 1, 1));
+            close.setToolTipText("Close tab (" + KeyEvent.getModifiersExText(CLOSE_TAB.getModifiers())
+                    + "+" + KeyEvent.getKeyText(CLOSE_TAB.getKeyCode()) + ")");
             close.addActionListener(e -> closeEditor(editor));
             add(label);
             add(close);
@@ -581,5 +612,4 @@ public class TabbedEditor implements Editor {
             close.getAccessibleContext().setAccessibleName("Close " + title);
         }
     }
-
 }

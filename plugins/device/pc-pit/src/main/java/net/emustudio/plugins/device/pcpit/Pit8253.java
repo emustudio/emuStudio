@@ -19,17 +19,12 @@ final class Pit8253 implements PitContext {
     }
 
     @Override
-    public String getName() {
-        return "Intel 8253 PIT";
-    }
-
-    @Override
-    public Integer readData(int port) {
+    public Integer read(int port) {
         return port == 3 ? 0xff : counters[port & 3].read();
     }
 
     @Override
-    public synchronized void writeData(int port, Integer value) {
+    public synchronized void write(int port, Integer value) {
         if (port != 3) counters[port & 3].write(value);
         else if ((value >>> 6) < 3) counters[value >>> 6].configure(value);
     }

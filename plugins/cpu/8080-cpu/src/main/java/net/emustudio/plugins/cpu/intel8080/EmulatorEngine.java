@@ -2,213 +2,161 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.cpu.intel8080;
 
-import net.emustudio.emulib.plugin.cpu.AccurateFrequencyRunner;
-import net.emustudio.emulib.plugin.cpu.CPU;
-import net.emustudio.emulib.plugin.debugger.DebuggingSupport;
-import net.emustudio.emulib.plugin.debugger.StepView;
+import net.emustudio.emulib.plugin.cpu.CPU.RunState;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
-import net.emustudio.plugins.cpu.intel8080.api.Context8080.Sample;
-import net.emustudio.plugins.cpu.intel8080.api.Context8080.Signal;
-import net.emustudio.plugins.cpu.intel8080.gui.DecoderImpl;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import net.jcip.annotations.NotThreadSafe;
 
 import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.VarHandle;
 import java.util.Arrays;
-import java.util.Map;
 
 import static net.emustudio.plugins.cpu.intel8080.DispatchTables.DISPATCH_TABLE;
-import static net.emustudio.plugins.cpu.intel8080.api.Context8080.Signal.*;
 
+/**
+ * Registers and instructions of the 8080. Only the emulation thread uses it, except {@link #requestInterrupt(byte[])}.
+ * Other threads read the registers only while the CPU is stopped.
+ */
+@NotThreadSafe
 public class EmulatorEngine {
     public static final int REG_A = 7, REG_B = 0, REG_C = 1, REG_D = 2, REG_E = 3, REG_H = 4, REG_L = 5;
     public static final int FLAG_S = 0x80, FLAG_Z = 0x40, FLAG_AC = 0x10, FLAG_P = 0x4, FLAG_C = 0x1;
-    private static final Logger LOGGER = LoggerFactory.getLogger(EmulatorEngine.class);
+
+    static final int OPCODE_CALL = 0xCD;
+    private static final int OPCODE_RST_MASK = 0xC7;
+    private static final int INTERRUPT_PENDING = 1 << 24;
+
+    private static final VarHandle INTERRUPT_REQUEST;
+
+    static {
+        try {
+            INTERRUPT_REQUEST = MethodHandles.lookup().findVarHandle(EmulatorEngine.class, "interruptRequest", int.class);
+        } catch (ReflectiveOperationException e) {
+            throw new ExceptionInInitializerError(e);
+        }
+    }
+
     private final static int[] CONDITION = new int[]{
             FLAG_Z, FLAG_Z, FLAG_C, FLAG_C, FLAG_P, FLAG_P, FLAG_S, FLAG_S
     };
     private final static int[] CONDITION_VALUES = new int[]{
             0, FLAG_Z, 0, FLAG_C, 0, FLAG_P, 0, FLAG_S
     };
-    private final static Map<Integer, Integer> RST_MAP = Map.of(
-            0xC7, 0,
-            0xCF, 0x8,
-            0xD7, 0x10,
-            0xDF, 0x18,
-            0xE7, 0x20,
-            0xEF, 0x28,
-            0xF7, 0x30,
-            0xFF, 0x38
-    );
-    public final DebuggingSupport debugger;
-    private final Context8080Impl context;
-    private final AccurateFrequencyRunner preciseRunner = new AccurateFrequencyRunner();
-    public volatile boolean INTE = false; // enabling / disabling of interrupts
+
+    private final CpuImpl cpu;
+    private MemoryContext<Byte> memory;
+    private MemoryContext<Byte> dataMemory; // the same memory, but it can report reads
+
+    // The instruction of the interrupting device (up to 3 bytes) and INTERRUPT_PENDING, or 0
+    // (a field with a VarHandle, because step() reads it before every instruction)
+    private volatile int interruptRequest;
+
+    public boolean INTE = false; // enabling / disabling of interrupts
     public int PC = 0; // program counter
     public int SP = 0; // stack pointer
     public int[] regs = new int[8];
     public short flags = 2; // registers
-    public volatile CPU.RunState currentRunState = CPU.RunState.STATE_STOPPED_NORMAL;
-    private MemoryContext<Byte> memory;
-    private boolean isINT = false;
-    private short b1 = 0; // the raw interrupt instruction
-    private short b2 = 0;
-    private short b3 = 0;
-    private int lastOpcode;
-    private volatile boolean busCaptureEnabled;
-    private volatile boolean writeProtected;
-    // Address and data in the low 24 bits, transfer signals above them.
-    private volatile long bus;
 
-    public EmulatorEngine(MemoryContext<Byte> memory, Context8080Impl context) {
-        this.debugger = new DebuggingSupport("8080", StepView.AccessFormat.BYTE,
-                new DecoderImpl(DebuggingSupport.readOnly(memory, at -> at & 0xFFFF)));
-        debugger.setDescription(String.join("\n",
-                "Intel 8080",
-                "",
-                "Registers: A, B, C, D, E, H, L, F, BC, DE, HL, PC, SP, INTE.",
-                "Example: mem[HL]"));
-        debugger.addMemoryFunctions(memory);
-        this.memory = memory;
-        MemoryContext<Byte> tracedMemory = debugger.instrument(memory);
-        debugger.onActivityChanged(
-                active -> {
-                    this.memory = active ? tracedMemory : memory;
-                });
-        String[] names = {"B", "C", "D", "E", "H", "L", "M", "A"};
-        for (int i = 0; i < names.length; i++) {
-            if (i == 6) continue;
-            final int index = i;
-            debugger.register(names[i], 1, () -> regs[index]);
-        }
-        debugger.register("INTE", 1, () -> INTE ? 1 : 0);
-        debugger.register("PC", 2, () -> PC);
-        debugger.register("SP", 2, () -> SP);
-        debugger.register("F", 1, () -> flags & 255);
-        debugger.registerPair("BC", "B", "C");
-        debugger.registerPair("DE", "D", "E");
-        debugger.registerPair("HL", "H", "L");
-        this.context = context;
+    RunState runState = RunState.STATE_STOPPED_BREAK;
+    private boolean interruptDelayed; // EI enables interrupts after the next instruction
+    int lastOpcode;
+    int lastInterrupt; // the first byte of the instruction of the last accepted interrupt
+
+    EmulatorEngine(CpuImpl cpu) {
+        this.cpu = cpu;
     }
 
-    public void reset(int startPos) {
+    void setMemory(MemoryContext<Byte> memory) {
+        this.memory = memory;
+    }
+
+    void setDataMemory(MemoryContext<Byte> dataMemory) {
+        this.dataMemory = dataMemory;
+    }
+
+    /**
+     * Checks the instruction of an interrupting device and packs it for {@link #requestInterrupt(int)}.
+     *
+     * @param data RST n, or CALL nn
+     * @return packed instruction
+     * @throws IllegalArgumentException if the instruction is not supported
+     */
+    static int packInterrupt(byte[] data) {
+        if (data == null || data.length == 0) {
+            throw new IllegalArgumentException("An interrupt needs an instruction");
+        }
+        int opcode = data[0] & 0xFF;
+        if ((opcode & OPCODE_RST_MASK) == OPCODE_RST_MASK) {
+            return INTERRUPT_PENDING | opcode;
+        } else if (opcode == OPCODE_CALL && data.length >= 3) {
+            return INTERRUPT_PENDING | opcode | (data[1] & 0xFF) << 8 | (data[2] & 0xFF) << 16;
+        }
+        throw new IllegalArgumentException("An interrupt supports only instructions RST n and CALL nn");
+    }
+
+    void requestInterrupt(byte[] data) {
+        interruptRequest = packInterrupt(data);
+    }
+
+    void reset(int address) {
         Arrays.fill(regs, 0);
         SP = 0;
         flags = 2; //0000 0010b
-        PC = normalizeAddress(startPos);
+        PC = address;
         INTE = false;
-        isINT = false;
-        captureBus(PC, 0, 0);
-        currentRunState = CPU.RunState.STATE_STOPPED_BREAK;
+        interruptDelayed = false;
+        interruptRequest = 0;
+        runState = RunState.STATE_STOPPED_BREAK;
     }
 
-    public CPU.RunState step() throws Exception {
-        currentRunState = CPU.RunState.STATE_STOPPED_BREAK;
+    /**
+     * Executes one instruction, or accepts an interrupt.
+     * <p>
+     * Set {@link #runState} to {@link RunState#STATE_RUNNING} first; it changes only if the CPU must stop.
+     *
+     * @return number of cycles
+     * @throws Exception if the instruction failed
+     */
+    int step() throws Exception {
+        if (interruptDelayed) {
+            interruptDelayed = false;
+        } else if (interruptRequest != 0) {
+            int request = (int) INTERRUPT_REQUEST.getAndSet(this, 0);
+            if (request != 0 && INTE) {
+                return acceptInterrupt(request);
+            }
+        }
+
+        lastOpcode = fetchByte();
+        MethodHandle instruction = DISPATCH_TABLE[lastOpcode];
+        if (instruction == null) {
+            runState = RunState.STATE_STOPPED_BAD_INSTR;
+            return 0;
+        }
+        PC = (PC + 1) & 0xFFFF;
         try {
-            dispatch();
-        } catch (Exception e) {
+            return (int) instruction.invokeExact(this);
+        } catch (Exception | Error e) {
             throw e;
         } catch (Throwable e) {
             throw new Exception(e);
         }
-        return currentRunState;
     }
 
-    public CPU.RunState run() {
-        currentRunState = CPU.RunState.STATE_RUNNING;
-        return preciseRunner.run(
-                () -> (double) context.getCPUFrequency(),
-                () -> {
-                    try {
-                        int cycles = dispatch();
-                        preciseRunner.addExecutedCycles(cycles);
-                        context.passedCycles(cycles);
-                    } catch (IndexOutOfBoundsException e) {
-                        LOGGER.error("Unexpected error", e);
-                        currentRunState = CPU.RunState.STATE_STOPPED_ADDR_FALLOUT;
-                    } catch (Throwable e) {
-                        LOGGER.error("Unexpected error", e);
-                        currentRunState = CPU.RunState.STATE_STOPPED_BAD_INSTR;
-                    }
-                    return currentRunState;
-                }
-        );
-    }
-
-    private int dispatch() throws Throwable {
-        if (!debugger.begin(PC)) {
-            currentRunState = CPU.RunState.STATE_STOPPED_BREAK;
-            return 0;
+    private int acceptInterrupt(int request) {
+        INTE = false;
+        int opcode = request & 0xFF;
+        lastInterrupt = opcode;
+        SP = (SP - 2) & 0xFFFF;
+        writeWord(SP, PC);
+        if (opcode == OPCODE_CALL) {
+            PC = (request >>> 8) & 0xFFFF;
+            cpu.interruptAccepted(opcode, PC);
+            return 17;
         }
-        boolean completed = false;
-        try {
-            int cycles = dispatchRaw();
-            completed = currentRunState != CPU.RunState.STATE_STOPPED_BAD_INSTR
-                    && currentRunState != CPU.RunState.STATE_STOPPED_ADDR_FALLOUT;
-            return cycles;
-        } finally {
-            if (debugger.end(completed, PC) && completed
-                    && (currentRunState == CPU.RunState.STATE_RUNNING
-                    || currentRunState == CPU.RunState.STATE_STOPPED_BREAK)) {
-                currentRunState = CPU.RunState.STATE_STOPPED_BREAK;
-            }
-        }
-    }
-
-    private int dispatchRaw() throws Throwable {
-        /* if the interrupt is waiting, the instruction is represented by bytes (b1,b2,b3) which represents either
-         * rst or a call instruction from an external peripheral device
-         */
-        if (isINT) {
-            isINT = false;
-            if (INTE) {
-                if (debugger.isActive() && (RST_MAP.containsKey(b1 & 0xFF) || b1 == 0xCD)) {
-                    debugger.describeInterrupt("INT " + (b1 == 0xCD ? "CALL" : "RST"),
-                            b1 == 0xCD ? String.format("%02X %02X %02X", b1 & 255, b2 & 255, b3 & 255)
-                                    : String.format("%02X", b1 & 255));
-                }
-                Integer maybeAddress = RST_MAP.get(b1 & 0xFF);
-                if (maybeAddress != null) { // RST
-                    captureBus(PC, b1, INT.mask() | M1.mask());
-                    SP = (SP - 2) & 0xFFFF;
-                    writeStack(PC);
-                    PC = maybeAddress;
-                    return 11;
-                } else if (b1 == 0xCD) {  // CALL
-                    captureBus(PC, b1, INT.mask() | M1.mask());
-                    SP = (SP - 2) & 0xFFFF;
-                    writeStack((PC + 2) & 0xFFFF);
-                    PC = ((b3 & 0xFF) << 8) | (b2 & 0xFF);
-                    return 17;
-                }
-            }
-        }
-
-        try {
-            lastOpcode = readByte(PC, M1.mask());
-        } catch (NullPointerException e) {
-            LOGGER.error("NPE; PC={}", Integer.toHexString(PC), e);
-            currentRunState = CPU.RunState.STATE_STOPPED_ADDR_FALLOUT;
-            return 0;
-        }
-        PC = (PC + 1) & 0xFFFF;
-
-        MethodHandle instr = DISPATCH_TABLE[lastOpcode];
-        if (instr != null) {
-            return (int) instr.invokeExact(this);
-        }
-        currentRunState = CPU.RunState.STATE_STOPPED_BAD_INSTR;
-        return 0;
-    }
-
-    public void interrupt(short b1, short b2, short b3) {
-        if (!INTE) {
-            return;
-        }
-        isINT = true;
-        this.b1 = b1;
-        this.b2 = b2;
-        this.b3 = b3;
+        PC = opcode & 0x38;
+        cpu.interruptAccepted(opcode, PC);
+        return 11;
     }
 
     /* Get an 8080 register and return it */
@@ -222,7 +170,7 @@ public class EmulatorEngine {
     /* Put a value into an 8080 register from memory */
     private void putreg(int reg, int val) {
         if (reg == 6) {
-            writeByte((regs[REG_H] << 8) | regs[REG_L], val);
+            memory.write((regs[REG_H] << 8) | regs[REG_L], (byte) (val & 0xFF));
         } else {
             regs[reg] = val & 0xFF;
         }
@@ -306,81 +254,25 @@ public class EmulatorEngine {
         }
     }
 
-    private int readByte(int address) {
-        return readByte(address, 0);
+    private int fetchByte() {
+        return memory.read(PC) & 0xFF;
     }
 
-    private int readByte(int address, int signals) {
-        int data = memory.read(address) & 0xFF;
-        captureBus(address, data, MEMR.mask() | signals);
-        return data;
+    private int fetchWord() {
+        return fetchByte() | (memory.read((PC + 1) & 0xFFFF) & 0xFF) << 8;
+    }
+
+    private int readByte(int address) {
+        return dataMemory.read(address) & 0xFF;
     }
 
     private int readWord(int address) {
-        return readWord(address, 0);
+        return readByte(address) | (readByte((address + 1) & 0xFFFF) << 8);
     }
 
-    private int readWord(int address, int signals) {
-        Byte[] read = memory.read(address, 2);
-        int readSignals = MEMR.mask() | signals;
-        captureBus(address, read[0], readSignals);
-        captureBus(address + 1, read[1], readSignals);
-        return ((read[1] << 8) | (read[0] & 0xFF)) & 0xFFFF;
-    }
-
-    private int readStack() {
-        return readWord(SP, STACK.mask());
-    }
-
-    private void writeByte(int address, int value) {
-        if (!writeProtected) memory.write(address, (byte) value);
-        captureBus(address, value, WO.mask());
-    }
-
-    private void writeWord(int address, int value, int signals) {
-        if (!writeProtected) memory.write(address, new Byte[]{(byte) value, (byte) (value >>> 8)}, 2);
-        int writeSignals = WO.mask() | signals;
-        captureBus(address, value, writeSignals);
-        captureBus(address + 1, value >>> 8, writeSignals);
-    }
-
-    private void writeStack(int value) {
-        writeWord(SP, value, STACK.mask());
-    }
-
-    void setBusCaptureEnabled(boolean enabled) {
-        busCaptureEnabled = enabled;
-    }
-
-    void setWriteProtected(boolean protectedMemory) {
-        writeProtected = protectedMemory;
-    }
-
-    private void captureBus(int address, int data, int signals) {
-        if (busCaptureEnabled) {
-            bus = ((long) signals << 24) | ((data & 0xFFL) << 16) | (address & 0xFFFFL);
-        }
-    }
-
-    Sample sampleBus() {
-        long transfer = bus;
-        int signals = (int) (transfer >>> 24);
-        if (INTE) signals |= Signal.INTE.mask();
-        if (writeProtected) signals |= PROT.mask();
-        return new Sample((int) transfer & 0xFFFF, (int) (transfer >>> 16) & 0xFF, signals);
-    }
-
-    void examine(int address) {
-        int location = normalizeAddress(address);
-        readByte(location);
-        PC = location;
-    }
-
-    void deposit(int address, int data) {
-        if (writeProtected) throw new IllegalStateException("Memory is protected");
-        int location = normalizeAddress(address);
-        writeByte(location, data);
-        PC = location;
+    private void writeWord(int address, int value) {
+        memory.write(address, (byte) value);
+        memory.write((address + 1) & 0xFFFF, (byte) (value >>> 8));
     }
 
     public int I_NOP() {
@@ -391,7 +283,7 @@ public class EmulatorEngine {
         int temp = (regs[REG_A] & 0x80) >>> 7;
 
         flags &= (~FLAG_C);
-        flags |= (short) temp;
+        flags |= temp;
 
         regs[REG_A] = (regs[REG_A] << 1 | temp) & 0xFF;
         return 4;
@@ -401,7 +293,7 @@ public class EmulatorEngine {
         int temp = regs[REG_A] & 0x01;
 
         flags &= (~FLAG_C);
-        flags |= (short) temp;
+        flags |= temp;
 
         regs[REG_A] = ((regs[REG_A] >>> 1) | (temp << 7)) & 0xFF;
         return 4;
@@ -424,15 +316,15 @@ public class EmulatorEngine {
             regs[REG_A] |= 0x80;
         }
         flags &= (~FLAG_C);
-        flags |= (short) newCarry;
+        flags |= newCarry;
 
         return 4;
     }
 
     public int I_SHLD() {
-        int DAR = readWord(PC);
+        int DAR = fetchWord();
         PC = (PC + 2) & 0xFFFF;
-        writeWord(DAR, getpair(2), 0);
+        writeWord(DAR, (regs[REG_H] << 8) | regs[REG_L]);
         return 16;
     }
 
@@ -465,10 +357,10 @@ public class EmulatorEngine {
     }
 
     public int I_LHLD() {
-        int DAR = readWord(PC);
+        int DAR = fetchWord();
         PC = (PC + 2) & 0xFFFF;
         regs[REG_L] = readByte(DAR);
-        regs[REG_H] = readByte(DAR + 1);
+        regs[REG_H] = readByte((DAR + 1) & 0xFFFF);
         return 16;
     }
 
@@ -479,9 +371,9 @@ public class EmulatorEngine {
     }
 
     public int I_STA() {
-        int DAR = readWord(PC);
+        int DAR = fetchWord();
         PC = (PC + 2) & 0xFFFF;
-        writeByte(DAR, regs[REG_A]);
+        memory.write(DAR, (byte) regs[REG_A]);
         return 13;
     }
 
@@ -491,7 +383,7 @@ public class EmulatorEngine {
     }
 
     public int I_LDA() {
-        int DAR = readWord(PC);
+        int DAR = fetchWord();
         PC = (PC + 2) & 0xFFFF;
         regs[REG_A] = readByte(DAR);
         return 13;
@@ -507,19 +399,18 @@ public class EmulatorEngine {
     }
 
     public int I_HLT() {
-        currentRunState = CPU.RunState.STATE_STOPPED_NORMAL;
-        captureBus(PC - 1, lastOpcode, MEMR.mask() | M1.mask() | HLTA.mask());
+        runState = RunState.STATE_STOPPED_NORMAL;
         return 7;
     }
 
     public int I_JMP() {
-        PC = readWord(PC);
+        PC = fetchWord();
         return 10;
     }
 
     public int I_ADI() {
         int DAR = regs[REG_A];
-        int diff = readByte(PC);
+        int diff = fetchByte();
         PC = (PC + 1) & 0xFFFF;
         regs[REG_A] += diff;
 
@@ -531,21 +422,21 @@ public class EmulatorEngine {
     }
 
     public int I_RET() {
-        PC = readStack();
+        PC = readWord(SP);
         SP = (SP + 2) & 0xFFFF;
         return 10;
     }
 
     public int I_CALL() {
         SP = (SP - 2) & 0xFFFF;
-        writeStack((PC + 2) & 0xFFFF);
-        PC = readWord(PC);
+        writeWord(SP, (PC + 2) & 0xFFFF);
+        PC = fetchWord();
         return 17;
     }
 
     public int I_ACI() {
         int X = regs[REG_A];
-        int diff = readByte(PC);
+        int diff = fetchByte();
         PC = (PC + 1) & 0xFFFF;
         if ((flags & FLAG_C) == FLAG_C) {
             diff++;
@@ -560,16 +451,15 @@ public class EmulatorEngine {
     }
 
     public int I_OUT() {
-        int DAR = readByte(PC);
+        int DAR = fetchByte();
         PC = (PC + 1) & 0xFFFF;
-        context.writeIO(DAR, (byte) regs[REG_A]);
-        captureBus((DAR << 8) | DAR, regs[REG_A], OUT.mask() | WO.mask());
+        cpu.writePort(DAR, (byte) regs[REG_A]);
         return 10;
     }
 
     public int I_SUI() {
         int DAR = regs[REG_A];
-        int diff = readByte(PC);
+        int diff = fetchByte();
         PC = (PC + 1) & 0xFFFF;
         regs[REG_A] -= diff;
 
@@ -581,16 +471,15 @@ public class EmulatorEngine {
     }
 
     public int I_IN() {
-        int DAR = readByte(PC);
+        int DAR = fetchByte();
         PC = (PC + 1) & 0xFFFF;
-        regs[REG_A] = context.readIO(DAR) & 0xFF;
-        captureBus((DAR << 8) | DAR, regs[REG_A], INP.mask());
+        regs[REG_A] = cpu.readPort(DAR);
         return 10;
     }
 
     public int I_SBI() {
         int DAR = regs[REG_A];
-        int diff = readByte(PC);
+        int diff = fetchByte();
         PC = (PC + 1) & 0xFFFF;
         if ((flags & FLAG_C) != 0) {
             diff++;
@@ -605,15 +494,15 @@ public class EmulatorEngine {
     }
 
     public int I_XTHL() {
-        int DAR = readStack();
-        writeStack((regs[REG_H] << 8) | regs[REG_L]);
+        int DAR = readWord(SP);
+        writeWord(SP, (regs[REG_H] << 8) | regs[REG_L]);
         regs[REG_H] = (DAR >>> 8) & 0xFF;
         regs[REG_L] = DAR & 0xFF;
         return 18;
     }
 
     public int I_ANI() {
-        regs[REG_A] &= readByte(PC);
+        regs[REG_A] &= fetchByte();
         PC = (PC + 1) & 0xFFFF;
         flags = EmulatorTables.SIGN_ZERO_PARITY_TABLE[regs[REG_A]];
         return 7;
@@ -635,7 +524,7 @@ public class EmulatorEngine {
     }
 
     public int I_XRI() {
-        regs[REG_A] ^= readByte(PC);
+        regs[REG_A] ^= fetchByte();
         PC = (PC + 1) & 0xFFFF;
         flags = EmulatorTables.SIGN_ZERO_PARITY_TABLE[regs[REG_A]];
         return 7;
@@ -647,7 +536,7 @@ public class EmulatorEngine {
     }
 
     public int I_ORI() {
-        regs[REG_A] |= readByte(PC);
+        regs[REG_A] |= fetchByte();
         PC = (PC + 1) & 0xFFFF;
         flags = EmulatorTables.SIGN_ZERO_PARITY_TABLE[regs[REG_A]];
         return 7;
@@ -660,13 +549,14 @@ public class EmulatorEngine {
 
     public int I_EI() {
         INTE = true;
+        interruptDelayed = true;
         return 4;
     }
 
     public int I_CPI() {
         int X = regs[REG_A];
         int DAR = regs[REG_A] & 0xFF;
-        int diff = readByte(PC);
+        int diff = fetchByte();
         PC = (PC + 1) & 0xFFFF;
         DAR -= diff;
 
@@ -686,7 +576,7 @@ public class EmulatorEngine {
     }
 
     public int I_MVI() {
-        putreg((lastOpcode >>> 3) & 0x07, readByte(PC));
+        putreg((lastOpcode >>> 3) & 0x07, fetchByte());
         PC = (PC + 1) & 0xFFFF;
         if (((lastOpcode >>> 3) & 0x07) == 6) {
             return 10;
@@ -696,7 +586,7 @@ public class EmulatorEngine {
     }
 
     public int I_LXI() {
-        putpair((lastOpcode >>> 4) & 0x03, readWord(PC));
+        putpair((lastOpcode >>> 4) & 0x03, fetchWord());
         PC = (PC + 2) & 0xFFFF;
         return 10;
     }
@@ -708,7 +598,7 @@ public class EmulatorEngine {
     }
 
     public int I_STAX() {
-        writeByte(getpair((lastOpcode >>> 4) & 0x03), getreg(7));
+        memory.write(getpair((lastOpcode >>> 4) & 0x03), (byte) getreg(7));
         return 7;
     }
 
@@ -727,7 +617,7 @@ public class EmulatorEngine {
     public int I_JMP_COND() {
         int index = (lastOpcode >>> 3) & 0x07;
         if ((flags & CONDITION[index]) == CONDITION_VALUES[index]) {
-            PC = readWord(PC);
+            PC = fetchWord();
         } else {
             PC = (PC + 2) & 0xFFFF;
         }
@@ -737,9 +627,9 @@ public class EmulatorEngine {
     public int I_CALL_COND() {
         int index = (lastOpcode >>> 3) & 0x07;
         if ((flags & CONDITION[index]) == CONDITION_VALUES[index]) {
-            int DAR = readWord(PC);
+            int DAR = fetchWord();
             SP = (SP - 2) & 0xFFFF;
-            writeStack((PC + 2) & 0xFFFF);
+            writeWord(SP, (PC + 2) & 0xFFFF);
             PC = DAR;
             return 17;
         } else {
@@ -751,7 +641,7 @@ public class EmulatorEngine {
     public int I_RET_COND() {
         int index = (lastOpcode >>> 3) & 0x07;
         if ((flags & CONDITION[index]) == CONDITION_VALUES[index]) {
-            PC = readStack();
+            PC = readWord(SP);
             SP = (SP + 2) & 0xFFFF;
         }
         return 10;
@@ -759,7 +649,7 @@ public class EmulatorEngine {
 
     public int I_RST() {
         SP = (SP - 2) & 0xFFFF;
-        writeStack(PC);
+        writeWord(SP, PC);
         PC = lastOpcode & 0x38;
         return 11;
     }
@@ -767,12 +657,12 @@ public class EmulatorEngine {
     public int I_PUSH() {
         int DAR = getpush((lastOpcode >>> 4) & 0x03);
         SP = (SP - 2) & 0xFFFF;
-        writeStack(DAR);
+        writeWord(SP, DAR);
         return 11;
     }
 
     public int I_POP() {
-        int DAR = readStack();
+        int DAR = readWord(SP);
         SP = (SP + 2) & 0xFFFF;
         putpush((lastOpcode >>> 4) & 0x03, DAR);
         return 10;
@@ -887,9 +777,5 @@ public class EmulatorEngine {
         regs[REG_A] |= getreg(lastOpcode & 0x07);
         flags = EmulatorTables.SIGN_ZERO_PARITY_TABLE[regs[REG_A]];
         return 4;
-    }
-
-    private int normalizeAddress(int address) {
-        return (address < 0) ? 0 : (address & 0xFFFF);
     }
 }

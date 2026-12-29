@@ -3,37 +3,19 @@
 package net.emustudio.plugins.device.i8087;
 
 import net.emustudio.emulib.application.ApplicationApi;
-import net.emustudio.emulib.application.settings.PluginSettings;
+import net.emustudio.emulib.application.PluginSettings;
 import net.emustudio.emulib.plugin.AbstractPlugin;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.plugins.device.i8087.api.Coprocessor8087;
 
-import javax.swing.*;
-import java.util.function.Supplier;
-
-public final class DeviceImpl extends AbstractPlugin implements Device {
-    static final String ENABLED = "enabled";
-
+public class DeviceImpl extends AbstractPlugin implements Device {
     private final NumericCoprocessor coprocessor;
-    private StatusDialog statusDialog;
-    private SettingsDialog settingsDialog;
+    private StatusWindow window; // UI thread only
 
-    public DeviceImpl(long id, ApplicationApi api, PluginSettings settings) {
-        super(id, api, settings);
-        coprocessor = new NumericCoprocessor(settings.getBoolean(ENABLED).orElse(true));
-        api.getContextPool().register(id, coprocessor, Coprocessor8087.class);
-    }
-
-    private static <T extends JDialog> T show(T dialog, Supplier<T> create) {
-        if (dialog == null || !dialog.isDisplayable()) dialog = create.get();
-        dialog.setVisible(true);
-        dialog.toFront();
-        return dialog;
-    }
-
-    private static void onEventThread(Runnable action) {
-        if (SwingUtilities.isEventDispatchThread()) action.run();
-        else SwingUtilities.invokeLater(action);
+    public DeviceImpl(long pluginId, ApplicationApi applicationApi, PluginSettings settings) {
+        super(pluginId, applicationApi, settings);
+        coprocessor = new NumericCoprocessor();
+        applicationApi.getContextPool().register(Coprocessor8087.class, coprocessor);
     }
 
     @Override
@@ -47,42 +29,27 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
     }
 
     @Override
+    public void destroy() {
+    }
+
+    @Override
     public boolean isAutomationSupported() {
         return true;
     }
 
     @Override
     public boolean isGuiSupported() {
-        return applicationApi.getGUI() != null;
+        return applicationApi.getRunMode().isGui();
     }
 
     @Override
-    public boolean isShowSettingsSupported() {
-        return isGuiSupported();
-    }
-
-    @Override
-    public void showGUI(JFrame parent) {
-        if (parent == null || !isGuiSupported()) return;
-        onEventThread(() -> statusDialog = show(statusDialog,
-                () -> new StatusDialog(parent, applicationApi.getGUI(), coprocessor)));
-    }
-
-    @Override
-    public void showSettings(JFrame parent) {
-        if (parent == null || !isShowSettingsSupported()) return;
-        onEventThread(() -> settingsDialog = show(settingsDialog,
-                () -> new SettingsDialog(parent, applicationApi.getGUI(), applicationApi.getDialogs(), settings)));
-    }
-
-    @Override
-    public void destroy() {
-        if (!isGuiSupported()) return;
-        onEventThread(() -> {
-            if (statusDialog != null) statusDialog.dispose();
-            if (settingsDialog != null) settingsDialog.dispose();
-            statusDialog = null;
-            settingsDialog = null;
-        });
+    public void showGUI() {
+        if (!isGuiSupported()) {
+            return;
+        }
+        if (window == null) {
+            window = new StatusWindow(getDescriptor().getTitle(), applicationApi.getGUI(), coprocessor);
+        }
+        window.show();
     }
 }

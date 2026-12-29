@@ -2,312 +2,281 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.cpu.rasp;
 
-import net.emustudio.emulib.application.ApplicationApi;
-import net.emustudio.emulib.application.ContextPool;
-import net.emustudio.emulib.application.settings.PluginSettings;
-import net.emustudio.emulib.application.ui.GUI;
-import net.emustudio.emulib.application.ui.debugger.DebuggerColumn;
-import net.emustudio.emulib.plugin.cpu.CPUContext;
-import net.emustudio.emulib.plugin.debugger.Debugging;
-import net.emustudio.emulib.plugin.debugger.StepView;
+import net.emustudio.emulib.application.debugging.Symbol;
+import net.emustudio.emulib.application.plugins.ContextPool;
+import net.emustudio.emulib.plugin.PluginInitializationException;
+import net.emustudio.emulib.plugin.cpu.CPU;
+import net.emustudio.emulib.plugin.cpu.InvalidInstructionException;
+import net.emustudio.plugins.device.abstracttape.AbstractTapeContextImpl;
 import net.emustudio.plugins.device.abstracttape.api.AbstractTapeContext;
+import net.emustudio.plugins.device.abstracttape.api.TapeSymbol;
+import net.emustudio.plugins.memory.rasp.MemoryContextImpl;
+import net.emustudio.plugins.memory.rasp.api.RaspLabel;
 import net.emustudio.plugins.memory.rasp.api.RaspMemoryContext;
-import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
-import javax.swing.*;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
-import static net.emustudio.programs.RaspOpcodes.HALT;
-import static net.emustudio.programs.RaspOpcodes.JMP;
+import static net.emustudio.plugins.cpu.rasp.CpuFixture.*;
 import static org.easymock.EasyMock.*;
 import static org.junit.Assert.*;
 
 public class CpuImplTest {
-    private CpuImpl cpu;
-    private CPUContext observedContext;
-    private MemoryStub memory;
-    private AbstractTapeContext inputTape;
-    private AbstractTapeContext outputTape;
-    private ContextPool contextPool;
-    private ApplicationApi applicationApi;
-    private CPUContext execution;
-    private boolean initialized = false;
+    private static final int READ = 1;
+    private static final int WRITE_CONSTANT = 2;
+    private static final int WRITE = 3;
+    private static final int LOAD_CONSTANT = 4;
+    private static final int LOAD = 5;
+    private static final int STORE = 6;
+    private static final int ADD_CONSTANT = 7;
+    private static final int ADD = 8;
+    private static final int SUB_CONSTANT = 9;
+    private static final int SUB = 10;
+    private static final int MUL_CONSTANT = 11;
+    private static final int MUL = 12;
+    private static final int DIV_CONSTANT = 13;
+    private static final int DIV = 14;
+    private static final int JMP = 15;
+    private static final int JZ = 16;
+    private static final int JGTZ = 17;
+    private static final int HALT = 18;
+
+    // The factorial example, from the address 5
+    private static final int[] FACTORIAL = {
+            LOAD_CONSTANT, 1, STORE, 2, STORE, 3, READ, 1, LOAD, 1, JGTZ, 19, JMP, 37,
+            LOAD, 3, SUB, 1, JZ, 37, LOAD, 3, ADD_CONSTANT, 1, STORE, 3, MUL, 2, STORE, 2, JMP, 19,
+            WRITE, 2, HALT
+    };
+
+    private CpuFixture fixture;
 
     @Before
-    public void setup() throws Exception {
-        contextPool = createNiceMock(ContextPool.class);
-        memory = new MemoryStub();
-        inputTape = createNiceMock(AbstractTapeContext.class);
-        outputTape = createNiceMock(AbstractTapeContext.class);
-        expect(inputTape.readData(anyInt())).andStubReturn(java.util.Optional.empty());
-        expect(outputTape.readData(anyInt())).andStubReturn(java.util.Optional.empty());
-
-        expect(contextPool.get(eq(0L), eq(RaspMemoryContext.class))).andReturn(memory).anyTimes();
-        expect(contextPool.get(eq(0L), eq(AbstractTapeContext.class), eq("input"))).andReturn(inputTape).anyTimes();
-        expect(contextPool.get(eq(0L), eq(AbstractTapeContext.class), eq("output"))).andReturn(outputTape).anyTimes();
-        contextPool.register(eq(0L), anyObject(), eq(CPUContext.class));
-        expectLastCall().andAnswer(() -> {
-            observedContext = getCurrentArgument(1);
-            return null;
-        }).once();
-        replay(contextPool);
-
-        execution = createNiceMock(CPUContext.class);
-        replay(execution);
-        applicationApi = createNiceMock(ApplicationApi.class);
-        expect(applicationApi.getContextPool()).andReturn(contextPool).anyTimes();
-        replay(applicationApi);
-
-        this.cpu = new CpuImpl(0, applicationApi, PluginSettings.UNAVAILABLE);
-    }
-
-    private void initCpu() throws Exception {
-        if (!initialized) {
-            replay(inputTape, outputTape);
-            cpu.initialize();
-            initialized = true;
-        }
-    }
-
-    @After
-    public void tearDown() {
-        cpu.destroy();
+    public void setUp() throws Exception {
+        fixture = new CpuFixture();
     }
 
     @Test
-    public void testAddressSpaceDoesNotDependOnLoadedProgram() {
-        assertEquals(Integer.MAX_VALUE, cpu.getAddressSpaceSize());
+    public void testTapesAreFoundByIdAndConfigured() {
+        assertEquals("Input tape", fixture.input.getTitle());
+        assertEquals("Output tape", fixture.output.getTitle());
+        assertTrue(fixture.input.isEditable());
+        assertFalse(fixture.output.isEditable());
+        assertEquals(Set.of(TapeSymbol.Type.NUMBER), fixture.input.getAcceptedTypes());
+        assertEquals(Set.of(TapeSymbol.Type.NUMBER), fixture.output.getAcceptedTypes());
+    }
+
+    @Test(expected = PluginInitializationException.class)
+    public void testOneTapeCannotHaveTwoRoles() throws Exception {
+        AbstractTapeContextImpl tape = new AbstractTapeContextImpl("tape");
+        ContextPool pool = createNiceMock(ContextPool.class);
+        expect(pool.getOrThrow(RaspMemoryContext.class)).andReturn(new MemoryContextImpl()).anyTimes();
+        expect(pool.getOrThrow(AbstractTapeContext.class, "input")).andReturn(tape).anyTimes();
+        expect(pool.getOrThrow(AbstractTapeContext.class, "output")).andReturn(tape).anyTimes();
+        replay(pool);
+
+        new CpuImpl(0L, applicationApi(pool, new RecordingDebugging()), new NoSettings()).initialize();
     }
 
     @Test
-    public void testVersionIsKnown() {
-        assertNotEquals("(unknown)", cpu.getPluginDescriptor().version());
+    public void testDebuggerColumnsShowDecimalAddressesAndCells() {
+        assertEquals(List.of(
+                Map.entry("Address", "dec(addr)"),
+                Map.entry("Label", "label()"),
+                Map.entry("Instruction", "instr()"),
+                Map.entry("Cells", "cells(addr)"),
+                Map.entry("Comment", "comment()")
+        ), fixture.debugging.columns);
+        assertTrue(fixture.debugging.statusEntries.contains("Registers/R0=sdec(acc, 32)"));
     }
 
     @Test
-    public void testCopyrightIsKnown() {
-        assertNotEquals("(unknown)", cpu.getPluginDescriptor().copyright());
+    public void testSymbols() {
+        fixture.load(2, LOAD, 7, HALT, 0, 0, -5);
+        fixture.memory.write(0, -3);
+
+        assertEquals(-3, fixture.debugging.symbols.get("acc").getNumber());
+        assertEquals(-5, fixture.debugging.symbols.get("mem").getNumber(number(7)));
+        assertEquals("5 7", fixture.debugging.symbols.get("cells").getText(number(2)));
+        assertEquals("18", fixture.debugging.symbols.get("cells").getText(number(4)));
+        assertEquals("-5", fixture.debugging.symbols.get("cells").getText(number(7)));
     }
 
     @Test
-    public void testGetDescription() {
-        assertNotNull(cpu.getPluginDescriptor().description());
-        assertFalse(cpu.getPluginDescriptor().description().isEmpty());
+    public void testSymbolsShowTapes() {
+        fixture.load(0, HALT);
+        fixture.input.setSymbolAt(1, TapeSymbol.fromInt(-7));
+        fixture.input.moveRight();
+        fixture.output.setSymbolAt(0, TapeSymbol.fromInt(5));
+
+        assertEquals("-7", fixture.debugging.symbols.get("input").getText(number(1)));
+        assertEquals(1, fixture.debugging.symbols.get("input_pos").getNumber());
+        assertEquals("5", fixture.debugging.symbols.get("output").getText(number(0)));
+        assertEquals(0, fixture.debugging.symbols.get("output_pos").getNumber());
     }
 
     @Test
-    public void testGetDisassemblerAfterInit() throws Exception {
-        initCpu();
-        assertNotNull(cpu.getDecoder());
+    public void testResetWritesProgramInputToInputTape() {
+        fixture.input.setSymbolAt(4, TapeSymbol.fromInt(99));
+        fixture.output.setSymbolAt(0, TapeSymbol.fromInt(1));
+
+        fixture.load(List.of(3, 4), List.of(), 0, HALT);
+
+        assertEquals(2, fixture.input.getSize());
+        assertEquals(TapeSymbol.fromInt(4), fixture.input.getSymbolAt(1).orElseThrow());
+        assertTrue(fixture.output.isEmpty());
     }
 
     @Test
-    public void testSetAndGetInstructionLocation() throws Exception {
-        initCpu();
-        assertTrue(cpu.setInstructionLocation(10));
-        assertEquals(10, observedContext.getInstructionLocation());
+    public void testResetKeepsInputTapeIfProgramHasNoInput() {
+        fixture.input.setSymbolAt(0, TapeSymbol.fromInt(42));
+        fixture.input.moveRight();
+
+        fixture.load(0, HALT);
+
+        assertEquals(TapeSymbol.fromInt(42), fixture.input.getSymbolAt(0).orElseThrow());
+        assertEquals(0, fixture.input.getHeadPosition());
     }
 
     @Test
-    public void testSetInstructionLocationNegative() throws Exception {
-        initCpu();
-        assertFalse(cpu.setInstructionLocation(-1));
+    public void testReadAndWrite() {
+        fixture.load(List.of(7), List.of(), 10, READ, 3, WRITE, 3, WRITE_CONSTANT, -2, READ, 4, WRITE, 4, HALT);
+
+        assertEquals(CPU.RunState.STATE_STOPPED_NORMAL, fixture.cpu.run());
+
+        assertEquals(7, (int) fixture.memory.read(3));
+        assertEquals(0, (int) fixture.memory.read(4));
+        assertEquals(TapeSymbol.fromInt(7), fixture.outputAt(0));
+        assertEquals(TapeSymbol.fromInt(-2), fixture.outputAt(1));
+        assertEquals(TapeSymbol.fromInt(0), fixture.outputAt(2));
+        assertEquals(21, fixture.ip());
     }
 
     @Test
-    public void testSetInstructionLocationZero() throws Exception {
-        initCpu();
-        assertTrue(cpu.setInstructionLocation(0));
-        assertEquals(0, observedContext.getInstructionLocation());
+    public void testLoadAndStore() {
+        fixture.load(10, LOAD_CONSTANT, 6, STORE, 1, LOAD, 10, STORE, 2, HALT);
+
+        assertEquals(CPU.RunState.STATE_STOPPED_NORMAL, fixture.cpu.run());
+
+        assertEquals(6, (int) fixture.memory.read(1));
+        assertEquals(LOAD_CONSTANT, (int) fixture.memory.read(2));
     }
 
     @Test
-    public void testResetSetsIP() throws Exception {
-        initCpu();
-        cpu.reset(5);
-        assertEquals(5, observedContext.getInstructionLocation());
+    public void testArithmetic() {
+        fixture.load(10, ADD_CONSTANT, 20, SUB, 1, MUL_CONSTANT, -3, DIV, 2, ADD, 2, SUB_CONSTANT, 1, MUL, 2,
+                DIV_CONSTANT, 2, HALT);
+        fixture.memory.write(1, 2);
+        fixture.memory.write(2, 4);
+
+        assertEquals(CPU.RunState.STATE_STOPPED_NORMAL, fixture.cpu.run());
+
+        assertEquals(((((20 - 2) * -3 / 4) + 4 - 1) * 4) / 2, (int) fixture.memory.read(0));
     }
 
     @Test
-    public void testGetACCReturnsMemoryAtZero() throws Exception {
-        initCpu();
-        memory.write(0, 42);
-        assertEquals(42, cpu.getACC());
+    public void testDivisionByZeroStopsTheCpu() {
+        fixture.load(10, LOAD_CONSTANT, 1, DIV, 1, HALT);
+
+        assertEquals(CPU.RunState.STATE_STOPPED_BAD_INSTR, fixture.cpu.run());
+        assertEquals(12, fixture.ip());
     }
 
     @Test
-    public void testStepHaltInstruction() throws Exception {
-        initCpu();
-        memory.write(0, HALT);
-        cpu.reset(0);
+    public void testJumps() {
+        fixture.load(10,
+                JZ, 14,             // 10: taken, R0 = 0
+                HALT,               // 12
+                HALT,               // 13
+                LOAD_CONSTANT, 1,   // 14
+                JZ, 12,             // 16: not taken
+                JGTZ, 22,           // 18: taken
+                HALT,               // 20
+                HALT,               // 21
+                SUB_CONSTANT, 1,    // 22
+                JGTZ, 12,           // 24: not taken
+                JMP, 30,            // 26
+                HALT,               // 28
+                HALT,               // 29
+                HALT);              // 30
 
-        // step() is void in AbstractCPU - just verify it doesn't throw
-        cpu.step();
+        assertEquals(CPU.RunState.STATE_STOPPED_NORMAL, fixture.cpu.run());
+        assertEquals(31, fixture.ip());
     }
 
     @Test
-    public void testStepLoadAndHalt() throws Exception {
-        initCpu();
-        memory.write(0, 4); // LOAD_C
-        memory.write(1, 99);
-        memory.write(2, HALT);
-        cpu.reset(0);
+    public void testUnknownOperationCodeIsBadInstruction() {
+        fixture.load(10, 19);
 
-        cpu.step(); // load_c 99
-        assertEquals(99, cpu.getACC());
-
-        cpu.step(); // halt
+        assertEquals(CPU.RunState.STATE_STOPPED_BAD_INSTR, fixture.cpu.step());
+        assertEquals(10, fixture.ip());
     }
 
     @Test
-    public void testExecuteHaltsNormally() throws Exception {
-        initCpu();
-        memory.write(0, HALT);
-        cpu.reset(0);
+    public void testTransfersAreReportedWithTapeIds() {
+        fixture.load(List.of(8), List.of(), 10, READ, 1, WRITE, 1, HALT);
+        Transfers transfers = new Transfers();
+        fixture.cpu.setStepObserver(transfers);
 
-        cpu.execute();
-        // Wait briefly for execution to complete
-        try {
-            Thread.sleep(300);
-        } catch (InterruptedException ignored) {
-        }
+        fixture.cpu.step();
+        fixture.cpu.step();
+
+        assertEquals(List.of("input input[0]=8", "read 1=8", "output output[0]=8"), transfers.transfers);
     }
 
     @Test
-    public void testGetStatusPanelReturnsNullWhenGuiIsNull() throws Exception {
-        initCpu();
-        // applicationApi.getGUI() returns null by default (niceMock)
-        JPanel panel = cpu.getStatusPanel();
-        assertNull(panel);
+    public void testFactorialOfFiveIsWrittenToOutputTape() {
+        fixture.input.setSymbolAt(0, TapeSymbol.fromInt(5));
+        fixture.load(5, FACTORIAL);
+
+        assertEquals(CPU.RunState.STATE_STOPPED_NORMAL, fixture.cpu.run());
+
+        assertEquals(1, fixture.output.getSize());
+        assertEquals(TapeSymbol.fromInt(120), fixture.outputAt(0));
     }
 
     @Test
-    public void testGetStatusPanelReturnsPanel() throws Exception {
-        reset(applicationApi);
-        expect(applicationApi.getContextPool()).andReturn(contextPool).anyTimes();
-        GUI gui = createNiceMock(GUI.class);
-        expect(gui.section(anyString(), anyString(), anyString(), anyString()))
-                .andReturn(new JPanel()).anyTimes();
-        expect(gui.panel(anyString(), anyString(), anyString()))
-                .andReturn(new JPanel()).anyTimes();
-        expect(gui.label(anyString())).andReturn(new JLabel()).anyTimes();
-        replay(gui);
-        expect(applicationApi.getGUI()).andReturn(gui).anyTimes();
-        replay(applicationApi);
+    public void testFactorialOfZeroIsOne() {
+        fixture.input.setSymbolAt(0, TapeSymbol.fromInt(0));
+        fixture.load(5, FACTORIAL);
 
-        initCpu();
-        JPanel panel = cpu.getStatusPanel();
-        assertNotNull(panel);
+        assertEquals(CPU.RunState.STATE_STOPPED_NORMAL, fixture.cpu.run());
+
+        assertEquals(TapeSymbol.fromInt(1), fixture.outputAt(0));
     }
 
     @Test
-    public void testGetStatusPanelReturnsSamePanel() throws Exception {
-        reset(applicationApi);
-        expect(applicationApi.getContextPool()).andReturn(contextPool).anyTimes();
-        GUI gui = createNiceMock(GUI.class);
-        expect(gui.section(anyString(), anyString(), anyString(), anyString()))
-                .andReturn(new JPanel()).anyTimes();
-        expect(gui.panel(anyString(), anyString(), anyString()))
-                .andReturn(new JPanel()).anyTimes();
-        expect(gui.label(anyString())).andReturn(new JLabel()).anyTimes();
-        replay(gui);
-        expect(applicationApi.getGUI()).andReturn(gui).anyTimes();
-        replay(applicationApi);
+    public void testDecoder() throws Exception {
+        fixture.load(List.of(), List.of(new RaspLabel(19, "ok")), 5, FACTORIAL);
 
-        initCpu();
-        JPanel panel1 = cpu.getStatusPanel();
-        JPanel panel2 = cpu.getStatusPanel();
-        assertSame(panel1, panel2);
+        assertEquals("load =1", fixture.context.getDecoder().decode(5).getText());
+        assertEquals("store 2", fixture.context.getDecoder().decode(7).getText());
+        assertEquals("jgtz ok", fixture.context.getDecoder().decode(15).getText());
+        assertEquals("jmp 37", fixture.context.getDecoder().decode(17).getText());
+        assertEquals(2, fixture.context.getDecoder().decode(17).getLength());
+        assertEquals("halt", fixture.context.getDecoder().decode(39).getText());
+        assertEquals(1, fixture.context.getDecoder().decode(39).getLength());
     }
 
-    @Test
-    public void testDestroyDoesNotThrow() throws Exception {
-        initCpu();
-        cpu.destroy();
+    @Test(expected = InvalidInstructionException.class)
+    public void testDecoderRejectsUnknownCode() throws Exception {
+        fixture.load(5, FACTORIAL);
+        fixture.context.getDecoder().decode(0);
     }
 
-    @Test
-    public void testStepBadInstruction() throws Exception {
-        initCpu();
-        memory.write(0, 99); // invalid opcode
-        cpu.reset(0);
-
-        // step() is void - just verify it doesn't throw
-        cpu.step();
-    }
-
-    @Test
-    public void testDebuggerColumns() throws Exception {
-        initCpu();
-        java.util.List<DebuggerColumn<?>> columns = cpu.getDebuggerColumns(cpu.getDecoder());
-        assertEquals(3, columns.size());
-        assertEquals("address", columns.get(0).getTitle());
-        assertEquals("label", columns.get(1).getTitle());
-        assertEquals("instruction", columns.get(2).getTitle());
-    }
-
-    @Test
-    public void testGetStatusPanelWithGui() throws Exception {
-        reset(applicationApi);
-        expect(applicationApi.getContextPool()).andReturn(contextPool).anyTimes();
-        GUI gui = createNiceMock(GUI.class);
-        expect(gui.section(anyString(), anyString(), anyString(), anyString()))
-                .andReturn(new JPanel()).anyTimes();
-        expect(gui.panel(anyString(), anyString(), anyString()))
-                .andReturn(new JPanel()).anyTimes();
-        expect(gui.label(anyString())).andReturn(new JLabel()).anyTimes();
-        replay(gui);
-        expect(applicationApi.getGUI()).andReturn(gui).anyTimes();
-        replay(applicationApi);
-
-        initCpu();
-        JPanel panel = cpu.getStatusPanel();
-        assertNotNull(panel);
-    }
-
-    @Test(timeout = 5000)
-    public void testExecuteWithBadInstructionStops() throws Exception {
-        initCpu();
-        memory.write(0, 99); // invalid opcode
-        cpu.reset(0);
-        cpu.execute();
-        Thread.sleep(300);
-    }
-
-    @Test(timeout = 3000)
-    public void recordingStopsContinuousExecutionAfterExactGuestInstruction() throws Exception {
-        initCpu();
-        memory.write(0, JMP);
-        memory.write(1, 0); // Infinite loop unless the recording stop is respected.
-        cpu.reset(0);
-        java.util.List<StepView> events = new java.util.ArrayList<>();
-        cpu.observe(new Debugging.Observer() {
+    private static Symbol.Arguments number(long value) {
+        return new Symbol.Arguments() {
             @Override
-            public boolean afterStep(Debugging.Step step) {
-                StepView event = step.capture().orElseThrow();
-                events.add(event);
-                return true;
+            public long number(int index) {
+                return value;
             }
 
             @Override
-            public boolean beforeStep() {
-                return false;
+            public String text(int index) {
+                throw new UnsupportedOperationException();
             }
-        }, Debugging.Capture.FULL);
-        assertEquals(net.emustudio.emulib.plugin.cpu.CPU.RunState.STATE_STOPPED_BREAK, cpu.execute());
-        assertEquals(1, events.size());
-        assertEquals(0, observedContext.getInstructionLocation());
-    }
-
-    @Test
-    public void interruptedExecutionReturnsContinuingStateForHostToResolve() throws Exception {
-        initCpu();
-        Thread.currentThread().interrupt();
-        try {
-            assertEquals(net.emustudio.emulib.plugin.cpu.CPU.RunState.STATE_RUNNING, cpu.execute());
-        } finally {
-            Thread.interrupted();
-        }
+        };
     }
 }

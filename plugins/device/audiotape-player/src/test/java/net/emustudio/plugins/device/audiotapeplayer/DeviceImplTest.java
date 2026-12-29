@@ -3,86 +3,142 @@
 package net.emustudio.plugins.device.audiotapeplayer;
 
 import net.emustudio.emulib.application.ApplicationApi;
-import net.emustudio.emulib.application.ContextPool;
-import net.emustudio.emulib.application.settings.PluginSettings;
-import net.emustudio.emulib.plugin.cpu.CPUContext;
+import net.emustudio.emulib.application.PluginSettings;
+import net.emustudio.emulib.application.RunMode;
+import net.emustudio.emulib.application.plugins.ContextPool;
+import net.emustudio.emulib.emulation.PassedCyclesListener;
+import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.device.DeviceContext;
-import net.emustudio.plugins.device.audiotapeplayer.gui.SettingsDialog;
-import org.easymock.Capture;
+import net.emustudio.plugins.device.zxspectrum.bus.api.ZxSpectrumBus;
+import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.easymock.EasyMock.*;
-import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 public class DeviceImplTest {
     @Rule
     public TemporaryFolder folder = new TemporaryFolder();
 
-    @Test
-    public void startsConfiguredTapeWithoutGui() throws Exception {
-        assertConfiguredTapeStartsWithoutOpeningWindow(true);
+    private final List<PassedCyclesListener> listeners = new ArrayList<>();
+    private final List<Byte> written = new ArrayList<>();
+    private Path tape;
+
+    @Before
+    public void setUp() throws IOException {
+        tape = TapeFiles.writeTap(folder.getRoot().toPath().resolve("tape.tap"), 0xFF, 1);
     }
 
     @Test
-    public void startsConfiguredTapeBeforeOpeningWindowWhenGuiIsSupported() throws Exception {
-        assertConfiguredTapeStartsWithoutOpeningWindow(false);
+    public void testInputFileIsPlayedAfterResetInAutomation() throws Exception {
+        DeviceImpl device = createDevice(RunMode.CLI_AUTO, Map.of("input_file", tape));
+        device.initialize();
+        passOneCycle();
+        assertTrue(written.isEmpty());
+        device.reset();
+        passOneCycle();
+        assertEquals(1, written.size());
+
+        device.destroy();
+        assertTrue(listeners.isEmpty());
+    }
+
+    @Test
+    public void testRelativeTapesAreInMedia() throws Exception {
+        Path directory = folder.newFolder("media", "zx-spectrum").toPath();
+        Files.copy(tape, directory.resolve("tape.tap"));
+        String home = System.getProperty("emustudio.home");
+        System.setProperty("emustudio.home", folder.getRoot().toString());
+        try {
+            for (Map<String, Object> values : List.<Map<String, Object>>of(
+                    Map.of("input_file", Path.of("zx-spectrum", "tape.tap")),
+                    Map.of("automation_events", List.of("LOAD_TAPE:zx-spectrum/tape.tap", "PLAY")))) {
+                written.clear();
+                DeviceImpl device = createDevice(RunMode.CLI_AUTO, values);
+                device.initialize();
+                device.reset();
+                passOneCycle();
+                assertEquals(1, written.size());
+                device.destroy();
+            }
+        } finally {
+            if (home == null) {
+                System.clearProperty("emustudio.home");
+            } else {
+                System.setProperty("emustudio.home", home);
+            }
+        }
+    }
+
+    @Test
+    public void testNothingIsPlayedWithoutAutomation() throws Exception {
+        DeviceImpl device = createDevice(RunMode.GUI, Map.of("input_file", tape));
+        device.initialize();
+        device.reset();
+        passOneCycle();
+        assertTrue(written.isEmpty());
+    }
+
+    @Test
+    public void testInvalidSettingsAreReported() {
+        assertInvalid("input_file", Map.of("input_file", tape.resolveSibling("missing.tap")));
+        assertInvalid("input_file", Map.of("input_file", tape, "automation_events", List.of("PLAY")));
+        assertInvalid("automation_events", Map.of("automation_events", List.of("LOAD_TAPE:missing.tap")));
+        assertInvalid("automation_events", Map.of("automation_events", List.of("PLAY", "nothing")));
+    }
+
+    private void assertInvalid(String setting, Map<String, Object> settings) {
+        DeviceImpl device = createDevice(RunMode.CLI_AUTO, settings);
+        String message = assertThrows(PluginInitializationException.class, device::initialize).getMessage();
+        assertTrue(message, message.contains(setting + ":"));
+    }
+
+    private void passOneCycle() {
+        listeners.forEach(listener -> listener.passedCycles(1));
     }
 
     @SuppressWarnings("unchecked")
-    private void assertConfiguredTapeStartsWithoutOpeningWindow(boolean noGui) throws Exception {
-        Path tape = folder.newFile("test.tap").toPath();
-        Files.write(tape, new byte[]{2, 0, (byte) 0xff, (byte) 0xff});
+    private DeviceImpl createDevice(RunMode runMode, Map<String, Object> values) {
+        ZxSpectrumBus bus = createNiceMock(ZxSpectrumBus.class);
+        bus.addPassedCyclesListener(anyObject());
+        expectLastCall().andAnswer(() -> listeners.add(getCurrentArgument(0))).anyTimes();
+        bus.removePassedCyclesListener(anyObject());
+        expectLastCall().andAnswer(() -> listeners.remove((PassedCyclesListener) getCurrentArgument(0))).anyTimes();
+        DeviceContext<Byte> earLine = createNiceMock(DeviceContext.class);
+        earLine.write(anyInt(), anyByte());
+        expectLastCall().andAnswer(() -> written.add(getCurrentArgument(1))).anyTimes();
 
-        Capture<CPUContext.PassedCyclesListener> playback = newCapture();
-        CPUContext cpu = mock(CPUContext.class);
-        expect(cpu.getCPUFrequency()).andReturn(3500).anyTimes();
-        cpu.addPassedCyclesListener(capture(playback));
-        cpu.removePassedCyclesListener(anyObject());
-
-        AtomicBoolean played = new AtomicBoolean();
-        DeviceContext<Byte, Byte> lineIn = mock(DeviceContext.class);
-        lineIn.writeData(eq(0), anyByte());
-        expectLastCall().andAnswer(() -> {
-            if ((byte) getCurrentArgument(1) == 1) played.set(true);
-            return null;
-        }).anyTimes();
-
-        ContextPool contexts = mock(ContextPool.class);
-        expect(contexts.get(1L, CPUContext.class)).andReturn(cpu);
-        expect(contexts.getDevice(1L, Byte.class, Byte.class)).andReturn(lineIn);
-        ApplicationApi api = mock(ApplicationApi.class);
-        expect(api.getContextPool()).andReturn(contexts);
-
-        PluginSettings settings = niceMock(PluginSettings.class);
-        expect(settings.getBoolean(PluginSettings.EMUSTUDIO_NO_GUI)).andReturn(Optional.of(noGui));
-        expect(settings.getBoolean(SettingsDialog.SETTINGS_KEY_SHOW_GUI_AT_STARTUP)).andStubReturn(Optional.of(false));
-        expect(settings.getArray(SettingsDialog.SETTINGS_KEY_EVENTS)).andReturn(List.of("LOAD_TAPE:" + tape, "PLAY:"));
-        expect(settings.getString("inputFileName")).andReturn(Optional.empty());
-        replay(cpu, lineIn, contexts, api, settings);
-
-        DeviceImpl device = new DeviceImpl(1L, api, settings);
+        ContextPool contextPool = createNiceMock(ContextPool.class);
         try {
-            device.initialize();
-            device.reset();
-            playback.getValue().passedCycles(30_000_000);
-            assertFalse(played.get());
-
-            device.startAutomation().get(2, TimeUnit.SECONDS);
-            playback.getValue().passedCycles(30_000_000);
-            assertTrue(played.get());
-        } finally {
-            device.destroy();
+            expect(contextPool.getOrThrow(ZxSpectrumBus.class)).andReturn(bus).anyTimes();
+            expect(contextPool.getOrThrow(DeviceContext.class)).andReturn(earLine).anyTimes();
+        } catch (PluginInitializationException e) {
+            throw new AssertionError(e);
         }
-        verify(cpu, lineIn, contexts, api, settings);
+        ApplicationApi applicationApi = createNiceMock(ApplicationApi.class);
+        expect(applicationApi.getContextPool()).andReturn(contextPool).anyTimes();
+        expect(applicationApi.getRunMode()).andReturn(runMode).anyTimes();
+        PluginSettings settings = createMock(PluginSettings.class);
+        expect(settings.getPath(anyString())).andAnswer(() -> find(values)).anyTimes();
+        expect(settings.getList(anyString(), eq(String.class))).andAnswer(() -> find(values)).anyTimes();
+        replay(bus, earLine, contextPool, applicationApi, settings);
+        return new DeviceImpl(1, applicationApi, settings);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> Optional<T> find(Map<String, Object> values) {
+        return Optional.ofNullable((T) values.get((String) getCurrentArgument(0)));
     }
 }

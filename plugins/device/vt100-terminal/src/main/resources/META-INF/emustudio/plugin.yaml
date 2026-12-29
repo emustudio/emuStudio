@@ -1,0 +1,42 @@
+type: device
+pluginClass: net.emustudio.plugins.device.vt100.DeviceImpl
+title: VT100 terminal
+version: "@project.version@"
+description: Text terminal which understands a subset of VT100 control sequences. It reads keys and prints characters.
+documentationUrl: https://www.emustudio.net/documentation/user/brainduck/
+copyright: © Copyright 2006-@today.year@, Peter Jakubčo
+category: display
+
+provides:
+  - context: net.emustudio.emulib.plugin.device.DeviceContext
+    cellType: java.lang.Byte
+
+settings:
+  - name: input_file
+    label: Input file
+    description: The value - means the console in automation, otherwise the keyboard
+    type: file
+    default: "-"
+  - name: output_file
+    label: Output file
+    description: The value - means the console in automation, otherwise only the screen
+    type: file
+    default: "-"
+  - name: columns
+    label: Columns
+    type: integer
+    default: 80
+  - name: rows
+    label: Rows
+    type: integer
+    default: 24
+  - name: enter_key
+    label: Enter key
+    description: Character sent by the Enter key. CR is what a real VT100 sends, e.g. DOS needs it. LF is a new line in BrainDuck.
+    type: string
+    choices: [LF, CR]
+    default: LF
+  - name: window_title
+    label: Window title
+    description: If it is empty, the window has the name of the plugin. Titles tell more terminals of a computer apart.
+    type: string

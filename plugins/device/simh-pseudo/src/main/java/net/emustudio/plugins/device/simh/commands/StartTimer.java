@@ -2,7 +2,11 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.simh.commands;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 public class StartTimer implements Command {
+    private static final Logger LOGGER = LoggerFactory.getLogger(StartTimer.class);
     public final static StartTimer INS = new StartTimer();
 
     private final static int TIMER_STACK_LIMIT = 10; // stack depth of timer stack
@@ -19,7 +23,7 @@ public class StartTimer implements Command {
         if (markTimeSP < TIMER_STACK_LIMIT) {
             markTime[markTimeSP++] = System.currentTimeMillis();
         } else {
-            control.consoleOutput().println("SIMH: Timer stack overflow");
+            LOGGER.warn("SIMH: Timer stack overflow");
         }
         control.clearCommand();
     }

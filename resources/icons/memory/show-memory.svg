@@ -1,9 +1,6 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<!-- SPDX-FileCopyrightText: 2026 Peter Jakubčo
-     SPDX-License-Identifier: GPL-3.0-or-later -->
-<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 22 22">
-    <!-- Integer coordinates keep grid edges crisp at both 22px and 44px. -->
-    <path fill="#333366" d="M2 2h18v18H2z"/>
-    <path fill="#FFFFFF" d="M3 3h16v16H3z"/>
-    <path fill="#666699" d="M8 3h1v16H8z M13 3h1v16h-1z M3 8h16v1H3z M3 13h16v1H3z"/>
+<!-- SPDX-FileCopyrightText: 2006-2026 Peter Jakubčo -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+  <rect x="3.25" y="3.25" width="13.5" height="13.5" rx="1.5" stroke="#6E6E6E"/>
+  <path d="M7.75 3.5V16.5M12.25 3.5V16.5M3.5 7.75H16.5M3.5 12.25H16.5" stroke="#6E6E6E"/>
 </svg>

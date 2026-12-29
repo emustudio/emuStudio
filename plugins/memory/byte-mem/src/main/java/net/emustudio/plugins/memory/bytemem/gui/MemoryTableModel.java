@@ -1,0 +1,350 @@
+/* SPDX-FileCopyrightText: 2006-2026 Peter Jakubčo
+   SPDX-License-Identifier: GPL-3.0-or-later */
+package net.emustudio.plugins.memory.bytemem.gui;
+
+import net.emustudio.emulib.application.annotations.Annotation;
+import net.emustudio.emulib.application.annotations.Annotations;
+import net.emustudio.emulib.number.Numbers;
+import net.emustudio.emulib.plugin.cpu.CPUContext;
+import net.emustudio.emulib.ui.Cell;
+import net.emustudio.emulib.ui.Column;
+import net.emustudio.emulib.ui.Style;
+import net.emustudio.emulib.ui.TableModel;
+import net.emustudio.plugins.memory.bytemem.MemoryContextImpl;
+import net.jcip.annotations.ThreadSafe;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+/**
+ * One page (256 cells) of one bank, as the CPU would see it if the bank was selected: 16 rows with 16 cells after the
+ * address of the row. Cells show hexadecimal values or characters. Found cells, the current instruction, labels, ROM and
+ * banked cells have their own background, in this order; colors of comments are mixed into it. ROM cells cannot be edited.
+ * If the memory ends inside the last page, the rest of the page is empty.
+ */
+@ThreadSafe
+public class MemoryTableModel implements TableModel {
+    public static final int CELLS_IN_ROW = 16;
+    public static final int ROWS_IN_PAGE = 16;
+    public static final int CELLS_IN_PAGE = ROWS_IN_PAGE * CELLS_IN_ROW;
+    public static final int COLUMN_ADDRESS = 0;
+
+    private static final Pattern HEX_DIGITS = Pattern.compile("[0-9a-fA-F]{1,2}");
+    private static final Pattern LINE_BREAK = Pattern.compile("\\s*\\R\\s*");
+    private static final Style[] FOUND_STYLE = {Style.HIGHLIGHT};
+    private static final Style[] INSTRUCTION_STYLE = {Style.HIGHLIGHT, Style.ERROR, Style.MUTED};
+    private static final Style[] LABEL_STYLE = {Style.HIGHLIGHT, Style.MUTED};
+    private static final Style[] ROM_STYLE = {Style.HIGHLIGHT, Style.ERROR};
+    private static final Style[] BANKED_STYLE = {Style.HIGHLIGHT, Style.WARNING};
+    private static final Style[] NO_STYLE = {};
+
+    private final MemoryContextImpl memory;
+    private final Annotations annotations;
+    private final Optional<CPUContext> cpu;
+    private final List<Column> columns;
+    private volatile int page;
+    private volatile int bank;
+    private volatile boolean ascii;
+    private volatile long found = -1; // address << 32 | length
+
+    /**
+     * Creates the model.
+     *
+     * @param memory      memory
+     * @param annotations annotations of the memory, for labels and comments
+     * @param cpu         CPU, for the current instruction; empty if the memory does not know the CPU
+     */
+    public MemoryTableModel(MemoryContextImpl memory, Annotations annotations, Optional<CPUContext> cpu) {
+        this.memory = Objects.requireNonNull(memory);
+        this.annotations = Objects.requireNonNull(annotations);
+        this.cpu = Objects.requireNonNull(cpu);
+        List<Column> columns = new ArrayList<>();
+        columns.add(Column.of("").length(formatAddress(0).length()));
+        for (int i = 0; i < CELLS_IN_ROW; i++) {
+            columns.add(Column.of(Numbers.formatHexDigits(i, 8)).length(2));
+        }
+        this.columns = List.copyOf(columns);
+    }
+
+    /**
+     * Returns the address of a cell in the shown page.
+     *
+     * @param row    row
+     * @param column column of the cell (1 - 16)
+     * @return address
+     */
+    public int address(int row, int column) {
+        return page * CELLS_IN_PAGE + row * CELLS_IN_ROW + column - 1;
+    }
+
+    /**
+     * @param address address
+     * @return row of the address in its page
+     */
+    public static int row(int address) {
+        return address % CELLS_IN_PAGE / CELLS_IN_ROW;
+    }
+
+    /**
+     * @param address address
+     * @return column of the address
+     */
+    public static int column(int address) {
+        return address % CELLS_IN_ROW + 1;
+    }
+
+    /**
+     * Parses the value of a cell. One or two digits are hexadecimal, as cells show them; other numbers are parsed by
+     * {@link Numbers#parseInt(String)}, so {@code 65d} and {@code 0b1000001} work too. In the ASCII view, one character
+     * is its code.
+     *
+     * @param text  text
+     * @param ascii true in the ASCII view
+     * @return value
+     * @throws IllegalArgumentException if the text is not a value of a byte
+     */
+    public static byte parseValue(String text, boolean ascii) {
+        if (ascii && text.length() == 1) {
+            char character = text.charAt(0);
+            if (character > 0xFF) {
+                throw new IllegalArgumentException("Character " + character + " does not fit in a byte");
+            }
+            return (byte) character;
+        }
+        String trimmed = text.trim();
+        if (!ascii && HEX_DIGITS.matcher(trimmed).matches()) {
+            return (byte) Integer.parseInt(trimmed, 16);
+        }
+        int value;
+        try {
+            value = Numbers.parseInt(trimmed);
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("'" + text + "' is not a number, e.g. 3E, 0x3E or 62d");
+        }
+        if (value < Byte.MIN_VALUE || value > 0xFF) {
+            throw new IllegalArgumentException("Value " + trimmed + " does not fit in a byte (-128 - 255)");
+        }
+        return (byte) value;
+    }
+
+    /**
+     * @return shown page
+     */
+    public int getPage() {
+        return page;
+    }
+
+    /**
+     * Shows another page.
+     *
+     * @param page page
+     * @throws IndexOutOfBoundsException if the page does not exist
+     */
+    public void setPage(int page) {
+        if (page < 0 || page >= getPageCount()) {
+            throw new IndexOutOfBoundsException("Page " + page + " does not exist");
+        }
+        this.page = page;
+    }
+
+    /**
+     * @return number of pages in a bank
+     */
+    public int getPageCount() {
+        return (memory.getSize() + CELLS_IN_PAGE - 1) / CELLS_IN_PAGE;
+    }
+
+    /**
+     * @return shown bank
+     */
+    public int getBank() {
+        return bank;
+    }
+
+    /**
+     * Shows another bank.
+     *
+     * @param bank bank
+     * @throws IndexOutOfBoundsException if the bank does not exist
+     */
+    public void setBank(int bank) {
+        if (bank < 0 || bank >= memory.getBanksCount()) {
+            throw new IndexOutOfBoundsException("Bank " + bank + " does not exist");
+        }
+        this.bank = bank;
+    }
+
+    /**
+     * @return true if cells show characters
+     */
+    public boolean isAscii() {
+        return ascii;
+    }
+
+    /**
+     * Shows characters, or hexadecimal values.
+     *
+     * @param ascii true for characters
+     */
+    public void setAscii(boolean ascii) {
+        this.ascii = ascii;
+    }
+
+    /**
+     * Highlights found cells.
+     *
+     * @param address first cell
+     * @param length  number of cells; 0 removes the highlight
+     */
+    public void setFound(int address, int length) {
+        this.found = (length <= 0) ? -1 : ((long) address << 32) | length;
+    }
+
+    /**
+     * Reads a cell of the shown bank.
+     *
+     * @param address address
+     * @return value
+     */
+    public byte getValue(int address) {
+        return memory.peekBank(bank, address);
+    }
+
+    /**
+     * @param address address
+     * @return true if the memory has the address
+     */
+    public boolean hasCell(int address) {
+        return address < memory.getSize();
+    }
+
+    /**
+     * @param address address
+     * @return names of the labels of the address, separated by commas; empty if it has none
+     */
+    public String getLabels(int address) {
+        return find(address, Annotations.Kind.LABEL).map(Annotation::getText).distinct().collect(Collectors.joining(", "));
+    }
+
+    @Override
+    public int getRowCount() {
+        return ROWS_IN_PAGE;
+    }
+
+    @Override
+    public List<Column> getColumns() {
+        return columns;
+    }
+
+    @Override
+    public Cell getCell(int row, int column) {
+        if (column == COLUMN_ADDRESS) {
+            int address = address(row, 1);
+            return Cell.of(hasCell(address) ? formatAddress(address) : "");
+        }
+        int address = address(row, column);
+        if (!hasCell(address)) {
+            return Cell.of("");
+        }
+        byte value = getValue(address);
+        Cell cell = Cell.of(ascii ? Numbers.formatChar(value) : Numbers.formatHexDigits(value, 8))
+                .tooltip(getTooltip(address)).style(getStyle(address)).marks(getMarks(address));
+        return memory.isReadOnly(address) ? cell : cell.editable();
+    }
+
+    /**
+     * Writes a value to the memory.
+     *
+     * @throws IllegalArgumentException if the cell is read-only, or the text is not a value of a byte
+     */
+    public void edit(int row, int column, String text) {
+        int address = address(row, column);
+        if (column == COLUMN_ADDRESS || !hasCell(address) || memory.isReadOnly(address)) {
+            throw new IllegalArgumentException("The cell is read-only");
+        }
+        memory.writeBank(bank, address, parseValue(text, ascii));
+    }
+
+    private String formatAddress(int address) {
+        return Numbers.formatHexDigits(address, memory.getAddressBits());
+    }
+
+    private Style[] getStyle(int address) {
+        long found = this.found;
+        if (found >= 0 && address >= (found >>> 32) && address < (found >>> 32) + (int) found) {
+            return FOUND_STYLE;
+        }
+        if (isCurrentInstruction(address)) {
+            return INSTRUCTION_STYLE;
+        }
+        if (hasLabel(address)) {
+            return LABEL_STYLE;
+        }
+        if (memory.isReadOnly(address)) {
+            return ROM_STYLE;
+        }
+        return isBanked(address) ? BANKED_STYLE : NO_STYLE;
+    }
+
+    private List<Integer> getMarks(int address) {
+        List<Integer> colors = new ArrayList<>();
+        find(address, Annotations.Kind.COMMENT).forEach(comment -> annotations.getColor(comment).ifPresent(colors::add));
+        return colors;
+    }
+
+    private String getTooltip(int address) {
+        List<String> lines = new ArrayList<>();
+        if (isCurrentInstruction(address)) {
+            lines.add("Current instruction");
+        }
+        String labels = getLabels(address);
+        if (!labels.isEmpty()) {
+            lines.add("Label: " + labels);
+        }
+        find(address, Annotations.Kind.COMMENT)
+                .map(comment -> LINE_BREAK.matcher(comment.getText().trim()).replaceAll(" "))
+                .filter(text -> !text.isEmpty())
+                .distinct()
+                .forEach(text -> lines.add("Annotation: " + text));
+        if (memory.isReadOnly(address)) {
+            lines.add("Read-only memory");
+        }
+        if (isBanked(address)) {
+            lines.add("Banked memory");
+        }
+        return String.join("\n", lines);
+    }
+
+    private boolean isBanked(int address) {
+        return address < memory.getCommonBoundary();
+    }
+
+    // The CPU and annotations know only addresses of the selected bank
+    private boolean isMapped(int address) {
+        return !isBanked(address) || bank == memory.getSelectedBank();
+    }
+
+    private boolean isCurrentInstruction(int address) {
+        return cpu.isPresent() && cpu.get().getInstructionLocation() == address && isMapped(address);
+    }
+
+    private boolean hasLabel(int address) {
+        return has(address, Annotations.Kind.LABEL);
+    }
+
+    private boolean has(int address, Annotations.Kind kind) {
+        return isMapped(address) && annotations.contains(address, kind);
+    }
+
+    private Stream<Annotation> find(int address, Annotations.Kind kind) {
+        if (!has(address, kind)) {
+            return Stream.empty();
+        }
+        return annotations.get(address).stream().filter(annotation -> annotation.getKind() == kind);
+    }
+}

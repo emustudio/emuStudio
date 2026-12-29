@@ -3,56 +3,73 @@
 package net.emustudio.plugins.device.mits88sio;
 
 import net.emustudio.emulib.plugin.device.DeviceContext;
+import net.jcip.annotations.ThreadSafe;
 
 import java.util.Objects;
 
-public class DataChannel implements DeviceContext<Integer, Integer> {
-    private final static byte DELETE_CHAR = 0x7F;
-    private final static byte BACKSPACE_CHAR = 0x08;
-    private final SioUnitSettings settings;
+/**
+ * Data port of the board. It converts the bytes as the settings say. The address is ignored.
+ */
+@ThreadSafe
+public class DataChannel implements DeviceContext<Byte> {
+    private static final byte DELETE_CHAR = 0x7F;
+    private static final byte BACKSPACE_CHAR = 0x08;
+
     private final UART uart;
+    private final SioSettings settings;
 
-    public DataChannel(SioUnitSettings settings, UART uart) {
-        this.settings = Objects.requireNonNull(settings);
+    public DataChannel(UART uart, SioSettings settings) {
         this.uart = Objects.requireNonNull(uart);
+        this.settings = Objects.requireNonNull(settings);
     }
 
     @Override
-    public Class<Integer> getReadType() {
-        return Integer.class;
+    public Class<Byte> getDataType() {
+        return Byte.class;
     }
 
     @Override
-    public Class<Integer> getWriteType() {
-        return Integer.class;
+    public boolean canRead() {
+        return true;
     }
 
     @Override
-    public Integer readData(int portAddress) {
-        byte data = uart.readBuffer();
-        data = settings.isInputToUpperCase() ? (byte) Character.toUpperCase((char) (data & 0xFF)) : data;
-        data = settings.isClearInputBit8() ? (byte) (data & 0x7F) : data;
-        return mapCharacter(data) & 0xFF;
+    public boolean canWrite() {
+        return true;
     }
 
     @Override
-    public void writeData(int portAddress, Integer data) {
-        byte output = settings.isClearOutputBit8() ? (byte) (data & 0x7F) : data.byteValue();
-        uart.sendToDevice(mapCharacter(output));
+    public Byte read(int address) {
+        byte data = uart.readData();
+        if (settings.isInputToUpperCase() && data >= 'a' && data <= 'z') {
+            data = (byte) (data - 'a' + 'A');
+        }
+        if (settings.isClearInputBit8()) {
+            data = (byte) (data & 0x7F);
+        }
+        return mapCharacter(data);
     }
 
     @Override
-    public String getName() {
-        return "88-SIO Data Channel";
+    public void write(int address, Byte value) {
+        byte data = value;
+        if (settings.isClearOutputBit8()) {
+            data = (byte) (data & 0x7F);
+        }
+        uart.writeData(mapCharacter(data));
     }
 
     private byte mapCharacter(byte data) {
         if (data == DELETE_CHAR) {
-            data = settings.getMapDeleteChar() == SioUnitSettings.MAP_CHAR.BACKSPACE ? BACKSPACE_CHAR : DELETE_CHAR;
-        }
-        if (data == BACKSPACE_CHAR) {
-            data = settings.getMapBackspaceChar() == SioUnitSettings.MAP_CHAR.DELETE ? DELETE_CHAR : BACKSPACE_CHAR;
+            return settings.getMapDeleteChar().map(data);
+        } else if (data == BACKSPACE_CHAR) {
+            return settings.getMapBackspaceChar().map(data);
         }
         return data;
+    }
+
+    @Override
+    public String toString() {
+        return "88-SIO data channel";
     }
 }

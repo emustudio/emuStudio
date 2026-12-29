@@ -15,7 +15,11 @@ import java.nio.file.Path;
 import java.util.Arrays;
 
 import static java.nio.file.StandardOpenOption.WRITE;
-import static org.junit.Assert.*;
+import static org.junit.Assert.assertArrayEquals;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertTrue;
 
 public class RunnerTest {
     @Rule
@@ -24,12 +28,12 @@ public class RunnerTest {
     private static Result run(String... args) {
         StringWriter out = new StringWriter();
         StringWriter err = new StringWriter();
-        int exit = Runner.commandLine().setOut(new PrintWriter(out)).setErr(new PrintWriter(err)).execute(args);
+        int exit = Runner.createCommandLine().setOut(new PrintWriter(out)).setErr(new PrintWriter(err)).execute(args);
         return new Result(exit, out.toString(), err.toString());
     }
 
     @Test
-    public void createsListsCopiesAndRemovesTrDosFiles() throws Exception {
+    public void testCreatesListsCopiesAndRemovesTrDosFiles() throws Exception {
         Path path = root().resolve("test.trd");
         Path raw = Files.write(root().resolve("in.bin"), new byte[]{1, 4, (byte) 250});
         Path hobeta = root().resolve("save.$C");
@@ -67,7 +71,7 @@ public class RunnerTest {
     }
 
     @Test
-    public void preventsOverwriteAndChangesWhileImageIsMounted() throws Exception {
+    public void testPreventsOverwriteAndChangesWhileImageIsMounted() throws Exception {
         Path path = root().resolve("test.trd");
         assertEquals(0, run("-i", path.toString(), "create", "--sides", "1", "--cylinders", "40").exit);
         assertEquals(40 * 16 * 256, Files.size(path));
@@ -82,7 +86,7 @@ public class RunnerTest {
     }
 
     @Test
-    public void rejectsRawImportsWithoutBothGuestMetadataFields() throws Exception {
+    public void testRejectsRawImportsWithoutBothGuestMetadataFields() throws Exception {
         Path path = root().resolve("test.trd");
         Path raw = Files.write(root().resolve("in.bin"), new byte[]{11, 22});
         assertEquals(0, run("-i", path.toString(), "create").exit);
@@ -94,7 +98,7 @@ public class RunnerTest {
     }
 
     @Test
-    public void rejectsExportWhenAnAllocatedSectorIsMissing() throws Exception {
+    public void testRejectsExportWhenAnAllocatedSectorIsMissing() throws Exception {
         Path image = root().resolve("truncated.trd");
         byte[] code = new byte[257];
         code[256] = 42;

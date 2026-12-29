@@ -2,17 +2,19 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.virtualcomputer;
 
-import net.emustudio.application.settings.AppSettings;
+import com.electronwill.nightconfig.core.Config;
 import net.emustudio.application.settings.ComputerConfig;
 import net.emustudio.application.settings.PluginConfig;
+import net.emustudio.application.settings.PluginConnection;
 import net.emustudio.application.settings.PluginSettingsImpl;
-import net.emustudio.application.virtualcomputer.PluginLoader.LoadedPlugin;
+import net.emustudio.application.settings.WindowOptions;
 import net.emustudio.emulib.application.ApplicationApi;
-import net.emustudio.emulib.application.settings.PluginSettings;
+import net.emustudio.emulib.application.PluginSettings;
+import net.emustudio.emulib.application.RunMode;
+import net.emustudio.emulib.application.plugins.ContextPool;
 import net.emustudio.emulib.plugin.Plugin;
 import net.emustudio.emulib.plugin.PluginDescriptor;
 import net.emustudio.emulib.plugin.PluginInitializationException;
-import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
 import net.emustudio.emulib.plugin.compiler.Compiler;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.device.Device;
@@ -20,137 +22,268 @@ import net.emustudio.emulib.plugin.memory.Memory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.io.File;
 import java.io.IOException;
+import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
+import java.nio.file.Path;
 import java.util.*;
 import java.util.function.Consumer;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
- * Plugins of one computer configuration: constructs, initializes, connects and destroys them.
+ * Plugins of one computer.
+ * <p>
+ * {@link #create} constructs all plugins, {@link #initialize()} initializes them in the order compiler, memory, CPU,
+ * devices, and {@link #close()} destroys them. If a plugin fails, all plugins constructed so far are destroyed.
  */
-public class VirtualComputer implements PluginConnections, AutoCloseable {
+public class VirtualComputer implements AutoCloseable {
     private static final Logger LOGGER = LoggerFactory.getLogger(VirtualComputer.class);
-    private static final List<PLUGIN_TYPE> INITIALIZATION_ORDER =
-            List.of(PLUGIN_TYPE.COMPILER, PLUGIN_TYPE.MEMORY, PLUGIN_TYPE.CPU, PLUGIN_TYPE.DEVICE);
+    private static final List<PluginDescriptor.Type> INITIALIZATION_ORDER = List.of(
+            PluginDescriptor.Type.COMPILER, PluginDescriptor.Type.MEMORY, PluginDescriptor.Type.CPU, PluginDescriptor.Type.DEVICE
+    );
 
     private final ComputerConfig computerConfig;
-    private final Map<Long, PluginMeta> plugins;
-    private final AutoCloseable pluginClassLoader;
-    private boolean closed;
+    private final RunMode runMode;
+    private final Wiring<Long> wiring;
+    private final ContextPoolImpl contextPool;
+    private final List<ComputerPlugin> plugins = new ArrayList<>();
+    private final List<Runnable> beforeDestroy = new ArrayList<>();
+    private PluginLoader loader;
 
-    public VirtualComputer(ComputerConfig computerConfig, Map<Long, PluginMeta> plugins) {
-        this(computerConfig, plugins, null);
-    }
-
-    VirtualComputer(ComputerConfig computerConfig, Map<Long, PluginMeta> plugins, AutoCloseable pluginClassLoader) {
-        this.computerConfig = Objects.requireNonNull(computerConfig);
-        this.plugins = new LinkedHashMap<>(plugins);
-        this.pluginClassLoader = pluginClassLoader;
+    /**
+     * Creates services of one plugin.
+     */
+    @FunctionalInterface
+    public interface ApplicationApiFactory {
+        ApplicationApi create(long pluginId, PluginDescriptor descriptor, ContextPool contextPool,
+                              WindowOptions windowOptions);
     }
 
     /**
-     * Loads the configured plugin files and constructs each plugin with the given application API.
+     * Loads classes of plugin JARs.
      */
-    public static VirtualComputer create(ComputerConfig computerConfig, AppSettings appSettings, ApplicationApi api)
-            throws IOException, InvalidPluginException {
-        List<PluginConfig> configs = Stream.of(computerConfig.getCompiler(), computerConfig.getCPU(),
-                computerConfig.getMemory()).flatMap(Optional::stream).collect(Collectors.toList());
-        configs.addAll(computerConfig.getDevices());
-        List<File> files = configs.stream().map(config -> config.getPluginPath().toFile()).collect(Collectors.toList());
-        LOGGER.debug("Loading plugin files: {}", files);
-
-        PluginLoader.LoadResult loaded = new PluginLoader().loadPlugins(files);
-        try {
-            return new VirtualComputer(computerConfig, constructPlugins(loaded.getPlugins(), configs, api, appSettings,
-                    computerConfig::save, computerConfig::getOverriddenSettings), loaded);
-        } catch (InvalidPluginException | RuntimeException | Error failure) {
-            run(loaded, suppressedBy(failure));
-            throw failure;
-        }
+    @FunctionalInterface
+    interface PluginClasses {
+        PluginLoader load(List<Path> jars) throws InvalidPluginException;
     }
 
-    // package-private for testing
-    static Map<Long, PluginMeta> constructPlugins(Map<File, LoadedPlugin> loadedPlugins, List<PluginConfig> configs,
-                                                  ApplicationApi api, AppSettings appSettings, Runnable save,
-                                                  Function<PluginConfig, Set<String>> overrides)
-            throws InvalidPluginException {
-        Map<Long, PluginMeta> plugins = new LinkedHashMap<>();
+    private VirtualComputer(ComputerConfig computerConfig, RunMode runMode, Wiring<Long> wiring) {
+        this.computerConfig = Objects.requireNonNull(computerConfig);
+        this.runMode = Objects.requireNonNull(runMode);
+        this.wiring = Objects.requireNonNull(wiring);
+        this.contextPool = new ContextPoolImpl(wiring);
+    }
+
+    /**
+     * Loads and constructs all plugins of a computer.
+     *
+     * @param computerConfig computer configuration
+     * @param apiFactory     creates services for each plugin
+     * @param runMode        run mode; in automation, changes of plugin settings are not saved
+     * @return computer with constructed plugins, not initialized yet
+     * @throws InvalidPluginException if a connection has an invalid context ID, or if a plugin cannot be loaded or
+     *                                constructed. Plugins constructed so far are destroyed.
+     */
+    public static VirtualComputer create(ComputerConfig computerConfig, ApplicationApiFactory apiFactory,
+                                         RunMode runMode) throws InvalidPluginException {
+        return create(computerConfig, apiFactory, runMode, PluginLoader::load);
+    }
+
+    static VirtualComputer create(ComputerConfig computerConfig, ApplicationApiFactory apiFactory, RunMode runMode,
+                                  PluginClasses pluginClasses) throws InvalidPluginException {
+        List<PluginConfig> pluginConfigs = pluginConfigs(computerConfig);
+        Wiring<Long> wiring = wiring(pluginConfigs, computerConfig.getConnections());
+
+        VirtualComputer computer = new VirtualComputer(computerConfig, runMode, wiring);
         try {
-            for (PluginConfig config : configs) {
-                LoadedPlugin loaded = loadedPlugins.get(config.getPluginPath().toFile());
-                if (loaded == null) {
-                    throw new InvalidPluginException("Missing loaded plugin class for " + config.getPluginPath());
-                }
-                if (loaded.descriptor != null && loaded.descriptor.type() != config.getPluginType()) {
-                    throw new InvalidPluginException(config.getPluginFile() + " declares " + loaded.descriptor.type()
-                            + " but the computer config uses it as " + config.getPluginType());
-                }
-                Class<? extends Plugin> expected = PluginLoader.pluginInterface(config.getPluginType());
-                if (!expected.isAssignableFrom(loaded.rootClass)) {
-                    throw new InvalidPluginException(
-                            "Plugin " + config.getPluginName() + " does not implement " + expected.getName());
-                }
-                PluginSettings settings = new PluginSettingsImpl(config.getPluginSettings(), appSettings, save,
-                        overrides.apply(config), config.getPluginName());
-                long pluginId = plugins.size() + 1L; // 0 is reserved for emuStudio
-                Plugin instance = createPluginInstance(pluginId, loaded.rootClass, api, settings);
-                plugins.put(pluginId, new PluginMeta(settings, instance, config, loaded.descriptor));
+            computer.constructPlugins(pluginConfigs, apiFactory, pluginClasses);
+        } catch (InvalidPluginException | RuntimeException e) {
+            computer.destroyPlugins();
+            throw e;
+        }
+        return computer;
+    }
+
+    /**
+     * @return configurations of the plugins in the order of their plugin IDs
+     */
+    static List<PluginConfig> pluginConfigs(ComputerConfig computerConfig) {
+        return Stream.of(
+                computerConfig.getCompiler().stream(),
+                computerConfig.getCPU().stream(),
+                computerConfig.getMemory().stream(),
+                computerConfig.getDevices().stream()
+        ).flatMap(s -> s).collect(Collectors.toList());
+    }
+
+    /**
+     * @param pluginConfigs configurations of the plugins in the order of their plugin IDs
+     * @param connections   connections of the plugins
+     * @return connections between plugin IDs
+     * @throws InvalidPluginException if a connection has an invalid context ID
+     */
+    static Wiring<Long> wiring(List<PluginConfig> pluginConfigs,
+                               List<PluginConnection> connections) throws InvalidPluginException {
+        Map<String, Long> pluginIds = new HashMap<>();
+        for (int i = 0; i < pluginConfigs.size(); i++) {
+            pluginIds.put(pluginConfigs.get(i).getPluginId(), (long) i);
+        }
+        List<Wiring.Link<Long>> links = new ArrayList<>();
+        for (PluginConnection connection : connections) {
+            Long from = pluginIds.get(connection.getFromPluginId());
+            Long to = pluginIds.get(connection.getToPluginId());
+            if (from == null || to == null) {
+                LOGGER.warn(
+                        "Ignoring connection from {} to {}: the computer has no such plugin",
+                        connection.getFromPluginId(), connection.getToPluginId()
+                );
+                continue;
             }
-            return plugins;
-        } catch (InvalidPluginException | RuntimeException | Error failure) {
-            destroyInReverse(plugins.values().stream().map(meta -> meta.pluginInstance), suppressedBy(failure));
-            throw failure;
+            try {
+                links.add(new Wiring.Link<>(
+                        from, connection.getFromPort(), to, connection.getToPort(), connection.isBidirectional()
+                ));
+            } catch (IllegalArgumentException e) {
+                throw new InvalidPluginException(
+                        "Connection from " + pluginConfigs.get(from.intValue()).getPluginName() + " to "
+                                + pluginConfigs.get(to.intValue()).getPluginName() + " is not valid: " + e.getMessage(), e
+                );
+            }
+        }
+        return new Wiring<>(links);
+    }
+
+    private void constructPlugins(List<PluginConfig> pluginConfigs, ApplicationApiFactory apiFactory,
+                                  PluginClasses pluginClasses) throws InvalidPluginException {
+        List<Path> jars = pluginConfigs.stream().map(PluginConfig::getPluginPath).collect(Collectors.toList());
+        LOGGER.debug("Loading plugin files: {}", jars);
+        loader = pluginClasses.load(jars);
+
+        List<PluginLoader.LoadedPlugin> loaded = loader.getPlugins();
+        for (int pluginId = 0; pluginId < loaded.size(); pluginId++) {
+            PluginLoader.LoadedPlugin plugin = loaded.get(pluginId);
+            PluginConfig pluginConfig = pluginConfigs.get(pluginId);
+            PluginDescriptor descriptor = plugin.getDescriptor();
+            if (descriptor.getType() != pluginConfig.getPluginType()) {
+                throw new InvalidPluginException(
+                        "Plugin " + plugin.getJar() + " is of type " + descriptor.getType() + ", but the computer uses it as "
+                                + pluginConfig.getPluginType()
+                );
+            }
+
+            PluginSettingsImpl settings;
+            WindowOptions windowOptions;
+            if (!runMode.isAutomation()) {
+                settings = new PluginSettingsImpl(
+                        descriptor, pluginConfig.getPluginSettings(), computerConfig, () -> saveSettingsOf(descriptor)
+                );
+                windowOptions = new WindowOptions(
+                        pluginConfig.getConfig(), computerConfig, () -> saveSettingsOf(descriptor)
+                );
+            } else {
+                settings = new PluginSettingsImpl(descriptor, Config.copy(pluginConfig.getPluginSettings()));
+                windowOptions = new WindowOptions(Config.copy(pluginConfig.getConfig()));
+            }
+            settings.getUndeclaredNames().forEach(name -> LOGGER.warn(
+                    "Plugin {} does not declare setting '{}'; it is left in the configuration", descriptor.getTitle(), name
+            ));
+            ContextPool pluginContextPool = contextPool.forPlugin(pluginId, descriptor);
+            ApplicationApi api = apiFactory.create(pluginId, descriptor, pluginContextPool, windowOptions);
+            try {
+                Plugin instance = construct(plugin, pluginId, api, settings);
+                plugins.add(new ComputerPlugin(pluginId, pluginConfig, descriptor, windowOptions, instance));
+            } finally {
+                contextPool.closeRegistration(pluginId);
+            }
         }
     }
 
-    // package-private for testing
-    static Plugin createPluginInstance(long pluginId, Class<? extends Plugin> mainClass, ApplicationApi api,
-                                       PluginSettings settings) throws InvalidPluginException {
-        Objects.requireNonNull(mainClass);
-        Objects.requireNonNull(api);
+    private void saveSettingsOf(PluginDescriptor descriptor) {
         try {
-            return PluginLoader.pluginConstructor(mainClass).newInstance(pluginId, api, settings);
+            computerConfig.save();
+        } catch (RuntimeException e) {
+            LOGGER.error("Could not save settings of plugin {}", descriptor.getTitle(), e);
+        }
+    }
+
+    private static Plugin construct(PluginLoader.LoadedPlugin plugin, long pluginId, ApplicationApi api,
+                                    PluginSettings settings) throws InvalidPluginException {
+        String name = plugin.getDescriptor().getTitle() + " (" + plugin.getJar() + ")";
+        Constructor<? extends Plugin> constructor;
+        try {
+            constructor = plugin.getPluginClass().getConstructor(long.class, ApplicationApi.class, PluginSettings.class);
+        } catch (NoSuchMethodException e) {
+            throw new InvalidPluginException(
+                    "Plugin " + name + " has no public constructor (long, ApplicationApi, PluginSettings)", e
+            );
+        }
+        try {
+            return constructor.newInstance(pluginId, api, settings);
         } catch (InvocationTargetException e) {
             Throwable cause = e.getCause();
-            String detail = cause.getMessage();
-            throw new InvalidPluginException("Failed to construct plug-in " + mainClass.getName()
-                    + (detail == null ? "" : ": " + detail), cause);
-        } catch (Exception | NoClassDefFoundError e) {
-            throw new InvalidPluginException("Plug-in main class does not have proper constructor", e);
+            throw new InvalidPluginException("Plugin " + name + " could not be created: " + reason(cause), cause);
+        } catch (ReflectiveOperationException | LinkageError e) {
+            throw new InvalidPluginException("Plugin " + name + " could not be created: " + e, e);
         }
     }
 
-    private static void destroyInReverse(Stream<Plugin> plugins, Consumer<Throwable> failures) {
-        List<Plugin> reversed = plugins.collect(Collectors.toCollection(ArrayList::new));
-        Collections.reverse(reversed);
-        reversed.forEach(plugin -> run(plugin::destroy, failures));
-    }
-
-    private static void run(AutoCloseable action, Consumer<Throwable> failures) {
-        try {
-            action.close();
-        } catch (Throwable failure) {
-            failures.accept(failure);
-        }
-    }
-
-    private static Consumer<Throwable> suppressedBy(Throwable failure) {
-        return problem -> {
-            if (problem != failure) failure.addSuppressed(problem);
-        };
+    private static String reason(Throwable e) {
+        return (e.getMessage() != null) ? e.getMessage() : e.toString();
     }
 
     /**
-     * Connects the plugins to the context pool and initializes them: compiler, memory, CPU, then devices.
+     * Initializes plugins in the order compiler, memory, CPU, devices. In automation, it first checks that all plugins
+     * support it.
+     *
+     * @throws PluginInitializationException if automation is not supported by some plugins, which the message lists, or
+     *                                       if a plugin cannot work. All plugins are destroyed then.
      */
-    public void initialize(ContextPoolImpl contextPool) throws PluginInitializationException {
-        contextPool.setComputer(this);
-        for (Plugin plugin : inInitializationOrder()) {
-            plugin.initialize();
+    public void initialize() throws PluginInitializationException {
+        initialize(plugin -> {
+        });
+    }
+
+    /**
+     * Initializes plugins as {@link #initialize()} does.
+     *
+     * @param initialized called after each plugin is initialized, before the next one is
+     * @throws PluginInitializationException as {@link #initialize()}
+     */
+    public void initialize(Consumer<ComputerPlugin> initialized) throws PluginInitializationException {
+        try {
+            if (runMode.isAutomation()) {
+                requireAutomationSupport();
+            }
+            for (PluginDescriptor.Type type : INITIALIZATION_ORDER) {
+                for (ComputerPlugin plugin : getPlugins(type)) {
+                    initialize(plugin);
+                    initialized.accept(plugin);
+                }
+            }
+        } catch (PluginInitializationException | RuntimeException e) {
+            destroyPlugins();
+            throw e;
+        }
+    }
+
+    private void requireAutomationSupport() throws PluginInitializationException {
+        List<String> refusing = plugins.stream()
+                .filter(plugin -> !plugin.getInstance().isAutomationSupported())
+                .map(plugin -> plugin.getDescriptor().getTitle())
+                .collect(Collectors.toList());
+        if (!refusing.isEmpty()) {
+            throw new PluginInitializationException("Automation is not supported by: " + String.join(", ", refusing));
+        }
+    }
+
+    private static void initialize(ComputerPlugin plugin) throws PluginInitializationException {
+        try {
+            plugin.getInstance().initialize();
+        } catch (PluginInitializationException | RuntimeException | LinkageError e) {
+            throw new PluginInitializationException(
+                    "Plugin " + plugin.getDescriptor().getTitle() + " could not be initialized: " + reason(e), e
+            );
         }
     }
 
@@ -158,117 +291,156 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
         return computerConfig;
     }
 
+    public ContextPoolImpl getContextPool() {
+        return contextPool;
+    }
+
+    public List<ComputerPlugin> getPlugins() {
+        return Collections.unmodifiableList(plugins);
+    }
+
+    public List<ComputerPlugin> getPlugins(PluginDescriptor.Type type) {
+        return plugins.stream().filter(p -> p.getDescriptor().getType() == type).collect(Collectors.toList());
+    }
+
     public Optional<Compiler> getCompiler() {
-        return pluginsOfType(PLUGIN_TYPE.COMPILER).map(Compiler.class::cast).findFirst();
+        return getPlugins(PluginDescriptor.Type.COMPILER).stream().map(p -> (Compiler) p.getInstance()).findFirst();
     }
 
     public Optional<CPU> getCPU() {
-        return pluginsOfType(PLUGIN_TYPE.CPU).map(CPU.class::cast).findFirst();
+        return getPlugins(PluginDescriptor.Type.CPU).stream().map(p -> (CPU) p.getInstance()).findFirst();
     }
 
     public Optional<Memory> getMemory() {
-        return pluginsOfType(PLUGIN_TYPE.MEMORY).map(Memory.class::cast).findFirst();
+        return getPlugins(PluginDescriptor.Type.MEMORY).stream().map(p -> (Memory) p.getInstance()).findFirst();
     }
 
     public List<Device> getDevices() {
-        return pluginsOfType(PLUGIN_TYPE.DEVICE).map(Device.class::cast).collect(Collectors.toList());
-    }
-
-    public long pluginId(Plugin plugin) {
-        return plugins.entrySet().stream()
-                .filter(entry -> entry.getValue().pluginInstance == plugin)
-                .mapToLong(Map.Entry::getKey)
-                .findFirst().orElseThrow();
-    }
-
-    public Optional<PluginDescriptor> getPluginDescriptor(Plugin plugin) {
-        return plugins.values().stream().filter(meta -> meta.pluginInstance == plugin)
-                .map(meta -> meta.descriptor).filter(Objects::nonNull).findFirst();
-    }
-
-    public Optional<PluginDescriptor> getPluginDescriptorByConfigId(String configId) {
-        return plugins.values().stream().filter(meta -> configId.equals(meta.pluginConfig.getPluginId()))
-                .map(meta -> meta.descriptor).filter(Objects::nonNull).findFirst();
-    }
-
-    @Override
-    public Optional<String> findPluginName(long pluginId) {
-        return Optional.ofNullable(plugins.get(pluginId))
-                .map(plugin -> plugin.pluginConfig.getPluginName() + " #" + pluginId);
-    }
-
-    @Override
-    public boolean isConnected(long pluginA, long pluginB) {
-        PluginMeta from = plugins.get(pluginA);
-        PluginMeta to = plugins.get(pluginB);
-        if (from == null || to == null) return false;
-        String fst = from.pluginConfig.getPluginId();
-        String snd = to.pluginConfig.getPluginId();
-        return computerConfig.getConnections().stream()
-                .anyMatch(connection -> connection.allowsOrdinaryLookup(fst, snd));
-    }
-
-    @Override
-    public List<Port> findConnectedPorts(long requester, String localPort) {
-        PluginMeta consumer = plugins.get(requester);
-        if (consumer == null) return List.of();
-        String configId = consumer.pluginConfig.getPluginId();
-        return computerConfig.getConnections().stream()
-                .flatMap(connection -> connection.connectedPort(configId, localPort).stream())
-                .flatMap(endpoint -> plugins.entrySet().stream()
-                        .filter(entry -> entry.getValue().pluginConfig.getPluginId().equals(endpoint.pluginId))
-                        .map(entry -> new Port(entry.getKey(), endpoint.portId)))
+        return getPlugins(PluginDescriptor.Type.DEVICE).stream()
+                .map(p -> (Device) p.getInstance())
                 .collect(Collectors.toList());
     }
 
-    public void validateOverrides() {
-        for (PluginMeta plugin : plugins.values()) {
-            if (plugin.pluginSettings instanceof PluginSettingsImpl) {
-                ((PluginSettingsImpl) plugin.pluginSettings).validateOverrides();
-            }
-        }
-    }
-
-    @Override
-    public void close() {
-        closeAndReportFailures().forEach(failure -> LOGGER.error("Could not close virtual computer", failure));
+    /**
+     * Finds a context which a plugin of this computer registered.
+     *
+     * @param plugin plugin instance
+     * @param type   type of the context or its super-type
+     * @param <T>    type of the context
+     * @return the first registered context of the type
+     */
+    public <T> Optional<T> findContext(Plugin plugin, Class<T> type) {
+        return plugins.stream()
+                .filter(p -> p.getInstance() == plugin)
+                .findFirst()
+                .flatMap(p -> contextPool.findRegistered(p.getId(), type));
     }
 
     /**
-     * Destroys plugins in reverse initialization order, then releases plugin classes and the configuration.
+     * Tells whether a plugin can look up contexts of another plugin.
+     *
+     * @param pluginId plugin ID of the plugin which looks up
+     * @param otherId  plugin ID of the other plugin
+     * @return true if a connection leads from the plugin to the other one
      */
-    public synchronized List<Throwable> closeAndReportFailures() {
-        if (closed) return List.of();
-        closed = true;
-        List<Throwable> failures = new ArrayList<>();
-        destroyInReverse(inInitializationOrder().stream(), failures::add);
-        if (pluginClassLoader != null) run(pluginClassLoader, failures::add);
-        run(computerConfig::close, failures::add);
-        return failures;
+    public boolean isConnected(long pluginId, long otherId) {
+        return wiring.sees(pluginId, otherId);
     }
 
-    private Stream<Plugin> pluginsOfType(PLUGIN_TYPE type) {
-        return plugins.values().stream()
-                .filter(meta -> meta.pluginConfig.getPluginType() == type)
-                .map(meta -> meta.pluginInstance);
+    /**
+     * Adds an action which runs before plugins are destroyed, e.g. closing their windows.
+     *
+     * @param action action; a failure is logged
+     */
+    public void beforeDestroy(Runnable action) {
+        beforeDestroy.add(Objects.requireNonNull(action));
     }
 
-    private List<Plugin> inInitializationOrder() {
-        return INITIALIZATION_ORDER.stream().flatMap(this::pluginsOfType).collect(Collectors.toList());
+    /**
+     * Destroys all plugins, devices first, and closes the configuration.
+     */
+    @Override
+    public void close() {
+        destroyPlugins();
+        computerConfig.close();
     }
 
-    static final class PluginMeta {
-        final PluginSettings pluginSettings;
-        final Plugin pluginInstance;
-        final PluginConfig pluginConfig;
-        final PluginDescriptor descriptor;
+    private void destroyPlugins() {
+        if (!plugins.isEmpty()) {
+            for (Runnable action : beforeDestroy) {
+                try {
+                    action.run();
+                } catch (RuntimeException e) {
+                    LOGGER.error("Could not prepare destroying of plugins", e);
+                }
+            }
+        }
+        List<ComputerPlugin> reversed = new ArrayList<>(plugins);
+        reversed.sort(Comparator.comparing(p -> INITIALIZATION_ORDER.indexOf(p.getDescriptor().getType())));
+        Collections.reverse(reversed);
+        for (ComputerPlugin plugin : reversed) {
+            try {
+                plugin.getInstance().destroy();
+            } catch (RuntimeException | LinkageError e) {
+                LOGGER.error("Could not destroy plugin {}", plugin.getDescriptor().getTitle(), e);
+            }
+        }
+        plugins.clear();
+        if (loader != null) {
+            try {
+                loader.close();
+            } catch (IOException e) {
+                LOGGER.warn("Could not close plugin class loader", e);
+            }
+            loader = null;
+        }
+    }
 
-        PluginMeta(PluginSettings pluginSettings, Plugin pluginInstance, PluginConfig pluginConfig,
-                   PluginDescriptor descriptor) {
-            this.pluginSettings = Objects.requireNonNull(pluginSettings);
-            this.pluginInstance = Objects.requireNonNull(pluginInstance);
-            this.pluginConfig = Objects.requireNonNull(pluginConfig);
-            this.descriptor = descriptor;
+    public static final class ComputerPlugin {
+        private final long id;
+        private final PluginConfig config;
+        private final PluginDescriptor descriptor;
+        private final WindowOptions windowOptions;
+        private final Plugin instance;
+
+        ComputerPlugin(long id, PluginConfig config, PluginDescriptor descriptor, WindowOptions windowOptions,
+                       Plugin instance) {
+            this.id = id;
+            this.config = Objects.requireNonNull(config);
+            this.descriptor = Objects.requireNonNull(descriptor);
+            this.windowOptions = Objects.requireNonNull(windowOptions);
+            this.instance = Objects.requireNonNull(instance);
+        }
+
+        public long getId() {
+            return id;
+        }
+
+        public PluginConfig getConfig() {
+            return config;
+        }
+
+        public PluginDescriptor getDescriptor() {
+            return descriptor;
+        }
+
+        /**
+         * @return true if the plugin has a window which the user can open
+         */
+        public boolean hasWindow() {
+            return (instance instanceof Memory && ((Memory) instance).isGuiSupported())
+                    || (instance instanceof Device && ((Device) instance).isGuiSupported());
+        }
+
+        /**
+         * @return options of the plugin window; a change takes effect at once
+         */
+        public WindowOptions getWindowOptions() {
+            return windowOptions;
+        }
+
+        public Plugin getInstance() {
+            return instance;
         }
     }
 }

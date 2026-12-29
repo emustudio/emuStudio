@@ -2,228 +2,194 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.virtualcomputer;
 
-import net.emustudio.emulib.application.AmbiguousContextException;
-import net.emustudio.emulib.application.ContextNotFoundException;
-import net.emustudio.emulib.application.ContextPool;
+import net.emustudio.emulib.application.plugins.AmbiguousContextException;
+import net.emustudio.emulib.application.plugins.ContextNotFoundException;
+import net.emustudio.emulib.application.plugins.ContextPool;
 import net.emustudio.emulib.plugin.Context;
-import net.emustudio.emulib.plugin.compiler.CompilerContext;
+import net.emustudio.emulib.plugin.ContextDescriptor;
+import net.emustudio.emulib.plugin.PluginDescriptor;
 import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import net.jcip.annotations.ThreadSafe;
 
 import java.util.*;
-import java.util.function.Predicate;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
-public class ContextPoolImpl implements ContextPool {
-    private final static Logger LOGGER = LoggerFactory.getLogger(ContextPoolImpl.class);
-
-    private final Map<Class<? extends Context>, List<Registration>> contexts = new HashMap<>();
-
-    private final long alwaysAllowedPluginId;
-    private volatile PluginConnections computer;
-
-    public ContextPoolImpl(long alwaysAllowedPluginId) {
-        this.alwaysAllowedPluginId = alwaysAllowedPluginId;
-    }
-
-    private static void checkDataType(String kind, Class<?> expected, Class<?> actual) throws ContextNotFoundException {
-        if (actual != expected) {
-            throw new ContextNotFoundException("Unexpected " + kind + " type. Expected " + expected + " but was: " + actual);
-        }
-    }
-
-    private static String pluginName(PluginConnections connections, long pluginId) {
-        return connections == null ? Long.toString(pluginId)
-                : connections.findPluginName(pluginId).orElseGet(() -> Long.toString(pluginId));
-    }
-
-    @Override
-    public void register(long pluginID, String portID, Context context, Class<? extends Context> contextInterface) {
-        String port = ContextPool.requirePortId(portID);
-        verifyContextInterface(contextInterface);
-        if (!contextInterface.isInstance(context)) {
-            throw new IllegalArgumentException("Context does not implement context interface");
-        }
-
-        List<Registration> registrations = contexts.computeIfAbsent(contextInterface, key -> new ArrayList<>());
-        if (registrations.stream().anyMatch(entry -> entry.owner == pluginID && entry.port.equals(port))) {
-            throw new IllegalStateException("Plugin " + pluginID + " already registers "
-                    + contextInterface.getName() + " on port " + port);
-        }
-        registrations.add(new Registration(pluginID, port, context));
-    }
-
-    @Override
-    public boolean unregister(long pluginID, Class<? extends Context> contextInterface) {
-        verifyContextInterface(contextInterface);
-        List<Registration> registrations = contexts.get(contextInterface);
-        if (registrations == null) {
-            return false;
-        }
-        boolean removed = registrations.removeIf(entry -> entry.owner == pluginID);
-        if (registrations.isEmpty()) {
-            contexts.remove(contextInterface);
-        }
-        return removed;
-    }
-
-    @Override
-    public <T extends Context> T get(long pluginID, Class<T> contextInterface) throws ContextNotFoundException {
-        return get(pluginID, contextInterface, context -> {
-        });
-    }
-
-    @Override
-    public <T extends Context> T get(long pluginID, Class<T> contextInterface, String localPortID)
-            throws ContextNotFoundException {
-        verifyContextInterface(contextInterface);
-        String port = ContextPool.requirePortId(localPortID);
-        PluginConnections connections = computer;
-        List<PluginConnections.Port> remotePorts = connections == null ? List.of() : connections.findConnectedPorts(pluginID, port);
-        List<Registration> matches = contexts.getOrDefault(contextInterface, List.of()).stream()
-                .filter(entry -> entry.owner != pluginID)
-                .filter(entry -> remotePorts.stream().anyMatch(remote -> remote.pluginId == entry.owner
-                        && remote.portId.equals(entry.port)))
-                .collect(Collectors.toList());
-
-        if (matches.size() != 1) {
-            String lookup = "Plugin " + pluginName(connections, pluginID) + " requested " + contextInterface.getName() + " on port " + port;
-            if (matches.isEmpty()) {
-                throw new ContextNotFoundException(lookup + ", but no connected registration matches");
-            }
-            String candidates = matches.stream().map(entry -> pluginName(connections, entry.owner) + ":" + entry.port
-                    + " (" + entry.context.getName() + ")").collect(Collectors.joining(", "));
-            throw new AmbiguousContextException(lookup + ", which matches multiple registrations: " + candidates);
-        }
-        return resolve(pluginID, contextInterface, context -> {
-        }, connections, matches.get(0));
-    }
-
-    @Override
-    @SuppressWarnings("unchecked")
-    public <C> MemoryContext<C> getMemory(long pluginID, Class<C> cellType) throws ContextNotFoundException {
-        return get(pluginID, MemoryContext.class,
-                memory -> checkDataType("memory cell", cellType, memory.getCellTypeClass()));
-    }
-
-    @Override
-    @SuppressWarnings("unchecked")
-    public <C> CompilerContext<C> getCompiler(long pluginID, Class<C> payloadClass) throws ContextNotFoundException {
-        Objects.requireNonNull(payloadClass);
-        CompilerContext<?> compiler = get(pluginID, CompilerContext.class,
-                candidate -> candidate.getPayloadClass() == payloadClass, context -> {
-                });
-        return (CompilerContext<C>) compiler;
-    }
-
-    @Override
-    @SuppressWarnings("unchecked")
-    public <R, W> DeviceContext<R, W> getDevice(long pluginID, Class<R> readType, Class<W> writeType)
-            throws ContextNotFoundException {
-        Objects.requireNonNull(readType);
-        Objects.requireNonNull(writeType);
-        return get(pluginID, DeviceContext.class, device -> {
-            checkDataType("device read", readType, device.getReadType());
-            checkDataType("device write", writeType, device.getWriteType());
-        });
-    }
-
-    private <T extends Context> T get(long pluginID, Class<T> contextInterface, ContextCheck<T> check)
-            throws ContextNotFoundException {
-        return get(pluginID, contextInterface, context -> true, check);
-    }
-
-    private <T extends Context> T get(long pluginID, Class<T> contextInterface,
-                                      Predicate<T> matches, ContextCheck<T> check)
-            throws ContextNotFoundException {
-
-        verifyContextInterface(contextInterface);
-        List<Registration> registrations = contexts.getOrDefault(contextInterface, List.of());
-        boolean privileged = pluginID == alwaysAllowedPluginId;
-        PluginConnections connections = computer;
-        if (registrations.isEmpty()) {
-            throw new ContextNotFoundException(
-                    "Plugin " + pluginName(connections, pluginID) + " requested " + contextInterface.getName()
-                            + ", but no provider registered it"
-            );
-        }
-        LOGGER.debug("Matching context {} from {} option(s)", contextInterface, registrations.size());
-
-        for (Registration entry : registrations) {
-            if (entry.owner != pluginID && DEFAULT_PORT.equals(entry.port)
-                    && (privileged || (connections != null && connections.isConnected(pluginID, entry.owner)))
-                    && matches.test(contextInterface.cast(entry.context))) {
-                return resolve(pluginID, contextInterface, check, connections, entry);
-            }
-        }
-        throw new ContextNotFoundException(
-                "Plugin " + pluginName(connections, pluginID) + " has no accessible registration of " + contextInterface.getName()
-                        + " on the default port");
-    }
-
-    private <T extends Context> T resolve(long requester, Class<T> contextInterface, ContextCheck<T> check,
-                                          PluginConnections connections, Registration registration)
-            throws ContextNotFoundException {
-        T resolved = contextInterface.cast(registration.context);
-        check.validate(resolved);
-        if (LOGGER.isInfoEnabled()) {
-            LOGGER.info("Resolved context {} -> {} ({}: {})", pluginName(connections, requester),
-                    pluginName(connections, registration.owner), contextInterface.getSimpleName(), resolved.getName());
-        }
-        return resolved;
-    }
+/**
+ * Contexts registered by plugins of one computer.
+ * <p>
+ * Each plugin gets its own {@link ContextPool} from {@link #forPlugin(long, PluginDescriptor)}. It can register contexts
+ * only until {@link #closeRegistration(long)} is called after its constructor. Lookups follow the connections and their
+ * context IDs as described in {@link Wiring}.
+ */
+@ThreadSafe
+public class ContextPoolImpl {
+    private final Wiring<Long> wiring;
+    private final Map<Long, PluginContextPool> pools = new LinkedHashMap<>();
 
     /**
-     * Finds a context the plugin registered itself, ignoring connections.
+     * @param wiring connections between plugins, which are identified by their plugin IDs
      */
-    public <T extends Context> Optional<T> findOwned(long ownerId, Class<T> contextInterface) {
-        return ownedContexts(ownerId, contextInterface).findFirst();
-    }
-
-    public <T extends Context> Stream<T> ownedContexts(long ownerId, Class<T> contextInterface) {
-        verifyContextInterface(contextInterface);
-        return contexts.getOrDefault(contextInterface, List.of()).stream()
-                .filter(entry -> entry.owner == ownerId)
-                .map(entry -> contextInterface.cast(entry.context));
+    public ContextPoolImpl(Wiring<Long> wiring) {
+        this.wiring = Objects.requireNonNull(wiring);
     }
 
     /**
-     * Set the plugin connections for the loaded virtual computer.
-     * <p>
-     * This method should be called only by the emuStudio.
+     * Creates the context pool of a plugin. Registration is open until {@link #closeRegistration(long)}.
      *
-     * @param computer virtual computer, loaded by emuStudio
-     * @throws NullPointerException if computer is null
+     * @param pluginId   plugin ID
+     * @param descriptor plugin descriptor
+     * @return context pool which the plugin gets in its {@link net.emustudio.emulib.application.ApplicationApi}
      */
-    public void setComputer(PluginConnections computer) {
-        this.computer = Objects.requireNonNull(computer);
-    }
-
-    private void verifyContextInterface(Class<? extends Context> contextInterface) {
-        Objects.requireNonNull(contextInterface);
-
-        if (!contextInterface.isInterface()) {
-            throw new IllegalArgumentException("Given class is not an interface");
+    public synchronized ContextPool forPlugin(long pluginId, PluginDescriptor descriptor) {
+        if (pools.containsKey(pluginId)) {
+            throw new IllegalStateException("Plugin " + pluginId + " already has a context pool");
         }
+        PluginContextPool pool = new PluginContextPool(pluginId, descriptor);
+        pools.put(pluginId, pool);
+        return pool;
     }
 
-    @FunctionalInterface
-    private interface ContextCheck<T extends Context> {
-        void validate(T context) throws ContextNotFoundException;
+    public synchronized void closeRegistration(long pluginId) {
+        Optional.ofNullable(pools.get(pluginId)).ifPresent(pool -> pool.registrationOpen = false);
+    }
+
+    /**
+     * Finds a context which a plugin registered, for emuStudio itself.
+     *
+     * @param pluginId plugin ID
+     * @param type     type of the context or its super-type
+     * @param <T>      type of the context
+     * @return the first registered context of the type
+     */
+    public synchronized <T> Optional<T> findRegistered(long pluginId, Class<T> type) {
+        return Optional.ofNullable(pools.get(pluginId)).stream()
+                .flatMap(pool -> pool.registrations.stream())
+                .map(registration -> registration.context)
+                .filter(type::isInstance)
+                .map(type::cast)
+                .findFirst();
+    }
+
+    private synchronized <T extends Context> List<T> lookup(PluginContextPool caller, Class<T> type, String id) {
+        return wiring.resolve(caller.pluginId, id, (pluginId, contextId) -> registered(pluginId, type, contextId));
+    }
+
+    private <T extends Context> List<T> registered(long pluginId, Class<T> type, String id) {
+        return Optional.ofNullable(pools.get(pluginId)).stream()
+                .flatMap(pool -> pool.registrations.stream())
+                .filter(registration -> registration.type == type && registration.id.equals(id))
+                .map(registration -> type.cast(registration.context))
+                .collect(Collectors.toList());
     }
 
     private static final class Registration {
-        private final long owner;
-        private final String port;
-        private final Context context;
+        final Class<?> type;
+        final String id;
+        final Context context;
 
-        private Registration(long owner, String port, Context context) {
-            this.owner = owner;
-            this.port = port;
+        Registration(Class<?> type, String id, Context context) {
+            this.type = type;
+            this.id = id;
             this.context = context;
+        }
+    }
+
+    private class PluginContextPool implements ContextPool {
+        final long pluginId;
+        final PluginDescriptor descriptor;
+        final List<Registration> registrations = new ArrayList<>();
+        boolean registrationOpen = true;
+
+        PluginContextPool(long pluginId, PluginDescriptor descriptor) {
+            this.pluginId = pluginId;
+            this.descriptor = Objects.requireNonNull(descriptor);
+        }
+
+        @Override
+        public <T extends Context> void register(Class<T> type, T context) {
+            register(type, ContextDescriptor.DEFAULT_ID, context);
+        }
+
+        @Override
+        public <T extends Context> void register(Class<T> type, String id, T context) {
+            Objects.requireNonNull(type);
+            Objects.requireNonNull(id);
+            Objects.requireNonNull(context);
+            synchronized (ContextPoolImpl.this) {
+                if (!registrationOpen) {
+                    throw new IllegalStateException(
+                            "Plugin " + descriptor.getTitle() + " can register contexts only in its constructor"
+                    );
+                }
+                if (!type.isInterface()) {
+                    throw new IllegalArgumentException("Context type " + type.getName() + " is not an interface");
+                }
+                if (!type.isInstance(context)) {
+                    throw new IllegalArgumentException("Context does not implement " + type.getName());
+                }
+                ContextDescriptor provided = descriptor.getProvides().stream()
+                        .filter(p -> p.getContext().equals(type.getName()) && p.getId().equals(id))
+                        .findFirst()
+                        .orElseThrow(() -> new IllegalArgumentException(
+                                "Plugin " + descriptor.getTitle() + " does not declare context " + type.getName()
+                                        + " with ID '" + id + "' in 'provides' of its descriptor"
+                        ));
+                provided.getCellType().ifPresent(cellType -> checkCellType(type, context, cellType));
+                if (registrations.stream().anyMatch(r -> r.type == type && r.id.equals(id))) {
+                    throw new IllegalStateException(
+                            "Plugin " + descriptor.getTitle() + " has already registered context " + type.getName()
+                                    + " with ID '" + id + "'"
+                    );
+                }
+                registrations.add(new Registration(type, id, context));
+            }
+        }
+
+        @Override
+        public <T extends Context> Optional<T> get(Class<T> type) throws AmbiguousContextException {
+            return get(type, ContextDescriptor.DEFAULT_ID);
+        }
+
+        @Override
+        public <T extends Context> Optional<T> get(Class<T> type, String id) throws AmbiguousContextException {
+            List<T> found = lookup(this, Objects.requireNonNull(type), Objects.requireNonNull(id));
+            if (found.size() > 1) {
+                throw new AmbiguousContextException(
+                        "Plugin " + descriptor.getTitle() + " is connected to " + found.size() + " contexts "
+                                + type.getName() + " with ID '" + id + "'. Please give the connections distinct IDs."
+                );
+            }
+            return found.stream().findFirst();
+        }
+
+        @Override
+        public <T extends Context> T getOrThrow(Class<T> type) throws ContextNotFoundException, AmbiguousContextException {
+            return getOrThrow(type, ContextDescriptor.DEFAULT_ID);
+        }
+
+        @Override
+        public <T extends Context> T getOrThrow(Class<T> type, String id)
+                throws ContextNotFoundException, AmbiguousContextException {
+            return get(type, id).orElseThrow(() -> new ContextNotFoundException(
+                    "Plugin " + descriptor.getTitle() + " is not connected to a plugin with context "
+                            + type.getName() + " with ID '" + id + "'"
+            ));
+        }
+
+        private void checkCellType(Class<?> type, Context context, String cellType) {
+            Class<?> actual = null;
+            if (context instanceof MemoryContext) {
+                actual = ((MemoryContext<?>) context).getCellType();
+            } else if (context instanceof DeviceContext) {
+                actual = ((DeviceContext<?>) context).getDataType();
+            }
+            if (actual != null && !actual.getName().equals(cellType)) {
+                throw new IllegalArgumentException(
+                        "Context " + type.getName() + " of plugin " + descriptor.getTitle() + " has cell type "
+                                + actual.getName() + ", but its descriptor declares " + cellType
+                );
+            }
         }
     }
 }

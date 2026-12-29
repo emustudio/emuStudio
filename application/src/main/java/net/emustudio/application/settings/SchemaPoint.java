@@ -2,7 +2,8 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.settings;
 
-import javax.annotation.concurrent.Immutable;
+import net.jcip.annotations.Immutable;
+
 import java.util.Objects;
 
 @Immutable

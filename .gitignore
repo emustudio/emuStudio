@@ -2,8 +2,10 @@
 .flatpak-builder/
 /build-flatpak/
 *.hex
-!/application/src/test/resources/ibm-xt/smoke-*.hex
 *.jar
+
+# Created by https://www.gitignore.io/api/gradle,eclipse,netbeans,intellij+iml
+# Edit at https://www.gitignore.io/?templates=gradle,eclipse,netbeans,intellij+iml
 
 ### Eclipse ###
 .metadata
@@ -140,22 +142,10 @@ gradle-app.setting
 ### Gradle Patch ###
 **/build/
 
-### VS Code ###
-.vscode/
-!.vscode/settings.json
-!.vscode/tasks.json
-!.vscode/launch.json
-!.vscode/extensions.json
-*.code-workspace
-.metals/
-
-# Local History for Visual Studio Code
-.history/
-
 # Generated architecture documentation (./gradlew doc)
 docs/output/
 
-# Local agent and design-tool state
-.agents/
-.apex/
-.impeccable/
+# Runtime logs
+/logs/
+
+# End of https://www.gitignore.io/api/gradle,eclipse,netbeans,intellij+iml

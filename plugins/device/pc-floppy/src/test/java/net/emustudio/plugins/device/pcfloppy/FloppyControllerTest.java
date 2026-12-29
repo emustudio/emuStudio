@@ -2,7 +2,6 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.pcfloppy;
 
-import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.plugins.device.pcdma.api.DmaContext;
 import net.emustudio.plugins.device.pcfloppy.api.FloppyContext;
 import net.emustudio.plugins.device.pcpic.api.PicContext;
@@ -17,6 +16,7 @@ import java.util.Arrays;
 
 import static net.emustudio.plugins.device.pcfloppy.DiskDrive.SECTOR_BYTES;
 import static org.easymock.EasyMock.*;
+import static net.emustudio.plugins.device.pcfloppy.TestSettings.emptySettings;
 import static org.junit.Assert.*;
 
 public class FloppyControllerTest {
@@ -43,13 +43,13 @@ public class FloppyControllerTest {
      * Controller with drive A: holding an image whose sectors are filled with their image index plus one.
      */
     private void attach(DiskGeometry geometry, boolean readOnly) throws Exception {
-        Arrays.setAll(drives, i -> new DiskDrive(PluginSettings.UNAVAILABLE, i));
+        Arrays.setAll(drives, i -> new DiskDrive(emptySettings(), i));
         if (geometry != null) {
             byte[] image = new byte[geometry.sectors * SECTOR_BYTES];
             for (int sector = 0; sector < geometry.sectors; sector++) {
                 Arrays.fill(image, sector * SECTOR_BYTES, (sector + 1) * SECTOR_BYTES, (byte) (sector + 1));
             }
-            drives[0].selectMedia(Files.write(temp.newFile().toPath(), image), geometry, readOnly);
+            drives[0].selectMedia(Files.write(temp.newFile().toPath(), image), readOnly);
         }
         DmaContext dma = createNiceMock(DmaContext.class);
         expect(dma.transfer(eq(2), anyObject(), capture(dmaBuffer), captureBoolean(toMemory), anyObject()))
@@ -64,11 +64,11 @@ public class FloppyControllerTest {
 
         controller = new FloppyController(drives);
         controller.attach(dma, pic, null, 6, 2);
-        controller.writeData(0x3f2, DOR);
+        controller.write(0x3f2, DOR);
         for (int unit = 0; unit < drives.length; unit++) {
             command(controller, 8);
-            controller.readData(0x3f5);
-            controller.readData(0x3f5);
+            controller.read(0x3f5);
+            controller.read(0x3f5);
         }
     }
 
@@ -79,8 +79,8 @@ public class FloppyControllerTest {
     private void seek(int cylinder) {
         command(controller, 15, 0, cylinder);
         command(controller, 8);
-        controller.readData(0x3f5);
-        controller.readData(0x3f5);
+        controller.read(0x3f5);
+        controller.read(0x3f5);
     }
 
     private byte[] readSector(int imageSector) throws Exception {
@@ -90,12 +90,12 @@ public class FloppyControllerTest {
     }
 
     private static void command(FloppyController controller, int... bytes) {
-        for (int value : bytes) controller.writeData(0x3f5, value);
+        for (int value : bytes) controller.write(0x3f5, value);
     }
 
     private static int[] result(FloppyController controller) {
         int[] bytes = new int[7];
-        Arrays.setAll(bytes, i -> controller.readData(0x3f5));
+        Arrays.setAll(bytes, i -> controller.read(0x3f5));
         return bytes;
     }
 
@@ -103,44 +103,44 @@ public class FloppyControllerTest {
     public void allFourDrivesHaveIndependentPositionsAndMedia() throws Exception {
         DiskGeometry geometry = DiskGeometry.FLOPPY_180;
         DiskDrive[] drives = new DiskDrive[FloppyContext.DRIVE_COUNT];
-        Arrays.setAll(drives, i -> new DiskDrive(PluginSettings.UNAVAILABLE, i));
+        Arrays.setAll(drives, i -> new DiskDrive(emptySettings(), i));
         FloppyController controller = new FloppyController(drives);
         try {
             for (int unit = 0; unit < drives.length; unit++) {
                 drives[unit].initialize();
                 byte[] image = new byte[geometry.sectors * SECTOR_BYTES];
                 Arrays.fill(image, (byte) (0x10 + unit));
-                drives[unit].selectMedia(Files.write(temp.newFile().toPath(), image), geometry, false);
+                drives[unit].selectMedia(Files.write(temp.newFile().toPath(), image), false);
             }
 
-            controller.writeData(0x3f2, 4);
+            controller.write(0x3f2, 4);
             for (int unit = 0; unit < drives.length; unit++) {
                 command(controller, 8);
-                assertEquals(0xc0 | unit, controller.readData(0x3f5).intValue());
-                assertEquals(0, controller.readData(0x3f5).intValue());
+                assertEquals(0xc0 | unit, controller.read(0x3f5).intValue());
+                assertEquals(0, controller.read(0x3f5).intValue());
             }
             command(controller, 3, 0, 1); // Specify non-DMA transfers.
 
             for (int unit = 0; unit < drives.length; unit++) {
-                controller.writeData(0x3f2, 4 | unit | (0x10 << unit));
+                controller.write(0x3f2, 4 | unit | (0x10 << unit));
                 command(controller, 15, unit, unit + 1);
                 command(controller, 8);
-                assertEquals(0x20 | unit, controller.readData(0x3f5).intValue());
-                assertEquals(unit + 1, controller.readData(0x3f5).intValue());
+                assertEquals(0x20 | unit, controller.read(0x3f5).intValue());
+                assertEquals(unit + 1, controller.read(0x3f5).intValue());
                 assertTrue(controller.snapshot(unit).motorOn(unit));
             }
 
             for (int unit = 0; unit < drives.length; unit++) {
                 assertEquals(unit + 1, controller.snapshot(unit).cylinder);
-                controller.writeData(0x3f2, 4 | unit | (0x10 << unit));
+                controller.write(0x3f2, 4 | unit | (0x10 << unit));
                 command(controller, 0x46, unit, unit + 1, 0, 1, 2, 1, 0x2a, 0xff);
-                for (int i = 0; i < SECTOR_BYTES; i++) assertEquals(0x10 + unit, controller.readData(0x3f5).intValue());
+                for (int i = 0; i < SECTOR_BYTES; i++) assertEquals(0x10 + unit, controller.read(0x3f5).intValue());
                 // No terminal count in non-DMA mode, so the command runs into EOT.
                 assertArrayEquals(new int[]{0x40 | unit, 0x80, 0, unit + 1, 0, 1, 2}, result(controller));
             }
 
             command(controller, 0x45, 3, 4, 0, 1, 2, 1, 0x2a, 0xff);
-            for (int i = 0; i < SECTOR_BYTES; i++) controller.writeData(0x3f5, 0x99);
+            for (int i = 0; i < SECTOR_BYTES; i++) controller.write(0x3f5, 0x99);
             assertArrayEquals(new int[]{0x43, 0x80, 0, 4, 0, 1, 2}, result(controller));
             byte[] written = new byte[SECTOR_BYTES];
             drives[3].read(drives[3].generation(), 4 * geometry.sectorsPerTrack, written);
@@ -161,7 +161,7 @@ public class FloppyControllerTest {
         assertEquals(9 * SECTOR_BYTES, dmaBuffer.getValue().length);
         assertEquals(0, sectorAt(dmaBuffer.getValue(), 0));
         assertEquals(8, sectorAt(dmaBuffer.getValue(), 8 * SECTOR_BYTES));
-        assertEquals(0x10, controller.readData(0x3f4).intValue());
+        assertEquals(0x10, controller.read(0x3f4).intValue());
         controller.transferCompleted(SECTOR_BYTES, true);
 
         assertArrayEquals(new int[]{0, 0, 0, 0, 0, 2, 2}, result(controller));
@@ -299,19 +299,19 @@ public class FloppyControllerTest {
         attach(null, false);
 
         command(controller, 4, 0);
-        assertEquals("Ready, track 0", 0x30, controller.readData(0x3f5).intValue());
+        assertEquals("Ready, track 0", 0x30, controller.read(0x3f5).intValue());
 
         int before = interrupts;
         command(controller, READ, 0, 0, 0, 1, 2, 9, 0x2a, 0xff);
-        assertEquals(0x10, controller.readData(0x3f4).intValue());
+        assertEquals(0x10, controller.read(0x3f4).intValue());
         command(controller, 8);
-        assertEquals(0xff, controller.readData(0x3f5).intValue());
+        assertEquals(0xff, controller.read(0x3f5).intValue());
         assertEquals(before, interrupts);
         assertFalse(dmaBuffer.hasCaptured());
 
-        controller.writeData(0x3f2, 0);
-        controller.writeData(0x3f2, DOR);
-        assertEquals(0x80, controller.readData(0x3f4).intValue());
+        controller.write(0x3f2, 0);
+        controller.write(0x3f2, DOR);
+        assertEquals(0x80, controller.read(0x3f4).intValue());
     }
 
     @Test
@@ -436,8 +436,8 @@ public class FloppyControllerTest {
         int before = interrupts;
         command(controller, READ, 0, 0, 0, 9, 2, 9, 0x2a, 0xff);
         assertEquals("Execution phase starts", before + 1, interrupts);
-        assertEquals(0xf0, controller.readData(0x3f4).intValue());
-        for (int i = 0; i < SECTOR_BYTES; i++) assertEquals(9, controller.readData(0x3f5).intValue());
+        assertEquals(0xf0, controller.read(0x3f4).intValue());
+        for (int i = 0; i < SECTOR_BYTES; i++) assertEquals(9, controller.read(0x3f5).intValue());
 
         assertEquals("One per byte after the first, then the result phase", before + SECTOR_BYTES + 1, interrupts);
         assertArrayEquals(new int[]{0x40, 0x80, 0, 0, 0, 9, 2}, result(controller));

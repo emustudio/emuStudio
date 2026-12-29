@@ -7,12 +7,16 @@ import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.util.Arrays;
 import java.util.List;
 
-final class HardDisk implements AutoCloseable {
-    static final List<Integer> SECTOR_SIZES = List.of(128, 256, 512, 1024);
-    static final int MIN_SECTORS_PER_TRACK = 1;
-    static final int MAX_SECTORS_PER_TRACK = 255;
+/**
+ * Raw disk image with the geometry set by the user. Sectors behind the end of the file are empty (E5h).
+ */
+public final class HardDisk implements AutoCloseable {
+    public static final List<Integer> SECTOR_SIZES = List.of(128, 256, 512, 1024);
+    public static final int MIN_SECTORS_PER_TRACK = 1;
+    public static final int MAX_SECTORS_PER_TRACK = 255;
     static final int DEFAULT_SECTOR_SIZE = 128;
     static final int DEFAULT_SECTORS_PER_TRACK = 32;
     static final int DEFAULT_TRACKS = 2048;
@@ -22,7 +26,6 @@ final class HardDisk implements AutoCloseable {
     private FileChannel image;
     private Path imagePath;
     private boolean readOnly;
-    private String activity = "Detached";
 
     static void validateGeometry(int sectorSize, int sectorsPerTrack) {
         if (!SECTOR_SIZES.contains(sectorSize)) {
@@ -41,12 +44,12 @@ final class HardDisk implements AutoCloseable {
     }
 
     void attach(Path path, boolean readOnly) throws IOException {
-        close();
-        image = readOnly ? FileChannel.open(path, StandardOpenOption.READ)
+        FileChannel replacement = readOnly ? FileChannel.open(path, StandardOpenOption.READ)
                 : FileChannel.open(path, StandardOpenOption.CREATE, StandardOpenOption.READ, StandardOpenOption.WRITE);
-        imagePath = path.toAbsolutePath().normalize();
+        close();
+        image = replacement;
+        imagePath = path;
         this.readOnly = readOnly;
-        activity = "Idle";
     }
 
     FileChannel imageChannel() {
@@ -87,13 +90,9 @@ final class HardDisk implements AutoCloseable {
                 : image.size();
     }
 
-    String getActivity() {
-        return activity;
-    }
-
     byte[] read(int track, int sector) throws IOException {
         byte[] result = new byte[sectorSize];
-        java.util.Arrays.fill(result, (byte) 0xE5);
+        Arrays.fill(result, (byte) 0xE5);
         long offset = offset(track, sector);
         if (offset < image.size()) {
             image.position(offset);
@@ -102,18 +101,18 @@ final class HardDisk implements AutoCloseable {
                 // Short raw images represent unwritten sectors; remaining bytes stay E5h.
             }
         }
-        activity = "Read T" + track + " S" + sector;
         return result;
     }
 
     void write(int track, int sector, byte[] data) throws IOException {
-        if (readOnly) throw new IOException("Image is write-protected");
+        if (readOnly) {
+            throw new IOException("Image is write protected");
+        }
         image.position(offset(track, sector));
         ByteBuffer source = ByteBuffer.wrap(data, 0, sectorSize);
         while (source.hasRemaining()) {
             image.write(source);
         }
-        activity = "Write T" + track + " S" + sector;
     }
 
     private long offset(int track, int sector) {
@@ -128,6 +127,5 @@ final class HardDisk implements AutoCloseable {
         }
         imagePath = null;
         readOnly = false;
-        activity = "Detached";
     }
 }

@@ -3,93 +3,186 @@
 package net.emustudio.plugins.device.pcserial;
 
 import net.emustudio.emulib.application.ApplicationApi;
-import net.emustudio.emulib.application.ContextPool;
-import net.emustudio.emulib.application.settings.PluginSettings;
+import net.emustudio.emulib.application.PluginSettings;
+import net.emustudio.emulib.application.RunMode;
+import net.emustudio.emulib.application.plugins.ContextPool;
 import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.device.DeviceContext;
+import net.emustudio.emulib.plugin.device.DeviceContext.ReadState;
+import net.emustudio.emulib.ui.Dialogs;
 import net.emustudio.plugins.device.ibmxt.api.XtExpansionContext;
 import net.emustudio.plugins.device.pcpic.api.PicContext;
 import org.easymock.Capture;
+import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.easymock.EasyMock.*;
 import static org.junit.Assert.*;
 
 public class DeviceImplTest {
-    private static final long PLUGIN_ID = 7;
+    private static final int CLOCK_KHZ = 4773;
 
     @Rule
     public final TemporaryFolder folder = new TemporaryFolder();
 
-    private static int receive(XtExpansionContext.PortDevice uart) {
-        uart.write(3, 0x83);
-        uart.write(0, 1);
-        uart.write(3, 3);
-        uart.advance(1_000, 4_773);
-        return uart.read(0);
+    private final Map<String, Object> settings = new HashMap<>();
+    private final Capture<XtExpansionContext.PortDevice> uart = newCapture();
+    private final XtExpansionContext expansion = mock(XtExpansionContext.class);
+    private final XtExpansionContext.Attachment attachment = mock(XtExpansionContext.Attachment.class);
+    @SuppressWarnings("unchecked")
+    private final DeviceContext<Byte> terminal = mock(DeviceContext.class);
+    private final Dialogs dialogs = mock(Dialogs.class);
+    private RunMode runMode = RunMode.CLI_AUTO;
+    private boolean terminalConnected;
+
+    @Before
+    public void setUp() {
+        expect(terminal.getDataType()).andStubReturn(Byte.class);
     }
 
     @Test
-    public void filesModeReceivesInputRewindsItOnResetAndSavesOutput() throws Exception {
-        var input = Files.write(folder.newFile().toPath(), new byte[]{(byte) 0xf0, 0x41});
-        var output = folder.getRoot().toPath().resolve("output.bin");
-        PluginSettings settings = mock(PluginSettings.class);
-        expect(settings.getString("mode")).andStubReturn(Optional.of("FILES"));
-        expect(settings.getString("inputFileName")).andStubReturn(Optional.of(input.toString()));
-        expect(settings.getString("outputFileName")).andStubReturn(Optional.of(output.toString()));
-        expect(settings.getString(anyString())).andStubReturn(Optional.empty());
-        XtExpansionContext expansion = mock(XtExpansionContext.class);
-        Capture<XtExpansionContext.PortDevice> uart = newCapture();
-        XtExpansionContext.Attachment attachment = mock(XtExpansionContext.Attachment.class);
-        expect(expansion.attach(eq(0x3f8), eq(8), capture(uart))).andReturn(attachment);
+    public void filesAreReadAgainAfterResetAndOutputIsSaved() throws Exception {
+        Path input = Files.write(folder.newFile().toPath(), new byte[]{(byte) 0xF0, 0x41});
+        Path output = folder.getRoot().toPath().resolve("output.bin");
+        settings.put("mode", "FILES");
+        settings.put("input_file", input);
+        settings.put("output_file", output);
+        expect(expansion.attach(eq(0x3F8), eq(8), capture(uart))).andReturn(attachment);
         attachment.close();
-        ContextPool contexts = niceMock(ContextPool.class);
-        contexts.register(eq(PLUGIN_ID), anyObject(DeviceContext.class), eq(DeviceContext.class));
-        expect(contexts.get(PLUGIN_ID, XtExpansionContext.class)).andReturn(expansion);
-        PicContext pic = niceMock(PicContext.class);
-        expect(contexts.get(PLUGIN_ID, PicContext.class)).andReturn(pic);
-        ApplicationApi api = mock(ApplicationApi.class);
-        expect(api.getContextPool()).andStubReturn(contexts);
-        replay(settings, expansion, attachment, contexts, pic, api);
-
-        var device = new DeviceImpl(PLUGIN_ID, api, settings);
+        DeviceImpl device = createDevice();
         device.initialize();
-        assertEquals(0xf0, receive(uart.getValue()));
-        assertEquals(0x41, receive(uart.getValue()));
+
+        assertEquals(0xF0, receive());
+        assertEquals(0x41, receive());
         device.reset();
-        assertEquals(0xf0, receive(uart.getValue()));
-        uart.getValue().write(0, 0x5a);
-        uart.getValue().advance(1_000, 4_773);
+        assertEquals(0xF0, receive());
+        transmit(0x5A);
         device.destroy();
 
-        assertArrayEquals(new byte[]{0x5a}, Files.readAllBytes(output));
+        assertArrayEquals(new byte[]{0x5A}, Files.readAllBytes(output));
         verify(expansion, attachment);
     }
 
     @Test
-    public void filesModeRejectsOutputThatIsTheInputFile() throws Exception {
+    public void outputCannotBeTheInputFile() throws Exception {
         byte[] data = {0x41};
-        var input = Files.write(folder.newFile().toPath(), data);
-        var sameFile = input.getParent().resolve(".").resolve(input.getFileName());
-        PluginSettings settings = mock(PluginSettings.class);
-        expect(settings.getString("mode")).andStubReturn(Optional.of("FILES"));
-        expect(settings.getString("inputFileName")).andStubReturn(Optional.of(input.toString()));
-        expect(settings.getString("outputFileName")).andStubReturn(Optional.of(sameFile.toString()));
-        expect(settings.getString(anyString())).andStubReturn(Optional.empty());
-        ContextPool contexts = niceMock(ContextPool.class);
-        ApplicationApi api = mock(ApplicationApi.class);
-        expect(api.getContextPool()).andStubReturn(contexts);
-        replay(settings, contexts, api);
+        Path input = Files.write(folder.newFile().toPath(), data);
+        settings.put("mode", "FILES");
+        settings.put("input_file", input);
+        settings.put("output_file", input.getParent().resolve(".").resolve(input.getFileName()));
 
-        var device = new DeviceImpl(PLUGIN_ID, api, settings);
-        var error = assertThrows(PluginInitializationException.class, device::initialize);
+        PluginInitializationException e =
+                assertThrows(PluginInitializationException.class, createDevice()::initialize);
 
-        assertTrue(error.getMessage(), error.getMessage().endsWith("Serial input and output must use different files"));
+        assertTrue(e.getMessage(), e.getMessage().contains("different files"));
         assertArrayEquals(data, Files.readAllBytes(input));
+    }
+
+    @Test
+    public void withoutUsableFilesPortIsDisconnected() throws Exception {
+        runMode = RunMode.GUI;
+        settings.put("mode", "FILES");
+        settings.put("input_file", folder.getRoot().toPath().resolve("missing.bin"));
+        expect(expansion.attach(eq(0x3F8), eq(8), capture(uart))).andReturn(attachment);
+        attachment.close();
+        dialogs.showError(contains("missing.bin"), anyString());
+        replay(dialogs);
+        DeviceImpl device = createDevice();
+        device.initialize();
+        device.reset();
+
+        assertEquals(0, uart.getValue().read(6));
+        device.destroy();
+
+        verify(dialogs, attachment);
+    }
+
+    @Test
+    public void terminalIsReadOnlyWhenItHasAByte() throws Exception {
+        terminalConnected = true;
+        settings.put("port", "COM2");
+        expect(expansion.attach(eq(0x2F8), eq(8), capture(uart))).andReturn(attachment);
+        expect(terminal.getReadState(0)).andReturn(ReadState.WAITING);
+        expect(terminal.getReadState(0)).andReturn(ReadState.READY);
+        expect(terminal.read(0)).andReturn((byte) 0xE9);
+        expect(terminal.getReadState(0)).andStubReturn(ReadState.WAITING);
+        terminal.write(0, (byte) 0x5A);
+        createDevice().initialize();
+
+        assertEquals(0, receive());
+        assertEquals(0xE9, receive());
+        transmit(0x5A);
+
+        verify(expansion, terminal);
+    }
+
+    @Test
+    public void loopbackReceivesTransmittedBytes() throws Exception {
+        settings.put("mode", "LOOPBACK");
+        expect(expansion.attach(eq(0x3F8), eq(8), capture(uart))).andReturn(attachment);
+        createDevice().initialize();
+
+        assertEquals(0, receive());
+        transmit(0x5A);
+
+        assertEquals(0x5A, receive());
+    }
+
+    @Test
+    public void withoutTerminalThereIsNoCarrier() throws Exception {
+        expect(expansion.attach(eq(0x3F8), eq(8), capture(uart))).andReturn(attachment);
+        createDevice().initialize();
+
+        assertEquals(0, uart.getValue().read(6));
+    }
+
+    @Test
+    public void unknownPortIsRejected() throws Exception {
+        settings.put("port", "COM3");
+
+        PluginInitializationException e =
+                assertThrows(PluginInitializationException.class, createDevice()::initialize);
+
+        assertTrue(e.getMessage(), e.getMessage().contains("COM3"));
+    }
+
+    private int receive() {
+        uart.getValue().write(3, 0x83);
+        uart.getValue().write(0, 1);
+        uart.getValue().write(3, 3);
+        uart.getValue().advance(1_000, CLOCK_KHZ);
+        return uart.getValue().read(0);
+    }
+
+    private void transmit(int data) {
+        uart.getValue().write(0, data);
+        uart.getValue().advance(1_000, CLOCK_KHZ);
+    }
+
+    private DeviceImpl createDevice() throws Exception {
+        PicContext pic = niceMock(PicContext.class);
+        ContextPool pool = niceMock(ContextPool.class);
+        expect(pool.getOrThrow(XtExpansionContext.class)).andStubReturn(expansion);
+        expect(pool.getOrThrow(PicContext.class)).andStubReturn(pic);
+        expect(pool.get(DeviceContext.class)).andStubReturn(terminalConnected ? Optional.of(terminal) : Optional.empty());
+        ApplicationApi api = niceMock(ApplicationApi.class);
+        expect(api.getContextPool()).andStubReturn(pool);
+        expect(api.getRunMode()).andStubReturn(runMode);
+        expect(api.getDialogs()).andStubReturn(dialogs);
+        PluginSettings pluginSettings = niceMock(PluginSettings.class);
+        expect(pluginSettings.getString(anyString()))
+                .andStubAnswer(() -> Optional.ofNullable((String) settings.get((String) getCurrentArguments()[0])));
+        expect(pluginSettings.getPath(anyString()))
+                .andStubAnswer(() -> Optional.ofNullable((Path) settings.get((String) getCurrentArguments()[0])));
+        replay(pic, pool, api, pluginSettings, expansion, attachment, terminal);
+        return new DeviceImpl(7, api, pluginSettings);
     }
 }

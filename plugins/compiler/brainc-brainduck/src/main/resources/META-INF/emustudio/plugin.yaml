@@ -1,0 +1,10 @@
+type: compiler
+pluginClass: net.emustudio.plugins.compiler.brainduck.CompilerBrainduck
+title: BrainDuck compiler
+version: "@project.version@"
+description: Compiler of the BrainDuck language (brainfuck with a halt instruction)
+documentationUrl: https://www.emustudio.net/documentation/user/brainduck/
+copyright: © Copyright 2006-@today.year@, Peter Jakubčo
+
+provides:
+  - context: net.emustudio.emulib.plugin.compiler.CompilerContext

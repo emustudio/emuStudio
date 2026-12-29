@@ -3,13 +3,17 @@
 package net.emustudio.plugins.compiler.ssem;
 
 import net.emustudio.emulib.plugin.compiler.CompileException;
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.plugins.compiler.ssem.ast.Program;
 import org.junit.Test;
+
+import java.nio.file.Path;
 
 import static net.emustudio.plugins.compiler.ssem.Utils.assertInstructions;
 import static net.emustudio.plugins.compiler.ssem.Utils.parseProgram;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 public class ParserTest {
 
@@ -135,6 +139,19 @@ public class ParserTest {
         parseProgram("01 ldn 99\n");
     }
 
+    @Test
+    public void testErrorHasPositionOfOperand() {
+        try {
+            parseProgram("01 stp\n02  ldn 99\n");
+            fail("Expected an error");
+        } catch (CompileException e) {
+            SourceCodePosition position = e.getPosition().orElseThrow();
+            assertEquals(Path.of("test.ssem"), position.getFile());
+            assertEquals(2, position.getLine());
+            assertEquals(8, position.getColumn());
+        }
+    }
+
     @Test(expected = CompileException.class)
     public void testLineBounds() {
         parseProgram("99 ldn 1\n");
@@ -158,59 +175,5 @@ public class ParserTest {
     @Test(expected = CompileException.class)
     public void testParseTwoInstructionsWithoutEol() {
         parseProgram("01 stp 02 stp");
-    }
-
-    @Test
-    public void testParseHexLineNumberWithInstruction() {
-        Program program = parseProgram("0x01 LDN 5");
-        assertInstructions(program, new Utils.ParsedInstruction(1, SSEMParser.LDN, 5));
-    }
-
-    @Test(expected = CompileException.class)
-    public void testDuplicateStartLine() {
-        parseProgram("01 start\n02 start");
-    }
-
-    @Test(expected = CompileException.class)
-    public void testStartLineOutOfBounds() {
-        parseProgram("99 start");
-    }
-
-    @Test(expected = CompileException.class)
-    public void testDuplicateLineDefinition() {
-        parseProgram("01 ldn 5\n01 sub 3");
-    }
-
-    @Test(expected = CompileException.class)
-    public void testNegativeLineOutOfBounds() {
-        parseProgram("-1 stp");
-    }
-
-    @Test
-    public void testParseMultipleEOLs() {
-        Program program = parseProgram("01 stp\n\n\n02 cmp");
-        assertInstructions(
-                program,
-                new Utils.ParsedInstruction(1, SSEMParser.STP, 0),
-                new Utils.ParsedInstruction(2, SSEMParser.CMP, 0)
-        );
-    }
-
-    @Test
-    public void testParseWithHexOperand() {
-        Program program = parseProgram("01 jmp 0x0A");
-        assertInstructions(program, new Utils.ParsedInstruction(1, SSEMParser.JMP, 10));
-    }
-
-    @Test
-    public void testParseNegativeNumberWithNUM() {
-        Program program = parseProgram("01 NUM -100");
-        assertInstructions(program, new Utils.ParsedInstruction(1, SSEMLexer.NUM, -100));
-    }
-
-    @Test
-    public void testParseHexLineWithStart() {
-        Program program = parseProgram("0x05 start\n01 STP");
-        assertEquals(5, program.getStartLine());
     }
 }

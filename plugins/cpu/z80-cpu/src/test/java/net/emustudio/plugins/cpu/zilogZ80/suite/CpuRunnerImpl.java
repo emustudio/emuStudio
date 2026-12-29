@@ -3,6 +3,7 @@
 package net.emustudio.plugins.cpu.zilogZ80.suite;
 
 import net.emustudio.cpu.testsuite.CpuRunner;
+import net.emustudio.cpu.testsuite.memory.ByteMemoryStub;
 import net.emustudio.plugins.cpu.zilogZ80.CpuImpl;
 import net.emustudio.plugins.cpu.zilogZ80.FakeByteDevice;
 
@@ -14,30 +15,10 @@ import static net.emustudio.plugins.cpu.zilogZ80.EmulatorEngine.*;
 
 public class CpuRunnerImpl extends CpuRunner<CpuImpl> {
     private final List<FakeByteDevice> devices;
-    private final TimingMemoryStub memory;
 
-    public CpuRunnerImpl(CpuImpl cpu, TimingMemoryStub memoryStub, List<FakeByteDevice> devices) {
+    public CpuRunnerImpl(CpuImpl cpu, ByteMemoryStub memoryStub, List<FakeByteDevice> devices) {
         super(cpu, memoryStub);
-        this.memory = memoryStub;
         this.devices = List.copyOf(Objects.requireNonNull(devices));
-    }
-
-    public TimingMemoryStub getMemory() {
-        return memory;
-    }
-
-    public void clearCycles() {
-        memory.clearCounters();
-    }
-
-    @Override
-    public void reset() {
-        super.reset();
-        memory.clearCounters();
-    }
-
-    public void setMemptr(int value) {
-        cpu.getEngine().memptr = value & 0xFFFF;
     }
 
     @Override
@@ -127,10 +108,6 @@ public class CpuRunnerImpl extends CpuRunner<CpuImpl> {
         return cpu.getEngine().SP;
     }
 
-    public void setSP(int sp) {
-        cpu.getEngine().SP = sp;
-    }
-
     public void setFlags2(int mask) {
         cpu.getEngine().flags2 |= mask;
     }
@@ -167,6 +144,10 @@ public class CpuRunnerImpl extends CpuRunner<CpuImpl> {
 
     public void setIY(int iy) {
         cpu.getEngine().IY = iy;
+    }
+
+    public void setSP(int sp) {
+        cpu.getEngine().SP = sp;
     }
 
     public void enableIFF2() {

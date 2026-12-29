@@ -3,93 +3,54 @@
 package net.emustudio.application;
 
 import net.emustudio.emulib.application.ApplicationApi;
-import net.emustudio.emulib.application.ContextPool;
+import net.emustudio.emulib.application.Console;
 import net.emustudio.emulib.application.MachineControl;
-import net.emustudio.emulib.application.annotations.MemoryAnnotations;
-import net.emustudio.emulib.application.ui.Dialogs;
-import net.emustudio.emulib.application.ui.GUI;
-import net.emustudio.emulib.plugin.cpu.CPU;
+import net.emustudio.emulib.application.RunMode;
+import net.emustudio.emulib.application.annotations.Annotations;
+import net.emustudio.emulib.application.debugging.Debugging;
+import net.emustudio.emulib.application.plugins.ContextPool;
+import net.emustudio.emulib.ui.Dialogs;
+import net.emustudio.emulib.ui.GUI;
+import net.jcip.annotations.Immutable;
 
 import java.util.Objects;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.atomic.AtomicInteger;
 
+/**
+ * Services of emuStudio for one plugin.
+ */
+@Immutable
 public class ApplicationApiImpl implements ApplicationApi {
+    private final RunMode runMode;
     private final ContextPool contextPool;
+    private final MachineControl machineControl;
+    private final Annotations annotations;
+    private final Debugging debugging;
     private final Dialogs dialogs;
     private final GUI gui;
-    private final MemoryAnnotations annotations = new MemoryAnnotations();
-    private final AtomicInteger programLocation = new AtomicInteger();
-    // Plugins keep this control from construction, before any machine exists.
-    private final MachineControl machineControl = new MachineControl() {
-        @Override
-        public CPU.RunState getRunState() {
-            return machine.getRunState();
-        }
-
-        @Override
-        public boolean isBusy() {
-            return machine.isBusy();
-        }
-
-        @Override
-        public boolean isTimedRunning() {
-            return machine.isTimedRunning();
-        }
-
-        @Override
-        public CompletableFuture<CPU.RunState> start() {
-            return machine.start();
-        }
-
-        @Override
-        public CompletableFuture<CPU.RunState> pause() {
-            return machine.pause();
-        }
-
-        @Override
-        public CompletableFuture<CPU.RunState> step() {
-            return machine.step();
-        }
-
-        @Override
-        public CompletableFuture<CPU.RunState> resetCpu(int location) {
-            return machine.resetCpu(location);
-        }
-
-        @Override
-        public CompletableFuture<Void> resetDevices() {
-            return machine.resetDevices();
-        }
-
-        @Override
-        public CompletableFuture<Void> runWhilePaused(Runnable operation) {
-            return machine.runWhilePaused(operation);
-        }
-    };
-    private volatile MachineControl machine = MachineControl.UNAVAILABLE;
-
-    public ApplicationApiImpl(ContextPool contextPool, Dialogs dialogs, GUI gui) {
-        this.contextPool = Objects.requireNonNull(contextPool);
-        this.dialogs = Objects.requireNonNull(dialogs);
-        this.gui = gui;
-    }
-
-    @Override
-    public MachineControl getMachineControl() {
-        return machineControl;
-    }
+    private final Console console;
 
     /**
-     * Directs plugin machine commands to the given machine, or {@link MachineControl#UNAVAILABLE}.
+     * @param annotations annotations as the plugin sees them
+     * @param debugging   debugging of the computer, shared by all plugins
+     * @param gui         windows of the plugins, shared by all plugins
+     * @param console     console of the plugin; required in automation, ignored otherwise
      */
-    public void setMachineControl(MachineControl machine) {
-        this.machine = Objects.requireNonNull(machine);
+    public ApplicationApiImpl(RunMode runMode, ContextPool contextPool, MachineControl machineControl,
+                              Annotations annotations, Debugging debugging, Dialogs dialogs, GUI gui,
+                              Console console) {
+        this.runMode = Objects.requireNonNull(runMode);
+        this.contextPool = Objects.requireNonNull(contextPool);
+        this.machineControl = Objects.requireNonNull(machineControl);
+        this.annotations = Objects.requireNonNull(annotations);
+        this.debugging = Objects.requireNonNull(debugging);
+        this.dialogs = Objects.requireNonNull(dialogs);
+        this.gui = Objects.requireNonNull(gui);
+        this.console = runMode.isAutomation() ? Objects.requireNonNull(console) : null;
     }
 
     @Override
-    public MemoryAnnotations getAnnotations() {
-        return annotations;
+    public RunMode getRunMode() {
+        return runMode;
     }
 
     @Override
@@ -98,8 +59,26 @@ public class ApplicationApiImpl implements ApplicationApi {
     }
 
     @Override
-    public Dialogs getDialogs() {
-        return dialogs;
+    public MachineControl getMachineControl() {
+        return machineControl;
+    }
+
+    @Override
+    public Annotations getAnnotations() {
+        return annotations;
+    }
+
+    @Override
+    public Console getConsole() {
+        if (!runMode.isAutomation()) {
+            throw new IllegalStateException("Console is available only in automation");
+        }
+        return console;
+    }
+
+    @Override
+    public Debugging getDebugging() {
+        return debugging;
     }
 
     @Override
@@ -108,12 +87,7 @@ public class ApplicationApiImpl implements ApplicationApi {
     }
 
     @Override
-    public int getProgramLocation() {
-        return programLocation.get();
-    }
-
-    @Override
-    public void setProgramLocation(int location) {
-        programLocation.set(location);
+    public Dialogs getDialogs() {
+        return dialogs;
     }
 }

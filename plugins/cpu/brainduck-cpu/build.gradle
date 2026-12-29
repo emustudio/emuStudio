@@ -1,22 +1,15 @@
 /* SPDX-FileCopyrightText: 2006-2026 Peter Jakubčo
    SPDX-License-Identifier: GPL-3.0-or-later */
-
+// The root build.gradle configures all bundled plugins
 plugins {
-  id 'net.emustudio.edigen-gradle-plugin' version '1.6.2-SNAPSHOT'
-}
-
-repositories {
-  mavenCentral()
+  id 'net.emustudio.edigen-gradle-plugin'
 }
 
 dependencies {
-  memoryLib project(":plugins:memory:byte-mem")
-
-  testImplementation libs.cpuTestSuite
+  compileOnly project(':plugins:memory:byte-mem')
+  testImplementation project(':plugins:memory:byte-mem')
 }
 
 edigen {
-  decoderName = 'net.emustudio.plugins.cpu.brainduck.gui.DecoderImpl'
+  decoderName = 'net.emustudio.plugins.cpu.brainduck.DecoderImpl'
 }
-
-apply from: "$rootDir/gradle/conventions/java-conventions.gradle"

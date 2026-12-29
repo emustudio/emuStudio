@@ -8,15 +8,20 @@ import net.emustudio.emulib.plugin.device.DeviceContext;
  * Port and ROM interface of the IBM Xebec ISA fixed-disk adapter. Use absolute I/O port addresses.
  * A status read can advance the handshake.
  */
-public interface PcDiskContext extends DeviceContext<Integer, Integer> {
+public interface PcDiskContext extends DeviceContext<Integer> {
     @Override
-    default Class<Integer> getReadType() {
+    default Class<Integer> getDataType() {
         return Integer.class;
     }
 
     @Override
-    default Class<Integer> getWriteType() {
-        return Integer.class;
+    default boolean canRead() {
+        return true;
+    }
+
+    @Override
+    default boolean canWrite() {
+        return true;
     }
 
     /**

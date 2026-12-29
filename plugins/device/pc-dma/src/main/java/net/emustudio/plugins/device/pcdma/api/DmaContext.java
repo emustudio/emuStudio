@@ -6,20 +6,24 @@ import net.emustudio.emulib.plugin.Context;
 import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 
-
 /**
  * Four 8-bit DMA channels with external four-bit page registers. Addresses 0 to 15 select registers.
  * A status read clears the terminal count bits.
  */
-public interface DmaContext extends DeviceContext<Integer, Integer> {
+public interface DmaContext extends DeviceContext<Integer> {
     @Override
-    default Class<Integer> getReadType() {
+    default Class<Integer> getDataType() {
         return Integer.class;
     }
 
     @Override
-    default Class<Integer> getWriteType() {
-        return Integer.class;
+    default boolean canRead() {
+        return true;
+    }
+
+    @Override
+    default boolean canWrite() {
+        return true;
     }
 
     /**

@@ -1,0 +1,13 @@
+type: device
+pluginClass: net.emustudio.plugins.device.i8087.DeviceImpl
+title: Intel 8087
+version: "@project.version@"
+description: Numeric coprocessor for Intel 8086 and 8088 CPUs.
+documentationUrl: https://www.emustudio.net/documentation/user/ibmpcxt/i8087-coprocessor
+copyright: © Copyright 2006-@today.year@, Peter Jakubčo
+category: other
+
+provides:
+  - context: net.emustudio.plugins.device.i8087.api.Coprocessor8087
+    label: Numeric coprocessor
+requires: []

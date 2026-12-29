@@ -15,7 +15,9 @@ public abstract class NodeVisitor {
      * @param program parsed translation unit
      */
     public void visit(Program program) {
-        for (Node node : program.statements) node.accept(this);
+        for (Node node : program.statements) {
+            node.accept(this);
+        }
     }
 
     /**

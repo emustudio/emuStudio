@@ -1,0 +1,53 @@
+type: device
+pluginClass: net.emustudio.plugins.device.pcdisk.DeviceImpl
+title: PC fixed disks
+version: "@project.version@"
+description: Fixed disk adapter IBM Xebec with two drives for IBM PC compatible computers.
+documentationUrl: https://www.emustudio.net/documentation/user/ibmpcxt/pc-disk
+copyright: © Copyright 2006-@today.year@, Peter Jakubčo
+category: storage
+
+provides:
+  - context: net.emustudio.plugins.device.pcdisk.api.PcDiskContext
+    label: Fixed disk adapter
+requires:
+  - context: net.emustudio.plugins.device.pcdma.api.DmaContext
+    label: DMA controller
+  - context: net.emustudio.plugins.device.pcpic.api.PicContext
+    label: Interrupt controller
+  - context: net.emustudio.emulib.plugin.memory.MemoryContext
+    cellType: java.lang.Byte
+    label: Memory
+
+settings:
+  - name: option_rom
+    label: Option ROM of the adapter
+    description: Without it, the adapter is not installed
+    type: file
+    extensions: [bin, rom]
+  - name: image_0
+    label: Disk image of drive 0 mounted at start
+    type: file
+    extensions: [img, dsk, bin, ima, raw]
+  - name: read_only_0
+    label: Drive 0 is write-protected
+    type: boolean
+    default: false
+  - name: image_1
+    label: Disk image of drive 1 mounted at start
+    type: file
+    extensions: [img, dsk, bin, ima, raw]
+  - name: read_only_1
+    label: Drive 1 is write-protected
+    type: boolean
+    default: false
+  - name: irq
+    label: Interrupt request line
+    type: integer
+    choices: [0, 1, 2, 3, 4, 5, 6, 7]
+    default: 5
+  - name: dma_channel
+    label: DMA channel
+    type: integer
+    choices: [0, 1, 2, 3]
+    default: 3

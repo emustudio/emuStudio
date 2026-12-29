@@ -1,3 +1,0 @@
-Plugin-loader fixtures live in application/src/test/java/dependencies and compile
-with the normal test sources against the configured emuLib dependency.
-Do not copy precompiled class files into this resource directory.

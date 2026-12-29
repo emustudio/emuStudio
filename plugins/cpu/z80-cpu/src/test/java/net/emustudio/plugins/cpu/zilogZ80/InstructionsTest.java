@@ -3,24 +3,15 @@
 package net.emustudio.plugins.cpu.zilogZ80;
 
 import net.emustudio.cpu.testsuite.Generator;
-import net.emustudio.emulib.Numbers;
-import net.emustudio.emulib.application.ApplicationApi;
-import net.emustudio.emulib.application.ContextPool;
-import net.emustudio.emulib.application.settings.PluginSettings;
-import net.emustudio.emulib.plugin.cpu.CPUContext;
-import net.emustudio.plugins.cpu.intel8080.api.Context8080;
+import net.emustudio.cpu.testsuite.memory.ByteMemoryStub;
 import net.emustudio.plugins.cpu.zilogZ80.suite.CpuRunnerImpl;
 import net.emustudio.plugins.cpu.zilogZ80.suite.CpuVerifierImpl;
-import net.emustudio.plugins.cpu.zilogZ80.suite.TimingMemoryStub;
-import org.easymock.Capture;
-import org.easymock.EasyMock;
 import org.junit.After;
 import org.junit.Before;
 
 import java.util.ArrayList;
 import java.util.List;
 
-import static org.easymock.EasyMock.*;
 import static org.junit.Assert.assertTrue;
 
 public class InstructionsTest {
@@ -28,43 +19,23 @@ public class InstructionsTest {
     static final int REG_PAIR_DE = 1;
     static final int REG_PAIR_HL = 2;
     static final int REG_SP = 3;
-    private static final long PLUGIN_ID = 0L;
     private final List<FakeByteDevice> devices = new ArrayList<>();
-    protected CpuImpl cpu;
-    protected TimingMemoryStub memory;
     CpuRunnerImpl cpuRunnerImpl;
     CpuVerifierImpl cpuVerifierImpl;
+    protected CpuImpl cpu;
+    protected ByteMemoryStub memory;
 
-    @SuppressWarnings("unchecked")
     @Before
     public void setUp() throws Exception {
-        memory = new TimingMemoryStub(Numbers.Strategy.LITTLE_ENDIAN);
-        Capture<Context8080> cpuContext = Capture.newInstance();
-        ContextPool contextPool = EasyMock.createNiceMock(ContextPool.class);
-        expect(contextPool.getMemory(0, Byte.class)).andReturn(memory).anyTimes();
-        contextPool.register(anyLong(), capture(cpuContext), same(Context8080.class));
-        expectLastCall().anyTimes();
-        replay(contextPool);
-
-        ApplicationApi applicationApi = createNiceMock(ApplicationApi.class);
-        CPUContext execution = createNiceMock(CPUContext.class);
-        replay(execution);
-        expect(applicationApi.getContextPool()).andReturn(contextPool).anyTimes();
-        replay(applicationApi);
-
-        cpu = new CpuImpl(PLUGIN_ID, applicationApi, PluginSettings.UNAVAILABLE);
-
-        assertTrue(cpuContext.hasCaptured());
+        CpuFixture fixture = new CpuFixture();
+        cpu = fixture.cpu;
+        memory = fixture.memory;
 
         for (int i = 0; i < 256; i++) {
             FakeByteDevice device = new FakeByteDevice();
             devices.add(device);
-            cpuContext.getValue().attachDevice(i, device);
+            assertTrue(fixture.context.attachDevice(i, device));
         }
-        // Attach the cycle listener before initialize so per-test cycle counts are valid.
-        cpuContext.getValue().addPassedCyclesListener(memory);
-
-        cpu.initialize();
 
         cpuRunnerImpl = new CpuRunnerImpl(cpu, memory, devices);
         cpuVerifierImpl = new CpuVerifierImpl(cpu, memory, devices);

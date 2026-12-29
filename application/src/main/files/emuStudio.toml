@@ -1,3 +1,6 @@
 useSchemaGrid = true
 # schemaGridGap = 20
-lookAndFeel = "com.sun.java.swing.plaf.gtk.GTKLookAndFeel"
+# LIGHT or DARK
+theme = "LIGHT"
+# Keep breakpoints, watches and annotations of each computer
+saveDebuggerState = true

@@ -2,6 +2,10 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.kempston;
 
+import net.jcip.annotations.ThreadSafe;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -11,12 +15,14 @@ import java.nio.file.Path;
 import java.util.Locale;
 import java.util.stream.Stream;
 
-import static net.emustudio.plugins.device.kempston.KempstonJoystick.Control.*;
+import static net.emustudio.plugins.device.kempston.KempstonJoystick.*;
 
 /**
- * Reads Linux joydev events from the first available gamepad.
+ * Reads the first gamepad which Linux offers as {@code /dev/input/js*}. It can be connected and disconnected at any time.
  */
-final class LinuxGamepad implements AutoCloseable {
+@ThreadSafe
+class LinuxGamepad implements AutoCloseable {
+    private static final Logger LOGGER = LoggerFactory.getLogger(LinuxGamepad.class);
     private static final int EVENT_SIZE = 8;
     private static final int BUTTON_EVENT = 0x01;
     private static final int AXIS_EVENT = 0x02;
@@ -27,15 +33,20 @@ final class LinuxGamepad implements AutoCloseable {
     private final Thread reader;
     private volatile int state;
 
+    /**
+     * Starts reading.
+     *
+     * @param inputDirectory directory with input devices
+     */
     LinuxGamepad(Path inputDirectory) {
         this.inputDirectory = inputDirectory;
-        reader = new Thread(this::readGamepad, "Spectrum gamepad");
+        reader = new Thread(this::readGamepad, "kempston-gamepad");
         reader.setDaemon(true);
         reader.start();
     }
 
-    static Path defaultDirectory() {
-        return System.getProperty("os.name").toLowerCase(Locale.ROOT).startsWith("linux") ? Path.of("/dev/input") : null;
+    static boolean isSupported() {
+        return System.getProperty("os.name").toLowerCase(Locale.ROOT).startsWith("linux");
     }
 
     static int decodeEvent(int state, ByteBuffer event) {
@@ -43,13 +54,13 @@ final class LinuxGamepad implements AutoCloseable {
         int type = Byte.toUnsignedInt(event.get(6)) & ~INITIAL_EVENT;
         int number = event.get(7);
         if (type == BUTTON_EVENT && number == 0) {
-            return value == 0 ? state & ~FIRE.mask : state | FIRE.mask;
+            return value == 0 ? state & ~FIRE : state | FIRE;
         }
         if (type == AXIS_EVENT && number == 0) {
-            return updateAxis(state, value, LEFT.mask, RIGHT.mask);
+            return updateAxis(state, value, LEFT, RIGHT);
         }
         if (type == AXIS_EVENT && number == 1) {
-            return updateAxis(state, value, UP.mask, DOWN.mask);
+            return updateAxis(state, value, UP, DOWN);
         }
         return state;
     }
@@ -65,7 +76,12 @@ final class LinuxGamepad implements AutoCloseable {
         return state;
     }
 
-    int state() {
+    /**
+     * Returns pressed directions and the fire button.
+     *
+     * @return bits as in the port of the joystick
+     */
+    int getState() {
         return state;
     }
 
@@ -84,14 +100,15 @@ final class LinuxGamepad implements AutoCloseable {
                         readEvents(channel);
                     }
                 }
-            } catch (IOException ignored) {
-                // The input directory or gamepad can disappear. Retry while the joystick is active.
+            } catch (IOException e) {
+                // The input directory or gamepad can disappear. Try it again later.
+                LOGGER.debug("Cannot read a gamepad in {}", inputDirectory, e);
             } finally {
                 state = 0;
             }
             try {
                 Thread.sleep(1000);
-            } catch (InterruptedException stopped) {
+            } catch (InterruptedException e) {
                 return;
             }
         }

@@ -1,0 +1,19 @@
+type: device
+pluginClass: net.emustudio.plugins.device.simh.DeviceImpl
+title: SIMH pseudo device
+version: "@project.version@"
+description: Pseudo device of the simh AltairZ80 emulator (version SIMH004) on the CPU port 0xFE. It offers CP/M a clock, timer interrupts, memory banks and other services of the host.
+documentationUrl: https://www.emustudio.net/documentation/user/altair8800/simh-pseudo
+copyright: © Copyright 2006-@today.year@, Peter Jakubčo
+category: other
+
+provides: []
+requires:
+  - context: net.emustudio.plugins.cpu.intel8080.api.Context8080
+    label: CPU
+  - context: net.emustudio.plugins.memory.bytemem.api.ByteMemoryContext
+    cellType: java.lang.Byte
+    label: Memory
+  - context: net.emustudio.plugins.device.mits88tap.api.PaperTapeContext
+    label: Paper tape
+    optional: true

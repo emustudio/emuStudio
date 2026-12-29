@@ -1,32 +1,7 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<!-- SPDX-FileCopyrightText: 2026 Peter Jakubčo
-     SPDX-License-Identifier: GPL-3.0-or-later -->
-<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 22 22">
-    <defs>
-        <linearGradient id="blue" x2="0" y2="1">
-            <stop stop-color="#729fcf"/>
-            <stop offset="1" stop-color="#3465a4"/>
-        </linearGradient>
-        <linearGradient id="green" x2="0" y2="1">
-            <stop stop-color="#8ae234"/>
-            <stop offset="1" stop-color="#4e9a06"/>
-        </linearGradient>
-        <linearGradient id="gray" x2="0" y2="1">
-            <stop stop-color="#eeeeec"/>
-            <stop offset="1" stop-color="#888a85"/>
-        </linearGradient>
-        <linearGradient id="red" x2="0" y2="1">
-            <stop stop-color="#ef2929"/>
-            <stop offset="1" stop-color="#a40000"/>
-        </linearGradient>
-        <linearGradient id="orange" x2="0" y2="1">
-            <stop stop-color="#fce94f"/>
-            <stop offset="1" stop-color="#f57900"/>
-        </linearGradient>
-    </defs>
-    <path d="m3.5 3.5 14 7-14 7z" fill="url(#green)" stroke="#4e9a06" stroke-linejoin="round"/>
-    <path d="m5 6 8 4" stroke="#fff" opacity=".6"/>
-    <circle cx="15" cy="15" r="5.5" fill="url(#gray)" stroke="#555753"/>
-    <circle cx="15" cy="15" r="4" fill="#eeeeec" stroke="#fff"/>
-    <path d="M15 12v3h3" fill="none" stroke="#204a87" stroke-width="1.5" stroke-linecap="round"/>
+<!-- SPDX-FileCopyrightText: 2006-2026 Peter Jakubčo -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M3.75 3.25L12 8.25L3.75 13.25Z" fill="#59A869" stroke="#59A869"/>
+  <circle cx="13.5" cy="13.5" r="3.75" stroke="#6E6E6E"/>
+  <path d="M13.5 11.5V13.5L15 14.25" stroke="#6E6E6E" stroke-width="1.25"/>
 </svg>

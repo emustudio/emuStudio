@@ -6,7 +6,6 @@ import net.emustudio.plugins.device.simh.commands.*;
 
 import java.util.HashMap;
 import java.util.Map;
-import java.util.function.IntConsumer;
 
 //  do not change order or remove commands, add only at the end
 public enum Commands {
@@ -46,7 +45,7 @@ public enum Commands {
     genInterruptCmd,            //  33 generate interrupt,
     unknownCmd;
 
-    private static final Map<Integer, Command> COMMANDS_MAP = new HashMap<>();
+    public final static Map<Integer, Command> COMMANDS_MAP = new HashMap<>();
 
     static {
         COMMANDS_MAP.put(printTimeCmd.ordinal(), PrintTime.INS);
@@ -81,13 +80,8 @@ public enum Commands {
         COMMANDS_MAP.put(getHostFilenamesCmd.ordinal(), GetHostFilenames.INS);
         COMMANDS_MAP.put(readURLCmd.ordinal(), ReadURL.INS);
         COMMANDS_MAP.put(getCPUClockFrequency.ordinal(), GetCPUClockFrequency.INS);
+        COMMANDS_MAP.put(setCPUClockFrequency.ordinal(), SetCPUClockFrequency.INS);
         COMMANDS_MAP.put(genInterruptCmd.ordinal(), GenInterrupt.INS);
-    }
-
-    static Map<Integer, Command> forDevice(IntConsumer setCpuFrequency) {
-        Map<Integer, Command> commands = new HashMap<>(COMMANDS_MAP);
-        commands.put(setCPUClockFrequency.ordinal(), new SetCPUClockFrequency(setCpuFrequency));
-        return commands;
     }
 
     public static Commands fromInt(int number) {

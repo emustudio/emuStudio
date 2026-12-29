@@ -2,8 +2,9 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.editor;
 
-import net.emustudio.emulib.plugin.compiler.Compiler;
-import net.emustudio.emulib.ui.components.DialogBase;
+import net.emustudio.application.gui.NumberSpinner;
+import net.emustudio.emulib.number.Numbers;
+import net.emustudio.emulib.ui.Dialogs;
 import org.fife.ui.rsyntaxtextarea.RSyntaxTextAreaEditorKit;
 import org.fife.ui.rsyntaxtextarea.SyntaxScheme;
 import org.fife.ui.rsyntaxtextarea.TextEditorPane;
@@ -23,22 +24,23 @@ import java.util.*;
 import java.util.List;
 
 /**
- * Local editing commands. Knows generic token categories, never compiler keywords.
+ * Commands of one source editor, which work with every compiler: they know kinds of tokens, not keywords.
  */
 final class EditorCommands {
     private static final String COLUMN_SELECTION_MODE = "Column Selection Mode";
     private static final String TOGGLE_COMMENT = "Toggle comment";
+    private static final String GO_TO_LINE = "Go to line...";
 
     private final TextEditorPane pane;
-    private final Compiler compiler;
+    private final Dialogs dialogs;
     private final MultipleSelection selections;
     private final Map<String, Action> actions = new LinkedHashMap<>();
-    private final Map<String, DialogBase> settingsDialogs = new HashMap<>();
+    private final Map<String, JDialog> settingsDialogs = new HashMap<>();
     private EditorState state = new EditorState(null);
 
-    EditorCommands(TextEditorPane pane, Compiler compiler) {
+    EditorCommands(TextEditorPane pane, Dialogs dialogs) {
         this.pane = pane;
-        this.compiler = compiler;
+        this.dialogs = dialogs;
         selections = new MultipleSelection(pane);
         int shortcut = RTextArea.getDefaultModifier();
         boolean mac = RTextArea.isOSX();
@@ -56,10 +58,6 @@ final class EditorCommands {
             input.put(KeyStroke.getKeyStroke(KeyEvent.VK_DOWN, alt | shift), RTextAreaEditorKit.rtaLineDownAction);
         }
 
-        add("Reindent", KeyEvent.VK_I, ctrl | alt, () -> {
-            selections.clear();
-            TextEdits.lines(pane, this::reindent);
-        });
         add(TOGGLE_COMMENT, KeyEvent.VK_SLASH, shortcut, () -> invoke(RSyntaxTextAreaEditorKit.rstaToggleCommentAction));
         input.put(KeyStroke.getKeyStroke(KeyEvent.VK_DIVIDE, shortcut), TOGGLE_COMMENT);
         pane.addKeyListener(new KeyAdapter() {
@@ -74,7 +72,7 @@ final class EditorCommands {
         add(COLUMN_SELECTION_MODE, mac ? KeyEvent.VK_8 : KeyEvent.VK_INSERT, (mac ? shortcut : alt) | shift,
                 () -> actions.get(COLUMN_SELECTION_MODE).putValue(Action.SELECTED_KEY, selections.toggleColumnSelectionMode()));
         actions.get(COLUMN_SELECTION_MODE).putValue(Action.SELECTED_KEY, false);
-        add("Go to line...", mac ? KeyEvent.VK_L : KeyEvent.VK_G, shortcut, this::goTo);
+        add(GO_TO_LINE, mac ? KeyEvent.VK_L : KeyEvent.VK_G, shortcut, this::goTo);
         add("Indentation...", 0, 0, this::indentationSettings);
         add("Token colors...", 0, 0, this::tokenColors);
     }
@@ -92,10 +90,9 @@ final class EditorCommands {
     }
 
     List<JMenuItem> editMenuItems() {
-        JMenuItem reindent = new JMenuItem(actions.get("Reindent"));
         JMenuItem toggleComment = new JMenuItem(actions.get(TOGGLE_COMMENT));
         JCheckBoxMenuItem columnSelection = new JCheckBoxMenuItem(actions.get(COLUMN_SELECTION_MODE));
-        JMenuItem goTo = new JMenuItem(actions.get("Go to line..."));
+        JMenuItem goTo = new JMenuItem(actions.get(GO_TO_LINE));
         JMenuItem indentation = new JMenuItem(actions.get("Indentation..."));
         JMenuItem tokenColors = new JMenuItem(actions.get("Token colors..."));
         JCheckBoxMenuItem softWrap = new JCheckBoxMenuItem("Soft wrap", pane.getLineWrap());
@@ -104,7 +101,7 @@ final class EditorCommands {
             pane.setLineWrap(enabled);
             state.setFlag("Wrap", enabled);
         });
-        return List.of(reindent, toggleComment, columnSelection, goTo, indentation, tokenColors, softWrap);
+        return List.of(toggleComment, columnSelection, goTo, indentation, tokenColors, softWrap);
     }
 
     private void add(String name, int key, int modifiers, Runnable runnable) {
@@ -114,7 +111,7 @@ final class EditorCommands {
                 try {
                     runnable.run();
                 } catch (IllegalArgumentException | UnsupportedOperationException ex) {
-                    JOptionPane.showMessageDialog(pane, ex.getMessage(), name, JOptionPane.ERROR_MESSAGE);
+                    dialogs.showError(ex.getMessage(), name);
                 }
             }
         };
@@ -140,49 +137,33 @@ final class EditorCommands {
         if (action != null) action.actionPerformed(new ActionEvent(pane, ActionEvent.ACTION_PERFORMED, key));
     }
 
-    private String reindent(String text) {
-        int level = 0;
-        Map<Integer, Integer> deltas = new HashMap<>();
-        if (compiler != null) {
-            for (net.emustudio.emulib.plugin.compiler.Token token : compiler.createLexer().analyze(text)) {
-                if (token.getType() == net.emustudio.emulib.plugin.compiler.Token.BLOCK_START || token.getType() == net.emustudio.emulib.plugin.compiler.Token.BLOCK_END) {
-                    int line = (int) text.substring(0, token.getOffset()).chars().filter(ch -> ch == '\n').count();
-                    deltas.merge(line, token.getType() == net.emustudio.emulib.plugin.compiler.Token.BLOCK_START ? 1 : -1, Integer::sum);
-                }
-            }
-        }
-        List<String> result = new ArrayList<>();
-        String indent = pane.getTabsEmulated() ? " ".repeat(pane.getTabSize()) : "\t";
-        int line = 0;
-        for (String value : text.split("\n", -1)) {
-            int delta = deltas.getOrDefault(line++, 0);
-            if (delta < 0) level = Math.max(0, level + delta);
-            result.add(value.isBlank() ? "" : indent.repeat(level) + value.strip());
-            if (delta > 0) level += delta;
-        }
-        return String.join("\n", result);
+    private void goTo() {
+        dialogs.readString("Line[:column], both from 1", GO_TO_LINE, "").ifPresent(this::goTo);
     }
 
-    private void goTo() {
-        String value = JOptionPane.showInputDialog(pane, "Line[:column] (starts at 1)", "Go to", JOptionPane.QUESTION_MESSAGE);
-        if (value == null) return;
+    private void goTo(String value) {
         try {
             String[] parts = value.trim().split(":", -1);
-            int line = Integer.parseInt(parts[0]) - 1, column = parts.length > 1 ? Integer.parseInt(parts[1]) - 1 : 0;
-            if (parts.length > 2 || line < 0 || line >= pane.getLineCount() || column < 0)
-                throw new IllegalArgumentException("Invalid line or column");
-            int start = pane.getLineStartOffset(line), end = Math.min(pane.getDocument().getLength(), pane.getLineEndOffset(line));
-            pane.setCaretPosition(Math.min(start + column, end > start && line + 1 < pane.getLineCount() ? end - 1 : end));
-        } catch (BadLocationException | NumberFormatException e) {
-            throw new IllegalArgumentException("Enter a valid line[:column]");
+            int line = Numbers.parseInt(parts[0].trim()) - 1;
+            int column = parts.length > 1 ? Numbers.parseInt(parts[1].trim()) - 1 : 0;
+            if (parts.length <= 2 && line >= 0 && line < pane.getLineCount() && column >= 0) {
+                int start = pane.getLineStartOffset(line);
+                String text = pane.getText(start, pane.getLineEndOffset(line) - start).replaceFirst("\\R$", "");
+                pane.setCaretPosition(start + REditor.charOffset(text, column));
+                pane.requestFocusInWindow();
+                return;
+            }
+        } catch (BadLocationException | NumberFormatException ignored) {
+            // the message below explains what to enter
         }
+        dialogs.showError("Enter a line from 1 to " + pane.getLineCount() + ", optionally with a column, e.g. 12:5", GO_TO_LINE);
     }
 
     private void indentationSettings() {
-        JSpinner size = new JSpinner(new SpinnerNumberModel(pane.getTabSize(), 1, 16, 1));
+        NumberSpinner size = new NumberSpinner(pane.getTabSize(), 1, 16);
         JCheckBox spaces = new JCheckBox("Insert spaces", pane.getTabsEmulated());
         showSettings("Indentation", new Object[]{"Tab size", size, spaces}, JOptionPane.QUESTION_MESSAGE, () -> {
-            pane.setTabSize((Integer) size.getValue());
+            pane.setTabSize(size.getNumber());
             pane.setTabsEmulated(spaces.isSelected());
             state.setNumber("TabSize", pane.getTabSize());
             state.setFlag("Spaces", spaces.isSelected());
@@ -227,34 +208,29 @@ final class EditorCommands {
     }
 
     private void showSettings(String title, Object content, int messageType, Runnable apply) {
-        DialogBase open = settingsDialogs.get(title);
+        JDialog open = settingsDialogs.get(title);
         if (open != null && open.isDisplayable()) {
             open.setVisible(true);
+            open.toFront();
             return;
         }
         JOptionPane options = new JOptionPane(content, messageType, JOptionPane.OK_CANCEL_OPTION);
-        DialogBase dialog = new DialogBase(SwingUtilities.getWindowAncestor(pane), title, false) {
-            {
-                options.addPropertyChangeListener(JOptionPane.VALUE_PROPERTY, event -> {
-                    Object value = event.getNewValue();
-                    if (value == JOptionPane.UNINITIALIZED_VALUE) return;
-                    dispose();
-                    if (Integer.valueOf(JOptionPane.OK_OPTION).equals(value)) apply.run();
-                });
-                buildContent();
-            }
-
-            @Override
-            protected JComponent initializeComponents() {
-                return options;
-            }
-        };
+        JDialog dialog = options.createDialog(SwingUtilities.getWindowAncestor(pane), title);
+        dialog.setModalityType(Dialog.ModalityType.MODELESS);
+        dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+        dialog.setResizable(true);
+        options.addPropertyChangeListener(JOptionPane.VALUE_PROPERTY, event -> {
+            Object value = event.getNewValue();
+            if (value == JOptionPane.UNINITIALIZED_VALUE) return;
+            dialog.dispose();
+            if (Integer.valueOf(JOptionPane.OK_OPTION).equals(value)) apply.run();
+        });
         settingsDialogs.put(title, dialog);
         dialog.setVisible(true);
     }
 
     void closeSettings() {
-        settingsDialogs.values().forEach(DialogBase::dispose);
+        settingsDialogs.values().forEach(JDialog::dispose);
         settingsDialogs.clear();
     }
 
@@ -271,7 +247,7 @@ final class EditorCommands {
                 first = Token.LITERAL_BOOLEAN;
                 last = Token.LITERAL_BACKQUOTE;
             }
-            if (type == Token.COMMENT_MARKUP) {
+            if (type == Token.COMMENT_EOL) {
                 first = Token.COMMENT_EOL;
                 last = Token.COMMENT_MARKUP;
             }
@@ -289,7 +265,7 @@ final class EditorCommands {
         IDENTIFIER("Identifier", "Identifiers", Token.IDENTIFIER),
         LABEL("Label", "Labels / definitions", Token.ANNOTATION),
         PREPROCESSOR("Preprocessor", "Directives / blocks", Token.PREPROCESSOR),
-        COMMENT("Comment", "Comments", Token.COMMENT_MARKUP),
+        COMMENT("Comment", "Comments", Token.COMMENT_EOL),
         LITERAL("Literal", "Literals", Token.LITERAL_NUMBER_DECIMAL_INT),
         REGISTER("Register", "Registers", Token.RESERVED_WORD_2),
         OPERATOR("Operator", "Operators", Token.OPERATOR),

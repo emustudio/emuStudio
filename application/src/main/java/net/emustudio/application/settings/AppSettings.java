@@ -4,89 +4,78 @@ package net.emustudio.application.settings;
 
 import com.electronwill.nightconfig.core.Config;
 import com.electronwill.nightconfig.core.file.FileConfig;
-import net.emustudio.emulib.application.settings.PluginSettings;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import net.emustudio.emulib.application.RunMode;
 
-import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Optional;
-
+import java.util.Objects;
 
 @SuppressWarnings("unused")
-public class AppSettings extends PluginSettingsImpl {
-    public final static String KEY_NOGUI = EMUSTUDIO_NO_GUI.substring(EMUSTUDIO_PREFIX.length());
+public class AppSettings extends BasicSettingsImpl {
     public final static String KEY_USE_SCHEMA_GRID = "useSchemaGrid";
     public final static String KEY_SCHEMA_GRID_GAP = "schemaGridGap";
     public final static String KEY_THEME = "theme";
+    public final static String KEY_SAVE_DEBUGGER_STATE = "saveDebuggerState";
 
     private final static int DEFAULT_GRID_GAP = 20;
-    private final static Logger LOGGER = LoggerFactory.getLogger(AppSettings.class);
 
-    public transient final boolean noGUI;
+    private final RunMode runMode;
 
-    public AppSettings(Config config, boolean nogui) {
-        super(config, PluginSettings.UNAVAILABLE, () -> {
+    public AppSettings(Config config, RunMode runMode) {
+        super(config, () -> {
         });
-        this.noGUI = nogui;
+        this.runMode = Objects.requireNonNull(runMode);
     }
 
-    public static AppSettings load(boolean gui) throws IOException {
-        Path configFile = ConfigFiles.getConfigBasePath().resolve("emuStudio.toml");
-        if (Files.notExists(configFile)) {
-            LOGGER.warn("No configuration file found; creating empty one");
-            Files.createDirectories(configFile.getParent());
-            Files.createFile(configFile);
-        }
-
-        return fromFile(configFile, !gui);
-    }
-
-    public static AppSettings fromFile(Path file, boolean nogui) {
-        FileConfig config = FileConfig.builder(file).autosave().sync().build();
+    public static AppSettings fromFile(Path file, RunMode runMode) {
+        FileConfig config = FileConfig.builder(file).autosave().concurrent().sync().build();
         config.load();
-        return new AppSettings(config, nogui);
+        return new AppSettings(config, runMode);
+    }
+
+    public RunMode getRunMode() {
+        return runMode;
     }
 
     public boolean useSchemaGrid() {
-        return getBoolean(KEY_USE_SCHEMA_GRID).orElse(true);
+        return getBoolean(KEY_USE_SCHEMA_GRID, true);
     }
 
     public void setUseSchemaGrid(boolean useGrid) {
-        set(KEY_USE_SCHEMA_GRID, useGrid);
+        setBoolean(KEY_USE_SCHEMA_GRID, useGrid);
     }
 
     public int getSchemaGridGap() {
-        return getInt(KEY_SCHEMA_GRID_GAP).orElse(DEFAULT_GRID_GAP);
+        return getInt(KEY_SCHEMA_GRID_GAP, DEFAULT_GRID_GAP);
     }
 
     public void setSchemaGridGap(int value) {
-        set(KEY_SCHEMA_GRID_GAP, value);
+        setInt(KEY_SCHEMA_GRID_GAP, value);
     }
 
-    public Optional<Theme> getTheme() {
-        try {
-            return getString(KEY_THEME).map(Theme::valueOf);
-        } catch (IllegalArgumentException invalidTheme) {
-            return Optional.empty();
-        }
+    /**
+     * @return theme of the GUI; light if the setting is missing or unknown
+     */
+    public Theme getTheme() {
+        String name = getString(KEY_THEME).orElse("");
+        return Theme.DARK.name().equalsIgnoreCase(name.trim()) ? Theme.DARK : Theme.LIGHT;
     }
 
     public void setTheme(Theme theme) {
-        set(KEY_THEME, theme.name());
+        setString(KEY_THEME, theme.name());
     }
 
-    @Override
-    public Optional<Boolean> getBoolean(String key) {
-        if (KEY_NOGUI.equals(key)) {
-            return Optional.of(noGUI);
-        }
-        return super.getBoolean(key);
+    /**
+     * @return true if breakpoints, watches and annotations of each computer are saved and restored
+     */
+    public boolean isDebuggerStateSaved() {
+        return getBoolean(KEY_SAVE_DEBUGGER_STATE, true);
+    }
+
+    public void setDebuggerStateSaved(boolean saved) {
+        setBoolean(KEY_SAVE_DEBUGGER_STATE, saved);
     }
 
     public enum Theme {
-        LIGHT,
-        DARK
+        LIGHT, DARK
     }
 }

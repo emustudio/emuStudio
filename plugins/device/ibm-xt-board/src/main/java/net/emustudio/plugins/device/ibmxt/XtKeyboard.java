@@ -2,10 +2,11 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.ibmxt;
 
+import net.emustudio.emulib.ui.Key;
+import net.emustudio.emulib.ui.KeyEvent;
 import net.emustudio.plugins.device.pcpic.api.PicContext;
 import net.emustudio.plugins.device.pcvideo.api.XtKeyboardContext;
 
-import java.awt.event.KeyEvent;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.CharacterCodingException;
@@ -14,19 +15,25 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
 
+import static net.emustudio.emulib.ui.Key.Code.*;
+
 /**
  * XT keyboard: host, on-screen and scripted input feeding the scan-code latch on PPI port A,
  * acknowledged through PPI port B.
  */
 final class XtKeyboard implements XtKeyboardContext {
     private static final int CLOCK = 0x40, CLEAR = 0x80, BREAK = 0x80;
+    private static final int RIGHT_SHIFT = 0x36;
+    private static final int SECOND_KEY = 0x100;
     private static final int BUFFER_SIZE = 64;
-    private static final int[] SCAN_CODES = scanCodes();
+    private static final Map<Key.Code, Integer> SCAN_CODES = scanCodes();
     private static final String SHIFTED = "~!@#$%^&*()_+{}|:\"<>?";
     private static final String UNSHIFTED = "`1234567890-=[]\\;',./";
 
     private final Deque<Integer> waiting = new ArrayDeque<>();
-    private final Map<Integer, Integer> hostKeys = new LinkedHashMap<>();
+    // Scan codes, because a keypad key can change its host code when Num Lock changes while it is held. If the host has two
+    // keys for one XT key, the other one has also SECOND_KEY.
+    private final Set<Integer> hostKeys = new LinkedHashSet<>();
     private final Set<Integer> overlayKeys = new LinkedHashSet<>();
     private PicContext pic;
     private int resetCycles, keyCycles;
@@ -36,13 +43,6 @@ final class XtKeyboard implements XtKeyboardContext {
     private int scriptIndex;
     private long scriptDelay, elapsed;
 
-    private static int hostKey(KeyEvent event, int scan) {
-        int location = event.getKeyLocation();
-        // A keypad key can change its host key code when Num Lock changes while it is held.
-        int code = location == KeyEvent.KEY_LOCATION_NUMPAD ? scan : event.getKeyCode();
-        return (code << 3) | location;
-    }
-
     /**
      * Translate ASCII text into keystrokes; C-style escapes type control keys and {@code \xHH} sends a raw scan code.
      */
@@ -51,7 +51,7 @@ final class XtKeyboard implements XtKeyboardContext {
         try {
             text = Files.readString(path, StandardCharsets.US_ASCII);
         } catch (CharacterCodingException error) {
-            throw new IOException(path + " must contain ASCII text", error);
+            throw new IOException(path + " - only ASCII text is allowed", error);
         }
 
         ByteArrayOutputStream codes = new ByteArrayOutputStream();
@@ -80,31 +80,31 @@ final class XtKeyboard implements XtKeyboardContext {
     }
 
     private static void type(ByteArrayOutputStream codes, char character, Path path, int position) throws IOException {
-        int key;
+        Key.Code key;
         boolean shift = false;
         switch (character) {
             case '\r':
             case '\n':
-                key = KeyEvent.VK_ENTER;
+                key = ENTER;
                 break;
             case '\t':
-                key = KeyEvent.VK_TAB;
+                key = TAB;
                 break;
             case '\b':
-                key = KeyEvent.VK_BACK_SPACE;
+                key = BACKSPACE;
                 break;
             case '\u001b':
-                key = KeyEvent.VK_ESCAPE;
+                key = ESCAPE;
                 break;
             default:
                 if (character < ' ' || character > '~') throw invalid(path, position, "unsupported ASCII character");
                 int shiftedIndex = SHIFTED.indexOf(character);
                 shift = shiftedIndex >= 0 || (character >= 'A' && character <= 'Z');
-                key = KeyEvent.getExtendedKeyCodeForChar(shiftedIndex >= 0 ? UNSHIFTED.charAt(shiftedIndex) : character);
+                key = Key.of(shiftedIndex >= 0 ? UNSHIFTED.charAt(shiftedIndex) : character).getCode();
         }
 
         int scan = scanCode(key);
-        int shiftScan = scanCode(KeyEvent.VK_SHIFT);
+        int shiftScan = scanCode(SHIFT);
         if (shift) codes.write(shiftScan);
         codes.write(scan);
         codes.write(scan | BREAK);
@@ -115,72 +115,56 @@ final class XtKeyboard implements XtKeyboardContext {
         return new IOException(path + " at character " + (position + 1) + " - " + reason);
     }
 
-    static int scanCode(KeyEvent event) {
-        if (event.getKeyCode() == KeyEvent.VK_SHIFT && event.getKeyLocation() == KeyEvent.KEY_LOCATION_RIGHT) {
-            return 0x36;
-        }
-        return scanCode(event.getKeyCode());
+    /**
+     * Returns the make code of a key of the host, or 0 if the XT keyboard does not have it.
+     */
+    static int scanCode(Key.Code key) {
+        return SCAN_CODES.getOrDefault(key, 0);
     }
 
-    static int scanCode(int key) {
-        switch (key) {
-            case KeyEvent.VK_SHIFT:
-                return 0x2a;
-            case KeyEvent.VK_CONTROL:
-                return 0x1d;
-            case KeyEvent.VK_ALT:
-            case KeyEvent.VK_ALT_GRAPH:
-                return 0x38;
-            case KeyEvent.VK_MULTIPLY:
-            case KeyEvent.VK_PRINTSCREEN:
-                return 0x37;
-            default:
-                return key >= 0 && key < SCAN_CODES.length ? SCAN_CODES[key] : 0;
-        }
-    }
-
-    private static int[] scanCodes() {
-        int[] codes = new int[256];
+    private static Map<Key.Code, Integer> scanCodes() {
+        Map<Key.Code, Integer> codes = new EnumMap<>(Key.Code.class);
         String[] rows = {"1234567890-=", "QWERTYUIOP[]", "ASDFGHJKL;'", "ZXCVBNM,./"};
         int[] starts = {2, 0x10, 0x1e, 0x2c};
         for (int row = 0; row < rows.length; row++) {
             for (int i = 0; i < rows[row].length(); i++) {
-                int key = KeyEvent.getExtendedKeyCodeForChar(rows[row].charAt(i));
-                codes[key] = starts[row] + i;
+                codes.put(Key.of(rows[row].charAt(i)).getCode(), starts[row] + i);
             }
         }
-        for (int i = 0; i < 10; i++) codes[KeyEvent.VK_F1 + i] = 0x3b + i;
-        int[] keypad = {0x52, 0x4f, 0x50, 0x51, 0x4b, 0x4c, 0x4d, 0x47, 0x48, 0x49};
-        for (int i = 0; i < keypad.length; i++) codes[KeyEvent.VK_NUMPAD0 + i] = keypad[i];
-        codes[KeyEvent.VK_ESCAPE] = 0x01;
-        codes[KeyEvent.VK_BACK_SPACE] = 0x0e;
-        codes[KeyEvent.VK_TAB] = 0x0f;
-        codes[KeyEvent.VK_ENTER] = 0x1c;
-        codes[KeyEvent.VK_BACK_QUOTE] = 0x29;
-        codes[KeyEvent.VK_BACK_SLASH] = 0x2b;
-        codes[KeyEvent.VK_SPACE] = 0x39;
-        codes[KeyEvent.VK_CAPS_LOCK] = 0x3a;
-        codes[KeyEvent.VK_NUM_LOCK] = 0x45;
-        codes[KeyEvent.VK_SCROLL_LOCK] = 0x46;
-        codes[KeyEvent.VK_HOME] = 0x47;
-        codes[KeyEvent.VK_UP] = codes[KeyEvent.VK_KP_UP] = 0x48;
-        codes[KeyEvent.VK_PAGE_UP] = 0x49;
-        codes[KeyEvent.VK_SUBTRACT] = 0x4a;
-        codes[KeyEvent.VK_LEFT] = codes[KeyEvent.VK_KP_LEFT] = 0x4b;
-        codes[KeyEvent.VK_CLEAR] = 0x4c;
-        codes[KeyEvent.VK_RIGHT] = codes[KeyEvent.VK_KP_RIGHT] = 0x4d;
-        codes[KeyEvent.VK_ADD] = 0x4e;
-        codes[KeyEvent.VK_END] = 0x4f;
-        codes[KeyEvent.VK_DOWN] = codes[KeyEvent.VK_KP_DOWN] = 0x50;
-        codes[KeyEvent.VK_PAGE_DOWN] = 0x51;
-        codes[KeyEvent.VK_INSERT] = 0x52;
-        codes[KeyEvent.VK_DELETE] = codes[KeyEvent.VK_DECIMAL] = 0x53;
+        Key.Code[] functions = {F1, F2, F3, F4, F5, F6, F7, F8, F9, F10};
+        for (int i = 0; i < functions.length; i++) codes.put(functions[i], 0x3b + i);
+        // From 47h, by rows of the keypad. Other keys with the same meaning share its codes.
+        Key.Code[] keypad = {NUMPAD_7, NUMPAD_8, NUMPAD_9, NUMPAD_SUBTRACT, NUMPAD_4, NUMPAD_5, NUMPAD_6, NUMPAD_ADD,
+                NUMPAD_1, NUMPAD_2, NUMPAD_3, NUMPAD_0, NUMPAD_DECIMAL};
+        for (int i = 0; i < keypad.length; i++) codes.put(keypad[i], 0x47 + i);
+        codes.put(HOME, 0x47);
+        codes.put(UP, 0x48);
+        codes.put(PAGE_UP, 0x49);
+        codes.put(LEFT, 0x4b);
+        codes.put(RIGHT, 0x4d);
+        codes.put(END, 0x4f);
+        codes.put(DOWN, 0x50);
+        codes.put(PAGE_DOWN, 0x51);
+        codes.put(INSERT, 0x52);
+        codes.put(DELETE, 0x53);
+        codes.put(ESCAPE, 0x01);
+        codes.put(BACKSPACE, 0x0e);
+        codes.put(TAB, 0x0f);
+        codes.put(ENTER, 0x1c);
+        codes.put(NUMPAD_ENTER, 0x1c);
+        codes.put(CTRL, 0x1d);
+        codes.put(BACK_QUOTE, 0x29);
+        codes.put(SHIFT, 0x2a);
+        codes.put(BACK_SLASH, 0x2b);
+        codes.put(NUMPAD_MULTIPLY, 0x37);
+        codes.put(PRINT_SCREEN, 0x37);
+        codes.put(ALT, 0x38);
+        codes.put(ALT_GRAPH, 0x38);
+        codes.put(SPACE, 0x39);
+        codes.put(CAPS_LOCK, 0x3a);
+        codes.put(NUM_LOCK, 0x45);
+        codes.put(SCROLL_LOCK, 0x46);
         return codes;
-    }
-
-    @Override
-    public String getName() {
-        return "IBM XT keyboard";
     }
 
     /**
@@ -255,24 +239,33 @@ final class XtKeyboard implements XtKeyboardContext {
     }
 
     @Override
-    public synchronized void keyPressed(KeyEvent event) {
-        if (pic == null) return;
-        int scan = scanCode(event);
-        if (scan != 0) {
+    public synchronized boolean keyChanged(KeyEvent event) {
+        int hostKey = hostKey(event);
+        int scan = hostKey & ~SECOND_KEY;
+        if (pic == null || scan == 0) return false;
+        if (event.isPressed()) {
             boolean alreadyHeld = isHeld(scan);
-            boolean repeated = hostKeys.putIfAbsent(hostKey(event, scan), scan) != null;
+            boolean repeated = !hostKeys.add(hostKey);
             if (!alreadyHeld || repeated) enqueue(scan);
-            event.consume();
+            return true;
         }
+        if (!hostKeys.remove(hostKey)) return false;
+        releaseIfUnheld(scan);
+        return true;
+    }
+
+    private static int hostKey(KeyEvent event) {
+        Key.Code code = event.getKey().getCode();
+        if (code == SHIFT && event.isRight()) return RIGHT_SHIFT;
+        int scan = scanCode(code);
+        boolean second = event.isRight() || code == ALT_GRAPH || code == NUMPAD_ENTER || code == PRINT_SCREEN;
+        return second && scan != 0 ? scan | SECOND_KEY : scan;
     }
 
     @Override
-    public synchronized void keyReleased(KeyEvent event) {
-        Integer scan = hostKeys.remove(hostKey(event, scanCode(event)));
-        if (scan != null) {
-            releaseIfUnheld(scan);
-            event.consume();
-        }
+    public synchronized void focusLost() {
+        Set<Integer> held = clearHostKeys();
+        if (pic != null) held.forEach(this::releaseIfUnheld);
     }
 
     @Override
@@ -290,15 +283,27 @@ final class XtKeyboard implements XtKeyboardContext {
     @Override
     public synchronized void releaseKeys() {
         if (pic == null) return;
-        Set<Integer> held = new LinkedHashSet<>(hostKeys.values());
+        Set<Integer> held = clearHostKeys();
         held.addAll(overlayKeys);
-        hostKeys.clear();
         overlayKeys.clear();
         held.forEach(scan -> enqueue(scan | BREAK));
     }
 
+    @Override
+    public synchronized Set<Integer> getHostKeys() {
+        Set<Integer> scans = new LinkedHashSet<>();
+        hostKeys.forEach(hostKey -> scans.add(hostKey & ~SECOND_KEY));
+        return scans;
+    }
+
+    private Set<Integer> clearHostKeys() {
+        Set<Integer> scans = getHostKeys();
+        hostKeys.clear();
+        return scans;
+    }
+
     private boolean isHeld(int scan) {
-        return hostKeys.containsValue(scan) || overlayKeys.contains(scan);
+        return hostKeys.contains(scan) || hostKeys.contains(scan | SECOND_KEY) || overlayKeys.contains(scan);
     }
 
     private void releaseIfUnheld(int scan) {

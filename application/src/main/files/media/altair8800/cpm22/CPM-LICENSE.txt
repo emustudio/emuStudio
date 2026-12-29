@@ -1,0 +1,14 @@
+CP/M 2.2 is copyright (C) 1979 Digital Research, now DRDOS, Inc.
+
+This applies to the CCP and BDOS on the system tracks of cpm22.dsk, and to these files on the disk: ASM.COM, DDT.COM,
+DUMP.ASM, DUMP.COM, ED.COM, LOAD.COM, PIP.COM, STAT.COM, SUBMIT.COM and XSUB.COM.
+
+Bryan Sparks, President of DRDOS, Inc., wrote on 7 July 2022 (http://www.cpm.z80.de/license.html):
+
+  Let this paragraph represent a right to use, distribute, modify, enhance, and otherwise make available in a
+  nonexclusive manner CP/M and its derivatives. This right comes from the company, DRDOS, Inc.'s purchase of Digital
+  Research, the company and all assets, dating back to the mid-1990's. DRDOS, Inc. and I, Bryan Sparks, President of
+  DRDOS, Inc. as its representative, is the owner of CP/M and the successor in interest of Digital Research assets.
+
+The boot sector and the BIOS (boot.asm, bios.asm) are part of emuStudio: GNU GPL, version 3 or later. ZEXDOC.COM and
+ZEXALL.COM are by Frank D. Cringle: GNU GPL, version 2 or later; see ../zexall.

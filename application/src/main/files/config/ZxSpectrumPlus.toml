@@ -1,4 +1,9 @@
 name = "Sinclair ZX Spectrum+"
+description = "ZX Spectrum 48K from 1984 with a new keyboard. Programs run in the same way as on the 48K model."
+documentationUrl = "https://www.emustudio.net/documentation/user/zxspectrum/"
+
+# License of the ROMs: media/zx-spectrum/ROMS-LICENSE.txt. OpenSE BASIC can replace them:
+# media/zx-spectrum/opense-basic/README.md.
 
 [COMPILER]
 schemaPoint = "100,80"
@@ -14,7 +19,7 @@ path = "byte-mem.jar"
 name = "byte-mem"
 id = "1e13a25d-fb23-4061-853a-5fe996b03281"
 type = "MEMORY"
-settings = { memorySize = 49152 }
+settings = { }
 
 [CPU]
 schemaPoint = "300,400"
@@ -38,7 +43,7 @@ path = "zxspectrum-bus.jar"
 name = "zxspectrum-bus"
 id = "c16f6ea4-c26f-4dbf-972b-893c22a0d92c"
 type = "DEVICE"
-settings = { model = "ZX_SPECTRUM_PLUS", rom0FileName = "48.rom" }
+settings = { model = "ZX_SPECTRUM_PLUS", roms = ["zx-spectrum/48.rom"] }
 
 [[DEVICE]]
 schemaPoint = "500,240"

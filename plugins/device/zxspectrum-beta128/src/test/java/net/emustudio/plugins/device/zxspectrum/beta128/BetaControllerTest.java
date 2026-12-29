@@ -10,52 +10,59 @@ import org.junit.rules.TemporaryFolder;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-import static net.emustudio.plugins.device.zxspectrum.beta128.BetaController.*;
-import static org.junit.Assert.*;
+import static net.emustudio.plugins.device.zxspectrum.beta128.BetaController.DATA_PORT;
+import static net.emustudio.plugins.device.zxspectrum.beta128.BetaController.SECTOR_PORT;
+import static net.emustudio.plugins.device.zxspectrum.beta128.BetaController.STATUS_PORT;
+import static net.emustudio.plugins.device.zxspectrum.beta128.BetaController.SYSTEM_PORT;
+import static net.emustudio.plugins.device.zxspectrum.beta128.BetaController.TRACK_PORT;
+import static org.junit.Assert.assertArrayEquals;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 public class BetaControllerTest {
     @Rule
     public final TemporaryFolder temp = new TemporaryFolder();
 
     @Test
-    public void transfersAndPersistsSectorOnSelectedCylinderSideAndDrive() throws Exception {
+    public void testTransfersAndPersistsSectorOnSelectedCylinderSideAndDrive() throws Exception {
         Path path = temp.getRoot().toPath().resolve("disk.trd");
         TrdImage.create(path, 80, 2, "TEST");
-        BetaController controller = new BetaController();
+        BetaController controller = new BetaController(() -> true);
         controller.mount(path);
         try {
-            controller.writeData(SYSTEM_PORT, 0x2C); // Drive A, head 1
-            controller.writeData(DATA_PORT, 7);
-            controller.writeData(STATUS_PORT, 0x10); // Seek
-            assertEquals(1, controller.readData(STATUS_PORT) & 1);
+            out(controller, SYSTEM_PORT, 0x2C); // Drive A, head 1
+            out(controller, DATA_PORT, 7);
+            out(controller, STATUS_PORT, 0x10); // Seek
+            assertEquals(1, in(controller, STATUS_PORT) & 1);
             controller.passedCycles(7 * 21_000);
-            assertEquals(0x80, (int) controller.readData(SYSTEM_PORT));
-            assertEquals(7, (int) controller.readData(TRACK_PORT));
+            assertEquals(0x80, in(controller, SYSTEM_PORT));
+            assertEquals(7, in(controller, TRACK_PORT));
 
-            controller.writeData(SECTOR_PORT, 4);
-            controller.writeData(STATUS_PORT, 0xA0); // Write sector
-            assertEquals(0, (int) controller.readData(SYSTEM_PORT));
-            controller.writeData(SECTOR_PORT, 5);
-            assertEquals(4, (int) controller.readData(SECTOR_PORT));
+            out(controller, SECTOR_PORT, 4);
+            out(controller, STATUS_PORT, 0xA0); // Write sector
+            assertEquals(0, in(controller, SYSTEM_PORT));
+            out(controller, SECTOR_PORT, 5);
+            assertEquals(4, in(controller, SECTOR_PORT));
             for (int i = 0; i < TrdImage.SECTOR_SIZE; i++) {
                 controller.passedCycles(112);
-                assertEquals(0x40, (int) controller.readData(SYSTEM_PORT));
-                controller.writeData(DATA_PORT, i ^ 0xAA);
+                assertEquals(0x40, in(controller, SYSTEM_PORT));
+                out(controller, DATA_PORT, i ^ 0xAA);
             }
-            assertEquals(0x80, (int) controller.readData(SYSTEM_PORT));
-            assertEquals(0, (int) controller.readData(STATUS_PORT));
-            assertEquals(0, (int) controller.readData(SYSTEM_PORT));
+            assertEquals(0x80, in(controller, SYSTEM_PORT));
+            assertEquals(0, in(controller, STATUS_PORT));
+            assertEquals(0, in(controller, SYSTEM_PORT));
 
-            controller.writeData(STATUS_PORT, 0x80); // Read sector
+            out(controller, STATUS_PORT, 0x80); // Read sector
             for (int i = 0; i < TrdImage.SECTOR_SIZE; i++) {
                 controller.passedCycles(112);
-                assertEquals(0x40, (int) controller.readData(SYSTEM_PORT));
-                assertEquals(i ^ 0xAA, (int) controller.readData(DATA_PORT));
+                assertEquals(0x40, in(controller, SYSTEM_PORT));
+                assertEquals(i ^ 0xAA, in(controller, DATA_PORT));
             }
-            assertEquals(0x80, (int) controller.readData(SYSTEM_PORT));
-            controller.writeData(SYSTEM_PORT, 0x2D); // Empty drive B
-            controller.writeData(STATUS_PORT, 0x80);
-            assertEquals(0x90, (int) controller.readData(STATUS_PORT));
+            assertEquals(0x80, in(controller, SYSTEM_PORT));
+            out(controller, SYSTEM_PORT, 0x2D); // Empty drive B
+            out(controller, STATUS_PORT, 0x80);
+            assertEquals(0x90, in(controller, STATUS_PORT));
         } finally {
             controller.eject();
         }
@@ -69,19 +76,19 @@ public class BetaControllerTest {
     }
 
     @Test
-    public void forcingInterruptCancelsPartialWrite() throws Exception {
+    public void testForcingInterruptCancelsPartialWrite() throws Exception {
         Path path = temp.getRoot().toPath().resolve("disk.trd");
         TrdImage.create(path, 40, 1, "TEST");
-        BetaController controller = new BetaController();
+        BetaController controller = new BetaController(() -> true);
         controller.mount(path);
         try {
-            controller.writeData(SECTOR_PORT, 11);
-            controller.writeData(STATUS_PORT, 0xA0);
+            out(controller, SECTOR_PORT, 11);
+            out(controller, STATUS_PORT, 0xA0);
             controller.passedCycles(112);
-            controller.writeData(DATA_PORT, 128);
-            controller.writeData(STATUS_PORT, 0xD8);
-            assertEquals(0x80, (int) controller.readData(SYSTEM_PORT));
-            assertEquals(0, (int) controller.readData(STATUS_PORT));
+            out(controller, DATA_PORT, 128);
+            out(controller, STATUS_PORT, 0xD8);
+            assertEquals(0x80, in(controller, SYSTEM_PORT));
+            assertEquals(0, in(controller, STATUS_PORT));
         } finally {
             controller.eject();
         }
@@ -91,22 +98,22 @@ public class BetaControllerTest {
     }
 
     @Test
-    public void replacingMediaDuringWriteReportsAnErrorWithoutChangingEitherImage() throws Exception {
+    public void testReplacingMediaDuringWriteReportsAnErrorWithoutChangingEitherImage() throws Exception {
         Path first = temp.getRoot().toPath().resolve("first.trd");
         Path second = temp.getRoot().toPath().resolve("second.trd");
         TrdImage.create(first, 80, 2, "FIRST");
         TrdImage.create(second, 80, 2, "SECOND");
-        BetaController controller = new BetaController();
+        BetaController controller = new BetaController(() -> true);
         controller.mount(first);
         try {
-            controller.writeData(SECTOR_PORT, 11);
-            controller.writeData(STATUS_PORT, 0xA0);
+            out(controller, SECTOR_PORT, 11);
+            out(controller, STATUS_PORT, 0xA0);
             controller.passedCycles(112);
-            controller.writeData(DATA_PORT, 128);
+            out(controller, DATA_PORT, 128);
 
             controller.mount(second);
-            assertEquals(0x80, (int) controller.readData(SYSTEM_PORT));
-            assertEquals(0x10, (int) controller.readData(STATUS_PORT));
+            assertEquals(0x80, in(controller, SYSTEM_PORT));
+            assertEquals(0x10, in(controller, STATUS_PORT));
         } finally {
             controller.eject();
         }
@@ -117,7 +124,7 @@ public class BetaControllerTest {
     }
 
     @Test
-    public void trDosRomPagesOnOpcodeFetchOnlyWithBasicSelected() throws Exception {
+    public void testTrDosRomPagesOnOpcodeFetchOnlyWithBasicSelected() throws Exception {
         Path path = temp.getRoot().toPath().resolve("trdos.rom");
         byte[] source = new byte[16384];
         source[0x3D13] = 45;
@@ -129,7 +136,7 @@ public class BetaControllerTest {
         assertFalse(rom.isActive());
         rom.opcodeFetch(0x3D13, true);
         assertTrue(rom.isActive());
-        assertEquals(45, rom.readRom(0x3D13));
+        assertEquals(45, rom.read(0x3D13));
         rom.opcodeFetch(0x3FFF, true);
         assertTrue(rom.isActive());
         rom.opcodeFetch(0x4000, true);
@@ -137,5 +144,13 @@ public class BetaControllerTest {
         rom.opcodeFetch(0x3D13, true);
         rom.reset();
         assertFalse(rom.isActive());
+    }
+
+    private static int in(BetaController controller, int port) {
+        return Byte.toUnsignedInt(controller.read(port));
+    }
+
+    private static void out(BetaController controller, int port, int value) {
+        controller.write(port, (byte) value);
     }
 }

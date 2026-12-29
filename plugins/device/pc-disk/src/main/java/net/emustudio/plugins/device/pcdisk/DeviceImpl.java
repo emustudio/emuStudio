@@ -3,88 +3,125 @@
 package net.emustudio.plugins.device.pcdisk;
 
 import net.emustudio.emulib.application.ApplicationApi;
-import net.emustudio.emulib.application.settings.PluginSettings;
+import net.emustudio.emulib.application.PluginSettings;
+import net.emustudio.emulib.application.plugins.ContextPool;
 import net.emustudio.emulib.plugin.AbstractPlugin;
 import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.device.Device;
+import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.device.pcdisk.api.PcDiskContext;
 import net.emustudio.plugins.device.pcdma.api.DmaContext;
 import net.emustudio.plugins.device.pcpic.api.PicContext;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import javax.swing.*;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.Optional;
 
-public final class DeviceImpl extends AbstractPlugin implements Device {
-    static final String IRQ = "irq", DMA_CHANNEL = "dmaChannel", OPTION_ROM = "firmwareFileName";
-    static final int DEFAULT_IRQ = 5, DEFAULT_DMA_CHANNEL = 3;
+public class DeviceImpl extends AbstractPlugin implements Device {
+    private static final Logger LOGGER = LoggerFactory.getLogger(DeviceImpl.class);
 
-    private final DiskDrive[] drives;
+    static final String IRQ = "irq";
+    static final String DMA_CHANNEL = "dma_channel";
+    static final String OPTION_ROM = "option_rom";
+    private static final int DEFAULT_IRQ = 5;
+    private static final int DEFAULT_DMA_CHANNEL = 3;
+    private static final int DRIVE_COUNT = 2;
+    private static final int ROM_BLOCK = 512;
+    private static final int MAX_ROM_SIZE = 32768;
+
+    private final DiskDrive[] drives = new DiskDrive[DRIVE_COUNT];
     private final FixedDiskController controller;
-    private StatusDialog statusDialog;
-    private SettingsDialog settingsDialog;
+    private DrivesWindow window; // UI thread only
 
-    public DeviceImpl(long id, ApplicationApi api, PluginSettings settings) {
-        super(id, api, settings);
-        drives = new DiskDrive[]{new DiskDrive(settings, 0), new DiskDrive(settings, 1)};
-        controller = new FixedDiskController(drives[0], drives[1]);
-        api.getContextPool().register(id, controller, PcDiskContext.class);
+    public DeviceImpl(long pluginId, ApplicationApi applicationApi, PluginSettings settings) {
+        super(pluginId, applicationApi, settings);
+        Arrays.setAll(drives, i -> new DiskDrive(settings, i));
+        controller = new FixedDiskController(drives);
+        applicationApi.getContextPool().register(PcDiskContext.class, controller);
     }
 
     @Override
+    @SuppressWarnings("unchecked")
     public void initialize() throws PluginInitializationException {
         int irq = settings.getInt(IRQ).orElse(DEFAULT_IRQ);
         int dmaChannel = settings.getInt(DMA_CHANNEL).orElse(DEFAULT_DMA_CHANNEL);
-        if (irq < 0 || irq > 7 || dmaChannel < 0 || dmaChannel > 3) {
-            throw new PluginInitializationException("IRQ must be 0–7 and DMA channel 0–3");
+        if (irq < 0 || irq > 7) {
+            throw new PluginInitializationException(IRQ + ": must be 0 - 7");
         }
-        var pool = applicationApi.getContextPool();
-        var dma = pool.get(pluginID, DmaContext.class);
-        var pic = pool.get(pluginID, PicContext.class);
-        var memory = pool.getMemory(pluginID, Byte.class);
-        byte[] rom = loadOptionRom();
-        if (rom.length == 0 && Arrays.stream(drives).anyMatch(drive -> !drive.configuredImage().isBlank())) {
-            throw new PluginInitializationException("Set firmwareFileName for the Xebec adapter");
+        if (dmaChannel < 0 || dmaChannel > 3) {
+            throw new PluginInitializationException(DMA_CHANNEL + ": must be 0 - 3");
         }
-        controller.attach(dma, pic, memory, irq, dmaChannel, rom);
-        try {
-            for (DiskDrive drive : drives) drive.initialize();
-        } catch (PluginInitializationException failure) {
-            for (DiskDrive drive : drives) drive.close();
-            throw failure;
+        ContextPool contexts = applicationApi.getContextPool();
+        byte[] optionRom = loadOptionRom();
+        if (settings.getPath(OPTION_ROM).isEmpty() && Arrays.stream(drives).anyMatch(DiskDrive::isImageConfigured)) {
+            fileFailed(new PluginInitializationException(OPTION_ROM + ": is required if there is a disk image"));
+        }
+        controller.attach(contexts.getOrThrow(DmaContext.class), contexts.getOrThrow(PicContext.class),
+                (MemoryContext<Byte>) contexts.getOrThrow(MemoryContext.class), irq, dmaChannel, optionRom);
+        for (DiskDrive drive : drives) {
+            try {
+                drive.initialize();
+            } catch (PluginInitializationException e) {
+                fileFailed(e);
+            }
         }
         controller.reset();
     }
 
     private byte[] loadOptionRom() throws PluginInitializationException {
-        String filename = settings.getString(OPTION_ROM).orElse("");
-        if (filename.isBlank()) return new byte[0];
+        Optional<Path> file = settings.getPath(OPTION_ROM).map(DeviceImpl::inMedia);
+        if (file.isEmpty()) {
+            return new byte[0];
+        }
         try {
-            Path path = Path.of(filename);
-            long length = Files.size(path);
-            if (length < 512 || length > 32768 || length % 512 != 0) {
-                throw new IOException(path + " must be a raw PC option ROM of up to 32 KiB");
+            byte[] rom = Files.readAllBytes(file.get());
+            if (rom.length < ROM_BLOCK || rom.length > MAX_ROM_SIZE || rom.length % ROM_BLOCK != 0) {
+                throw new IOException(file.get() + " must be a raw option ROM of up to 32 KiB");
             }
-            byte[] image = Files.readAllBytes(path);
-            int declared = (image[2] & 0xff) * 512;
-            if ((image[0] & 0xff) != 0x55 || (image[1] & 0xff) != 0xaa || declared == 0 || declared > image.length) {
-                throw new IOException(path + " has an invalid option ROM header");
+            int declaredLength = (rom[2] & 0xFF) * ROM_BLOCK;
+            if ((rom[0] & 0xFF) != 0x55 || (rom[1] & 0xFF) != 0xAA || declaredLength == 0 || declaredLength > rom.length) {
+                throw new IOException(file.get() + " has an invalid header of an option ROM");
             }
             int checksum = 0;
-            for (int i = 0; i < declared; i++) checksum += image[i];
-            if ((checksum & 0xff) != 0) throw new IOException(path + " has an invalid option ROM checksum");
-            return image;
-        } catch (IOException | RuntimeException error) {
-            throw new PluginInitializationException("Xebec firmware: " + error.getMessage(), error);
+            for (int i = 0; i < declaredLength; i++) {
+                checksum += rom[i];
+            }
+            if ((checksum & 0xFF) != 0) {
+                throw new IOException(file.get() + " has an invalid checksum");
+            }
+            return rom;
+        } catch (IOException e) {
+            fileFailed(new PluginInitializationException(OPTION_ROM + ": " + e.getMessage(), e));
+            return new byte[0];
         }
+    }
+
+    // Without a file the plugin still works, but nobody would see the message in automation
+    private void fileFailed(PluginInitializationException e) throws PluginInitializationException {
+        if (applicationApi.getRunMode().isAutomation()) {
+            throw e;
+        }
+        LOGGER.warn(e.getMessage(), e);
+        applicationApi.getDialogs().showError(e.getMessage(), getDescriptor().getTitle());
     }
 
     @Override
     public void reset() {
+        for (DiskDrive drive : drives) {
+            drive.reset();
+        }
         controller.reset();
-        for (DiskDrive drive : drives) drive.reset();
+    }
+
+    @Override
+    public void destroy() {
+        for (DiskDrive drive : drives) {
+            drive.close();
+        }
     }
 
     @Override
@@ -94,39 +131,22 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
 
     @Override
     public boolean isGuiSupported() {
-        return applicationApi.getGUI() != null;
+        return applicationApi.getRunMode().isGui();
     }
 
     @Override
-    public boolean isShowSettingsSupported() {
-        return isGuiSupported();
-    }
-
-    @Override
-    public void showGUI(JFrame parent) {
-        if (parent == null || !isGuiSupported()) return;
-        if (statusDialog == null) {
-            statusDialog = new StatusDialog(parent, getPluginDescriptor().title(), applicationApi.getGUI(), controller, drives);
+    public void showGUI() {
+        if (!isGuiSupported()) {
+            return;
         }
-        statusDialog.setVisible(true);
-    }
-
-    @Override
-    public void showSettings(JFrame parent) {
-        if (!isShowSettingsSupported()) return;
-        if (settingsDialog == null || !settingsDialog.isDisplayable()) {
-            settingsDialog = new SettingsDialog(parent, getPluginDescriptor().title(), applicationApi.getGUI(),
-                    applicationApi.getDialogs(), settings, drives);
+        if (window == null) {
+            window = new DrivesWindow(getDescriptor().getTitle(), applicationApi, controller, drives);
         }
-        settingsDialog.setVisible(true);
+        window.show();
     }
 
-    @Override
-    public void destroy() {
-        if (settingsDialog != null) settingsDialog.dispose();
-        if (statusDialog != null) statusDialog.dispose();
-        settingsDialog = null;
-        statusDialog = null;
-        for (DiskDrive drive : drives) drive.close();
+    // A relative path starts in directory "media" of the emuStudio installation
+    static Path inMedia(Path path) {
+        return Path.of(System.getProperty("emustudio.home", ""), "media").resolve(path);
     }
 }

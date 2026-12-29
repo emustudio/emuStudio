@@ -1,21 +1,29 @@
 /* SPDX-FileCopyrightText: 2006-2026 Peter Jakubčo
    SPDX-License-Identifier: GPL-3.0-or-later */
-
 plugins {
-  id 'idea'
   id 'antlr'
 }
 
-ext {
-  moduleMainClass = 'net.emustudio.plugins.compiler.brainduck.Runner'
-  examplesDirectory = 'brainduck'
-  antlrPackage = 'net.emustudio.plugins.compiler.brainduck'
-}
+ext.examplesDirectory = 'brainduck'
 
+// The root build.gradle configures all bundled plugins
 dependencies {
   antlr libs.antlr
-  implementation libs.antlrRuntime
-
+  compileOnly libs.antlrRuntime
+  testImplementation libs.antlrRuntime
 }
 
-apply from: "$rootDir/gradle/conventions/antlr-compiler-conventions.gradle"
+// The ANTLR plugin puts the tool on the compile classpath; emuStudio provides only the runtime
+configurations.api.setExtendsFrom([])
+
+generateGrammarSource {
+  maxHeapSize = "128m"
+  arguments += ['-package', 'net.emustudio.plugins.compiler.brainduck', '-visitor', '-no-listener']
+  outputDirectory = file("${buildDir}/generated-src/antlr/main/net/emustudio/plugins/compiler/brainduck")
+}
+
+jar {
+  manifest {
+    attributes('Main-Class': 'net.emustudio.plugins.compiler.brainduck.Runner')
+  }
+}

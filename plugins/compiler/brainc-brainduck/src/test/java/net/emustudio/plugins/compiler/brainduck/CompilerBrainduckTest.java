@@ -3,106 +3,204 @@
 package net.emustudio.plugins.compiler.brainduck;
 
 import net.emustudio.emulib.application.ApplicationApi;
-import net.emustudio.emulib.application.settings.PluginSettings;
-import net.emustudio.emulib.io.FileType;
-import net.emustudio.emulib.plugin.compiler.CompileException;
+import net.emustudio.emulib.application.annotations.Annotations;
+import net.emustudio.emulib.application.plugins.ContextPool;
+import net.emustudio.emulib.plugin.compiler.ByteCode;
+import net.emustudio.emulib.plugin.compiler.CompiledProgram;
+import net.emustudio.emulib.plugin.compiler.CompilerContext;
+import net.emustudio.emulib.plugin.compiler.CompilerListener;
 import net.emustudio.emulib.plugin.compiler.CompilerMessage;
 import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
+import net.emustudio.emulib.plugin.compiler.Token;
+import net.emustudio.emulib.plugin.compiler.TokenType;
+import org.easymock.Capture;
+import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
-import java.io.File;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 
+import static org.easymock.EasyMock.*;
 import static org.junit.Assert.*;
 
 public class CompilerBrainduckTest {
-
     @Rule
     public TemporaryFolder folder = new TemporaryFolder();
+    private final List<CompilerMessage> messages = new ArrayList<>();
+    private CompilerBrainduck compiler;
+    private CompilerContext<ByteCode> context;
+    private Annotations annotations;
+    private Path source;
+    private Path output;
 
-    @Test
-    public void testGetDescription() {
-        CompilerBrainduck compiler = new CompilerBrainduck(0L, ApplicationApi.UNAVAILABLE, PluginSettings.UNAVAILABLE);
-        assertNotNull(compiler.getPluginDescriptor().description());
-        assertFalse(compiler.getPluginDescriptor().description().isEmpty());
+    @SuppressWarnings("unchecked")
+    @Before
+    public void setUp() {
+        Capture<CompilerContext<ByteCode>> capturedContext = newCapture();
+        ContextPool pool = createMock(ContextPool.class);
+        pool.register(eq(CompilerContext.class), capture(capturedContext));
+        expectLastCall().once();
+        replay(pool);
+
+        annotations = createNiceMock(Annotations.class);
+        replay(annotations);
+        ApplicationApi applicationApi = createNiceMock(ApplicationApi.class);
+        expect(applicationApi.getContextPool()).andReturn(pool).anyTimes();
+        expect(applicationApi.getAnnotations()).andReturn(annotations).anyTimes();
+        replay(applicationApi);
+
+        compiler = new CompilerBrainduck(0L, applicationApi, CommandLineApplication.NO_SETTINGS);
+        compiler.addCompilerListener(new CompilerListener() {
+            @Override
+            public void onMessage(CompilerMessage message) {
+                messages.add(message);
+            }
+        });
+        compiler.initialize();
+        verify(pool);
+        context = capturedContext.getValue();
+
+        source = folder.getRoot().toPath().resolve("program.b");
+        output = folder.getRoot().toPath().resolve("program.hex");
+    }
+
+    private void compile(String content) throws Exception {
+        Files.writeString(source, content, StandardCharsets.UTF_8);
+        assertTrue(messages.toString(), compiler.compile(source, output));
+    }
+
+    private void assertProgram(int... bytes) {
+        byte[] expected = new byte[bytes.length];
+        for (int i = 0; i < bytes.length; i++) {
+            expected[i] = (byte) bytes[i];
+        }
+        CompiledProgram<ByteCode> program = context.getCompiledProgram().orElseThrow();
+        assertEquals(1, program.getPayload().getBlocks().size());
+        assertEquals(0, program.getPayload().getBlocks().get(0).getAddress());
+        assertArrayEquals(expected, program.getPayload().getBlocks().get(0).getData());
     }
 
     @Test
-    public void testGetSourceFileTypes() {
-        CompilerBrainduck compiler = new CompilerBrainduck(0L, ApplicationApi.UNAVAILABLE, PluginSettings.UNAVAILABLE);
-        List<FileType> types = compiler.getSourceFileTypes();
-        assertNotNull(types);
-        assertFalse(types.isEmpty());
-        assertEquals(List.of("b"), types.get(0).getExtensions());
+    public void testVersionIsFromTheBuild() {
+        assertFalse(compiler.getDescriptor().getVersion().contains("@"));
     }
 
     @Test
-    public void testCreateLexer() {
-        CompilerBrainduck compiler = new CompilerBrainduck(0L, ApplicationApi.UNAVAILABLE, PluginSettings.UNAVAILABLE);
+    public void testCompile() throws Exception {
+        compile(";><+-.,[]");
+
+        assertProgram(0, 1, 2, 3, 4, 5, 6, 7, 8, 0);
+    }
+
+    @Test
+    public void testCompileProgramWithComments() throws Exception {
+        compile(
+                "Code:   Pseudo code:\n" +
+                        ">>      Move the pointer to cell2\n" +
+                        "[-]     Set cell2 to 0 \n" +
+                        "<<      Move the pointer back to cell0\n" +
+                        "[       While cell0 is not 0\n" +
+                        "  -       Subtract 1 from cell0\n" +
+                        "  >>      Move the pointer to cell2\n" +
+                        "  +       Add 1 to cell2\n" +
+                        "  <<      Move the pointer back to cell0\n" +
+                        "]       End while"
+        );
+
+        assertProgram(1, 1, 7, 4, 8, 2, 2, 7, 4, 1, 1, 3, 2, 2, 8, 0);
+    }
+
+    @Test
+    public void testProgramAfterCommentIsIgnored() throws Exception {
+        compile("So this is the comment and program >>\n");
+
+        assertProgram(0);
+    }
+
+    @Test
+    public void testCompileEmptyEol() throws Exception {
+        compile(";\n>");
+
+        assertProgram(0, 1, 0);
+    }
+
+    @Test
+    public void testOutputIsIntelHex() throws Exception {
+        compile(">>");
+
+        assertEquals(output, context.getCompiledProgram().orElseThrow().getOutputFile());
+        assertEquals(List.of(":03000000010100FB", ":00000001FF"), Files.readAllLines(output));
+    }
+
+    @Test
+    public void testProgramStartsAtZero() throws Exception {
+        compile("+");
+
+        assertEquals(0, context.getCompiledProgram().orElseThrow().getEntryPoint().orElseThrow());
+    }
+
+    @Test
+    public void testFailedCompilationDoesNotPublishProgram() throws Exception {
+        compile(">>");
+
+        assertFalse(compiler.compile(folder.getRoot().toPath().resolve("nonexistent.b"), output));
+        assertTrue(context.getCompiledProgram().isEmpty());
+    }
+
+    @Test
+    public void testSourceLinesAreAnnotated() throws Exception {
+        reset(annotations);
+        Capture<SourceCodePosition> first = newCapture();
+        Capture<SourceCodePosition> second = newCapture();
+        expect(annotations.add(eq(0), eq(2), eq(Annotations.Kind.SOURCE), eq("+> move"), capture(first)))
+                .andReturn(null).once();
+        expect(annotations.add(eq(2), eq(5), eq(Annotations.Kind.SOURCE), eq("[-]"), capture(second)))
+                .andReturn(null).once();
+        replay(annotations);
+
+        compile("comment\n  +> move\n[-]\n");
+
+        verify(annotations);
+        assertEquals(source, first.getValue().getFile());
+        assertEquals(2, first.getValue().getLine());
+        assertEquals(2, first.getValue().getColumn());
+        assertEquals(3, second.getValue().getLine());
+        assertEquals(0, second.getValue().getColumn());
+    }
+
+    @Test
+    public void testLexerMapsTokenTypes() {
         LexicalAnalyzer lexer = compiler.createLexer();
-        assertNotNull(lexer);
+        lexer.reset("+ [\ncomment\n");
+
+        List<TokenType> types = new ArrayList<>();
+        Token token;
+        do {
+            token = lexer.next();
+            types.add(token.getType());
+        } while (token.getType() != TokenType.EOF);
+
+        assertEquals(List.of(
+                TokenType.RESERVED, TokenType.WHITESPACE, TokenType.RESERVED, TokenType.COMMENT, TokenType.COMMENT,
+                TokenType.EOF
+        ), types);
     }
 
     @Test
-    public void standaloneCompilationWritesAnExplicitOutputFile() throws Exception {
-        CompilerBrainduck compiler = new CompilerBrainduck(0L, ApplicationApi.UNAVAILABLE, PluginSettings.UNAVAILABLE);
-        Path source = Files.writeString(folder.newFile("program.b").toPath(), ">>");
-        Path output = source.resolveSibling("explicit.hex");
+    public void testAllTokensHaveType() {
+        LexicalAnalyzer lexer = compiler.createLexer();
+        lexer.reset(";><+-.,[] x\n");
 
-        compiler.compile(source, Optional.of(output));
-
-        assertEquals(List.of(":020000000101FC", ":00000001FF"), Files.readAllLines(output));
-    }
-
-    @Test
-    public void compilingMissingFileReportsAnError() {
-        CompilerBrainduck compiler = new CompilerBrainduck(0L, ApplicationApi.UNAVAILABLE, PluginSettings.UNAVAILABLE);
-
-        List<CompilerMessage> messages = new ArrayList<>();
-        compiler.addCompilerListener(messages::add);
-
-        Path missing = folder.getRoot().toPath().resolve("missing.b");
-
-        assertThrows(CompileException.class, () -> compiler.compile(missing, Optional.empty()));
-
-        boolean hasError = messages.stream()
-                .anyMatch(m -> m.getType() == CompilerMessage.Type.ERROR);
-        assertTrue("Expected compilation error for nonexistent file", hasError);
-    }
-
-    @Test
-    public void testCompileWithDefaultOutputPath() throws Exception {
-        CompilerBrainduck compiler = new CompilerBrainduck(0L, ApplicationApi.UNAVAILABLE, PluginSettings.UNAVAILABLE);
-
-        File sourceFile = folder.newFile("test.b");
-        Files.write(sourceFile.toPath(), ">".getBytes(), StandardOpenOption.WRITE);
-
-        compiler.compile(sourceFile.toPath(), Optional.empty());
-
-        // Verify .hex file was created alongside the source
-        File hexFile = new File(sourceFile.getParent(), "test.hex");
-        assertTrue("Expected .hex output file to be created", hexFile.exists());
-    }
-
-    @Test
-    public void testGetVersion() {
-        CompilerBrainduck compiler = new CompilerBrainduck(0L, ApplicationApi.UNAVAILABLE, PluginSettings.UNAVAILABLE);
-        String version = compiler.getPluginDescriptor().version();
-        assertNotNull(version);
-    }
-
-    @Test
-    public void testGetCopyright() {
-        CompilerBrainduck compiler = new CompilerBrainduck(0L, ApplicationApi.UNAVAILABLE, PluginSettings.UNAVAILABLE);
-        String copyright = compiler.getPluginDescriptor().copyright();
-        assertNotNull(copyright);
+        Token token;
+        do {
+            token = lexer.next();
+            assertNotEquals(token.getText(), TokenType.ERROR, token.getType());
+        } while (token.getType() != TokenType.EOF);
     }
 }
-

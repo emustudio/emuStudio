@@ -5,6 +5,7 @@ package net.emustudio.plugins.cpu.intel8086;
 import net.emustudio.emulib.plugin.cpu.DecodedInstruction;
 import org.junit.Test;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 
 public class TransferTest extends InstructionsTest {
@@ -30,10 +31,10 @@ public class TransferTest extends InstructionsTest {
         memory.load(CODE, 0x2e, 0xa3, 0x78, 0x56);
         DecodedInstruction store = cpu.getDecoder().decode(CODE);
 
-        assertEquals("ES: MOV AX, [1234h]", load.mnemonic());
-        assertEquals("26 A1 34 12", load.encoding());
-        assertEquals("CS: MOV [5678h], AX", store.mnemonic());
-        assertEquals("2E A3 78 56", store.encoding());
+        assertEquals("ES: MOV AX, [1234h]", load.getText());
+        assertArrayEquals(new byte[]{0x26, (byte) 0xa1, 0x34, 0x12}, load.getOpcode());
+        assertEquals("CS: MOV [5678h], AX", store.getText());
+        assertArrayEquals(new byte[]{0x2e, (byte) 0xa3, 0x78, 0x56}, store.getOpcode());
     }
 
     @Test

@@ -1,104 +1,109 @@
-/* SPDX-FileCopyrightText: 2006-2026 Peter Jakubčo
+/* SPDX-FileCopyrightText: 2016-2017 Michal Šipoš
+   SPDX-FileCopyrightText: 2006-2026 Peter Jakubčo
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.rasp;
 
-import net.emustudio.emulib.Numbers;
 import net.emustudio.emulib.application.ApplicationApi;
-import net.emustudio.emulib.application.ContextPool;
-import net.emustudio.emulib.application.annotations.MemoryAnnotations;
-import net.emustudio.emulib.application.settings.PluginSettings;
+import net.emustudio.emulib.application.PluginSettings;
+import net.emustudio.emulib.application.annotations.Annotations;
 import net.emustudio.emulib.io.FileType;
-import net.emustudio.emulib.plugin.compiler.*;
-import net.emustudio.emulib.plugin.compiler.antlr.ParserErrorListener;
-import net.emustudio.emulib.plugin.compiler.payload.Artifact;
+import net.emustudio.emulib.plugin.compiler.AbstractCompiler;
+import net.emustudio.emulib.plugin.compiler.CompiledProgram;
+import net.emustudio.emulib.plugin.compiler.CompilerContext;
+import net.emustudio.emulib.plugin.compiler.DefaultCompilerContext;
+import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
+import net.emustudio.emulib.plugin.compiler.TokenType;
+import net.emustudio.emulib.plugin.compiler.antlr.AntlrLexer;
+import net.emustudio.emulib.plugin.compiler.antlr.SyntaxErrorListener;
+import net.emustudio.plugins.compiler.rasp.ast.Instruction;
 import net.emustudio.plugins.compiler.rasp.ast.Program;
-import net.emustudio.programs.RaspProgram;
-import org.antlr.v4.runtime.CharStream;
+import net.emustudio.plugins.compiler.rasp.ast.ProgramParser;
+import net.emustudio.plugins.memory.rasp.api.RaspLabel;
+import net.emustudio.plugins.memory.rasp.api.RaspProgram;
 import org.antlr.v4.runtime.CharStreams;
 import org.antlr.v4.runtime.CommonTokenStream;
-import org.antlr.v4.runtime.TokenStream;
+import org.antlr.v4.runtime.tree.ParseTree;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalInt;
-import java.util.stream.Collectors;
 
+/**
+ * Assembler of the RASP machine.
+ * <p>
+ * The compiled program is a {@link RaspProgram}; it is saved as a program image. The memory loads it, and the program
+ * starts at its first instruction.
+ */
 public class CompilerRASP extends AbstractCompiler {
-    private static final List<FileType> SOURCE_FILE_TYPES = List.of(
-            new FileType("RASP source file", "rasp")
-    );
+    private static final List<FileType> SOURCE_FILE_TYPES = List.of(new FileType("RASP source", "rasp"));
+    private static final List<FileType> OUTPUT_FILE_TYPES = List.of(RaspProgram.IMAGE);
+    private static final Map<Integer, TokenType> TOKEN_TYPES = createTokenTypes();
 
-    private final AbstractCompilerContext<RaspProgram> compilerContext;
+    private final DefaultCompilerContext<RaspProgram> context = new DefaultCompilerContext<>();
 
-    public CompilerRASP(long pluginID, ApplicationApi applicationApi, PluginSettings settings) {
-        super(pluginID, applicationApi, settings);
-        ContextPool pool = applicationApi.getContextPool();
-        if (pool == null) {
-            compilerContext = null;
-        } else {
-            compilerContext = new AbstractCompilerContext<>() {
-                @Override
-                public Class<RaspProgram> getPayloadClass() {
-                    return RaspProgram.class;
-                }
+    public CompilerRASP(long pluginId, ApplicationApi applicationApi, PluginSettings settings) {
+        super(pluginId, applicationApi, settings);
+        applicationApi.getContextPool().register(CompilerContext.class, context);
+    }
 
-                @Override
-                public String getName() {
-                    return "Compiler program";
-                }
-            };
-            pool.register(pluginID, compilerContext, CompilerContext.class);
+    @Override
+    protected void compileInternal(Path source, Path output) throws IOException {
+        SyntaxErrorListener errors = new SyntaxErrorListener(source, this::report);
+        RASPLexer lexer = new RASPLexer(CharStreams.fromPath(source, StandardCharsets.UTF_8));
+        lexer.removeErrorListeners();
+        lexer.addErrorListener(errors);
+        RASPParser parser = new RASPParser(new CommonTokenStream(lexer));
+        parser.removeErrorListeners();
+        parser.addErrorListener(errors);
+
+        ParseTree tree = parser.rStart();
+        if (hasErrors()) {
+            return;
         }
-    }
+        ProgramParser programParser = new ProgramParser(source);
+        programParser.visit(tree);
+        Program program = programParser.getProgram();
+        RaspProgram raspProgram = program.build();
+        raspProgram.save(output);
 
-    @Override
-    protected void compile(Path inputPath, Path outputPath) throws IOException {
-        String fileName = inputPath.toString();
-        org.antlr.v4.runtime.Lexer lexer = createLexer(CharStreams.fromString(readSource(inputPath), fileName));
-        lexer.addErrorListener(new ParserErrorListener(fileName));
-        CommonTokenStream tokens = new CommonTokenStream(lexer);
-
-        RASPParser parser = createParser(tokens);
-        parser.addErrorListener(new ParserErrorListener(fileName));
-
-        Program program = new Program(fileName);
-        new ProgramParser(program).visit(parser.rStart());
-
-        Map<Integer, SourceCodePosition> sourcePositions = new HashMap<>();
-        Map<Integer, Integer> compiled = program.compile(sourcePositions);
-        RaspProgram payload = program.toProgram(compiled);
-        payload.write(outputPath);
-
-        int programLocation = payload.programLocation;
-
-        info(String.format(
-                "Compile was successful.\n\tOutput: %s\n\tProgram starts at 0x%s",
-                outputPath, Numbers.formatHex(programLocation, 4)
-        ));
-
-        OptionalInt entryPoint = compiled.isEmpty() ? OptionalInt.empty() : OptionalInt.of(programLocation);
-        List<MemoryAnnotations.Entry> mappings = sourcePositions.entrySet().stream()
-                .filter(entry -> entry.getKey() >= 0 && entry.getKey() < Integer.MAX_VALUE)
-                .map(entry -> new MemoryAnnotations.Entry(pluginID, entry.getKey(), entry.getKey(),
-                        entry.getKey() + 1, "source", "", entry.getValue()))
-                .collect(Collectors.toList());
-        if (compilerContext != null) {
-            publishProgram(compilerContext, new CompiledProgram<>(payload, entryPoint, mappings, sourceTexts(),
-                    List.of(new Artifact(outputPath, getOutputFileTypes().get(0)))));
+        List<String> sourceLines = Files.readAllLines(source, StandardCharsets.UTF_8);
+        for (Instruction instruction : program.getInstructions()) {
+            SourceCodePosition position = instruction.getPosition();
+            String text = sourceLines.get(position.getLine() - 1).trim();
+            int address = instruction.getAddress();
+            annotate(address, address + instruction.getInstruction().getLength(), Annotations.Kind.SOURCE, text, position);
         }
+        for (Map.Entry<RaspLabel, SourceCodePosition> label : program.getLabels().entrySet()) {
+            int address = label.getKey().getAddress();
+            annotate(address, address + 1, Annotations.Kind.LABEL, label.getKey().getName(), label.getValue());
+        }
+
+        int entryPoint = raspProgram.getEntryPoint();
+        publish(context, new CompiledProgram<>(raspProgram, output, OptionalInt.of(entryPoint)));
+        info("The program starts at address " + entryPoint);
     }
 
     @Override
-    public LexicalAnalyzer createLexer() {
-        return new LexicalAnalyzerImpl(createLexer(null));
+    public void initialize() {
     }
 
     @Override
-    public List<FileType> getOutputFileTypes() {
-        return List.of(new FileType("RASP binary program", "brasp"));
+    public void reset() {
+    }
+
+    @Override
+    public void destroy() {
+    }
+
+    @Override
+    public boolean isAutomationSupported() {
+        return true;
     }
 
     @Override
@@ -106,15 +111,44 @@ public class CompilerRASP extends AbstractCompiler {
         return SOURCE_FILE_TYPES;
     }
 
-    private RASPLexer createLexer(CharStream input) {
-        RASPLexer lexer = new RASPLexer(input);
-        lexer.removeErrorListeners();
-        return lexer;
+    @Override
+    public List<FileType> getOutputFileTypes() {
+        return OUTPUT_FILE_TYPES;
     }
 
-    private RASPParser createParser(TokenStream tokenStream) {
-        RASPParser parser = new RASPParser(tokenStream);
-        parser.removeErrorListeners();
-        return parser;
+    @Override
+    public LexicalAnalyzer createLexer() {
+        return new AntlrLexer(new RASPLexer(null), TOKEN_TYPES);
+    }
+
+    private static Map<Integer, TokenType> createTokenTypes() {
+        Map<Integer, TokenType> types = new HashMap<>();
+        types.put(RASPLexer.COMMENT, TokenType.COMMENT);
+        types.put(RASPLexer.COMMENT2, TokenType.COMMENT);
+        types.put(RASPLexer.EOL, TokenType.WHITESPACE);
+        types.put(RASPLexer.WS, TokenType.WHITESPACE);
+        types.put(RASPLexer.OPCODE_READ, TokenType.RESERVED);
+        types.put(RASPLexer.OPCODE_WRITE, TokenType.RESERVED);
+        types.put(RASPLexer.OPCODE_LOAD, TokenType.RESERVED);
+        types.put(RASPLexer.OPCODE_STORE, TokenType.RESERVED);
+        types.put(RASPLexer.OPCODE_ADD, TokenType.RESERVED);
+        types.put(RASPLexer.OPCODE_SUB, TokenType.RESERVED);
+        types.put(RASPLexer.OPCODE_MUL, TokenType.RESERVED);
+        types.put(RASPLexer.OPCODE_DIV, TokenType.RESERVED);
+        types.put(RASPLexer.OPCODE_JMP, TokenType.RESERVED);
+        types.put(RASPLexer.OPCODE_JZ, TokenType.RESERVED);
+        types.put(RASPLexer.OPCODE_JGTZ, TokenType.RESERVED);
+        types.put(RASPLexer.OPCODE_HALT, TokenType.RESERVED);
+        types.put(RASPLexer.PREP_ORG, TokenType.PREPROCESSOR);
+        types.put(RASPLexer.PREP_INPUT, TokenType.PREPROCESSOR);
+        types.put(RASPLexer.OP_CONSTANT, TokenType.OPERATOR);
+        types.put(RASPLexer.LIT_NUMBER, TokenType.LITERAL);
+        types.put(RASPLexer.LIT_HEXNUMBER_1, TokenType.LITERAL);
+        types.put(RASPLexer.LIT_HEXNUMBER_2, TokenType.LITERAL);
+        types.put(RASPLexer.LIT_OCTNUMBER, TokenType.LITERAL);
+        types.put(RASPLexer.LIT_BINNUMBER, TokenType.LITERAL);
+        types.put(RASPLexer.ID_IDENTIFIER, TokenType.IDENTIFIER);
+        types.put(RASPLexer.ID_LABEL, TokenType.LABEL);
+        return types;
     }
 }

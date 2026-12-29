@@ -2,13 +2,15 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.dialogs;
 
-import net.emustudio.application.gui.framework.EmuStudioGui;
-import net.emustudio.application.virtualcomputer.ContextResolver;
+import net.emustudio.application.settings.ConfigFiles;
 import net.emustudio.application.virtualcomputer.PluginCatalog;
 import net.emustudio.emulib.plugin.PluginDescriptor;
-import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import javax.swing.*;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
 import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.DefaultTreeCellRenderer;
 import javax.swing.tree.DefaultTreeModel;
@@ -17,274 +19,291 @@ import java.awt.*;
 import java.awt.datatransfer.DataFlavor;
 import java.awt.datatransfer.Transferable;
 import java.awt.datatransfer.UnsupportedFlavorException;
-import java.util.*;
+import java.awt.event.MouseEvent;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.concurrent.ExecutionException;
 import java.util.function.Consumer;
-import java.util.function.Function;
 
+/**
+ * Installed plugins which can be placed in a schema. A plugin is chosen by a click, or dragged to the schema.
+ */
 final class PluginLibraryPanel extends JPanel {
-    static final DataFlavor PLUGIN = new DataFlavor(DataFlavor.javaJVMLocalObjectMimeType
-            + ";class=" + PluginCatalog.Entry.class.getName(), "Plugin");
+    private static final Logger LOGGER = LoggerFactory.getLogger(PluginLibraryPanel.class);
+    private static final int CAPTION_LENGTH = 84;
+
+    static final DataFlavor PLUGIN = new DataFlavor(
+            DataFlavor.javaJVMLocalObjectMimeType + ";class=" + Item.class.getName(), "Plugin"
+    );
 
     private final JTextField search = new JTextField();
-    private final JLabel scope = new JLabel();
-    private final JButton clearScope = new JButton("Clear");
-    private final JLabel empty = new JLabel("Loading plugins…");
-    private final JTree tree = new JTree(new DefaultMutableTreeNode()) {
-        @Override
-        public String getToolTipText(java.awt.event.MouseEvent event) {
-            Item item = itemAt(getPathForLocation(event.getX(), event.getY()));
-            if (item == null) {
-                return null;
-            }
-            String description = item.entry.descriptor().orElseThrow().description();
-            return "<html><div style='width:310px'>" + html(description)
-                    + (item.check == null ? "" : "<br><b>" + html(item.check.status.label()) + "</b> "
-                    + html(item.check.reason)) + "</div></html>";
-        }
-    };
+    private final JLabel message = new JLabel("Loading plugins\u2026", SwingConstants.CENTER);
+    private final JTree tree = new PluginTree();
     private final JScrollPane scroll = new JScrollPane(tree);
-    private final Consumer<PluginCatalog.Entry> selected;
-    private List<PluginCatalog.Entry> entries = List.of();
-    private Function<PluginCatalog.Entry, ContextResolver.Result> check;
+    private List<Item> plugins = List.of();
 
-    PluginLibraryPanel(Consumer<PluginCatalog.Entry> selected, Runnable onClear) {
+    /**
+     * @param onSelect called when the user selects a plugin; with null if no plugin is selected
+     */
+    PluginLibraryPanel(Consumer<Item> onSelect) {
         super(new BorderLayout(0, 7));
-        this.selected = selected;
         setBorder(BorderFactory.createEmptyBorder(0, 10, 8, 8));
         setPreferredSize(new Dimension(292, 0));
-        setMinimumSize(new Dimension(212, 0));
-        search.setName("schemaPluginSearch");
+
         search.putClientProperty("JTextField.placeholderText", "Search plugins");
-        search.getAccessibleContext().setAccessibleName("Search plugins by name, purpose, category or tag");
-        EmuStudioGui.onTextChange(this::rebuild, search);
-
-        JPanel header = new JPanel(new BorderLayout(0, 7));
-        header.add(search, BorderLayout.CENTER);
-        JPanel scopePanel = new JPanel(new BorderLayout(4, 0));
-        scopePanel.add(scope, BorderLayout.CENTER);
-        scopePanel.add(clearScope, BorderLayout.LINE_END);
-        header.add(scopePanel, BorderLayout.SOUTH);
-        clearScope.addActionListener(event -> onClear.run());
-        scope.setVisible(false);
-        clearScope.setVisible(false);
-
-        tree.setName("schemaPluginLibrary");
-        tree.setRootVisible(false);
-        tree.setShowsRootHandles(true);
-        tree.setRowHeight(0);
-        tree.setToolTipText("");
-        tree.setCellRenderer(new LibraryRenderer());
-        if (!GraphicsEnvironment.isHeadless()) {
-            tree.setDragEnabled(true);
-        }
-        tree.setTransferHandler(new TransferHandler() {
+        search.getAccessibleContext().setAccessibleName("Search plugins");
+        search.getDocument().addDocumentListener(new DocumentListener() {
             @Override
-            public int getSourceActions(JComponent component) {
-                return COPY;
+            public void insertUpdate(DocumentEvent e) {
+                showPlugins();
             }
 
             @Override
-            protected Transferable createTransferable(JComponent component) {
-                Item item = itemAt(tree.getSelectionPath());
-                return item != null && item.selectable() ? transferable(item.entry) : null;
+            public void removeUpdate(DocumentEvent e) {
+                showPlugins();
+            }
+
+            @Override
+            public void changedUpdate(DocumentEvent e) {
             }
         });
-        tree.addTreeSelectionListener(event -> {
-            Item item = itemAt(tree.getSelectionPath());
-            selected.accept(item != null && item.selectable() ? item.entry : null);
-        });
-        empty.setHorizontalAlignment(SwingConstants.CENTER);
+        tree.addTreeSelectionListener(e -> onSelect.accept(getSelected().orElse(null)));
         scroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
         scroll.setVisible(false);
-        add(header, BorderLayout.NORTH);
+
         JPanel body = new JPanel(new BorderLayout());
+        body.add(message, BorderLayout.NORTH);
         body.add(scroll, BorderLayout.CENTER);
-        body.add(empty, BorderLayout.NORTH);
+        add(search, BorderLayout.NORTH);
         add(body, BorderLayout.CENTER);
     }
 
-    private static boolean matches(PluginCatalog.Entry entry, String term) {
-        PluginDescriptor descriptor = entry.descriptor().orElseThrow();
-        String searchable = String.join(" ", entry.filename(), descriptor.title(), descriptor.description(),
-                        PluginCatalog.typeLabel(entry.type()), descriptor.category().label(), String.join(" ", descriptor.tags()))
-                .toLowerCase(Locale.ROOT);
-        for (String word : term.split("\\s+")) {
-            if (!searchable.contains(word)) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private static Item itemAt(TreePath path) {
-        if (path == null) {
-            return null;
-        }
-        Object value = ((DefaultMutableTreeNode) path.getLastPathComponent()).getUserObject();
-        return value instanceof Item ? (Item) value : null;
-    }
-
-    private static Transferable transferable(PluginCatalog.Entry entry) {
-        return new Transferable() {
+    /**
+     * Reads the installed plugins in the background and shows them.
+     */
+    void load() {
+        new SwingWorker<List<Item>, Void>() {
             @Override
-            public DataFlavor[] getTransferDataFlavors() {
-                return new DataFlavor[]{PLUGIN};
-            }
-
-            @Override
-            public boolean isDataFlavorSupported(DataFlavor flavor) {
-                return PLUGIN.equals(flavor);
-            }
-
-            @Override
-            public Object getTransferData(DataFlavor flavor) throws UnsupportedFlavorException {
-                if (!isDataFlavorSupported(flavor)) {
-                    throw new UnsupportedFlavorException(flavor);
+            protected List<Item> doInBackground() throws IOException {
+                List<Item> items = new ArrayList<>();
+                for (PluginDescriptor.Type type : PluginDescriptor.Type.values()) {
+                    PluginCatalog.list(ConfigFiles.getPluginDirectory(type), type)
+                            .forEach(entry -> items.add(new Item(type, entry)));
                 }
-                return entry;
+                return items;
             }
-        };
+
+            @Override
+            protected void done() {
+                try {
+                    setPlugins(get());
+                } catch (ExecutionException e) {
+                    LOGGER.error("Could not list plugins", e.getCause());
+                    search.setEnabled(false);
+                    message.setText("Could not load plugins.");
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        }.execute();
     }
 
-    static JLabel heading(String text) {
-        JLabel label = new JLabel(text);
-        label.setFont(label.getFont().deriveFont(Font.BOLD, label.getFont().getSize2D() + 2));
-        return label;
-    }
-
-    private static String html(String content) {
-        return content.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;");
-    }
-
-    void setPlugins(List<PluginCatalog.Entry> plugins) {
-        entries = plugins;
-        rebuild();
-    }
-
-    void showLoadFailure() {
-        search.setEnabled(false);
-        empty.setText("Could not load plugins.");
-    }
-
-    void showScope(String text, Function<PluginCatalog.Entry, ContextResolver.Result> check) {
-        this.check = check;
-        scope.setText(text);
-        scope.setToolTipText(text);
-        scope.setVisible(!text.isEmpty());
-        clearScope.setVisible(!text.isEmpty());
-        if (search.getText().isEmpty()) {
-            rebuild();
-        } else {
-            search.setText("");
-        }
-        search.requestFocusInWindow();
+    void setPlugins(List<Item> plugins) {
+        this.plugins = List.copyOf(plugins);
+        showPlugins();
     }
 
     void clearSelection() {
         tree.clearSelection();
     }
 
-    boolean canPlace(PluginCatalog.Entry entry) {
-        return entries.contains(entry) && evaluate(entry).selectable();
+    private Optional<Item> getSelected() {
+        return itemAt(tree.getSelectionPath()).filter(item -> !item.entry.isBroken());
     }
 
-    private Item evaluate(PluginCatalog.Entry entry) {
-        return new Item(entry, check == null ? null : check.apply(entry));
-    }
-
-    void refreshScope() {
-        if (check != null) {
-            rebuild();
-        }
-    }
-
-    private void rebuild() {
-        String query = search.getText().strip().toLowerCase(Locale.ROOT);
-        List<Item> filtered = new ArrayList<>();
-        for (PluginCatalog.Entry entry : entries) {
-            if (matches(entry, query)) {
-                filtered.add(evaluate(entry));
-            }
-        }
-        if (check != null) {
-            filtered.sort(Comparator.comparingInt(Item::rank));
-        }
-
-        var root = new DefaultMutableTreeNode();
-        Map<PLUGIN_TYPE, DefaultMutableTreeNode> groups = new EnumMap<>(PLUGIN_TYPE.class);
+    private void showPlugins() {
+        String[] words = search.getText().strip().toLowerCase(Locale.ROOT).split("\\s+");
+        Map<PluginDescriptor.Type, DefaultMutableTreeNode> types = new EnumMap<>(PluginDescriptor.Type.class);
         Map<PluginDescriptor.Category, DefaultMutableTreeNode> categories = new EnumMap<>(PluginDescriptor.Category.class);
-        for (Item item : filtered) {
-            PLUGIN_TYPE type = item.entry.type();
-            var group = groups.computeIfAbsent(type, key -> new DefaultMutableTreeNode(
-                    key == PLUGIN_TYPE.DEVICE ? "Devices" : PluginCatalog.typeLabel(key)));
-            if (type == PLUGIN_TYPE.DEVICE) {
-                var category = item.entry.descriptor().orElseThrow().category();
-                categories.computeIfAbsent(category, key -> new DefaultMutableTreeNode(key.label()))
-                        .add(new DefaultMutableTreeNode(item));
+        List<DefaultMutableTreeNode> withoutCategory = new ArrayList<>();
+        for (Item item : plugins) {
+            if (!item.matches(words)) {
+                continue;
+            }
+            DefaultMutableTreeNode node = new DefaultMutableTreeNode(item);
+            DefaultMutableTreeNode type = types.computeIfAbsent(item.type, key -> new DefaultMutableTreeNode(
+                    key == PluginDescriptor.Type.DEVICE ? "Devices" : DialogParts.nameOf(key)
+            ));
+            if (item.type != PluginDescriptor.Type.DEVICE) {
+                type.add(node);
             } else {
-                group.add(new DefaultMutableTreeNode(item));
+                item.getCategory().ifPresentOrElse(
+                        category -> categories.computeIfAbsent(
+                                category, key -> new DefaultMutableTreeNode(DialogParts.nameOf(key))
+                        ).add(node),
+                        () -> withoutCategory.add(node)
+                );
             }
         }
-        if (groups.containsKey(PLUGIN_TYPE.DEVICE)) {
-            categories.values().forEach(groups.get(PLUGIN_TYPE.DEVICE)::add);
+        DefaultMutableTreeNode devices = types.get(PluginDescriptor.Type.DEVICE);
+        if (devices != null) {
+            categories.values().forEach(devices::add);
+            withoutCategory.forEach(devices::add);
         }
-        groups.values().forEach(root::add);
+        DefaultMutableTreeNode root = new DefaultMutableTreeNode();
+        types.values().forEach(root::add);
         tree.setModel(new DefaultTreeModel(root));
-        if (!query.isEmpty() || check != null) {
+
+        if (!words[0].isEmpty()) {
             for (int row = 0; row < tree.getRowCount(); row++) {
                 tree.expandRow(row);
             }
-        } else if (groups.containsKey(PLUGIN_TYPE.DEVICE)) {
-            tree.expandPath(new TreePath(groups.get(PLUGIN_TYPE.DEVICE).getPath()));
+        } else if (devices != null) {
+            tree.expandPath(new TreePath(devices.getPath()));
         }
-        scroll.setVisible(!filtered.isEmpty());
-        empty.setVisible(filtered.isEmpty());
-        empty.setText(entries.isEmpty() ? "No selectable plugins installed." : "No plugins match the search.");
+        scroll.setVisible(!types.isEmpty());
+        message.setVisible(types.isEmpty());
+        message.setText(plugins.isEmpty() ? "No plugins are installed." : "No plugins match the search.");
     }
 
-    private static final class Item {
+    private static Optional<Item> itemAt(TreePath path) {
+        return Optional.ofNullable(path)
+                .map(p -> ((DefaultMutableTreeNode) p.getLastPathComponent()).getUserObject())
+                .filter(Item.class::isInstance)
+                .map(Item.class::cast);
+    }
+
+    private static String html(String text) {
+        return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+    }
+
+    /**
+     * An installed plugin.
+     */
+    static final class Item {
+        final PluginDescriptor.Type type;
         final PluginCatalog.Entry entry;
-        final ContextResolver.Result check;
 
-        Item(PluginCatalog.Entry entry, ContextResolver.Result check) {
-            this.entry = entry;
-            this.check = check;
+        Item(PluginDescriptor.Type type, PluginCatalog.Entry entry) {
+            this.type = Objects.requireNonNull(type);
+            this.entry = Objects.requireNonNull(entry);
         }
 
-        boolean selectable() {
-            return check == null || check.status != ContextResolver.Status.MISMATCH;
+        private Optional<PluginDescriptor.Category> getCategory() {
+            return entry.getDescriptor().flatMap(PluginDescriptor::getCategory);
         }
 
-        int rank() {
-            if (check == null || check.status == ContextResolver.Status.MATCH) {
-                return 0;
-            }
-            return selectable() ? 1 : 2;
+        /**
+         * @return what the plugin is, or why it cannot be used
+         */
+        private String getDescription() {
+            return entry.getError().orElseGet(
+                    () -> entry.getDescriptor().flatMap(PluginDescriptor::getDescription).orElse("")
+            );
+        }
+
+        private boolean matches(String[] words) {
+            String searched = String.join(
+                    " ", entry.getFileName(), entry.getTitle(), getDescription(), DialogParts.nameOf(type),
+                    getCategory().map(DialogParts::nameOf).orElse("")
+            ).toLowerCase(Locale.ROOT);
+            return List.of(words).stream().allMatch(searched::contains);
         }
     }
 
-    private static final class LibraryRenderer extends DefaultTreeCellRenderer {
+    private static final class PluginTree extends JTree {
+
+        private PluginTree() {
+            super(new DefaultMutableTreeNode());
+            setRootVisible(false);
+            setShowsRootHandles(true);
+            setRowHeight(0);
+            setCellRenderer(new PluginRenderer());
+            ToolTipManager.sharedInstance().registerComponent(this);
+            if (!GraphicsEnvironment.isHeadless()) {
+                setDragEnabled(true);
+            }
+            setTransferHandler(new TransferHandler() {
+                @Override
+                public int getSourceActions(JComponent component) {
+                    return COPY;
+                }
+
+                @Override
+                protected Transferable createTransferable(JComponent component) {
+                    return itemAt(getSelectionPath())
+                            .filter(item -> !item.entry.isBroken())
+                            .map(PluginTransfer::new)
+                            .orElse(null);
+                }
+            });
+        }
+
+        @Override
+        public String getToolTipText(MouseEvent event) {
+            return itemAt(getPathForLocation(event.getX(), event.getY()))
+                    .map(Item::getDescription)
+                    .filter(description -> !description.isEmpty())
+                    .map(description -> "<html><div style='width:310px'>" + html(description) + "</div></html>")
+                    .orElse(null);
+        }
+    }
+
+    private static final class PluginTransfer implements Transferable {
+        private final Item item;
+
+        private PluginTransfer(Item item) {
+            this.item = item;
+        }
+
+        @Override
+        public DataFlavor[] getTransferDataFlavors() {
+            return new DataFlavor[]{PLUGIN};
+        }
+
+        @Override
+        public boolean isDataFlavorSupported(DataFlavor flavor) {
+            return PLUGIN.equals(flavor);
+        }
+
+        @Override
+        public Object getTransferData(DataFlavor flavor) throws UnsupportedFlavorException {
+            if (!isDataFlavorSupported(flavor)) {
+                throw new UnsupportedFlavorException(flavor);
+            }
+            return item;
+        }
+    }
+
+    private static final class PluginRenderer extends DefaultTreeCellRenderer {
+
+        private PluginRenderer() {
+            setLeafIcon(null);
+            setOpenIcon(null);
+            setClosedIcon(null);
+        }
+
         @Override
         public Component getTreeCellRendererComponent(JTree tree, Object value, boolean selected, boolean expanded,
-                                                      boolean leaf, int row, boolean focus) {
-            super.getTreeCellRendererComponent(tree, value, selected, expanded, leaf, row, focus);
-            Object item = ((DefaultMutableTreeNode) value).getUserObject();
-            if (item instanceof Item) {
-                Item plugin = (Item) item;
-                var descriptor = plugin.entry.descriptor().orElseThrow();
-                String caption = descriptor.description();
-                if (caption.length() > 84) {
-                    caption = caption.substring(0, 81).stripTrailing() + "…";
+                                                      boolean leaf, int row, boolean hasFocus) {
+            super.getTreeCellRendererComponent(tree, value, selected, expanded, leaf, row, hasFocus);
+            Object content = ((DefaultMutableTreeNode) value).getUserObject();
+            setEnabled(true);
+            if (content instanceof Item) {
+                Item item = (Item) content;
+                String caption = item.getDescription();
+                if (caption.length() > CAPTION_LENGTH) {
+                    caption = caption.substring(0, CAPTION_LENGTH - 3).stripTrailing() + "\u2026";
                 }
-                setText("<html><div style='width:145px'><b>" + html(descriptor.title())
-                        + "</b><br>" + html(caption)
-                        + (plugin.check == null ? "" : "<br><b>" + html(plugin.check.status.label()) + "</b>")
+                setText("<html><div style='width:145px'><b>" + html(item.entry.getTitle()) + "</b><br>" + html(caption)
                         + "</div></html>");
-                setIcon(null);
-                setEnabled(plugin.selectable());
-            } else {
-                setEnabled(true);
+                setEnabled(!item.entry.isBroken());
             }
             setBorder(BorderFactory.createEmptyBorder(2, 1, 2, 1));
             return this;

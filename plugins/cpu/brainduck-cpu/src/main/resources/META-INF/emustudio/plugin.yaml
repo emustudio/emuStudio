@@ -1,0 +1,16 @@
+type: cpu
+pluginClass: net.emustudio.plugins.cpu.brainduck.CpuImpl
+title: BrainDuck CPU
+version: "@project.version@"
+description: Emulator of BrainDuck, an abstract computer which runs brainfuck programs
+documentationUrl: https://www.emustudio.net/documentation/user/brainduck/
+copyright: © Copyright 2006-@today.year@, Peter Jakubčo
+
+provides:
+  - context: net.emustudio.emulib.plugin.cpu.CPUContext
+requires:
+  - context: net.emustudio.plugins.memory.bytemem.api.ByteMemoryContext
+    cellType: java.lang.Byte
+  - context: net.emustudio.emulib.plugin.device.DeviceContext
+    cellType: java.lang.Byte
+    optional: true

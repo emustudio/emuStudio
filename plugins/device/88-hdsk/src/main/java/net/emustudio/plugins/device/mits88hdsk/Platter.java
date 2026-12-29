@@ -23,7 +23,7 @@ final class Platter implements AutoCloseable {
 
     Platter(Path path, boolean readOnly) throws IOException {
         if (!Files.isRegularFile(path) || Files.size(path) != CAPACITY) {
-            throw new IOException("MHDSK platter must contain exactly " + CAPACITY + " bytes");
+            throw new IOException("Image of a platter must have exactly " + CAPACITY + " bytes");
         }
         this.path = path;
         this.readOnly = readOnly;

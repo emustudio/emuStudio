@@ -16,22 +16,22 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+      - name: Set up JDK 21 for jpackage
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
       - name: Set up JDK 11
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 11
-      - name: Set up JDK 21
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 21
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
       - name: Build with Gradle
         run: >-
           ./gradlew build :application:testLinuxPackage :application:archiveLinuxImage
-          -Porg.gradle.java.installations.fromEnv=JAVA_HOME_11_X64,JAVA_HOME_21_X64
+          -Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64
       - name: Check release dependencies
         if: github.event_name == 'release'
         run: ./gradlew :application:checkNoSnapshots
@@ -45,20 +45,13 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Set up JDK 11
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 11
       - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
       - name: Build installer and test native launcher
-        run: >-
-          .\gradlew.bat :application:testWindowsPackage :application:packageWindowsInstaller
-          "-Porg.gradle.java.installations.fromEnv=JAVA_HOME_11_X64,JAVA_HOME_21_X64"
+        run: .\gradlew.bat :application:testWindowsPackage :application:packageWindowsInstaller
       - name: Test the installed application
         run: |
           $log = Join-Path $env:RUNNER_TEMP 'install.log'
@@ -68,7 +61,7 @@ jobs:
           $installed = Join-Path $env:LOCALAPPDATA 'emuStudio'
           $config = Join-Path $env:APPDATA 'emuStudio'
           $workspace = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'emuStudio'
-          foreach ($path in "$installed\examples", "$installed\runtime\lib\modules", "$config\emuStudio.toml",
+          foreach ($path in "$installed\app\examples", "$installed\app\media", "$installed\runtime\lib\modules", "$config\emuStudio.toml",
               "$workspace\examples", "$workspace\media") {
             if (-not (Test-Path $path)) {
               Select-String -Path $log -Pattern 'EmuStudioCopyUserFiles' -Context 0,4 | Out-Host
@@ -96,26 +89,21 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
-      - name: Set up JDK 11
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 11
       - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
       - name: Build installer and test native launcher
-        run: >-
-          ./gradlew :application:testMacOSPackage :application:packageMacOSInstaller
-          -Porg.gradle.java.installations.fromEnv=JAVA_HOME_11_${{ matrix.arch }},JAVA_HOME_21_${{ matrix.arch }}
+        run: ./gradlew :application:testMacOSPackage :application:packageMacOSInstaller
       - name: Test the installed application
         run: |
           # A second account checks that the installer copies the files for every account.
           sudo sysadminctl -addUser emuprobe -password "$(uuidgen)" -home /Users/emuprobe
           sudo createhomedir -c -u emuprobe
+          applications=$(stat -f '%Su:%Sg %Sp' /Applications)
           sudo installer -pkg application/build/installers/emuStudio-macos-*.pkg -target /
+          test "$(stat -f '%Su:%Sg %Sp' /Applications)" = "$applications" || { echo "Changed /Applications"; exit 1; }
           for path in "/Users/emuprobe/Library/Application Support/emuStudio/emuStudio.toml" \
               /Users/emuprobe/Documents/emuStudio/examples /Users/emuprobe/Documents/emuStudio/media; do
             test "$(sudo stat -f%Su "$path")" = emuprobe || { echo "Missing $path"; exit 1; }
@@ -123,7 +111,7 @@ jobs:
           app=/Applications/emuStudio.app
           config="$HOME/Library/Application Support/emuStudio"
           codesign --verify --deep --strict "$app"
-          for path in "$app/Contents/Resources/examples" "$app/Contents/Resources/media" "$config/emuStudio.toml" \
+          for path in "$app/Contents/app/examples" "$app/Contents/app/media" "$config/emuStudio.toml" \
               "$HOME/Documents/emuStudio/examples" "$HOME/Documents/emuStudio/media"; do
             test -e "$path" || { echo "Missing $path"; exit 1; }
           done
@@ -146,7 +134,7 @@ jobs:
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
       - name: Build, test, and bundle the Flatpak
         run: |
-          manifest="$GITHUB_WORKSPACE/packaging/flatpak/net.emustudio.emuStudio.yml"
+          manifest="$GITHUB_WORKSPACE/application/packaging/flatpak/net.emustudio.emuStudio.yml"
           cd "$RUNNER_TEMP"
           flatpak-builder --user --install-deps-from=flathub --disable-rofiles-fuse --force-clean \
             --repo=flatpak-repo --install flatpak-build "$manifest"
@@ -161,7 +149,7 @@ jobs:
             flatpak-repo "$GITHUB_WORKSPACE/emuStudio-linux-x64.flatpak" net.emustudio.emuStudio
       - uses: actions/upload-artifact@v4
         with:
-          name: flatpak-linux-x64
+          name: installer-flatpak-linux-x64
           path: emuStudio-linux-x64.flatpak
           if-no-files-found: error
 

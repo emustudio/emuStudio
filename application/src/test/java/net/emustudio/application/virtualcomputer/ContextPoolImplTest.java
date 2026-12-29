@@ -2,626 +2,240 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.virtualcomputer;
 
-import net.emustudio.application.gui.LogCapture;
-import net.emustudio.emulib.application.AmbiguousContextException;
-import net.emustudio.emulib.application.ContextNotFoundException;
+import net.emustudio.emulib.application.plugins.AmbiguousContextException;
+import net.emustudio.emulib.application.plugins.ContextNotFoundException;
+import net.emustudio.emulib.application.plugins.ContextPool;
 import net.emustudio.emulib.plugin.Context;
-import net.emustudio.emulib.plugin.compiler.AbstractCompilerContext;
-import net.emustudio.emulib.plugin.compiler.CompilerContext;
-import net.emustudio.emulib.plugin.cpu.CPUContext;
+import net.emustudio.emulib.plugin.PluginDescriptor;
 import net.emustudio.emulib.plugin.device.DeviceContext;
-import net.emustudio.emulib.plugin.memory.MemoryContext;
-import org.junit.Before;
 import org.junit.Test;
 
 import java.util.List;
-import java.util.Optional;
 
 import static org.junit.Assert.*;
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 public class ContextPoolImplTest {
-    private static final int emuStudioId = 555;
+    private static final String CLOCK = ClockContext.class.getName();
+    private static final String DEVICE = DeviceContext.class.getName();
+    private static final String DEFAULT = "default";
 
-    private CPUContext cpuContextMock;
-    private CPUContext cpuContextMockAnother;
-    private MemoryContext<Short> shortMemoryContextMock;
-    private MemoryContext<Short> shortMemoryContextMockAnother;
-    private OtherContext compilerContextMock;
-    private DeviceContext<Short, Short> shortDeviceContextMock;
-    private DeviceContext<Short, Short> shortDeviceContextMockAnother;
-    private ContextPoolImpl contextPool;
-
-    private static <C> CompilerContext<C> compilerOutput(Class<C> payloadClass) {
-        return new AbstractCompilerContext<>() {
-            @Override
-            public Class<C> getPayloadClass() {
-                return payloadClass;
-            }
-
-            @Override
-            public String getName() {
-                return payloadClass.getSimpleName() + " program";
-            }
-        };
+    public interface ClockContext extends Context {
     }
 
-    private static <T> T niceMock(Class<T> type) {
-        return mock(type);
+    public interface FastClockContext extends ClockContext {
     }
 
-    private static PluginConnections connectedComputer(boolean connected) {
-        return (pluginID, toPluginID) -> pluginID != toPluginID && connected;
+    private static final class Clock implements FastClockContext {
     }
 
-    @SuppressWarnings("unchecked")
-    @Before
-    public void setUp() {
-        cpuContextMock = mock(CPUContext.class);
-        cpuContextMockAnother = mock(CPUContext.class);
-        shortMemoryContextMock = mock(MemoryContext.class);
-        shortMemoryContextMockAnother = mock(MemoryContext.class);
-        compilerContextMock = mock(OtherContext.class);
-        shortDeviceContextMock = mock(DeviceContext.class);
-        shortDeviceContextMockAnother = mock(DeviceContext.class);
+    @SafeVarargs
+    private static ContextPoolImpl pools(Wiring.Link<Long>... links) {
+        return new ContextPoolImpl(new Wiring<>(List.of(links)));
+    }
 
-        contextPool = new ContextPoolImpl(emuStudioId);
-        contextPool.setComputer(connectedComputer(true));
+    private static Wiring.Link<Long> link(long from, long to) {
+        return new Wiring.Link<>(from, DEFAULT, to, DEFAULT, false);
+    }
+
+    private static Wiring.Link<Long> link(long from, String fromId, long to, String toId) {
+        return new Wiring.Link<>(from, fromId, to, toId, false);
+    }
+
+    private static PluginDescriptor descriptor(String provides) {
+        return PluginDescriptor.parse(
+                "type: device\npluginClass: test.Plugin\ntitle: Test\nversion: 1.0.0\ncategory: other\nprovides:\n" + provides, "test"
+        );
+    }
+
+    private static String provides(String context) {
+        return "  - context: " + context + "\n";
+    }
+
+    private static String provides(String context, String id) {
+        return "  - context: " + context + "\n    id: " + id + "\n";
     }
 
     @Test
-    public void otherPluginsNeedAConnectionToAccessCompilerOutput() throws Exception {
-        CompilerContext<?> compilerOutput = mock(CompilerContext.class);
-        when(compilerOutput.getName()).thenReturn("Compiler program");
-        VirtualComputer computer = mock(VirtualComputer.class);
-        when(computer.isConnected(41L, 9L)).thenReturn(true);
-        ContextPoolImpl contexts = new ContextPoolImpl(0);
-        contexts.setComputer(computer);
-        contexts.register(9L, compilerOutput, CompilerContext.class);
+    public void testConnectedPluginFindsContext() throws Exception {
+        ContextPoolImpl pools = pools(link(1, 0));
+        ContextPool provider = pools.forPlugin(0, descriptor(provides(CLOCK)));
+        ContextPool user = pools.forPlugin(1, descriptor(provides(DEVICE)));
+        Clock clock = new Clock();
+        provider.register(ClockContext.class, clock);
 
-        CompilerContext<?> connectedResult = contexts.get(41L, CompilerContext.class);
-
-        assertSame(compilerOutput, connectedResult);
-        assertThrows(ContextNotFoundException.class, () -> contexts.get(42L, CompilerContext.class));
+        assertSame(clock, user.getOrThrow(ClockContext.class));
+        assertSame(clock, pools.findRegistered(0, FastClockContext.class).orElseThrow());
     }
 
     @Test
-    public void ordinaryLookupNeverReturnsTheRequestersDevice() {
-        ContextPoolImpl contexts = new ContextPoolImpl(0);
-        doReturn(Short.class).when(shortDeviceContextMock).getReadType();
-        doReturn(Short.class).when(shortDeviceContextMock).getWriteType();
-        contexts.register(21L, shortDeviceContextMock, DeviceContext.class);
+    public void testConnectionLeadsFromItsStartUnlessBidirectional() throws Exception {
+        ContextPoolImpl oneWay = pools(link(0, 1));
+        ContextPool provider = oneWay.forPlugin(0, descriptor(provides(CLOCK)));
+        ContextPool user = oneWay.forPlugin(1, descriptor(provides(DEVICE)));
+        provider.register(ClockContext.class, new Clock());
 
-        assertThrows(ContextNotFoundException.class, () -> contexts.getDevice(21L, Short.class, Short.class));
+        assertTrue(user.get(ClockContext.class).isEmpty());
 
-        contexts.setComputer((requester, provider) -> requester == provider);
+        ContextPoolImpl bothWays = pools(new Wiring.Link<>(0L, DEFAULT, 1L, DEFAULT, true));
+        Clock clock = new Clock();
+        bothWays.forPlugin(0, descriptor(provides(CLOCK))).register(ClockContext.class, clock);
 
-        assertThrows(ContextNotFoundException.class, () -> contexts.get(21L, DeviceContext.class));
+        assertSame(clock, bothWays.forPlugin(1, descriptor(provides(DEVICE))).getOrThrow(ClockContext.class));
     }
 
     @Test
-    public void selectsAnAccessibleCompilerContextByPayloadType() throws Exception {
-        long textCompiler = 9L;
-        long integerCompiler = 10L;
-        long consumer = 41L;
-        ContextPoolImpl contexts = new ContextPoolImpl(0);
-        contexts.setComputer((requester, provider) -> requester == consumer
-                && (provider == textCompiler || provider == integerCompiler));
-        CompilerContext<Integer> integerOutput = compilerOutput(Integer.class);
-        contexts.register(21L, compilerOutput(Integer.class), CompilerContext.class);
-        contexts.register(textCompiler, compilerOutput(String.class), CompilerContext.class);
-        contexts.register(integerCompiler, integerOutput, CompilerContext.class);
+    public void testContextOfUnconnectedOrSamePluginIsNotFound() throws Exception {
+        ContextPoolImpl pools = pools(link(0, 0));
+        ContextPool provider = pools.forPlugin(0, descriptor(provides(CLOCK)));
+        ContextPool user = pools.forPlugin(1, descriptor(provides(DEVICE)));
+        provider.register(ClockContext.class, new Clock());
 
-        CompilerContext<Integer> connected = contexts.getCompiler(consumer, Integer.class);
-
-        assertSame(integerOutput, connected);
-        assertThrows(ContextNotFoundException.class, () -> contexts.getCompiler(integerCompiler, Integer.class));
-        assertThrows(ContextNotFoundException.class, () -> contexts.getCompiler(consumer, Double.class));
-        assertThrows(ContextNotFoundException.class, () -> contexts.getCompiler(42L, Integer.class));
+        assertTrue(user.get(ClockContext.class).isEmpty());
+        assertTrue(provider.get(ClockContext.class).isEmpty());
+        assertThrows(ContextNotFoundException.class, () -> user.getOrThrow(ClockContext.class));
     }
 
     @Test
-    public void namedLookupSelectsTheConnectedInstancePortAndExactInterface() throws Exception {
-        long requester = 41L;
-        ContextPoolImpl contexts = new ContextPoolImpl(0);
-        VirtualComputer computer = mock(VirtualComputer.class);
-        when(computer.findConnectedPorts(requester, "input"))
-                .thenReturn(List.of(new PluginConnections.Port(requester, "source"),
-                        new PluginConnections.Port(9L, "source")));
-        contexts.setComputer(computer);
-        contexts.register(requester, "source", mock(CPUContext.class), CPUContext.class);
-        contexts.register(10L, "source", cpuContextMockAnother, CPUContext.class);
-        contexts.register(9L, "source", compilerContextMock, OtherContext.class);
-        contexts.register(9L, "output", mock(CPUContext.class), CPUContext.class);
-        contexts.register(9L, "source", cpuContextMock, CPUContext.class);
+    public void testContextIsFoundOnlyByTheRegisteredType() throws Exception {
+        ContextPoolImpl pools = pools(link(1, 0));
+        ContextPool provider = pools.forPlugin(0, descriptor(provides(CLOCK)));
+        ContextPool user = pools.forPlugin(1, descriptor(provides(DEVICE)));
+        provider.register(ClockContext.class, new Clock());
 
-        CPUContext connected = contexts.get(requester, CPUContext.class, "input");
-
-        assertSame(cpuContextMock, connected);
-        assertThrows(ContextNotFoundException.class, () -> contexts.get(requester, CPUContext.class));
-        assertThrows(ContextNotFoundException.class, () -> contexts.get(requester, CPUContext.class, "output"));
-
-        assertTrue(contexts.unregister(9L, CPUContext.class));
-        assertThrows(ContextNotFoundException.class, () -> contexts.get(requester, CPUContext.class, "input"));
-        assertSame(compilerContextMock, contexts.get(requester, OtherContext.class, "input"));
+        assertTrue(user.get(FastClockContext.class).isEmpty());
     }
 
     @Test
-    public void explicitDefaultReportsAmbiguityAcrossConnectedProviders() throws Exception {
-        long firstProvider = 9L;
-        long secondProvider = 10L;
-        long requester = 41L;
-        ContextPoolImpl contexts = new ContextPoolImpl(0);
-        VirtualComputer computer = mock(VirtualComputer.class);
-        when(computer.isConnected(requester, firstProvider)).thenReturn(true);
-        when(computer.isConnected(requester, secondProvider)).thenReturn(true);
-        when(computer.findConnectedPorts(requester, "default"))
-                .thenReturn(List.of(new PluginConnections.Port(firstProvider, "default"), new PluginConnections.Port(secondProvider, "default")));
-        contexts.setComputer(computer);
-        contexts.register(firstProvider, cpuContextMock, CPUContext.class);
-        contexts.register(secondProvider, cpuContextMockAnother, CPUContext.class);
+    public void testWithoutConnectionIdsContextsAreFoundByRegisteredIds() throws Exception {
+        ContextPoolImpl pools = pools(link(2, 0), link(2, 1));
+        ContextPool first = pools.forPlugin(0, descriptor(provides(CLOCK)));
+        ContextPool second = pools.forPlugin(1, descriptor(provides(CLOCK, "second")));
+        ContextPool user = pools.forPlugin(2, descriptor(provides(DEVICE)));
+        Clock firstClock = new Clock();
+        Clock secondClock = new Clock();
+        first.register(ClockContext.class, firstClock);
+        second.register(ClockContext.class, "second", secondClock);
 
-        var ambiguous = assertThrows(AmbiguousContextException.class, () -> contexts.get(requester, CPUContext.class, "default"));
-
-        assertTrue(ambiguous.getMessage().contains("Plugin 41"));
-        assertTrue(ambiguous.getMessage().contains(CPUContext.class.getName() + " on port default"));
-        assertTrue(ambiguous.getMessage().contains("9:default"));
-        assertSame(cpuContextMock, contexts.get(requester, CPUContext.class));
-        assertTrue(ambiguous.getMessage().contains("10:default"));
+        assertSame(firstClock, user.getOrThrow(ClockContext.class));
+        assertSame(secondClock, user.getOrThrow(ClockContext.class, "second"));
     }
 
     @Test
-    public void oneContextCanBeRegisteredOnTwoExplicitPorts() throws Exception {
-        long provider = 9L;
-        long requester = 41L;
-        ContextPoolImpl contexts = new ContextPoolImpl(0);
-        VirtualComputer computer = mock(VirtualComputer.class);
-        when(computer.findConnectedPorts(requester, "input"))
-                .thenReturn(List.of(new PluginConnections.Port(provider, "left")));
-        when(computer.findConnectedPorts(requester, "output"))
-                .thenReturn(List.of(new PluginConnections.Port(provider, "right")));
-        contexts.setComputer(computer);
-        contexts.register(provider, "left", cpuContextMock, CPUContext.class);
-        contexts.register(provider, "right", cpuContextMock, CPUContext.class);
+    public void testSameContextsOfTwoPluginsAreAmbiguous() {
+        ContextPoolImpl pools = pools(link(2, 0), link(2, 1));
+        pools.forPlugin(0, descriptor(provides(CLOCK))).register(ClockContext.class, new Clock());
+        pools.forPlugin(1, descriptor(provides(CLOCK))).register(ClockContext.class, new Clock());
+        ContextPool user = pools.forPlugin(2, descriptor(provides(DEVICE)));
 
-        CPUContext input = contexts.get(requester, CPUContext.class, "input");
-        CPUContext output = contexts.get(requester, CPUContext.class, "output");
-
-        assertSame(cpuContextMock, input);
-        assertSame(cpuContextMock, output);
+        assertThrows(AmbiguousContextException.class, () -> user.get(ClockContext.class));
+        assertThrows(AmbiguousContextException.class, () -> user.getOrThrow(ClockContext.class));
     }
 
     @Test
-    public void bothRegistrationOverloadsShareTheDefaultPort() {
-        long firstProvider = 9L;
-        long secondProvider = 10L;
-        ContextPoolImpl contexts = new ContextPoolImpl(0);
-        contexts.register(firstProvider, cpuContextMock, CPUContext.class);
-        contexts.register(secondProvider, "default", cpuContextMockAnother, CPUContext.class);
+    public void testConnectionIdsTellSameContextsApart() throws Exception {
+        for (boolean reversed : new boolean[]{false, true}) {
+            long input = reversed ? 1 : 0;
+            long output = reversed ? 0 : 1;
+            ContextPoolImpl pools = reversed
+                    ? pools(link(2, "output", output, DEFAULT), link(2, "input", input, DEFAULT))
+                    : pools(link(2, "input", input, DEFAULT), link(2, "output", output, DEFAULT));
+            Clock inputClock = new Clock();
+            Clock outputClock = new Clock();
+            pools.forPlugin(input, descriptor(provides(CLOCK))).register(ClockContext.class, inputClock);
+            pools.forPlugin(output, descriptor(provides(CLOCK))).register(ClockContext.class, outputClock);
+            ContextPool user = pools.forPlugin(2, descriptor(provides(DEVICE)));
 
-        assertThrows(IllegalStateException.class,
-                () -> contexts.register(firstProvider, "default", cpuContextMockAnother, CPUContext.class));
-        assertThrows(IllegalStateException.class,
-                () -> contexts.register(secondProvider, cpuContextMock, CPUContext.class));
-    }
-
-    @Test
-    public void explicitRegistrationRejectsDuplicateAndInvalidPortIds() {
-        long provider = 9L;
-        ContextPoolImpl contexts = new ContextPoolImpl(0);
-        contexts.register(provider, "input", cpuContextMock, CPUContext.class);
-        contexts.register(provider, compilerContextMock, OtherContext.class);
-
-        assertThrows(IllegalStateException.class, () -> contexts.register(provider, "input", cpuContextMockAnother, CPUContext.class));
-        assertThrows(IllegalArgumentException.class, () -> contexts.register(provider, "Input tape", cpuContextMockAnother, CPUContext.class));
-        assertThrows(IllegalArgumentException.class, () -> contexts.get(provider, CPUContext.class, ""));
-    }
-
-    @Test
-    public void getPrefersConnectedMemoryToTheRequestersRegistration() throws Exception {
-        long backingMemoryId = 21L;
-        long busId = 9L;
-        VirtualComputer computer = mock(VirtualComputer.class);
-        when(computer.isConnected(backingMemoryId, busId)).thenReturn(true);
-        ContextPoolImpl contexts = new ContextPoolImpl(0);
-        contexts.setComputer(computer);
-        contexts.register(backingMemoryId, shortMemoryContextMock, MemoryContext.class);
-        contexts.register(busId, shortMemoryContextMockAnother, MemoryContext.class);
-
-        MemoryContext<?> destination = contexts.get(backingMemoryId, MemoryContext.class);
-
-        assertSame(shortMemoryContextMockAnother, destination);
-    }
-
-    @Test
-    public void testRegisterGetUnregisterCPU() throws Exception {
-        contextPool.register(0, cpuContextMock, CPUContext.class);
-        assertEquals(cpuContextMock, contextPool.get(1, CPUContext.class));
-        assertTrue(contextPool.unregister(0, CPUContext.class));
-        assertThrows(ContextNotFoundException.class, () -> contextPool.get(1, CPUContext.class));
-    }
-
-    @Test
-    public void logsSuccessfulContextLookupsAfterValidation() throws Exception {
-        PluginConnections computer = mock(PluginConnections.class);
-        when(computer.isConnected(1L, 2L)).thenReturn(true);
-        when(computer.findConnectedPorts(1L, "cpu")).thenReturn(List.of(new PluginConnections.Port(0, "output")));
-        when(computer.findPluginName(1L)).thenReturn(Optional.of("Requester #1"));
-        when(computer.findPluginName(0L)).thenReturn(Optional.of("CPU #0"));
-        contextPool.setComputer(computer);
-        when(cpuContextMock.getName()).thenReturn("CPU endpoint");
-        when(shortMemoryContextMock.getName()).thenReturn("Memory endpoint");
-        when(shortMemoryContextMock.getCellTypeClass()).thenReturn(Short.class);
-        contextPool.register(0, "output", cpuContextMock, CPUContext.class);
-        contextPool.register(2, shortMemoryContextMock, MemoryContext.class);
-
-        try (LogCapture logs = new LogCapture(ContextPoolImpl.class)) {
-            contextPool.get(1, CPUContext.class, "cpu");
-            assertTrue(logs.contains("Resolved context Requester #1 -> CPU #0 (CPUContext: CPU endpoint)"));
-
-            String memoryLookup = "Resolved context Requester #1 -> 2 (MemoryContext: Memory endpoint)";
-            assertThrows(ContextNotFoundException.class, () -> contextPool.getMemory(1, Byte.class));
-            assertFalse(logs.contains(memoryLookup));
-            contextPool.getMemory(1, Short.class);
-            assertTrue(logs.contains(memoryLookup));
+            assertSame(inputClock, user.getOrThrow(ClockContext.class, "input"));
+            assertSame(outputClock, user.getOrThrow(ClockContext.class, "output"));
+            assertThrows(AmbiguousContextException.class, () -> user.get(ClockContext.class));
         }
     }
 
     @Test
+    public void testConnectionIdAtOtherEndSelectsContext() throws Exception {
+        ContextPoolImpl pools = pools(link(1, "clock", 0, "second"));
+        ContextPool provider = pools.forPlugin(0, descriptor(provides(CLOCK) + provides(CLOCK, "second")));
+        Clock secondClock = new Clock();
+        provider.register(ClockContext.class, new Clock());
+        provider.register(ClockContext.class, "second", secondClock);
+        ContextPool user = pools.forPlugin(1, descriptor(provides(DEVICE)));
+
+        assertSame(secondClock, user.getOrThrow(ClockContext.class, "clock"));
+    }
+
+    @Test
+    public void testOnlyConnectionsWithTheIdAreFollowed() throws Exception {
+        ContextPoolImpl pools = pools(link(2, "main", 0, DEFAULT), link(2, 1));
+        Clock mainClock = new Clock();
+        Clock otherClock = new Clock();
+        pools.forPlugin(0, descriptor(provides(CLOCK))).register(ClockContext.class, mainClock);
+        pools.forPlugin(1, descriptor(provides(CLOCK) + provides(CLOCK, "main")))
+                .register(ClockContext.class, otherClock);
+        ContextPool user = pools.forPlugin(2, descriptor(provides(DEVICE)));
+
+        assertSame(mainClock, user.getOrThrow(ClockContext.class, "main"));
+        assertSame(otherClock, user.getOrThrow(ClockContext.class));
+    }
+
+    @Test
+    public void testConnectionWithIdToPluginWithoutContextFindsNothing() {
+        ContextPoolImpl pools = pools(link(2, "main", 0, DEFAULT), link(2, 1));
+        pools.forPlugin(0, descriptor(provides(DEVICE)));
+        pools.forPlugin(1, descriptor(provides(CLOCK, "main"))).register(ClockContext.class, "main", new Clock());
+        ContextPool user = pools.forPlugin(2, descriptor(provides(DEVICE)));
+
+        assertThrows(ContextNotFoundException.class, () -> user.getOrThrow(ClockContext.class, "main"));
+    }
+
+    @Test
+    public void testRegistrationEndsAfterConstructor() {
+        ContextPoolImpl pools = pools();
+        ContextPool provider = pools.forPlugin(0, descriptor(provides(CLOCK)));
+        pools.closeRegistration(0);
+
+        assertThrows(IllegalStateException.class, () -> provider.register(ClockContext.class, new Clock()));
+    }
+
+    @Test
+    public void testContextMustBeDeclaredInDescriptor() {
+        ContextPool provider = pools().forPlugin(0, descriptor(provides(CLOCK, "other")));
+
+        assertThrows(IllegalArgumentException.class, () -> provider.register(ClockContext.class, new Clock()));
+        assertThrows(IllegalArgumentException.class, () -> provider.register(FastClockContext.class, "other", new Clock()));
+    }
+
+    @Test
+    public void testContextTypeMustBeInterface() {
+        ContextPool provider = pools().forPlugin(0, descriptor(provides(Clock.class.getName())));
+
+        assertThrows(IllegalArgumentException.class, () -> provider.register(Clock.class, new Clock()));
+    }
+
+    @Test
+    public void testContextCannotBeRegisteredTwice() {
+        ContextPool provider = pools().forPlugin(0, descriptor(provides(CLOCK)));
+        provider.register(ClockContext.class, new Clock());
+
+        assertThrows(IllegalStateException.class, () -> provider.register(ClockContext.class, new Clock()));
+    }
+
+    @Test
     @SuppressWarnings("unchecked")
-    public void byteDeviceLookupRespectsConnectionPermissions() throws Exception {
-        DeviceContext<Byte, Byte> byteDevice = mock(DeviceContext.class);
-        doReturn(Byte.class).when(byteDevice).getReadType();
-        doReturn(Byte.class).when(byteDevice).getWriteType();
-        contextPool.register(0, byteDevice, DeviceContext.class);
+    public void testCellTypeMustMatchDescriptor() {
+        ContextPool provider = pools().forPlugin(0, descriptor(provides(DEVICE) + "    cellType: java.lang.Byte\n"));
+        DeviceContext<Short> device = mock(DeviceContext.class);
+        when(device.getDataType()).thenReturn(Short.class);
 
-        assertSame(byteDevice, contextPool.getDevice(1, Byte.class, Byte.class));
-        contextPool.setComputer(connectedComputer(false));
-        assertThrows(ContextNotFoundException.class, () -> contextPool.getDevice(1, Byte.class, Byte.class));
+        assertThrows(IllegalArgumentException.class, () -> provider.register(DeviceContext.class, device));
     }
 
     @Test
-    public void typedDeviceLookupChecksBothTypesAndKeepsRegistrationOrder() throws Exception {
-        doReturn(Short.class).when(shortDeviceContextMock).getReadType();
-        doReturn(Short.class).when(shortDeviceContextMock).getWriteType();
-        doReturn(Short.class).when(shortDeviceContextMockAnother).getReadType();
-        doReturn(Short.class).when(shortDeviceContextMockAnother).getWriteType();
-        contextPool.register(0, shortDeviceContextMock, DeviceContext.class);
-        contextPool.register(2, shortDeviceContextMockAnother, DeviceContext.class);
-
-        assertSame(shortDeviceContextMock, contextPool.getDevice(1, Short.class, Short.class));
-        assertThrows(ContextNotFoundException.class, () -> contextPool.getDevice(1, Integer.class, Short.class));
-        assertThrows(ContextNotFoundException.class, () -> contextPool.getDevice(1, Short.class, Integer.class));
-
-        assertTrue(contextPool.unregister(0, DeviceContext.class));
-        assertSame(shortDeviceContextMockAnother, contextPool.getDevice(1, Short.class, Short.class));
-        assertTrue(contextPool.unregister(2, DeviceContext.class));
-        assertThrows(ContextNotFoundException.class, () -> contextPool.getDevice(1, Short.class, Short.class));
-    }
-
-    @Test
-    @SuppressWarnings("unchecked")
-    public void typedDeviceLookupUsesVoidForUnsupportedDirection() throws Exception {
-        DeviceContext<Void, Short> writeOnlyDevice = mock(DeviceContext.class);
-        doReturn(Void.class).when(writeOnlyDevice).getReadType();
-        doReturn(Short.class).when(writeOnlyDevice).getWriteType();
-        contextPool.register(0, writeOnlyDevice, DeviceContext.class);
-
-        assertSame(writeOnlyDevice, contextPool.getDevice(1, Void.class, Short.class));
-        assertThrows(ContextNotFoundException.class, () -> contextPool.getDevice(1, Short.class, Short.class));
-    }
-
-    @SuppressWarnings("unchecked")
-    @Test
-    public void testRegisterGetUnregisterMemory() throws Exception {
-        contextPool.register(0, shortMemoryContextMock, MemoryContext.class);
-        assertEquals(shortMemoryContextMock, contextPool.get(1, MemoryContext.class));
-        assertTrue(contextPool.unregister(0, MemoryContext.class));
-        assertThrows(ContextNotFoundException.class, () -> contextPool.get(1, MemoryContext.class));
-    }
-
-
-    //
-
-    @Test
-    public void testRegisterGetUnregisterCompiler() throws Exception {
-        contextPool.register(0, compilerContextMock, OtherContext.class);
-        assertEquals(compilerContextMock, contextPool.get(1, OtherContext.class));
-        assertTrue(contextPool.unregister(0, OtherContext.class));
-        assertThrows(ContextNotFoundException.class, () -> contextPool.get(1, OtherContext.class));
-    }
-
-    @SuppressWarnings("unchecked")
-    @Test
-    public void testRegisterGetUnregisterDevice() throws Exception {
-        contextPool.register(0, shortDeviceContextMock, DeviceContext.class);
-        assertEquals(shortDeviceContextMock, contextPool.get(1, DeviceContext.class));
-        assertTrue(contextPool.unregister(0, DeviceContext.class));
-        assertThrows(ContextNotFoundException.class, () -> contextPool.get(1, DeviceContext.class));
-    }
-
-    @Test
-    public void testUnregisterNotOwnerCPU() throws Exception {
-        contextPool.register(0, cpuContextMock, CPUContext.class);
-        assertFalse(contextPool.unregister(1, CPUContext.class));
-    }
-
-    @Test
-    public void testUnregisterNotOwnerMemory() throws Exception {
-        contextPool.register(0, shortMemoryContextMock, MemoryContext.class);
-        assertFalse(contextPool.unregister(1, MemoryContext.class));
-    }
-
-    //
-
-    @Test
-    public void testUnregisterNotOwnerCompiler() throws Exception {
-        contextPool.register(0, compilerContextMock, OtherContext.class);
-        assertFalse(contextPool.unregister(1, OtherContext.class));
-    }
-
-    @Test
-    public void testUnregisterNotOwnerDevice() throws Exception {
-        contextPool.register(0, shortDeviceContextMock, DeviceContext.class);
-        assertFalse(contextPool.unregister(1, DeviceContext.class));
-    }
-
-    @Test
-    public void rejectsCompilerLookupFromAnUnconnectedPlugin() {
-        contextPool.setComputer(connectedComputer(false));
-        contextPool.register(1, compilerContextMock, OtherContext.class);
-
-        assertThrows(ContextNotFoundException.class, () -> contextPool.get(2, OtherContext.class));
-    }
-
-    @Test
-    public void rejectsCpuLookupFromAnUnconnectedPlugin() {
-        contextPool.setComputer(connectedComputer(false));
-        contextPool.register(1, cpuContextMock, CPUContext.class);
-
-        assertThrows(ContextNotFoundException.class, () -> contextPool.get(2, CPUContext.class));
-    }
-
-    //
-
-    @Test
-    public void rejectsMemoryLookupFromAnUnconnectedPlugin() {
-        contextPool.setComputer(connectedComputer(false));
-        contextPool.register(1, shortMemoryContextMock, MemoryContext.class);
-
-        assertThrows(ContextNotFoundException.class, () -> contextPool.get(2, MemoryContext.class));
-    }
-
-    @Test
-    public void rejectsDeviceLookupFromAnUnconnectedPlugin() {
-        contextPool.setComputer(connectedComputer(false));
-        contextPool.register(1, shortDeviceContextMock, DeviceContext.class);
-
-        assertThrows(ContextNotFoundException.class, () -> contextPool.get(2, DeviceContext.class));
-    }
-
-    @Test(expected = ContextNotFoundException.class)
-    public void testCannotGetUnregisteredCPU() throws ContextNotFoundException {
-        contextPool.get(0, CPUContext.class);
-    }
-
-    @Test(expected = ContextNotFoundException.class)
-    public void testCannotGetUnregisteredCompiler() throws ContextNotFoundException {
-        contextPool.get(0, OtherContext.class);
-    }
-
-    //
-
-    @SuppressWarnings("unchecked")
-    @Test(expected = ContextNotFoundException.class)
-    public void testCannotGetUnregisteredMemory() throws ContextNotFoundException {
-        contextPool.get(0, MemoryContext.class);
-    }
-
-    @SuppressWarnings("unchecked")
-    @Test(expected = ContextNotFoundException.class)
-    public void testCannotGetUnregisteredDevice() throws ContextNotFoundException {
-        contextPool.get(0, DeviceContext.class);
-    }
-
-    @Test
-    public void testRejectsUnregisteredSubinterface() throws Exception {
-        TestOtherContext compilerContextMock = niceMock(TestOtherContext.class);
-
-        contextPool.register(0, compilerContextMock, TestOtherContext.class);
-
-        assertEquals(compilerContextMock, contextPool.get(1, TestOtherContext.class));
-        assertThrows(ContextNotFoundException.class,
-                () -> contextPool.get(1, DifferentTestOtherContext.class));
-    }
-
-    @Test
-    public void sameShapeInterfacesHaveIndependentRegistrationAndRemoval() throws Exception {
-        FirstContext first = mock(FirstContext.class);
-        SecondContext second = mock(SecondContext.class);
-        when(first.value()).thenReturn(1);
-        when(second.value()).thenReturn(2);
-        contextPool.register(0, first, FirstContext.class);
-        assertThrows(ContextNotFoundException.class,
-                () -> contextPool.get(emuStudioId, SecondContext.class));
-        contextPool.register(0, second, SecondContext.class);
-        assertEquals(1, contextPool.get(emuStudioId, FirstContext.class).value());
-        assertEquals(2, contextPool.get(emuStudioId, SecondContext.class).value());
-        assertTrue(contextPool.unregister(0, FirstContext.class));
-        assertEquals(2, contextPool.get(emuStudioId, SecondContext.class).value());
-    }
-
-    @Test(expected = ContextNotFoundException.class)
-    public void testCannotGetGeneralInterfaceWhenNotRegisteredCPU() throws Exception {
-        TestCPUContext cpuContextMock = niceMock(TestCPUContext.class);
-        contextPool.register(0, cpuContextMock, TestCPUContext.class);
-        contextPool.get(1, CPUContext.class);
-    }
-
-    @Test(expected = ContextNotFoundException.class)
-    public void testCannotGetGeneralInterfaceWhenNotRegisteredCompiler() throws Exception {
-        TestOtherContext compilerContextMock = niceMock(TestOtherContext.class);
-        contextPool.register(0, compilerContextMock, TestOtherContext.class);
-        contextPool.get(1, OtherContext.class);
-    }
-
-    @SuppressWarnings("unchecked")
-    @Test(expected = ContextNotFoundException.class)
-    public void testCannotGetGeneralInterfaceWhenNotRegisteredMemory() throws Exception {
-        TestMemoryContext shortMemoryContextMock = niceMock(TestMemoryContext.class);
-        contextPool.register(0, shortMemoryContextMock, TestMemoryContext.class);
-        contextPool.get(1, MemoryContext.class);
-    }
-
-    @SuppressWarnings("unchecked")
-    @Test(expected = ContextNotFoundException.class)
-    public void testCannotGetGeneralInterfaceWhenNotRegisteredDevice() throws Exception {
-        TestDeviceContext shortDeviceContextMock = niceMock(TestDeviceContext.class);
-        contextPool.register(0, shortDeviceContextMock, TestDeviceContext.class);
-        contextPool.get(1, DeviceContext.class);
-    }
-
-    //
-
-    @Test
-    public void testRejectsUnregisteredMemorySpecialization() throws Exception {
-        contextPool.register(0, shortMemoryContextMock, MemoryContext.class);
-        assertThrows(ContextNotFoundException.class,
-                () -> contextPool.get(1, GenericByteMemoryContext.class));
-    }
-
-    @Test(expected = IllegalArgumentException.class)
-    public void testRegisterWrongInterfaceCPU() throws Exception {
-        contextPool.register(1, cpuContextMock, MemoryContext.class);
-    }
-
-    @Test(expected = IllegalArgumentException.class)
-    public void testRegisterWrongInterfaceMemory() throws Exception {
-        contextPool.register(1, shortMemoryContextMock, CPUContext.class);
-    }
-
-    //
-
-    @Test(expected = IllegalArgumentException.class)
-    public void testRegisterWrongInterfaceCompiler() throws Exception {
-        contextPool.register(1, compilerContextMock, CPUContext.class);
-    }
-
-    @Test(expected = IllegalArgumentException.class)
-    public void testRegisterWrongInterfaceDevice() throws Exception {
-        contextPool.register(1, shortDeviceContextMock, CPUContext.class);
-    }
-
-    @Test
-    public void testUnannotatedContextInterface() throws Exception {
-        UnannotatedContext unannotatedContext = niceMock(UnannotatedContext.class);
-        contextPool.register(0, unannotatedContext, UnannotatedContext.class);
-        assertSame(unannotatedContext, contextPool.get(1, UnannotatedContext.class));
-    }
-
-    @Test(expected = IllegalArgumentException.class)
-    public void testRegisterNonInterface() {
-        contextPool.register(0, new ContextClass(), ContextClass.class);
-    }
-
-    @Test(expected = NullPointerException.class)
-    public void testGetNullCPU() throws Exception {
-        contextPool.get(0, null);
-    }
-
-    //
-
-    @Test(expected = NullPointerException.class)
-    public void testGetNullCompiler() throws Exception {
-        contextPool.get(1, null);
-    }
-
-    //
-
-    @Test(expected = NullPointerException.class)
-    public void testGetNullMemory() throws Exception {
-        contextPool.get(2, null);
-    }
-
-    @Test(expected = NullPointerException.class)
-    public void testGetNullDevice() throws Exception {
-        contextPool.get(3, null);
-    }
-
-    @Test
-    public void testUnregisterDifferentContextCPU() throws Exception {
-        contextPool.register(0, cpuContextMock, CPUContext.class);
-        assertFalse(contextPool.unregister(0, MemoryContext.class));
-    }
-
-    @Test
-    public void testUnregisterDifferentContextMemory() throws Exception {
-        contextPool.register(0, shortMemoryContextMock, MemoryContext.class);
-        assertFalse(contextPool.unregister(0, CPUContext.class));
-    }
-
-    //
-
-    @Test
-    public void testUnregisterDifferentContextCompiler() throws Exception {
-        contextPool.register(0, compilerContextMock, OtherContext.class);
-        assertFalse(contextPool.unregister(0, CPUContext.class));
-    }
-
-    @Test
-    public void testUnregisterDifferentContextDevice() throws Exception {
-        contextPool.register(0, shortDeviceContextMock, DeviceContext.class);
-        assertFalse(contextPool.unregister(0, CPUContext.class));
-    }
-
-    @Test
-    public void testGetByEmuStudio() throws Exception {
-        contextPool.setComputer(connectedComputer(false));
-        contextPool.register(0, cpuContextMock, CPUContext.class);
-        assertEquals(cpuContextMock, contextPool.get(emuStudioId, CPUContext.class));
-    }
-
-
-    interface FirstContext extends Context {
-        int value();
-    }
-
-    interface SecondContext extends Context {
-        int value();
-    }
-
-    interface TestOtherContext extends OtherContext {
-        void testCompilerMethod();
-    }
-
-    interface DifferentTestOtherContext extends TestOtherContext {
-    }
-
-    interface TestCPUContext extends CPUContext {
-        void testMethod();
-    }
-
-    interface TestMemoryContext extends MemoryContext<Short> {
-        void testMemoryMethod();
-    }
-
-    interface TestDeviceContext extends DeviceContext<Short, Short> {
-        void testDeviceMethod();
-    }
-
-    interface GenericByteMemoryContext extends MemoryContext<Byte> {
-    }
-
-    interface OtherContext extends Context {
-    }
-
-    interface UnannotatedContext extends Context {
-    }
-
-    static class ContextClass implements Context {
-        @Override
-        public String getName() {
-            return "Test context";
-        }
+    public void testPluginGetsOnlyOnePool() {
+        ContextPoolImpl pools = pools();
+        pools.forPlugin(0, descriptor(provides(CLOCK)));
+
+        assertThrows(IllegalStateException.class, () -> pools.forPlugin(0, descriptor(provides(CLOCK))));
     }
 }

@@ -2,13 +2,16 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.pcdisk;
 
-import net.emustudio.emulib.application.settings.PluginSettings;
+import net.emustudio.emulib.application.PluginSettings;
 import net.emustudio.emulib.plugin.PluginInitializationException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.EOFException;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
+import java.nio.channels.OverlappingFileLockException;
 import java.nio.file.Path;
 import java.util.Objects;
 
@@ -21,13 +24,14 @@ import static java.nio.file.StandardOpenOption.WRITE;
  */
 final class DiskDrive {
     static final int SECTOR_BYTES = 512;
-    private static final System.Logger LOG = System.getLogger(DiskDrive.class.getName());
+    private static final Logger LOGGER = LoggerFactory.getLogger(DiskDrive.class);
 
     final String name;
     private final PluginSettings settings;
-    private final String settingsSuffix;
+    private final String imageSetting;
+    private final String readOnlySetting;
     private FileChannel image;
-    private Path mountedPath;
+    private Path path;
     private DiskGeometry geometry = DiskGeometry.XEBEC_10;
     private boolean readOnly;
     private long generation;
@@ -36,82 +40,103 @@ final class DiskDrive {
     DiskDrive(PluginSettings settings, int index) {
         this.settings = settings;
         name = "Drive " + index;
-        settingsSuffix = index == 0 ? "" : Integer.toString(index);
+        imageSetting = "image_" + index;
+        readOnlySetting = "read_only_" + index;
     }
 
-    private static FileChannel open(Path path, DiskGeometry geometry, boolean readOnly) throws IOException {
+    private static FileChannel open(Path path, boolean readOnly) throws IOException {
         FileChannel channel = readOnly ? FileChannel.open(path, READ) : FileChannel.open(path, READ, WRITE);
         try {
             // Closing the channel releases the lock.
-            if (channel.tryLock(0, Long.MAX_VALUE, readOnly) == null)
+            if (channel.tryLock(0, Long.MAX_VALUE, readOnly) == null) {
                 throw new IOException("Image already mounted: " + path);
-            long bytes = (long) geometry.sectors * SECTOR_BYTES;
-            if (channel.size() != bytes) throw new IOException(path + " must contain exactly " + bytes + " bytes");
-            return channel;
-        } catch (IOException | RuntimeException failure) {
-            try {
-                channel.close();
-            } catch (IOException cleanup) {
-                failure.addSuppressed(cleanup);
             }
-            throw failure;
+            return channel;
+        } catch (OverlappingFileLockException e) {
+            throw closed(channel, new IOException("Image already mounted: " + path, e));
+        } catch (IOException | RuntimeException e) {
+            closed(channel, e);
+            throw e;
         }
+    }
+
+    private static <E extends Exception> E closed(FileChannel channel, E failure) {
+        try {
+            channel.close();
+        } catch (IOException e) {
+            failure.addSuppressed(e);
+        }
+        return failure;
+    }
+
+    // Every supported capacity belongs to one geometry
+    private static DiskGeometry findGeometry(Path path, FileChannel image) throws IOException {
+        return DiskGeometry.findByCapacity(image.size()).orElseThrow(
+                () -> new IOException(path + " must contain exactly 5, 10, 15 or 25 MB"));
+    }
+
+    boolean isImageConfigured() {
+        return settings.getPath(imageSetting).isPresent();
     }
 
     void initialize() throws PluginInitializationException {
-        int sectors = settings.getInt("sectors" + settingsSuffix).orElse(DiskGeometry.XEBEC_10.sectors);
-        boolean protect = settings.getBoolean("readOnly" + settingsSuffix).orElse(false);
-        String filename = configuredImage();
         try {
-            DiskGeometry configured = DiskGeometry.find(sectors).orElseThrow(() ->
-                    new IllegalArgumentException("Unsupported disk geometry: " + sectors + " sectors"));
-            mount(filename.isBlank() ? null : Path.of(filename), configured, protect);
-        } catch (IOException | RuntimeException error) {
-            throw new PluginInitializationException("Cannot configure PC disk: " + error.getMessage(), error);
+            mount(settings.getPath(imageSetting).map(DeviceImpl::inMedia).orElse(null),
+                    settings.getBoolean(readOnlySetting).orElse(false));
+        } catch (IOException | RuntimeException e) {
+            throw new PluginInitializationException(imageSetting + ": " + e.getMessage(), e);
         }
     }
 
-    String configuredImage() {
-        return settings.getString("imageFileName" + settingsSuffix).orElse("");
+    /**
+     * Mounts the image, or unmounts with {@code null}, and saves the choice to plugin settings.
+     */
+    synchronized void selectMedia(Path file, boolean protect) throws IOException {
+        mount(file, protect);
+        if (file == null) {
+            settings.remove(imageSetting);
+        } else {
+            settings.set(imageSetting, path);
+        }
+        settings.set(readOnlySetting, protect);
     }
 
-    synchronized void selectMedia(Path path, DiskGeometry geometry, boolean protect) throws IOException {
-        mount(path, geometry, protect);
-        settings.set("imageFileName" + settingsSuffix, mountedImage());
-        settings.set("sectors" + settingsSuffix, geometry.sectors);
-        settings.set("readOnly" + settingsSuffix, protect);
-    }
-
-    private synchronized void mount(Path path, DiskGeometry nextGeometry, boolean protect) throws IOException {
-        Path nextPath = path == null ? null : path.toAbsolutePath().normalize();
-        boolean sameImage = Objects.equals(nextPath, mountedPath);
-        if (sameImage && geometry == nextGeometry && readOnly == protect) return;
-        FileChannel next;
-        if (nextPath != null && sameImage) {
-            // The lock must be released before reopening; on failure, try to restore the previous mount.
-            DiskGeometry oldGeometry = geometry;
-            boolean oldProtection = readOnly;
-            closeImage();
-            try {
-                next = open(nextPath, nextGeometry, protect);
-            } catch (IOException | RuntimeException failure) {
+    private synchronized void mount(Path file, boolean protect) throws IOException {
+        Path target = file == null ? null : file.toAbsolutePath().normalize();
+        if (Objects.equals(target, path) && protect == readOnly) {
+            return;
+        }
+        boolean remount = target != null && target.equals(path);
+        if (remount) {
+            unmount(); // Release the lock so the same file can be reopened; restore it if that fails.
+        }
+        FileChannel next = null;
+        DiskGeometry nextGeometry = geometry;
+        try {
+            if (target != null) {
+                next = open(target, protect);
+                nextGeometry = findGeometry(target, next);
+            }
+        } catch (IOException | RuntimeException failure) {
+            if (next != null) {
+                closed(next, failure);
+            }
+            if (remount) {
                 try {
-                    image = open(nextPath, oldGeometry, oldProtection);
-                    mountedPath = nextPath;
+                    image = open(target, readOnly);
+                    path = target;
                 } catch (IOException | RuntimeException recovery) {
                     failure.addSuppressed(recovery);
                 }
-                throw failure;
             }
-        } else {
-            next = nextPath == null ? null : open(nextPath, nextGeometry, protect);
-            closeImage();
+            throw failure;
         }
+        unmount();
         image = next;
-        mountedPath = nextPath;
+        path = target;
         geometry = nextGeometry;
         readOnly = protect;
-        nextSector = 0;
+        reset();
     }
 
     synchronized void read(long generation, int sector, byte[] data) throws IOException {
@@ -183,24 +208,27 @@ final class DiskDrive {
         return generation;
     }
 
-    synchronized String mountedImage() {
-        return mountedPath == null ? "" : mountedPath.toString();
+    /**
+     * @return mounted image, or null if there is none
+     */
+    synchronized Path mountedImage() {
+        return path;
     }
 
     synchronized void close() {
-        closeImage();
+        unmount();
     }
 
-    private void closeImage() {
+    private void unmount() {
         FileChannel closing = image;
         image = null;
-        mountedPath = null;
+        path = null;
         generation++;
         if (closing == null) return;
         try {
             closing.close();
         } catch (IOException failure) {
-            LOG.log(System.Logger.Level.ERROR, "Cannot close PC disk image", failure);
+            LOGGER.error("Cannot close PC disk image", failure);
         }
     }
 }

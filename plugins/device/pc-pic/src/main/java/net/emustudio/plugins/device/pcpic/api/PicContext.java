@@ -8,15 +8,20 @@ import net.emustudio.emulib.plugin.device.DeviceContext;
  * One programmable 8259A interrupt controller.
  * Address 0 accesses command/status, and address 1 accesses the mask. Access registers from the guest execution thread.
  */
-public interface PicContext extends DeviceContext<Integer, Integer> {
+public interface PicContext extends DeviceContext<Integer> {
     @Override
-    default Class<Integer> getReadType() {
+    default Class<Integer> getDataType() {
         return Integer.class;
     }
 
     @Override
-    default Class<Integer> getWriteType() {
-        return Integer.class;
+    default boolean canRead() {
+        return true;
+    }
+
+    @Override
+    default boolean canWrite() {
+        return true;
     }
 
     /**

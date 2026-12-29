@@ -2,12 +2,18 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.zxspectrum.beta128.cmdline;
 
+import net.emustudio.emulib.plugin.PluginDescriptor;
+import net.emustudio.plugins.device.zxspectrum.beta128.DeviceImpl;
 import net.emustudio.plugins.device.zxspectrum.beta128.disk.TrdDirectory;
 import net.emustudio.plugins.device.zxspectrum.beta128.disk.TrdFile;
 import net.emustudio.plugins.device.zxspectrum.beta128.disk.TrdImage;
 import picocli.CommandLine;
-import picocli.CommandLine.*;
+import picocli.CommandLine.ArgGroup;
+import picocli.CommandLine.Command;
 import picocli.CommandLine.Model.CommandSpec;
+import picocli.CommandLine.Option;
+import picocli.CommandLine.Parameters;
+import picocli.CommandLine.Spec;
 
 import java.io.IOException;
 import java.io.PrintWriter;
@@ -15,8 +21,8 @@ import java.nio.file.Path;
 
 @Command(name = "zxspectrum-beta128", mixinStandardHelpOptions = true, scope = CommandLine.ScopeType.INHERIT,
         versionProvider = Runner.VersionProvider.class,
-        description = "Create and manage Beta 128 TR-DOS disk images.")
-public final class Runner implements Runnable {
+        description = "Creates and manages TR-DOS disk images (.trd) for Beta 128.")
+public class Runner implements Runnable {
     @Spec
     private CommandSpec spec;
 
@@ -24,12 +30,13 @@ public final class Runner implements Runnable {
     private Path image;
 
     public static void main(String[] args) {
-        System.exit(commandLine().execute(args));
+        System.exit(createCommandLine().execute(args));
     }
 
-    static CommandLine commandLine() {
+    static CommandLine createCommandLine() {
         return new CommandLine(new Runner()).setExecutionExceptionHandler((error, command, parsed) -> {
-            command.getErr().println(error.getMessage());
+            command.getErr().println(command.getColorScheme().errorText(
+                    error.getMessage() == null ? error.toString() : error.getMessage()));
             return command.getCommandSpec().exitCodeOnExecutionException();
         });
     }
@@ -122,8 +129,7 @@ public final class Runner implements Runnable {
     public static final class VersionProvider implements CommandLine.IVersionProvider {
         @Override
         public String[] getVersion() {
-            String version = Runner.class.getPackage().getImplementationVersion();
-            return new String[]{version == null ? "development" : version};
+            return new String[]{PluginDescriptor.forClass(DeviceImpl.class).getVersion()};
         }
     }
 }

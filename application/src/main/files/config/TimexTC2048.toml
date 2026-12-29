@@ -1,4 +1,9 @@
 name = "Timex TC2048"
+description = "Computer by Timex compatible with ZX Spectrum 48K, with more screen modes and a Kempston joystick port. OpenSE BASIC replaces its original ROM."
+documentationUrl = "https://www.emustudio.net/documentation/user/zxspectrum/"
+
+# The original ROM is not distributed with emuStudio, so OpenSE BASIC replaces it. If you have the original, copy it to
+# media/timex-tc2048 and set roms = ["timex-tc2048/tc2048.rom"].
 
 [COMPILER]
 schemaPoint = "100,80"
@@ -14,7 +19,7 @@ path = "byte-mem.jar"
 name = "byte-mem"
 id = "1e13a25d-fb23-4061-853a-5fe996b03281"
 type = "MEMORY"
-settings = { memorySize = 49152 }
+settings = { }
 
 [CPU]
 schemaPoint = "300,400"
@@ -38,7 +43,7 @@ path = "zxspectrum-bus.jar"
 name = "zxspectrum-bus"
 id = "c16f6ea4-c26f-4dbf-972b-893c22a0d92c"
 type = "DEVICE"
-settings = { model = "TIMEX_TC2048", rom0FileName = "tc2048.rom" }
+settings = { model = "TIMEX_TC2048", roms = ["zx-spectrum/opense-basic/opense.rom"] }
 
 [[DEVICE]]
 schemaPoint = "500,240"

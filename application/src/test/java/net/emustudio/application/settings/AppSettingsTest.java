@@ -2,31 +2,28 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.settings;
 
-import com.electronwill.nightconfig.core.file.FileConfig;
-import org.junit.Rule;
+import com.electronwill.nightconfig.core.Config;
+import net.emustudio.application.settings.AppSettings.Theme;
+import net.emustudio.emulib.application.RunMode;
 import org.junit.Test;
-import org.junit.rules.TemporaryFolder;
 
-import java.io.IOException;
-import java.util.Optional;
-
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertEquals;
 
 public class AppSettingsTest {
-    @Rule
-    public TemporaryFolder temporaryFolder = new TemporaryFolder();
+    private final Config config = Config.inMemory();
+    private final AppSettings settings = new AppSettings(config, RunMode.GUI);
 
     @Test
-    public void testContradictingNoGui() throws IOException {
-        FileConfig config = FileConfig.of(temporaryFolder.newFile("emustudio.toml"));
-        config.set(AppSettings.KEY_NOGUI, true);
-        config.save();
+    public void testMissingOrUnknownThemeIsLight() {
+        assertEquals(Theme.LIGHT, settings.getTheme());
 
-        AppSettings appSettings = new AppSettings(config, false);
+        config.set("theme", "purple");
+        assertEquals(Theme.LIGHT, settings.getTheme());
+    }
 
-        Optional<Boolean> noguiOpt = appSettings.getBoolean(AppSettings.KEY_NOGUI);
-        assertTrue(noguiOpt.isPresent());
-        assertFalse(noguiOpt.get());
+    @Test
+    public void testThemeIgnoresCase() {
+        config.set("theme", "dark");
+        assertEquals(Theme.DARK, settings.getTheme());
     }
 }

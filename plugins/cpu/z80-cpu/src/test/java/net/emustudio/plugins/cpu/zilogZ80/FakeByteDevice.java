@@ -4,18 +4,9 @@ package net.emustudio.plugins.cpu.zilogZ80;
 
 import net.emustudio.emulib.plugin.device.DeviceContext;
 
-public class FakeByteDevice implements DeviceContext<Integer, Integer> {
+public class FakeByteDevice implements DeviceContext<Byte> {
     private byte value;
-
-    @Override
-    public Class<Integer> getReadType() {
-        return Integer.class;
-    }
-
-    @Override
-    public Class<Integer> getWriteType() {
-        return Integer.class;
-    }
+    private int lastAddress = -1;
 
     public byte getValue() {
         return value;
@@ -25,23 +16,34 @@ public class FakeByteDevice implements DeviceContext<Integer, Integer> {
         this.value = value;
     }
 
-    @Override
-    public Integer readData(int portAddress) {
-        return value & 0xFF;
+    public int getLastAddress() {
+        return lastAddress;
     }
 
     @Override
-    public void writeData(int portAddress, Integer value) {
-        this.value = value.byteValue();
+    public boolean canRead() {
+        return true;
     }
 
     @Override
-    public String getName() {
-        return toString();
+    public boolean canWrite() {
+        return true;
     }
 
     @Override
-    public String toString() {
-        return "FakeByteDevice";
+    public Byte read(int address) {
+        lastAddress = address;
+        return value;
+    }
+
+    @Override
+    public void write(int address, Byte value) {
+        lastAddress = address;
+        this.value = value;
+    }
+
+    @Override
+    public Class<Byte> getDataType() {
+        return Byte.class;
     }
 }

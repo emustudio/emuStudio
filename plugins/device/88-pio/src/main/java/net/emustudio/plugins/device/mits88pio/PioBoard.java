@@ -3,17 +3,29 @@
 package net.emustudio.plugins.device.mits88pio;
 
 import net.emustudio.plugins.device.mits88pio.api.PioContext;
+import net.jcip.annotations.GuardedBy;
+import net.jcip.annotations.ThreadSafe;
+
+import java.util.Objects;
+import java.util.Optional;
 
 /**
- * 88-4PIO address wiring places control at even and DDR/data at odd addresses.
+ * MITS 88-4PIO board with one to four Motorola 6820 chips. The board places the control register of each side at an even
+ * port, and the data (or data direction) register at the next odd port.
  */
+@ThreadSafe
 public final class PioBoard implements PioContext {
     private final int basePort;
     private final Pia6820[] pias;
+    @GuardedBy("this")
     private Peripheral peripheral;
+    @GuardedBy("this")
     private Runnable interrupt = () -> {
     };
+    @GuardedBy("this")
     private boolean irqPending;
+    private volatile Runnable changeListener = () -> {
+    };
 
     public PioBoard(int basePort, int piaCount) {
         if (basePort < 0 || basePort > 0xF0 || (basePort & 15) != 0) {
@@ -50,18 +62,38 @@ public final class PioBoard implements PioContext {
     }
 
     @Override
-    public synchronized Integer readData(int portAddress) {
-        int offset = (portAddress & 255) - basePort;
-        if (offset < 0 || offset >= getPortCount()) {
-            return 255;
-        }
-        Pia6820 pia = pias[offset / 4];
-        int side = (offset / 2) & 1;
-        return (offset & 1) == 0 ? pia.readControl(side) : pia.readData(side);
+    public Class<Byte> getDataType() {
+        return Byte.class;
     }
 
     @Override
-    public synchronized void writeData(int portAddress, Integer data) {
+    public boolean canRead() {
+        return true;
+    }
+
+    @Override
+    public boolean canWrite() {
+        return true;
+    }
+
+    @Override
+    public synchronized Byte read(int portAddress) {
+        int offset = (portAddress & 255) - basePort;
+        if (offset < 0 || offset >= getPortCount()) {
+            return (byte) 0xFF;
+        }
+        Pia6820 pia = pias[offset / 4];
+        int side = (offset / 2) & 1;
+        if ((offset & 1) == 0) {
+            return (byte) pia.readControl(side);
+        }
+        byte data = (byte) pia.readData(side);
+        changeListener.run();
+        return data;
+    }
+
+    @Override
+    public synchronized void write(int portAddress, Byte data) {
         int offset = (portAddress & 255) - basePort;
         if (offset < 0 || offset >= getPortCount()) {
             return;
@@ -73,6 +105,7 @@ public final class PioBoard implements PioContext {
         } else {
             pia.writeData(side, data & 255);
         }
+        changeListener.run();
     }
 
     public int getPortCount() {
@@ -85,15 +118,8 @@ public final class PioBoard implements PioContext {
     }
 
     @Override
-    public String getName() {
-        return "MITS 88-4PIO";
-    }
-
-    @Override
     public synchronized void attachPeripheral(Peripheral peripheral) {
-        if (peripheral == null) {
-            throw new NullPointerException("peripheral");
-        }
+        Objects.requireNonNull(peripheral);
         if (this.peripheral != null && this.peripheral != peripheral) {
             throw new IllegalStateException("88-4PIO already has a peripheral attached");
         }
@@ -102,12 +128,14 @@ public final class PioBoard implements PioContext {
             peripheral.outputChanged(channel, getOutputPins(channel), getOutputMask(channel));
         }
         peripheral.reset();
+        changeListener.run();
     }
 
     @Override
     public synchronized void detachPeripheral(Peripheral peripheral) {
         if (this.peripheral == peripheral) {
             this.peripheral = null;
+            changeListener.run();
         }
     }
 
@@ -115,18 +143,21 @@ public final class PioBoard implements PioContext {
     public synchronized void setInputPins(int channel, int data) {
         checkChannel(channel);
         pias[channel / 2].setInput(channel & 1, data);
+        changeListener.run();
     }
 
     @Override
     public synchronized void setControlLine1(int channel, boolean high) {
         checkChannel(channel);
         pias[channel / 2].setC1(channel & 1, high);
+        changeListener.run();
     }
 
     @Override
     public synchronized void setControlLine2(int channel, boolean high) {
         checkChannel(channel);
         pias[channel / 2].setC2(channel & 1, high);
+        changeListener.run();
     }
 
     @Override
@@ -145,6 +176,22 @@ public final class PioBoard implements PioContext {
         this.interrupt = interrupt;
     }
 
+    /**
+     * Sets a listener called after any change of the pins, registers or the attached device, on the thread which made the
+     * change.
+     *
+     * @param listener listener
+     */
+    public void setChangeListener(Runnable listener) {
+        changeListener = Objects.requireNonNull(listener);
+    }
+
+    /**
+     * Returns the control register as the CPU reads it. Unlike reading data, it does not clear the interrupt flags.
+     *
+     * @param channel channel, from 0
+     * @return control register
+     */
     public synchronized int getControl(int channel) {
         checkChannel(channel);
         return pias[channel / 2].readControl(channel & 1);
@@ -155,13 +202,13 @@ public final class PioBoard implements PioContext {
         return pias[channel / 2].getInput(channel & 1);
     }
 
-    synchronized boolean getControlLine1(int channel) {
-        checkChannel(channel);
-        return pias[channel / 2].getC1(channel & 1);
-    }
-
-    synchronized Peripheral getPeripheral() {
-        return peripheral;
+    /**
+     * Returns the title of the attached device.
+     *
+     * @return the title, or empty if no device is attached
+     */
+    public synchronized Optional<String> getPeripheralTitle() {
+        return Optional.ofNullable(peripheral).map(Peripheral::getTitle);
     }
 
     public synchronized void reset() {
@@ -172,6 +219,7 @@ public final class PioBoard implements PioContext {
         if (peripheral != null) {
             peripheral.reset();
         }
+        changeListener.run();
     }
 
     private void checkChannel(int channel) {

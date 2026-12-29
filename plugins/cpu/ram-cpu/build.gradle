@@ -1,11 +1,11 @@
 /* SPDX-FileCopyrightText: 2006-2026 Peter Jakubčo
    SPDX-License-Identifier: GPL-3.0-or-later */
+// The root build.gradle configures all bundled plugins
 
 dependencies {
-  memoryLib project(":plugins:memory:ram-mem")
-  deviceLib project(":plugins:device:abstract-tape")
+  compileOnly project(':plugins:memory:ram-mem')
+  compileOnly project(':plugins:device:abstract-tape')
 
-  testImplementation libs.mockito
+  testImplementation project(':plugins:memory:ram-mem')
+  testImplementation project(':plugins:device:abstract-tape')
 }
-
-apply from: "$rootDir/gradle/conventions/java-conventions.gradle"

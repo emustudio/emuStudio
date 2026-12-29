@@ -2,425 +2,155 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.cpu.ssem;
 
-import net.emustudio.cpu.testsuite.memory.ByteMemoryStub;
-import net.emustudio.emulib.Numbers;
-import net.emustudio.emulib.application.ApplicationApi;
-import net.emustudio.emulib.application.ContextNotFoundException;
-import net.emustudio.emulib.application.ContextPool;
-import net.emustudio.emulib.application.settings.PluginSettings;
-import net.emustudio.emulib.application.ui.debugger.DebuggerColumn;
-import net.emustudio.emulib.plugin.PluginInitializationException;
+import net.emustudio.emulib.application.debugging.Debugging;
+import net.emustudio.emulib.application.debugging.Symbol;
 import net.emustudio.emulib.plugin.cpu.CPU;
-import net.emustudio.emulib.plugin.cpu.CPUContext;
-import net.emustudio.emulib.plugin.memory.MemoryContext;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Rule;
+import net.emustudio.emulib.plugin.cpu.StepObserver;
 import org.junit.Test;
-import org.junit.rules.TemporaryFolder;
 
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
+import static net.emustudio.plugins.cpu.ssem.CpuFixture.instruction;
 import static org.easymock.EasyMock.*;
 import static org.junit.Assert.*;
 
 public class CpuImplTest {
-    @Rule
-    public TemporaryFolder folder = new TemporaryFolder();
+    private static final int JMP = 0;
+    private static final int LDN = 2;
+    private static final int STO = 3;
+    private static final int SUB = 4;
+    private static final int STP = 7;
 
-    private CpuImpl cpu;
-    private CPUContext observedContext;
+    private final CpuFixture fixture = new CpuFixture();
+    private final CpuImpl cpu = fixture.cpu;
 
-    @Before
-    public void setup() {
-        ContextPool contextPool = createNiceMock(ContextPool.class);
-        contextPool.register(eq(0L), anyObject(), eq(CPUContext.class));
-        expectLastCall().andAnswer(() -> {
-            observedContext = getCurrentArgument(1);
-            return null;
-        }).once();
-        replay(contextPool);
-        ApplicationApi applicationApi = createNiceMock(ApplicationApi.class);
-        CPUContext execution = createNiceMock(CPUContext.class);
-        replay(execution);
-        expect(applicationApi.getContextPool()).andReturn(contextPool).anyTimes();
-        replay(applicationApi);
-
-        this.cpu = new CpuImpl(0, applicationApi, PluginSettings.UNAVAILABLE);
-    }
-
-    @After
-    public void tearDown() {
-        cpu.destroy();
+    public CpuImplTest() throws Exception {
     }
 
     @Test
-    public void testVersionIsKnown() {
-        assertNotEquals("(unknown)", cpu.getPluginDescriptor().version());
+    public void testVersionIsFromTheBuild() {
+        assertFalse(cpu.getDescriptor().getVersion().contains("@"));
     }
 
     @Test
-    public void testCopyrightIsKnown() {
-        assertNotEquals("(unknown)", cpu.getPluginDescriptor().copyright());
+    public void testResetGoesToTheGivenInstruction() {
+        cpu.reset(4 * 7);
+        assertEquals(4 * 7, fixture.context.getInstructionLocation());
+
+        cpu.reset(0);
+        assertEquals(0, fixture.context.getInstructionLocation());
     }
 
     @Test
-    public void testGetDescription() {
-        assertNotNull(cpu.getPluginDescriptor().description());
-        assertFalse(cpu.getPluginDescriptor().description().isEmpty());
+    public void testAddition() {
+        // The program of the old emulator test: the sum of lines 29 and 30 appears in line 31
+        fixture.setLines(
+                0,
+                instruction(LDN, 29), // A = -X
+                instruction(SUB, 30), // A = -X - Y
+                instruction(STO, 31), // store -Sum
+                instruction(LDN, 31), // A = -(-Sum)
+                instruction(STO, 31), // store Sum
+                instruction(STP, 0)
+        );
+        fixture.setLine(29, 5);
+        fixture.setLine(30, 3);
+
+        cpu.reset(4);
+        assertEquals(CPU.RunState.STATE_STOPPED_NORMAL, cpu.run());
+
+        assertEquals(8, fixture.getLine(31));
+        assertEquals(8, cpu.getAccumulator());
+        assertEquals(4 * 7, fixture.context.getInstructionLocation());
     }
 
     @Test
-    public void writesCurrentMachineStateWhenHostCollectsOutput() throws Exception {
-        CpuImpl initialized = createInitializedCpuWithMemory(new short[32 * 4]);
-        try {
-            initialized.getEngine().Acc.set(42);
-            initialized.getEngine().CI.set(8);
-            Path output = folder.getRoot().toPath().resolve("ssem.out");
-            initialized.writeAutomationSnapshot(output);
+    public void testOnlyReadOfTheOperandIsReported() {
+        fixture.setLines(0, instruction(LDN, 29));
+        fixture.setLine(29, 5);
+        StepObserver observer = createStrictMock(StepObserver.class);
+        observer.beforeStep(4);
+        observer.read(4 * 29, (byte) 0xA0); // the lowest bit is on the left
+        observer.read(4 * 29 + 1, (byte) 0);
+        observer.read(4 * 29 + 2, (byte) 0);
+        observer.read(4 * 29 + 3, (byte) 0);
+        observer.afterStep(eq(8), anyLong(), eq(CPU.RunState.STATE_RUNNING));
+        replay(observer);
 
-            String content = Files.readString(output);
-            assertTrue(content.contains("ACC=0x2a"));
-            assertTrue(content.contains("CI=0x8"));
-            assertTrue(content.contains("31 "));
-        } finally {
-            initialized.destroy();
-        }
+        cpu.reset(4);
+        cpu.setStepObserver(observer);
+        cpu.step();
+
+        verify(observer);
     }
 
-    @Test(expected = IOException.class)
-    public void reportsUnwritableOutput() throws Exception {
-        CpuImpl initialized = createInitializedCpuWithMemory(new short[32 * 4]);
-        try {
-            initialized.writeAutomationSnapshot(folder.getRoot().toPath());
-        } finally {
-            initialized.destroy();
-        }
-    }
+    @Test(timeout = 5000)
+    public void testEndlessLoopStopsTheCpuAtTheJump() {
+        // Each line is "JMP 0", and line 0 contains 0, so the second instruction jumps to itself
+        cpu.reset(0);
 
-    @SuppressWarnings("unchecked")
-    private CpuImpl createInitializedCpu() throws PluginInitializationException {
-        MemoryContext<Byte> memory = createNiceMock(MemoryContext.class);
-        expect(memory.getCellTypeClass()).andReturn(Byte.class).anyTimes();
-        expect(memory.getSize()).andReturn(128).anyTimes(); // 32 lines * 4 bytes
-        expect(memory.read(anyInt())).andReturn((byte) 0).anyTimes();
-        expect(memory.read(anyInt(), anyInt())).andReturn(new Byte[]{0, 0, 0, 0}).anyTimes();
-        replay(memory);
-
-        ContextPool contextPool = createNiceMock(ContextPool.class);
-        expect(contextPool.getMemory(0, Byte.class)).andReturn(memory).anyTimes();
-        contextPool.register(eq(0L), anyObject(), eq(CPUContext.class));
-        expectLastCall().andAnswer(() -> {
-            observedContext = getCurrentArgument(1);
-            return null;
-        }).once();
-        replay(contextPool);
-
-        ApplicationApi applicationApi = createNiceMock(ApplicationApi.class);
-        CPUContext execution = createNiceMock(CPUContext.class);
-        replay(execution);
-        expect(applicationApi.getContextPool()).andReturn(contextPool).anyTimes();
-        replay(applicationApi);
-
-        CpuImpl result = new CpuImpl(0, applicationApi, PluginSettings.UNAVAILABLE);
-        result.initialize();
-        return result;
-    }
-
-    @SuppressWarnings("unchecked")
-    private CpuImpl createInitializedCpuWithMemory(short[] memoryContent) throws PluginInitializationException {
-        ByteMemoryStub memory = new ByteMemoryStub(Numbers.Strategy.REVERSE_BITS);
-        memory.setMemory(memoryContent);
-
-        ContextPool contextPool = createNiceMock(ContextPool.class);
-        expect(contextPool.getMemory(anyLong(), eq(Byte.class))).andReturn(memory).anyTimes();
-        contextPool.register(eq(0L), anyObject(), eq(CPUContext.class));
-        expectLastCall().andAnswer(() -> {
-            observedContext = getCurrentArgument(1);
-            return null;
-        }).once();
-        replay(contextPool);
-
-        ApplicationApi applicationApi = createNiceMock(ApplicationApi.class);
-        CPUContext execution = createNiceMock(CPUContext.class);
-        replay(execution);
-        expect(applicationApi.getContextPool()).andReturn(contextPool).anyTimes();
-        replay(applicationApi);
-
-        CpuImpl result = new CpuImpl(0, applicationApi, PluginSettings.UNAVAILABLE);
-        result.initialize();
-        return result;
+        assertEquals(CPU.RunState.STATE_STOPPED_BREAK, cpu.run());
+        assertEquals(4, fixture.context.getInstructionLocation());
     }
 
     @Test
-    public void testInitializeSuccess() throws PluginInitializationException {
-        CpuImpl initialized = createInitializedCpu();
-        try {
-            assertNotNull(initialized.getEngine());
-            assertNotNull(initialized.getDecoder());
-        } finally {
-            initialized.destroy();
-        }
-    }
+    public void testInstructionAfterTheLastLineIsTheFirstLine() {
+        fixture.setLine(31, instruction(LDN, 5));
+        fixture.setLine(5, -9);
 
-    @Test(expected = PluginInitializationException.class)
-    public void testInitializeWithWrongCellType() throws PluginInitializationException {
-        ContextPool contextPool = createNiceMock(ContextPool.class);
-        expect(contextPool.getMemory(0, Byte.class))
-                .andThrow(new ContextNotFoundException("Unexpected memory cell type")).anyTimes();
-        contextPool.register(eq(0L), anyObject(), eq(CPUContext.class));
-        expectLastCall().andAnswer(() -> {
-            observedContext = getCurrentArgument(1);
-            return null;
-        }).once();
-        replay(contextPool);
+        cpu.reset(4 * 31);
+        assertEquals(CPU.RunState.STATE_STOPPED_BREAK, cpu.step());
 
-        ApplicationApi applicationApi = createNiceMock(ApplicationApi.class);
-        CPUContext execution = createNiceMock(CPUContext.class);
-        replay(execution);
-        expect(applicationApi.getContextPool()).andReturn(contextPool).anyTimes();
-        replay(applicationApi);
-
-        CpuImpl badCpu = new CpuImpl(0, applicationApi, PluginSettings.UNAVAILABLE);
-        try {
-            badCpu.initialize();
-        } finally {
-            badCpu.destroy();
-        }
+        assertEquals(9, cpu.getAccumulator());
+        assertEquals(0, fixture.context.getInstructionLocation());
     }
 
     @Test
-    public void testGetInstructionLocation() throws PluginInitializationException {
-        CpuImpl initialized = createInitializedCpu();
-        try {
-            initialized.getEngine().CI.set(0);
-            assertEquals(4, observedContext.getInstructionLocation());
-        } finally {
-            initialized.destroy();
-        }
+    public void testDecoderOfTheContextDisassemblesTheMemory() throws Exception {
+        fixture.setLine(1, instruction(STO, 22));
+
+        assertEquals("STO 22", fixture.context.getDecoder().decode(4).getText());
     }
 
     @Test
-    public void testGetInstructionLocationAfterCI16() throws PluginInitializationException {
-        CpuImpl initialized = createInitializedCpu();
-        try {
-            initialized.getEngine().CI.set(16);
-            assertEquals(20, observedContext.getInstructionLocation());
-        } finally {
-            initialized.destroy();
-        }
+    public void testSymbolsShowRegistersAndMemory() {
+        Map<String, Symbol<?>> symbols = fixture.debugging.symbols;
+        fixture.setLines(0, instruction(LDN, 3), 0, 0x7FFFFFFF);
+
+        cpu.reset(4);
+        cpu.step();
+
+        assertEquals(-0x7FFFFFFF, symbols.get("acc").getNumber());
+        assertEquals(1, symbols.get("ci").getNumber());
+        assertEquals(instruction(LDN, 3), symbols.get("pi").getNumber());
+        assertEquals(0x7FFFFFFFL, symbols.get("line").getNumber(new Arguments(3)));
     }
 
     @Test
-    public void testSetInstructionLocation() throws PluginInitializationException {
-        CpuImpl initialized = createInitializedCpu();
-        try {
-            assertTrue(initialized.setInstructionLocation(5));
-            // CI = max(0, 5*4 - 4) = 16
-            assertEquals(16, initialized.getEngine().CI.get());
-        } finally {
-            initialized.destroy();
+    public void testDebuggerHasLineAfterAddressAndTheDefaultColumns() {
+        List<Map.Entry<String, String>> expected = new ArrayList<>(Debugging.DEFAULT_DEBUG_COLUMNS);
+        expected.add(1, Map.entry("Line", "dec(addr / 4)"));
+
+        assertEquals(expected, fixture.debugging.columns);
+    }
+
+    private static final class Arguments implements Symbol.Arguments {
+        private final long[] numbers;
+
+        Arguments(long... numbers) {
+            this.numbers = numbers;
         }
-    }
 
-    @Test
-    public void testSetInstructionLocationZero() throws PluginInitializationException {
-        CpuImpl initialized = createInitializedCpu();
-        try {
-            assertTrue(initialized.setInstructionLocation(0));
-            // CI = max(0, 0*4 - 4) = max(0, -4) = 0
-            assertEquals(0, initialized.getEngine().CI.get());
-        } finally {
-            initialized.destroy();
+        @Override
+        public long number(int index) {
+            return numbers[index];
         }
-    }
 
-    @Test(expected = IllegalArgumentException.class)
-    public void testSetInstructionLocationNegative() throws PluginInitializationException {
-        CpuImpl initialized = createInitializedCpu();
-        try {
-            initialized.setInstructionLocation(-1);
-        } finally {
-            initialized.destroy();
-        }
-    }
-
-    @Test(expected = IllegalArgumentException.class)
-    public void testSetInstructionLocationOutOfRange() throws PluginInitializationException {
-        CpuImpl initialized = createInitializedCpu();
-        try {
-            initialized.setInstructionLocation(128); // >= memSize (128)
-        } finally {
-            initialized.destroy();
-        }
-    }
-
-    @Test
-    public void testGetStatusPanelWithNoGui() throws PluginInitializationException {
-        CpuImpl initialized = createInitializedCpu();
-        try {
-            // applicationApi.getGUI() returns null (niceMock)
-            assertNull(initialized.getStatusPanel());
-        } finally {
-            initialized.destroy();
-        }
-    }
-
-    @Test
-    public void testDebuggerColumns() throws PluginInitializationException {
-        CpuImpl initialized = createInitializedCpu();
-        try {
-            List<DebuggerColumn<?>> columns = initialized.getDebuggerColumns(initialized.getDecoder());
-            assertEquals(3, columns.size());
-            assertEquals("line", columns.get(0).getTitle());
-            assertEquals("instruction", columns.get(1).getTitle());
-            assertEquals("opcode", columns.get(2).getTitle());
-        } finally {
-            initialized.destroy();
-        }
-    }
-
-    @Test
-    public void testLineColumnShowsLineNumberInHex() throws PluginInitializationException {
-        CpuImpl initialized = createInitializedCpu();
-        try {
-            DebuggerColumn<?> line = initialized.getDebuggerColumns(initialized.getDecoder()).get(0);
-            assertEquals(String.class, line.getClassType());
-            assertFalse(line.isEditable());
-            assertEquals("0000", line.getValue(0));
-            assertEquals("0001", line.getValue(4));
-            assertEquals("000A", line.getValue(40));
-        } finally {
-            initialized.destroy();
-        }
-    }
-
-    @Test
-    public void testGetEngine() throws PluginInitializationException {
-        CpuImpl initialized = createInitializedCpu();
-        try {
-            EmulatorEngine engine = initialized.getEngine();
-            assertNotNull(engine);
-            // Engine should have default CI and Acc
-            assertNotNull(engine.CI);
-            assertNotNull(engine.Acc);
-        } finally {
-            initialized.destroy();
-        }
-    }
-
-    @Test
-    public void testDestroyWithoutAutoEmulation() throws PluginInitializationException {
-        CpuImpl initialized = createInitializedCpu();
-        initialized.destroy();
-    }
-
-    @Test
-    public void testResetInternal() throws PluginInitializationException {
-        CpuImpl initialized = createInitializedCpu();
-        try {
-            initialized.reset(10);
-            assertEquals(0, initialized.getEngine().Acc.get());
-            assertEquals(10, initialized.getEngine().CI.get());
-        } finally {
-            initialized.destroy();
-        }
-    }
-
-    @Test(timeout = 2000)
-    public void testCallWithSTP() throws Exception {
-        // STP at line 1 (byte position 4): byte[0]=0x00, byte[1]=0x07
-        short[] memContent = new short[32 * 4];
-        memContent[4] = 0x00;
-        memContent[5] = 0x07;
-        CpuImpl initialized = createInitializedCpuWithMemory(memContent);
-        try {
-            initialized.reset(0);
-            CPU.RunState state = initialized.execute();
-            assertEquals(CPU.RunState.STATE_STOPPED_NORMAL, state);
-        } finally {
-            initialized.destroy();
-        }
-    }
-
-    @Test
-    public void testStepReturnsRunningForLDN() throws Exception {
-        // LDN at line 1 (byte position 4): byte[0]=0x00, byte[1]=0x02 (opcode 010)
-        // LDN loads -mem[line] into Acc, returns STATE_RUNNING
-        short[] memContent = new short[32 * 4];
-        memContent[4] = 0x00; // line = 0
-        memContent[5] = 0x02; // opcode = 010 (LDN)
-        CpuImpl initialized = createInitializedCpuWithMemory(memContent);
-        try {
-            initialized.reset(0);
-            // engine.step() returns the raw RunState (before CpuImpl wraps it)
-            CPU.RunState state = initialized.getEngine().step();
-            assertEquals(CPU.RunState.STATE_RUNNING, state);
-        } finally {
-            initialized.destroy();
-        }
-    }
-
-    @Test
-    public void testStepReturnsStoppedNormalForSTP() throws Exception {
-        // STP at line 1 (byte position 4): returns STATE_STOPPED_NORMAL
-        short[] memContent = new short[32 * 4];
-        memContent[4] = 0x00;
-        memContent[5] = 0x07; // STP
-        CpuImpl initialized = createInitializedCpuWithMemory(memContent);
-        try {
-            initialized.reset(0);
-            CPU.RunState state = initialized.getEngine().step();
-            assertEquals(CPU.RunState.STATE_STOPPED_NORMAL, state);
-        } finally {
-            initialized.destroy();
-        }
-    }
-
-    @Test
-    public void testStepConvertsRunningToStoppedBreak() throws Exception {
-        // LDN returns STATE_RUNNING from engine.step()
-        // step should convert it to STATE_STOPPED_BREAK
-        short[] memContent = new short[32 * 4];
-        memContent[4] = 0x00; // line = 0
-        memContent[5] = 0x02; // opcode = 010 (LDN)
-        CpuImpl initialized = createInitializedCpuWithMemory(memContent);
-        try {
-            initialized.reset(0);
-            assertEquals(CPU.RunState.STATE_STOPPED_BREAK, initialized.step());
-        } finally {
-            initialized.destroy();
-        }
-    }
-
-    @Test
-    public void testStepForwardsSTPState() throws Exception {
-        // STP returns STATE_STOPPED_NORMAL from engine.step()
-        // step should forward it as-is
-        short[] memContent = new short[32 * 4];
-        memContent[4] = 0x00;
-        memContent[5] = 0x07; // STP
-        CpuImpl initialized = createInitializedCpuWithMemory(memContent);
-        try {
-            initialized.reset(0);
-            assertEquals(CPU.RunState.STATE_STOPPED_NORMAL, initialized.step());
-        } finally {
-            initialized.destroy();
-        }
-    }
-
-    @Test
-    public void interruptedExecutionReturnsContinuingStateForHostToResolve() throws Exception {
-        CpuImpl initialized = createInitializedCpu();
-        Thread.currentThread().interrupt();
-        try {
-            assertEquals(net.emustudio.emulib.plugin.cpu.CPU.RunState.STATE_RUNNING, initialized.execute());
-        } finally {
-            Thread.interrupted();
-            initialized.destroy();
+        @Override
+        public String text(int index) {
+            throw new IndexOutOfBoundsException();
         }
     }
 }

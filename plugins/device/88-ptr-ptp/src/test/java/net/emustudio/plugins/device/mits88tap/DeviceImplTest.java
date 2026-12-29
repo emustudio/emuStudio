@@ -3,92 +3,90 @@
 package net.emustudio.plugins.device.mits88tap;
 
 import net.emustudio.emulib.application.ApplicationApi;
-import net.emustudio.emulib.application.ContextPool;
-import net.emustudio.emulib.application.settings.PluginSettings;
+import net.emustudio.emulib.application.RunMode;
+import net.emustudio.emulib.application.plugins.ContextPool;
 import net.emustudio.emulib.plugin.PluginInitializationException;
-import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import net.emustudio.plugins.device.mits88tap.api.PaperTapeContext;
 import org.easymock.Capture;
+import org.junit.Before;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Optional;
 
 import static org.easymock.EasyMock.*;
-import static org.junit.Assert.*;
+import static org.junit.Assert.assertArrayEquals;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThrows;
 
 public class DeviceImplTest {
-    @Test
-    public void noGuiModeNeverReadsStartupPreferenceOrRequestsUiServices() throws Exception {
-        checkPorts(true, Optional.empty(), Optional.empty(), 0x12, 0x13, true);
+    @Rule
+    public TemporaryFolder folder = new TemporaryFolder();
+
+    private final Capture<PaperTapeContext> tape = newCapture();
+    private final TestSettings settings = new TestSettings();
+    private Context8080 cpu;
+    private ApplicationApi api;
+
+    @Before
+    public void setUp() throws Exception {
+        cpu = createMock(Context8080.class);
+        ContextPool pool = createMock(ContextPool.class);
+        pool.register(eq(PaperTapeContext.class), capture(tape));
+        expect(pool.getOrThrow(Context8080.class)).andReturn(cpu);
+        api = createMock(ApplicationApi.class);
+        expect(api.getContextPool()).andReturn(pool).anyTimes();
+        replay(pool);
     }
 
     @Test
-    public void defaultStartupLeavesGuiClosedAndEnablesSettings() throws Exception {
-        checkPorts(false, Optional.empty(), Optional.empty(), 0x12, 0x13, true);
-    }
+    public void testTakenPortFailsInitializationAndDestroyFreesOnlyOwnPorts() {
+        expect(cpu.attachDevice(eq(0x12), anyObject())).andReturn(true);
+        expect(cpu.attachDevice(eq(0x13), anyObject())).andReturn(false);
+        cpu.detachDevice(0x12);
+        replay(cpu, api);
 
-    @Test
-    public void configuredPortsAreUsedForIoAndReleasedOnDestroy() throws Exception {
-        checkPorts(true, Optional.of(0x20), Optional.of(0x7F), 0x20, 0x7F, true);
-    }
-
-    @Test
-    public void omittedStatusPortUsesItsOwnDefault() throws Exception {
-        checkPorts(true, Optional.empty(), Optional.of(0x7F), 0x12, 0x7F, true);
-    }
-
-    @Test
-    public void dataPortConflictReleasesOnlyTheAttachedStatusPort() throws Exception {
-        checkPorts(true, Optional.of(0x20), Optional.of(0x7F), 0x20, 0x7F, false);
-    }
-
-    private void checkPorts(boolean noGui, Optional<Integer> statusSetting, Optional<Integer> dataSetting,
-                            int status, int data, boolean dataAvailable)
-            throws Exception {
-        PluginSettings settings = createStrictMock(PluginSettings.class);
-        expect(settings.getBoolean(PluginSettings.EMUSTUDIO_NO_GUI)).andReturn(Optional.of(noGui));
-        expect(settings.getInt("statusPort")).andReturn(statusSetting);
-        expect(settings.getInt("dataPort")).andReturn(dataSetting);
-        if (!noGui && dataAvailable) {
-            expect(settings.getBoolean("showGuiAtStartup")).andReturn(Optional.of(false));
-        }
-        Context8080 cpu = createStrictMock(Context8080.class);
-        Capture<DeviceContext<Integer, Integer>> tape = newCapture();
-        expect(cpu.attachDevice(eq(status), capture(tape))).andReturn(true);
-        expect(cpu.attachDevice(eq(data), anyObject())).andAnswer(() -> {
-            assertSame(tape.getValue(), getCurrentArgument(1));
-            return dataAvailable;
-        });
-        cpu.detachDevice(eq(status), anyObject());
-        if (dataAvailable) {
-            cpu.detachDevice(eq(data), anyObject());
-        }
-        ContextPool pool = createStrictMock(ContextPool.class);
-        pool.register(eq(0L), anyObject(PaperTapeContext.class), eq(PaperTapeContext.class));
-        expect(pool.get(0, Context8080.class)).andReturn(cpu);
-        ApplicationApi api = createStrictMock(ApplicationApi.class);
-        expect(api.getContextPool()).andReturn(pool).times(2);
-        replay(settings, cpu, pool, api);
         DeviceImpl device = new DeviceImpl(0, api, settings);
-        if (dataAvailable) {
-            device.initialize();
-            assertEquals(2, tape.getValue().readData(status).intValue());
-            assertEquals(0, tape.getValue().readData(data).intValue());
-            if (status != 0x13 && data != 0x13) {
-                assertEquals(0xFF, tape.getValue().readData(0x13).intValue() & 0xFF);
-            }
-        } else {
-            PluginInitializationException error = assertThrows(PluginInitializationException.class, device::initialize);
-            assertEquals("PTR/PTP cannot attach to CPU data port 7Fh", error.getMessage());
-        }
-        assertEquals(!noGui, device.isGuiSupported());
-        assertEquals(!noGui, device.isShowSettingsSupported());
-        if (noGui) {
-            device.showGUI(null);
-            device.showSettings(null);
-        }
+        assertThrows(PluginInitializationException.class, device::initialize);
         device.destroy();
-        verify(settings, cpu, pool, api);
+        verify(cpu);
+    }
+
+    @Test
+    public void testTapesFromSettingsAreInsertedInAutomation() throws Exception {
+        Path input = Files.write(folder.getRoot().toPath().resolve("in"), new byte[]{0x41});
+        Path output = folder.getRoot().toPath().resolve("out");
+        DeviceImpl device = createDevice(RunMode.CLI_AUTO, input, output);
+
+        assertEquals(0x41, (byte) tape.getValue().read(0x13));
+        tape.getValue().write(0x13, (byte) 0x42);
+        device.destroy();
+        assertArrayEquals(new byte[]{0x42}, Files.readAllBytes(output));
+    }
+
+    @Test
+    public void testPunchDoesNotEraseTheOutputFileOutsideAutomation() throws Exception {
+        Path input = Files.write(folder.getRoot().toPath().resolve("in"), new byte[]{0x41});
+        Path output = Files.write(folder.getRoot().toPath().resolve("out"), new byte[]{0x43});
+        createDevice(RunMode.GUI, input, output).destroy();
+
+        assertEquals(Optional.empty(), tape.getValue().getReaderPath());
+        assertArrayEquals(new byte[]{0x43}, Files.readAllBytes(output));
+    }
+
+    private DeviceImpl createDevice(RunMode runMode, Path input, Path output) throws Exception {
+        settings.with(DeviceImpl.INPUT_FILE, input).with(DeviceImpl.OUTPUT_FILE, output);
+        expect(api.getRunMode()).andReturn(runMode).anyTimes();
+        expect(cpu.attachDevice(anyInt(), anyObject())).andReturn(true).times(2);
+        cpu.detachDevice(anyInt());
+        expectLastCall().times(2);
+        replay(cpu, api);
+        DeviceImpl device = new DeviceImpl(0, api, settings);
+        device.initialize();
+        return device;
     }
 }

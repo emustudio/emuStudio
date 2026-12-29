@@ -1,8 +1,3 @@
 /* SPDX-FileCopyrightText: 2006-2026 Peter Jakubčo
    SPDX-License-Identifier: GPL-3.0-or-later */
-
-dependencies {
-  cpuLib project(":plugins:cpu:brainduck-cpu")
-}
-
-apply from: "$rootDir/gradle/conventions/java-conventions.gradle"
+// The root build.gradle configures all bundled plugins

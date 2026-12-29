@@ -2,14 +2,19 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.zxspectrum.beta128;
 
-import net.emustudio.plugins.device.zxspectrum.bus.api.SpectrumRomOverlay;
+import net.emustudio.plugins.device.zxspectrum.bus.api.RomOverlay;
+import net.jcip.annotations.ThreadSafe;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-final class TrDosRom implements SpectrumRomOverlay {
-    private static final int BANK_SIZE = 0x4000;
+/**
+ * ROM with TR-DOS. It turns on when the CPU executes an instruction at 3D00h - 3DFFh with 48K BASIC selected, and off when it
+ * executes an instruction in RAM.
+ */
+@ThreadSafe
+class TrDosRom implements RomOverlay {
     private final byte[] bytes;
     private volatile boolean active;
 
@@ -17,25 +22,20 @@ final class TrDosRom implements SpectrumRomOverlay {
         if (!Files.isRegularFile(path)) {
             throw new IOException("TR-DOS ROM is missing: " + path);
         }
-        if (Files.size(path) != BANK_SIZE) {
-            throw new IOException("TR-DOS ROM must be 16 KiB: " + path);
+        if (Files.size(path) != SIZE) {
+            throw new IOException("TR-DOS ROM must have " + SIZE + " bytes: " + path);
         }
         bytes = Files.readAllBytes(path);
-        if (bytes.length != BANK_SIZE) {
-            throw new IOException("TR-DOS ROM must be 16 KiB: " + path);
+        if (bytes.length != SIZE) {
+            throw new IOException("TR-DOS ROM must have " + SIZE + " bytes: " + path);
         }
     }
 
     @Override
-    public String getName() {
-        return "TR-DOS ROM";
-    }
-
-    @Override
-    public void opcodeFetch(int address, boolean basicRomSelected) {
-        if (address >= BANK_SIZE) {
+    public void opcodeFetch(int address, boolean basicRom) {
+        if (address >= SIZE) {
             active = false;
-        } else if (basicRomSelected && (address & 0xFF00) == 0x3D00) {
+        } else if (basicRom && (address & 0xFF00) == 0x3D00) {
             active = true;
         }
     }
@@ -46,7 +46,7 @@ final class TrDosRom implements SpectrumRomOverlay {
     }
 
     @Override
-    public byte readRom(int address) {
+    public byte read(int address) {
         return bytes[address];
     }
 

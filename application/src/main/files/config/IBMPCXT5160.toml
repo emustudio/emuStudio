@@ -1,4 +1,10 @@
 name = "IBM PC/XT (5160)"
+description = "Personal computer from 1983 with Intel 8088 at 4.77 MHz, floppy and hard disks. It starts with GLaBIOS, a free BIOS."
+documentationUrl = "https://www.emustudio.net/documentation/user/ibmpcxt/"
+
+# The BIOS is GLaBIOS; its license is in media/ibm-pc-xt/GLABIOS-LICENSE.txt.
+# The fixed disk adapter needs its own ROM, which is not distributed with emuStudio: copy it to media/ibm-pc-xt and set
+# option_rom of pc-disk.
 
 [COMPILER]
 schemaPoint = "100,80"
@@ -59,21 +65,7 @@ path = "pc-floppy.jar"
 name = "pc-floppy"
 id = "45fe91e4-87c9-4c63-a4a0-45886515ab06"
 type = "DEVICE"
-
-[DEVICE.settings]
-# A: uses the unsuffixed keys. B:, C:, and D: have separate media.
-sectors = 720
-imageFileName = ""
-readOnly = true
-sectorsB = 720
-imageFileNameB = ""
-readOnlyB = true
-sectorsC = 720
-imageFileNameC = ""
-readOnlyC = true
-sectorsD = 720
-imageFileNameD = ""
-readOnlyD = true
+settings = { }
 
 [[DEVICE]]
 schemaPoint = "270,380"
@@ -81,15 +73,7 @@ path = "pc-disk.jar"
 name = "pc-disk"
 id = "45fe91e4-87c9-4c63-a4a0-45886515ab07"
 type = "DEVICE"
-
-[DEVICE.settings]
-firmwareFileName = ""
-sectors = 20808
-imageFileName = ""
-readOnly = false
-sectors1 = 20808
-imageFileName1 = ""
-readOnly1 = false
+settings = { }
 
 [[DEVICE]]
 schemaPoint = "740,220"
@@ -100,6 +84,8 @@ type = "DEVICE"
 
 [DEVICE.settings]
 display = "CGA"
+no_artwork = false
+cga_flicker = false
 
 [[DEVICE]]
 schemaPoint = "610,80"
@@ -107,6 +93,7 @@ path = "pc-speaker.jar"
 name = "pc-speaker"
 id = "45fe91e4-87c9-4c63-a4a0-45886515ab09"
 type = "DEVICE"
+settings = { }
 
 [[DEVICE]]
 schemaPoint = "440,220"
@@ -116,17 +103,14 @@ id = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
 type = "DEVICE"
 
 [DEVICE.settings]
-firmwareFileName = "xt-bios.bin"
+firmware = "ibm-pc-xt/xt-bios.bin"
 
 [[DEVICE]]
 schemaPoint = "760,140"
 path = "i8087-coprocessor.jar"
-name = "i8087"
+name = "i8087-coprocessor"
 id = "45fe91e4-87c9-4c63-a4a0-45886515ab0a"
 type = "DEVICE"
-
-[DEVICE.settings]
-enabled = false
 
 [[DEVICE]]
 schemaPoint = "180,630"
@@ -136,9 +120,9 @@ id = "45fe91e4-87c9-4c63-a4a0-45886515ab0b"
 type = "DEVICE"
 
 [DEVICE.settings]
-enabled3bc = true
-enabled378 = true
-enabled278 = true
+enabled_3bc = true
+enabled_378 = true
+enabled_278 = true
 
 [[DEVICE]]
 schemaPoint = "370,630"
@@ -170,9 +154,11 @@ id = "45fe91e4-87c9-4c63-a4a0-45886515ab0e"
 type = "DEVICE"
 
 [DEVICE.settings]
-windowTitle = "COM1 Terminal"
-inputFileName = ""
-outputFileName = ""
+# In automation, the terminal is not connected to the console
+input_file = ""
+output_file = ""
+window_title = "COM1 terminal"
+enter_key = "CR"
 
 [[DEVICE]]
 schemaPoint = "865,630"
@@ -182,9 +168,10 @@ id = "45fe91e4-87c9-4c63-a4a0-45886515ab0f"
 type = "DEVICE"
 
 [DEVICE.settings]
-windowTitle = "COM2 Terminal"
-inputFileName = ""
-outputFileName = ""
+input_file = ""
+output_file = ""
+window_title = "COM2 terminal"
+enter_key = "CR"
 
 [[connections]]
 bidirectional = false
@@ -211,22 +198,22 @@ to = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
 points = ["280,150", "400,150"]
 
 [[connections]]
-bidirectional = true
-from = "45fe91e4-87c9-4c63-a4a0-45886515ab03"
-to = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
-points = ["75,500", "75,296", "422,296"]
+bidirectional = false
+from = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
+to = "45fe91e4-87c9-4c63-a4a0-45886515ab03"
+points = ["422,296", "75,296", "75,500"]
 
 [[connections]]
-bidirectional = true
-from = "45fe91e4-87c9-4c63-a4a0-45886515ab04"
-to = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
+bidirectional = false
+from = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
+to = "45fe91e4-87c9-4c63-a4a0-45886515ab04"
 points = []
 
 [[connections]]
-bidirectional = true
-from = "45fe91e4-87c9-4c63-a4a0-45886515ab05"
-to = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
-points = ["610,310", "460,310"]
+bidirectional = false
+from = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
+to = "45fe91e4-87c9-4c63-a4a0-45886515ab05"
+points = ["460,310", "610,310"]
 
 [[connections]]
 bidirectional = true
@@ -247,33 +234,33 @@ to = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
 points = []
 
 [[connections]]
-bidirectional = true
-from = "45fe91e4-87c9-4c63-a4a0-45886515ab09"
-to = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
-points = ["610,150", "480,150"]
+bidirectional = false
+from = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
+to = "45fe91e4-87c9-4c63-a4a0-45886515ab09"
+points = ["480,150", "610,150"]
 
 [[connections]]
-bidirectional = true
-from = "45fe91e4-87c9-4c63-a4a0-45886515ab03"
-to = "45fe91e4-87c9-4c63-a4a0-45886515ab06"
+bidirectional = false
+from = "45fe91e4-87c9-4c63-a4a0-45886515ab06"
+to = "45fe91e4-87c9-4c63-a4a0-45886515ab03"
 points = []
 
 [[connections]]
-bidirectional = true
-from = "45fe91e4-87c9-4c63-a4a0-45886515ab05"
-to = "45fe91e4-87c9-4c63-a4a0-45886515ab06"
-points = ["610,440", "740,440"]
+bidirectional = false
+from = "45fe91e4-87c9-4c63-a4a0-45886515ab06"
+to = "45fe91e4-87c9-4c63-a4a0-45886515ab05"
+points = ["740,440", "610,440"]
 
 [[connections]]
-bidirectional = true
-from = "45fe91e4-87c9-4c63-a4a0-45886515ab03"
-to = "45fe91e4-87c9-4c63-a4a0-45886515ab07"
-points = ["160,440", "270,440"]
+bidirectional = false
+from = "45fe91e4-87c9-4c63-a4a0-45886515ab07"
+to = "45fe91e4-87c9-4c63-a4a0-45886515ab03"
+points = ["270,440", "160,440"]
 
 [[connections]]
-bidirectional = true
-from = "45fe91e4-87c9-4c63-a4a0-45886515ab05"
-to = "45fe91e4-87c9-4c63-a4a0-45886515ab07"
+bidirectional = false
+from = "45fe91e4-87c9-4c63-a4a0-45886515ab07"
+to = "45fe91e4-87c9-4c63-a4a0-45886515ab05"
 points = []
 
 [[connections]]
@@ -313,13 +300,13 @@ to = "45fe91e4-87c9-4c63-a4a0-45886515ab03"
 points = ["700,550", "190,550"]
 
 [[connections]]
-bidirectional = true
+bidirectional = false
 from = "45fe91e4-87c9-4c63-a4a0-45886515ab0c"
 to = "45fe91e4-87c9-4c63-a4a0-45886515ab0e"
 points = []
 
 [[connections]]
-bidirectional = true
+bidirectional = false
 from = "45fe91e4-87c9-4c63-a4a0-45886515ab0d"
 to = "45fe91e4-87c9-4c63-a4a0-45886515ab0f"
 points = []

@@ -1,0 +1,10 @@
+type: compiler
+pluginClass: net.emustudio.plugins.compiler.ram.CompilerRAM
+title: RAM Machine Assembler
+version: "@project.version@"
+description: Assembler of the abstract RAM machine
+documentationUrl: https://www.emustudio.net/documentation/user/ram/
+copyright: © Copyright 2006-@today.year@, Peter Jakubčo
+
+provides:
+  - context: net.emustudio.emulib.plugin.compiler.CompilerContext

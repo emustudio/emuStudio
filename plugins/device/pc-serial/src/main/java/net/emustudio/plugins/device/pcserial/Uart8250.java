@@ -9,6 +9,9 @@ import java.util.function.BooleanSupplier;
 import java.util.function.IntConsumer;
 import java.util.function.IntSupplier;
 
+/**
+ * UART Intel 8250 with a clock derived from the CPU cycles.
+ */
 final class Uart8250 implements XtExpansionContext.PortDevice {
     private static final int EMPTY = -1;
     private static final int DIVISOR_ACCESS = 0x80;
@@ -23,8 +26,8 @@ final class Uart8250 implements XtExpansionContext.PortDevice {
 
     private final Runnable raiseInterrupt;
     private final IntConsumer transmit;
-    private final IntSupplier fileInput;
-    private final ArrayDeque<Integer> terminalInput = new ArrayDeque<>();
+    private final IntSupplier externalInput;
+    private final ArrayDeque<Integer> loopbackInput = new ArrayDeque<>();
     private final BooleanSupplier connected;
     private int externalModemStatus;
     private int divisor, interruptEnable, lineControl, modemControl, modemDelta, scratch;
@@ -33,10 +36,10 @@ final class Uart8250 implements XtExpansionContext.PortDevice {
     private long receiveCycles, transmitCycles;
     private boolean overrun, transmitterInterrupt = true, interruptRaised, internalTransmit;
 
-    Uart8250(Runnable raiseInterrupt, IntConsumer transmit, IntSupplier fileInput, BooleanSupplier connected) {
+    Uart8250(Runnable raiseInterrupt, IntConsumer transmit, IntSupplier externalInput, BooleanSupplier connected) {
         this.raiseInterrupt = raiseInterrupt;
         this.transmit = transmit;
-        this.fileInput = fileInput;
+        this.externalInput = externalInput;
         // A connected local endpoint reports CTS, DSR and carrier. It never signals a ring.
         this.connected = connected;
         this.externalModemStatus = connected.getAsBoolean() ? 0xb0 : 0;
@@ -46,7 +49,7 @@ final class Uart8250 implements XtExpansionContext.PortDevice {
         divisor = interruptEnable = lineControl = modemControl = modemDelta = scratch = 0;
         receiver = receiverShift = holding = transmitter = EMPTY;
         receiveCycles = transmitCycles = 0;
-        terminalInput.clear();
+        loopbackInput.clear();
         overrun = interruptRaised = internalTransmit = false;
         transmitterInterrupt = true;
         externalModemStatus = connected.getAsBoolean() ? 0xb0 : 0;
@@ -54,12 +57,12 @@ final class Uart8250 implements XtExpansionContext.PortDevice {
 
     synchronized void offerInput(int data) {
         if ((modemControl & LOOPBACK) != 0) return;
-        if (terminalInput.size() == INPUT_CAPACITY) {
+        if (loopbackInput.size() == INPUT_CAPACITY) {
             overrun = true;
             updateInterrupt();
             return;
         }
-        terminalInput.add(data & 0xff);
+        loopbackInput.add(data & 0xff);
     }
 
     @Override
@@ -153,9 +156,9 @@ final class Uart8250 implements XtExpansionContext.PortDevice {
             transmitterInterrupt = true;
         }
 
-        // Wait for a guest to configure a divisor before consuming bytes from local files.
+        // Input is not consumed until a guest program sets the divisor
         if (receiverShift == EMPTY && divisor != 0 && (modemControl & LOOPBACK) == 0) {
-            receiverShift = terminalInput.isEmpty() ? fileInput.getAsInt() : terminalInput.removeFirst();
+            receiverShift = loopbackInput.isEmpty() ? externalInput.getAsInt() : loopbackInput.removeFirst();
             if (receiverShift != EMPTY) receiveCycles = frameCycles(clockKhz);
         }
         if (receiverShift != EMPTY && (receiveCycles -= cycles) <= 0) {

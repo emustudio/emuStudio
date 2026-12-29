@@ -39,8 +39,8 @@ final class FixedDiskController implements PcDiskContext, DmaContext.Completion 
     private DiskGeometry geometry;
     private long mediaGeneration;
 
-    FixedDiskController(DiskDrive drive0, DiskDrive drive1) {
-        drives = new DiskDrive[]{drive0, drive1};
+    FixedDiskController(DiskDrive... drives) {
+        this.drives = drives;
     }
 
     private static boolean isDmaCommand(int command) {
@@ -57,13 +57,12 @@ final class FixedDiskController implements PcDiskContext, DmaContext.Completion 
     }
 
     @Override
-    public String getName() {
-        return "IBM Xebec fixed-disk adapter";
-    }
-
-    @Override
     public byte[] optionRom() {
         return optionRom.clone();
+    }
+
+    boolean isInstalled() {
+        return optionRom.length != 0;
     }
 
     synchronized Status status() {
@@ -81,7 +80,7 @@ final class FixedDiskController implements PcDiskContext, DmaContext.Completion 
     }
 
     @Override
-    public synchronized Integer readData(int port) {
+    public synchronized Integer read(int port) {
         switch (port) {
             case 0x320:
                 status &= ~IRQ;
@@ -102,7 +101,7 @@ final class FixedDiskController implements PcDiskContext, DmaContext.Completion 
     }
 
     @Override
-    public synchronized void writeData(int port, Integer value) {
+    public synchronized void write(int port, Integer value) {
         switch (port) {
             case 0x320:
                 if ((status & (COMMAND | INPUT)) != COMMAND) break;
@@ -286,6 +285,9 @@ final class FixedDiskController implements PcDiskContext, DmaContext.Completion 
         final int sense = error;
         final int resultBytes = result.size();
         final boolean pendingDma = FixedDiskController.this.pendingDma;
-        final boolean busy = (status & BUSY) != 0;
+
+        boolean isBusy(int driveIndex) {
+            return (status & BUSY) != 0 && selectedDrive == driveIndex;
+        }
     }
 }

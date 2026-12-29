@@ -2,128 +2,100 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.kempston;
 
-import net.emustudio.emulib.application.settings.CannotUpdateSettingException;
-import net.emustudio.emulib.application.settings.PluginSettings;
-import net.emustudio.emulib.application.ui.Dialogs;
-import net.emustudio.emulib.application.ui.GUI;
-import net.emustudio.emulib.plugin.device.DeviceContext;
-import net.emustudio.emulib.ui.components.DialogBase;
-import net.emustudio.plugins.device.zxspectrum.ula.api.KempstonInputContext;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import net.emustudio.emulib.ui.Key;
+import net.emustudio.emulib.ui.KeyEvent;
+import net.emustudio.plugins.device.zxspectrum.bus.api.JoystickKeys;
+import net.emustudio.plugins.device.zxspectrum.bus.api.PortDevice;
+import net.jcip.annotations.ThreadSafe;
 
-import javax.swing.*;
-import java.awt.*;
-import java.awt.event.KeyAdapter;
-import java.awt.event.KeyEvent;
-import java.nio.file.Path;
-import java.util.EnumMap;
-import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.function.BooleanSupplier;
+import java.util.function.IntSupplier;
 
-final class KempstonJoystick implements DeviceContext<Integer, Integer>, KempstonInputContext {
+/**
+ * Joystick in the Kempston interface, controlled by keys and by a gamepad.
+ * <p>
+ * The gamepad works only while a window sends its keys to the joystick and has the focus, so it does not play when the
+ * user works with another application.
+ */
+@ThreadSafe
+public class KempstonJoystick implements PortDevice, JoystickKeys {
     static final int PORT = 0x1F;
-    private static final Logger LOGGER = LoggerFactory.getLogger(KempstonJoystick.class);
-    private final PluginSettings settings;
-    private final Path gamepadDirectory;
-    private final Dialogs dialogs;
-    private final GUI gui;
-    private final Map<Control, Integer> keys = new EnumMap<>(Control.class);
-    private volatile int keyboardState;
-    private volatile LinuxGamepad gamepad;
-    private boolean active;
-    private DialogBase bindingsDialog;
-    KempstonJoystick(PluginSettings settings, Dialogs dialogs, GUI gui) {
-        this(settings, LinuxGamepad.defaultDirectory(), dialogs, gui);
+    public static final int RIGHT = 1;
+    public static final int LEFT = 2;
+    public static final int DOWN = 4;
+    public static final int UP = 8;
+    public static final int FIRE = 16;
+
+    private final Map<Key.Code, Integer> keys;
+    private final IntSupplier gamepad;
+    private final BooleanSupplier disabled;
+    private volatile int pressed; // written by UI thread only
+    private volatile boolean gamepadUsed;
+
+    /**
+     * Creates the joystick.
+     *
+     * @param keys     bits of the port for each key of the joystick
+     * @param gamepad  returns bits of the port pressed on the gamepad
+     * @param disabled tells whether another device uses the port now
+     */
+    KempstonJoystick(Map<Key.Code, Integer> keys, IntSupplier gamepad, BooleanSupplier disabled) {
+        this.keys = Map.copyOf(keys);
+        this.gamepad = Objects.requireNonNull(gamepad);
+        this.disabled = Objects.requireNonNull(disabled);
     }
 
-    KempstonJoystick(PluginSettings settings, Path gamepadDirectory) {
-        this(settings, gamepadDirectory, null, null);
+    /**
+     * Returns pressed directions and the fire button, no matter whether by keys or by the gamepad.
+     *
+     * @return bits as in the port of the joystick
+     */
+    public int getState() {
+        return gamepadUsed ? pressed | gamepad.getAsInt() : pressed;
     }
 
-    private KempstonJoystick(PluginSettings settings, Path gamepadDirectory, Dialogs dialogs, GUI gui) {
-        this.settings = settings;
-        this.gamepadDirectory = gamepadDirectory;
-        this.dialogs = dialogs;
-        this.gui = gui;
-        for (Control control : Control.values()) {
-            keys.put(control, settings.getInt(control.setting()).orElse(control.defaultKey));
-        }
-    }
-
-    @Override
-    public synchronized void setActive(boolean active) {
-        if (this.active == active) {
-            return;
-        }
-        this.active = active;
-        if (active) {
-            if (gamepadDirectory != null) {
-                gamepad = new LinuxGamepad(gamepadDirectory);
-            }
-        } else {
-            keyboardState = 0;
-            LinuxGamepad previous = gamepad;
-            gamepad = null;
-            if (previous != null) {
-                previous.close();
-            }
-        }
-    }
-
-    synchronized int getKey(Control control) {
-        return keys.get(control);
-    }
-
-    synchronized void setKeys(Map<Control, Integer> bindings) {
-        keyboardState = 0;
-        for (Control control : Control.values()) {
-            int key = bindings.get(control);
-            settings.set(control.setting(), key);
-            keys.put(control, key);
-        }
+    /**
+     * Returns the key which controls a direction or the fire button.
+     *
+     * @param bit bit of the port, e.g. {@link #UP}
+     * @return key
+     */
+    public Key.Code getKey(int bit) {
+        return keys.entrySet().stream()
+                .filter(entry -> (entry.getValue() & bit) != 0)
+                .map(Map.Entry::getKey)
+                .findFirst()
+                .orElseThrow();
     }
 
     @Override
-    public synchronized boolean onKeyEvent(KeyEvent event) {
-        boolean pressed = event.getID() == KeyEvent.KEY_PRESSED;
-        if (!active || (!pressed && event.getID() != KeyEvent.KEY_RELEASED)) {
+    public boolean keyChanged(KeyEvent event) {
+        Integer bits = keys.get(event.getKey().getCode());
+        if (bits == null) {
             return false;
         }
-        int mask = 0;
-        for (Control control : Control.values()) {
-            if (keys.get(control) == event.getKeyCode()) {
-                mask |= control.mask;
-            }
+        pressed = event.isPressed() ? pressed | bits : pressed & ~bits;
+        return true;
+    }
+
+    @Override
+    public void focusChanged(boolean focused) {
+        gamepadUsed = focused;
+        if (!focused) {
+            pressed = 0;
         }
-        keyboardState = pressed ? keyboardState | mask : keyboardState & ~mask;
-        return mask != 0;
     }
 
     @Override
-    public Integer readData(int portAddress) {
-        LinuxGamepad pad = gamepad;
-        return keyboardState | (pad == null ? 0 : pad.state());
+    public boolean canRead(int port) {
+        return !disabled.getAsBoolean();
     }
 
     @Override
-    public void writeData(int portAddress, Integer data) {
-        // The interface only responds to reads.
-    }
-
-    @Override
-    public Class<Integer> getReadType() {
-        return Integer.class;
-    }
-
-    @Override
-    public Class<Integer> getWriteType() {
-        return Integer.class;
-    }
-
-    @Override
-    public String getName() {
-        return "Kempston joystick";
+    public boolean canWrite() {
+        return false;
     }
 
     @Override
@@ -131,91 +103,13 @@ final class KempstonJoystick implements DeviceContext<Integer, Integer>, Kempsto
         return false;
     }
 
-    void showBindings(Window parent) {
-        if (bindingsDialog == null || !bindingsDialog.isDisplayable()) {
-            bindingsDialog = createBindingsDialog(parent);
-        }
-        bindingsDialog.setVisible(true);
+    @Override
+    public Byte read(int port) {
+        return (byte) getState();
     }
 
-    private DialogBase createBindingsDialog(Window parent) {
-        JPanel panel = gui.panel("insets dialog", "[][grow]", "");
-        panel.add(new JLabel("Select a field, then press a key."), "span 2, wrap");
-        Map<Control, Integer> bindings = new EnumMap<>(Control.class);
-        for (Control control : Control.values()) {
-            int currentKey = getKey(control);
-            bindings.put(control, currentKey);
-            JTextField field = new JTextField(KeyEvent.getKeyText(currentKey), 12);
-            field.setEditable(false);
-            field.addKeyListener(new KeyAdapter() {
-                @Override
-                public void keyPressed(KeyEvent event) {
-                    if (event.getKeyCode() != KeyEvent.VK_UNDEFINED) {
-                        bindings.put(control, event.getKeyCode());
-                        field.setText(KeyEvent.getKeyText(event.getKeyCode()));
-                        event.consume();
-                    }
-                }
-            });
-            JLabel label = new JLabel(control.label);
-            label.setLabelFor(field);
-            panel.add(label);
-            panel.add(field, "growx, wrap");
-        }
-        String title = "Kempston Joystick Settings";
-        return new DialogBase(parent, title, false) {
-            {
-                buildContent();
-            }
-
-            @Override
-            protected JComponent initializeComponents() {
-                JButton ok = gui.buttonMakePrimary(gui.button(UIManager.getString("OptionPane.okButtonText")));
-                JButton cancel = gui.button(UIManager.getString("OptionPane.cancelButtonText"));
-                ok.addActionListener(event -> {
-                    dispose();
-                    try {
-                        setKeys(bindings);
-                    } catch (CannotUpdateSettingException e) {
-                        LOGGER.error("Could not save Kempston key bindings", e);
-                        dialogs.showError("Could not save Kempston key bindings.", title);
-                    }
-                });
-                cancel.addActionListener(event -> dispose());
-                getRootPane().setDefaultButton(ok);
-                JPanel buttons = gui.panel("insets 0", "[]rel[]", "");
-                buttons.add(ok);
-                buttons.add(cancel);
-                panel.add(buttons, "span 2, align right, gaptop 8");
-                return panel;
-            }
-        };
-    }
-
-    void closeBindings() {
-        if (bindingsDialog != null) bindingsDialog.dispose();
-        bindingsDialog = null;
-    }
-
-    enum Control {
-        RIGHT("Right", 0x01, KeyEvent.VK_RIGHT),
-        LEFT("Left", 0x02, KeyEvent.VK_LEFT),
-        DOWN("Down", 0x04, KeyEvent.VK_DOWN),
-        UP("Up", 0x08, KeyEvent.VK_UP),
-        FIRE("Fire", 0x10, KeyEvent.VK_SPACE);
-
-        final String label;
-        final int mask;
-        private final int defaultKey;
-
-        Control(String label, int mask, int defaultKey) {
-            this.label = label;
-            this.mask = mask;
-            this.defaultKey = defaultKey;
-        }
-
-        private String setting() {
-            return name().toLowerCase(Locale.ROOT) + "Key";
-        }
+    @Override
+    public void write(int port, Byte value) {
+        throw new UnsupportedOperationException("The joystick cannot be written");
     }
 }

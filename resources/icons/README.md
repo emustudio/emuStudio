@@ -1,27 +1,25 @@
 # emuStudio icons
 
-SVG sources grouped by function. Each source has generated **22×22** `.png` and **44×44** `@2x.png` siblings.
-`GUI.loadIcon` combines both sizes.
+SVG sources of all icons of the application and plugins, grouped by function: `text`, `emulation`, `inspection`,
+`pagination`, `virtual-computer`, `memory`, `application`, and `plugins/<name>`.
 
-Application icons live under `application/src/main/resources/net/emustudio/application/gui/icons/`.
-Each plugin packages its own icons under its `src/main/resources/` namespace, including artwork also used by
-other modules. Callers use resource paths directly; emuLib supplies only the generic `GUI.loadIcon` helper.
-
-Categories: `text`, `emulation`, `inspection`, `pagination`, `virtual-computer`,
-`memory`, `audio`, `status`, `application`, and `plugins/<plugin-name>`.
-Names describe emuStudio functions: `emulation/run-emulation.svg`,
-`text/new-file.svg`, `plugins/byte-mem/go-to-address.svg`.
-
-`manifest.json` maps packaged resource paths to categorized SVG sources (`"<source> flop"` mirrors it). Runtime resource
-names are mapped independently
-of catalog names. Edit SVGs or the manifest, then regenerate (Python 3 + ImageMagick):
+`manifest.json` maps packaged files to the sources. Every module packages its own copy, also of an icon which other
+modules use, and passes the URL of `name.svg` to the widget. Edit an SVG or the manifest, then run (Python 3):
 
 ```sh
-python3 resources/icons/generate.py          # write PNGs
-python3 resources/icons/generate.py --check  # verify
+python3 resources/icons/generate.py          # copy icons to modules
+python3 resources/icons/generate.py --check  # verify, find images which are not in the manifest
 ```
 
-Both sizes render directly from SVGs.
-Presentation images (welcome logo, ADM-3A background) keep their own size.
+Only the icon of windows (`favicon`) is rendered to PNG (22×22 and 44×44 `@2x`), which needs ImageMagick.
 
-Tango artwork is public domain; emuStudio-specific SVGs and the generator are GPL-3.0-or-later.
+## Drawing an icon
+
+- size 20×20, outlines 1.5 wide with round ends, no text, no gradients
+- `close` and `dock` are 16×16 (in the same 20×20 view box), for narrow headers of panels and tabs
+- gray `#6E6E6E` for the shape, one other color for its meaning: blue `#389FD6`, green `#59A869` (run, add),
+  red `#DB5860` (delete, stop), yellow `#EDA200`
+
+The application replaces exactly these colors with the ones of the current theme, so there are no dark variants.
+
+The icons and the generator are GPL-3.0-or-later.

@@ -2,7 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.ssem;
 
-import net.emustudio.emulib.Numbers;
+import net.emustudio.emulib.number.Numbers;
 import net.emustudio.plugins.compiler.ssem.ast.Program;
 
 import java.nio.ByteBuffer;
@@ -19,7 +19,7 @@ public class CodeGenerator {
             if (instruction.tokenType == SSEMParser.BNUM) {
                 code.putInt((int) instruction.operand);
             } else if (instruction.tokenType == SSEMParser.NUM) {
-                code.putInt((int) Numbers.reverseBits(instruction.operand, 32));
+                code.putInt(Numbers.reverseBits((int) instruction.operand, 32));
             } else {
                 writeInstruction(instruction.getOpcode(), instruction.operand);
             }

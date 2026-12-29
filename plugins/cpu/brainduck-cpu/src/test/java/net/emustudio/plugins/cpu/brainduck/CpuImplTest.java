@@ -2,62 +2,32 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.cpu.brainduck;
 
-import net.emustudio.emulib.application.ApplicationApi;
-import net.emustudio.emulib.application.ContextPool;
-import net.emustudio.emulib.application.settings.PluginSettings;
-import net.emustudio.emulib.plugin.cpu.CPU;
-import net.emustudio.emulib.plugin.cpu.CPUContext;
-import net.emustudio.emulib.plugin.debugger.Debugging;
-import net.emustudio.emulib.plugin.debugger.StepView;
-import net.emustudio.plugins.memory.bytemem.api.ByteMemoryContext;
-import org.easymock.Capture;
+import net.emustudio.emulib.plugin.cpu.CPU.RunState;
+import net.emustudio.emulib.plugin.cpu.StepObserver;
 import org.junit.After;
-import org.junit.Before;
 import org.junit.Test;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
-import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 
-import static org.easymock.EasyMock.*;
 import static org.junit.Assert.*;
 
 public class CpuImplTest {
-    private CpuImpl cpu;
-    private CPUContext observedContext;
-    private MemoryStub memory;
-    private DeviceStub ioDevice;
+    private static final String HELLO_WORLD = "++++++++[>++++[>++>+++>+++>+<<<<-]>+>+>->>+[<]<-]>>.>---.+++++++..+++.>>.<-.<.+++."
+            + "------.--------.>>+.>++.";
+    private static final String MULTIPLY = "[>>>+>+<<<<-]>>>>[<<<<+>>>>-]<[<<[>>>+>+<<<<-]>>>>[<<<<+>>>>-]<[<<+>>-]<-]";
+    private static final String SELF_PRINT = "+++++[>+++++++++<-],[[>--.++>+<<-]>+.->[<.>-]<<,]";
 
-    @SuppressWarnings("unchecked")
-    @Before
-    public void setUp() throws Exception {
-        memory = new MemoryStub();
-        ioDevice = new DeviceStub();
+    private final CpuFixture fixture;
+    private final CpuImpl cpu;
 
-        Capture<BrainCPUContextImpl> cpuContextCapture = Capture.newInstance();
-
-        ContextPool contextPool = createNiceMock(ContextPool.class);
-        expect(contextPool.get(0, ByteMemoryContext.class)).andReturn(memory).anyTimes();
-        expect(contextPool.getMemory(0, Byte.class)).andReturn(memory).anyTimes();
-        contextPool.register(eq(0L), capture(cpuContextCapture), same(BrainCPUContext.class));
-        expectLastCall().once();
-        contextPool.register(eq(0L), anyObject(), eq(CPUContext.class));
-        expectLastCall().andAnswer(() -> {
-            observedContext = getCurrentArgument(1);
-            return null;
-        }).once();
-        replay(contextPool);
-
-        ApplicationApi applicationApi = createNiceMock(ApplicationApi.class);
-        CPUContext execution = createNiceMock(CPUContext.class);
-        replay(execution);
-        expect(applicationApi.getContextPool()).andReturn(contextPool).anyTimes();
-        replay(applicationApi);
-
-        cpu = new CpuImpl(0L, applicationApi, PluginSettings.UNAVAILABLE);
-        cpu.initialize();
-
-        BrainCPUContext cpuContext = cpuContextCapture.getValue();
-        cpuContext.attachDevice(ioDevice);
+    public CpuImplTest() throws Exception {
+        fixture = new CpuFixture();
+        cpu = fixture.cpu;
     }
 
     @After
@@ -66,355 +36,477 @@ public class CpuImplTest {
     }
 
     @Test
-    public void testVersionIsKnown() {
-        assertNotEquals("(unknown)", cpu.getPluginDescriptor().version());
+    public void testVersionIsFromTheBuild() {
+        assertFalse(cpu.getDescriptor().getVersion().contains("@"));
     }
 
     @Test
-    public void testCopyrightIsKnown() {
-        assertNotEquals("(unknown)", cpu.getPluginDescriptor().copyright());
+    public void testDataStartAfterTheProgram() {
+        fixture.load("[-]");
+        assertEquals(4, cpu.getP());
+        assertEquals(0, fixture.context.getInstructionLocation());
     }
 
     @Test
-    public void testGetDescription() {
-        assertNotNull(cpu.getPluginDescriptor().description());
-        assertFalse(cpu.getPluginDescriptor().description().isEmpty());
-    }
+    public void testResetClearsData() {
+        int data = fixture.load("+++>++") + 1;
+        assertEquals(RunState.STATE_STOPPED_NORMAL, cpu.run());
+        assertEquals(3, fixture.data(data));
 
-    @Test
-    public void testSetInstructionLocationNegative() {
-        memory.setProgram(new byte[]{0});
-        cpu.reset();
-        assertFalse(cpu.setInstructionLocation(-1));
-    }
-
-    @Test
-    public void testSetInstructionLocationValid() {
-        memory.setProgram(new byte[]{0});
-        cpu.reset();
-        assertTrue(cpu.setInstructionLocation(5));
-        assertEquals(5, observedContext.getInstructionLocation());
-    }
-
-    private void setupEmulator(byte[] program, byte[] data, byte[] input) {
-        memory.setProgram(Objects.requireNonNull(program));
-        cpu.reset();
-        if (data != null) {
-            memory.setData(data);
-        }
-        if (input != null) {
-            ioDevice.setInput(input);
-        }
-    }
-
-    private void emulateWithBreakpoint(byte[] program, byte[] input, int breakpoint) throws Exception {
-        setupEmulator(program, null, input);
-        Debugging.Observer listener = new Debugging.Observer() {
-            @Override
-            public boolean beforeStep() {
-                int address = observedContext.getInstructionLocation();
-                return address == breakpoint;
-            }
-
-            @Override
-            public boolean afterStep(Debugging.Step step) {
-                return false;
-            }
-        };
-        AutoCloseable observation = cpu.observe(listener, Debugging.Capture.FULL);
-        try {
-            assertEquals(CPU.RunState.STATE_STOPPED_BREAK, cpu.execute());
-        } finally {
-            observation.close();
-        }
-    }
-
-    private void emulate(byte[] program, byte[] data, byte[] input) throws Exception {
-        setupEmulator(program, data, input);
-        assertEquals(CPU.RunState.STATE_STOPPED_NORMAL, cpu.execute());
-    }
-
-    @Test
-    public void testResetSetsCorrectlyP() {
-        memory.setProgram(new byte[]{7, 4, 8});
-
-        cpu.reset();
-        assertEquals(4, cpu.getEngine().P);
+        cpu.reset(0);
+        assertEquals(0, fixture.data(data));
+        assertEquals(0, fixture.data(data + 1));
+        assertEquals(data, cpu.getP());
     }
 
     @Test(timeout = 3000)
-    public void testClearCell() throws Exception {
-        // [-]
-        memory.setProgram(new byte[]{7, 4, 8});
+    public void testClearCell() {
+        int data = fixture.load("[-]") + 1;
+        fixture.setData(data, 2);
 
-        cpu.reset();
+        assertEquals(RunState.STATE_STOPPED_BREAK, cpu.step());
+        assertEquals(RunState.STATE_STOPPED_BREAK, cpu.step());
+        assertEquals(1, fixture.data(data));
 
-        memory.setData(new byte[]{2});
-
-        cpu.step(); // [
-        cpu.step(); // -
-
-        assertEquals(1, memory.read(memory.getDataStart()).byteValue());
-
-        assertEquals(CPU.RunState.STATE_STOPPED_NORMAL, cpu.execute());
-
-        assertEquals(0, memory.read(memory.getDataStart()).byteValue());
-        assertEquals(4, observedContext.getInstructionLocation());
+        assertEquals(RunState.STATE_STOPPED_NORMAL, cpu.run());
+        assertEquals(0, fixture.data(data));
+        assertEquals(4, fixture.context.getInstructionLocation());
     }
 
     @Test(timeout = 3000)
-    public void testSimpleOutput() throws Exception {
-        // +[,.--]
-        byte[] program = new byte[]{3, 7, 6, 5, 4, 4, 8};
-        byte[] input = new byte[]{4, 3, 2};
+    public void testSimpleOutput() {
+        fixture.load("+[,.--]");
+        fixture.terminal.input.addAll(List.of((byte) 4, (byte) 3, (byte) 2));
 
-        emulate(program, null, input);
-
-        assertTrue(ioDevice.wasInputRead());
-
-        List<Byte> output = ioDevice.getOutput();
-
-        assertEquals(3, output.size());
-        assertEquals(4, output.get(0).byteValue());
-        assertEquals(3, output.get(1).byteValue());
-        assertEquals(2, output.get(2).byteValue());
+        assertEquals(RunState.STATE_STOPPED_NORMAL, cpu.run());
+        assertEquals(List.of((byte) 4, (byte) 3, (byte) 2), fixture.terminal.output);
+        assertTrue(fixture.terminal.input.isEmpty());
     }
 
     @Test(timeout = 3000)
-    public void testMoveCell() throws Exception {
-        // [->+<]
-        byte[] program = new byte[]{7, 4, 1, 3, 2, 8};
-        byte[] data = new byte[]{4};
+    public void testMoveCell() {
+        int data = fixture.load("[->+<]") + 1;
+        fixture.setData(data, 4);
 
-        emulate(program, data, null);
-
-        assertEquals(memory.getDataStart(), cpu.getEngine().P);
-        assertEquals(0, memory.read(memory.getDataStart()).byteValue());
-        assertEquals(4, memory.read(memory.getDataStart() + 1).byteValue());
+        assertEquals(RunState.STATE_STOPPED_NORMAL, cpu.run());
+        assertEquals(data, cpu.getP());
+        assertEquals(0, fixture.data(data));
+        assertEquals(4, fixture.data(data + 1));
     }
 
     @Test(timeout = 3000)
-    public void testCopyCell() throws Exception {
-        // [->+>+<<]
-        byte[] program = new byte[]{7, 4, 1, 3, 1, 3, 2, 2, 8};
-        byte[] data = new byte[]{4};
+    public void testCopyCell() {
+        int data = fixture.load("[->+>+<<]") + 1;
+        fixture.setData(data, 4);
 
-        emulate(program, data, null);
-
-        assertEquals(memory.getDataStart(), cpu.getEngine().P);
-        assertEquals(0, memory.read(memory.getDataStart()).byteValue());
-        assertEquals(4, memory.read(memory.getDataStart() + 1).byteValue());
-        assertEquals(4, memory.read(memory.getDataStart() + 2).byteValue());
+        assertEquals(RunState.STATE_STOPPED_NORMAL, cpu.run());
+        assertEquals(data, cpu.getP());
+        assertEquals(0, fixture.data(data));
+        assertEquals(4, fixture.data(data + 1));
+        assertEquals(4, fixture.data(data + 2));
     }
 
     @Test(timeout = 3000)
-    public void testCopyCell2() throws Exception {
-        // [->+>+<<]>>[-<<+>>]
-        byte[] program = new byte[]{
-                7, 4, 1, 3, 1, 3, 2, 2, 8, 1, 1, 7, 4, 2, 2, 3,
-                1, 1, 8
-        };
-        byte[] data = new byte[]{4};
+    public void testCopyCellAndMoveItBack() {
+        int data = fixture.load("[->+>+<<]>>[-<<+>>]") + 1;
+        fixture.setData(data, 4);
 
-        emulate(program, data, null);
-
-        assertEquals(memory.getDataStart() + 2, cpu.getEngine().P);
-        assertEquals(4, memory.read(memory.getDataStart()).byteValue());
-        assertEquals(4, memory.read(memory.getDataStart() + 1).byteValue());
-        assertEquals(0, memory.read(memory.getDataStart() + 2).byteValue());
+        assertEquals(RunState.STATE_STOPPED_NORMAL, cpu.run());
+        assertEquals(data + 2, cpu.getP());
+        assertEquals(4, fixture.data(data));
+        assertEquals(4, fixture.data(data + 1));
+        assertEquals(0, fixture.data(data + 2));
     }
 
     @Test(timeout = 3000)
-    public void testAddition() throws Exception {
-        // ,>++++++[<-------->-],[<+>-],<.>.
-        byte[] program = new byte[]{
-                6, 1, 3, 3, 3, 3, 3, 3, 7, 2, 4, 4, 4, 4, 4, 4,
-                4, 4, 1, 4, 8, 6, 7, 2, 3, 1, 4, 8, 6, 2, 5, 1,
-                5
-        };
-        byte[] input = new byte[]{'4', '4', '\n'};
+    public void testAddition() {
+        int data = fixture.load(",>++++++[<-------->-],[<+>-],<.>.") + 1;
+        fixture.terminal.type("44\n");
 
-        emulate(program, null, input);
-
-        assertEquals(memory.getDataStart() + 1, cpu.getEngine().P);
-        assertEquals('8', memory.read(memory.getDataStart()).byteValue());
-        assertEquals('\n', memory.read(memory.getDataStart() + 1).byteValue());
-
-        assertTrue(ioDevice.wasInputRead());
-
-        List<Byte> output = ioDevice.getOutput();
-        assertEquals(2, output.size());
-        assertEquals('8', output.get(0).byteValue());
-        assertEquals('\n', output.get(1).byteValue());
+        assertEquals(RunState.STATE_STOPPED_NORMAL, cpu.run());
+        assertEquals(data + 1, cpu.getP());
+        assertEquals('8', fixture.data(data));
+        assertEquals('\n', fixture.data(data + 1));
+        assertEquals("8\n", fixture.terminal.printed());
     }
 
     @Test(timeout = 3000)
-    public void testMoreAddition() throws Exception {
-        // ,>++++++[<-------->-],[<+>-],<.>.
-        byte[] program = new byte[]{
-                6, 1, 3, 3, 3, 3, 3, 3, 7, 2, 4, 4, 4, 4, 4, 4,
-                4, 4, 1, 4, 8, 6, 7, 2, 3, 1, 4, 8, 6, 2, 5, 1,
-                5};
-        byte[] input = new byte[]{'8', '8', 'a'};
+    public void testMoreAddition() {
+        int data = fixture.load(",>++++++[<-------->-],[<+>-],<.>.") + 1;
+        fixture.terminal.type("88a");
 
-        emulate(program, null, input);
-
-        assertEquals(memory.getDataStart() + 1, cpu.getEngine().P);
-        assertEquals(64, memory.read(memory.getDataStart()).byteValue()); // 64 is ASCII for '0' + 16
-        assertEquals('a', memory.read(memory.getDataStart() + 1).byteValue());
-
-        assertTrue(ioDevice.wasInputRead());
-
-        List<Byte> output = ioDevice.getOutput();
-        assertEquals(2, output.size());
-        assertEquals(64, output.get(0).byteValue());
-        assertEquals('a', output.get(1).byteValue());
+        assertEquals(RunState.STATE_STOPPED_NORMAL, cpu.run());
+        assertEquals(data + 1, cpu.getP());
+        assertEquals('0' + 16, fixture.data(data));
+        assertEquals('a', fixture.data(data + 1));
+        assertEquals("@a", fixture.terminal.printed());
     }
 
     @Test(timeout = 3000)
-    public void testMultiplyThreeTimesFive() throws Exception {
-        // +++[>+++++<-]
-        byte[] program = new byte[]{3, 3, 3, 7, 1, 3, 3, 3, 3, 3, 2, 4, 8};
+    public void testMultiplyThreeTimesFive() {
+        int data = fixture.load("+++[>+++++<-]") + 1;
 
-        emulate(program, null, null);
-
-        assertEquals(memory.getDataStart(), cpu.getEngine().P);
-        assertEquals(0, memory.read(memory.getDataStart()).byteValue());
-        assertEquals(3 * 5, memory.read(memory.getDataStart() + 1).byteValue());
+        assertEquals(RunState.STATE_STOPPED_NORMAL, cpu.run());
+        assertEquals(data, cpu.getP());
+        assertEquals(0, fixture.data(data));
+        assertEquals(15, fixture.data(data + 1));
     }
 
     @Test(timeout = 3000)
-    public void testMultiply() throws Exception {
-        // [>>>+>+<<<<-]>>>>[<<<<+>>>>-]<[<<[>>>+>+<<<<-]>>>>[<<<<+>>>>-]<[<<+>>-]<-]
+    public void testMultiply() {
+        int data = fixture.load(MULTIPLY) + 1;
+        fixture.setData(data, 20, 5);
 
-        byte[] program = new byte[]{
-                7, 1, 1, 1, 3, 1, 3, 2, 2, 2, 2, 4, 8, 1, 1, 1,
-                1, 7, 2, 2, 2, 2, 3, 1, 1, 1, 1, 4, 8, 2, 7, 2,
-                2, 7, 1, 1, 1, 3, 1, 3, 2, 2, 2, 2, 4, 8, 1, 1,
-                1, 1, 7, 2, 2, 2, 2, 3, 1, 1, 1, 1, 4, 8, 2, 7,
-                2, 2, 3, 1, 1, 4, 8, 2, 4, 8
-        };
-        byte[] data = new byte[]{20, 5};
-
-        emulate(program, data, null);
-
-        assertEquals(memory.getDataStart() + 3, cpu.getEngine().P);
-        assertEquals(20, memory.read(memory.getDataStart()).byteValue());
-        assertEquals(5, memory.read(memory.getDataStart() + 1).byteValue());
-        assertEquals(20 * 5, memory.read(memory.getDataStart() + 2).byteValue());
+        assertEquals(RunState.STATE_STOPPED_NORMAL, cpu.run());
+        assertEquals(data + 3, cpu.getP());
+        assertEquals(20, fixture.data(data));
+        assertEquals(5, fixture.data(data + 1));
+        assertEquals(100, fixture.data(data + 2));
     }
 
     @Test(timeout = 3000)
-    public void testDecrementZeroGives255() throws Exception {
-        // -
-        byte[] program = new byte[]{4};
+    public void testDecrementZeroGives255() {
+        int data = fixture.load("-") + 1;
 
-        emulate(program, null, null);
-
-        assertEquals(memory.getDataStart(), cpu.getEngine().P);
-        assertEquals(255, memory.read(memory.getDataStart()) & 0xFF);
+        assertEquals(RunState.STATE_STOPPED_NORMAL, cpu.run());
+        assertEquals(255, fixture.data(data));
     }
 
     @Test(timeout = 3000)
-    public void testTwoLoopsInLoop() throws Exception {
-        // +[[-]+[-]]
-        byte[] program = new byte[]{3, 7, 7, 4, 8, 3, 7, 4, 8, 8};
+    public void testTwoLoopsInLoop() {
+        fixture.load("+[[-]+[-]]");
 
-        emulate(program, null, null);
-        assertEquals(11, observedContext.getInstructionLocation());
+        assertEquals(RunState.STATE_STOPPED_NORMAL, cpu.run());
+        assertEquals(11, fixture.context.getInstructionLocation());
     }
 
     @Test(timeout = 3000)
-    public void testMinusPlusGivesZero() throws Exception {
-        // -+
-        byte[] program = new byte[]{4, 3};
+    public void testMinusPlusGivesZero() {
+        int data = fixture.load("-+") + 1;
 
-        emulate(program, null, null);
-        assertEquals(0, memory.read(cpu.getEngine().P).byteValue());
+        assertEquals(RunState.STATE_STOPPED_NORMAL, cpu.run());
+        assertEquals(0, fixture.data(data));
     }
 
     @Test(timeout = 3000)
-    public void testSelfPrint() throws Exception {
-        // +++++[>+++++++++<-],[[>--.++>+<<-]>+.->[<.>-]<<,]
-        byte[] program = new byte[]{
-                3, 3, 3, 3, 3, 7, 1, 3, 3, 3, 3, 3, 3, 3, 3, 3,
-                2, 4, 8, 6, 7, 7, 1, 4, 4, 5, 3, 3, 1, 3, 2, 2,
-                4, 8, 1, 3, 5, 4, 1, 7, 2, 5, 1, 4, 8, 2, 2, 6,
-                8
-        };
-        byte[] input = new byte[]{1, 0};
+    public void testSelfPrint() {
+        int data = fixture.load(SELF_PRINT) + 1;
+        fixture.terminal.input.addAll(List.of((byte) 1, (byte) 0));
+        fixture.annotations.setBreakpoint(19);
 
-        emulateWithBreakpoint(program, input, 19);
-
-        assertEquals(19, observedContext.getInstructionLocation());
-        assertEquals(45, memory.read(cpu.getEngine().P + 1).shortValue());
+        assertEquals(RunState.STATE_STOPPED_BREAK, cpu.run());
+        assertEquals(19, fixture.context.getInstructionLocation());
+        assertEquals(45, fixture.data(cpu.getP() + 1));
 
         cpu.step(); // ,
-        assertEquals(1, memory.read(cpu.getEngine().P).shortValue());
+        assertEquals(1, fixture.data(cpu.getP()));
 
         cpu.step(); // [
         cpu.step(); // [
         cpu.step(); // >
-        assertEquals(memory.getDataStart() + 1, cpu.getEngine().P);
-        assertEquals(45, memory.read(cpu.getEngine().P).shortValue());
+        assertEquals(data + 1, cpu.getP());
+        assertEquals(45, fixture.data(cpu.getP()));
 
         cpu.step(); // -
         cpu.step(); // -
-        assertEquals(43, memory.read(cpu.getEngine().P).shortValue());
+        assertEquals(43, fixture.data(cpu.getP()));
 
         cpu.step(); // .
-
         cpu.step(); // +
         cpu.step(); // +
-        assertEquals(45, memory.read(cpu.getEngine().P).shortValue());
+        assertEquals(45, fixture.data(cpu.getP()));
 
         cpu.step(); // >
-        assertEquals(memory.getDataStart() + 2, cpu.getEngine().P);
-        assertEquals(0, memory.read(cpu.getEngine().P).shortValue());
-        assertEquals(29, observedContext.getInstructionLocation());
-        assertEquals(3, memory.read(observedContext.getInstructionLocation()).shortValue());
+        assertEquals(data + 2, cpu.getP());
+        assertEquals(0, fixture.data(cpu.getP()));
+        assertEquals(29, fixture.context.getInstructionLocation());
+        assertEquals(CpuImpl.INCREMENT, fixture.memory.read(29).byteValue());
 
         cpu.step(); // +
-        assertEquals(1, memory.read(cpu.getEngine().P).shortValue());
+        assertEquals(1, fixture.data(cpu.getP()));
 
-        cpu.execute();
-
-        assertTrue(ioDevice.wasInputRead());
-
-        List<Byte> output = ioDevice.getOutput();
-        assertEquals(3, output.size());
-    }
-
-    @Test(timeout = 3000)
-    public void recordingStopsContinuousExecutionAfterExactGuestInstruction() throws Exception {
-        setupEmulator(new byte[]{3, 3, 0}, null, null);
-        java.util.List<StepView> events = new java.util.ArrayList<>();
-        cpu.observe(new Debugging.Observer() {
-            @Override
-            public boolean afterStep(Debugging.Step step) {
-                StepView event = step.capture().orElseThrow();
-                events.add(event);
-                return true;
-            }
-
-            @Override
-            public boolean beforeStep() {
-                return false;
-            }
-        }, Debugging.Capture.FULL);
-        assertEquals(CPU.RunState.STATE_STOPPED_BREAK, cpu.execute());
-        assertEquals(1, events.size());
-        assertEquals(1, observedContext.getInstructionLocation());
-        assertEquals(1, memory.read(cpu.getEngine().P).intValue());
+        assertEquals(RunState.STATE_STOPPED_NORMAL, cpu.run());
+        assertEquals(3, fixture.terminal.output.size());
+        assertTrue(fixture.terminal.input.isEmpty());
     }
 
     @Test
-    public void interruptedExecutionReturnsContinuingStateForHostToResolve() throws Exception {
-        Thread.currentThread().interrupt();
-        try {
-            assertEquals(net.emustudio.emulib.plugin.cpu.CPU.RunState.STATE_RUNNING, cpu.execute());
-        } finally {
-            Thread.interrupted();
+    public void testStepWritesThroughMemoryContext() {
+        int data = fixture.load("+>-") + 1;
+        List<int[]> changes = new ArrayList<>();
+        fixture.memory.addMemoryListener((from, to) -> changes.add(new int[]{from, to}));
+
+        cpu.step();
+        cpu.step();
+        cpu.step();
+
+        assertEquals(2, changes.size());
+        assertArrayEquals(new int[]{data, data}, changes.get(0));
+        assertArrayEquals(new int[]{data + 1, data + 1}, changes.get(1));
+    }
+
+    @Test
+    public void testRunNotifiesAboutChangedCells() {
+        int data = fixture.load("+++>>++") + 1;
+        List<int[]> changes = new ArrayList<>();
+        fixture.memory.addMemoryListener((from, to) -> changes.add(new int[]{from, to}));
+
+        assertEquals(RunState.STATE_STOPPED_NORMAL, cpu.run());
+
+        assertEquals(1, changes.size());
+        assertArrayEquals(new int[]{data, data + 2}, changes.get(0));
+    }
+
+    @Test
+    public void testRunCountsCycles() {
+        AtomicLong cycles = new AtomicLong();
+        fixture.context.addPassedCyclesListener(cycles::addAndGet);
+        int data = fixture.load("+++[>++<-]") + 1;
+
+        assertEquals(RunState.STATE_STOPPED_NORMAL, cpu.run());
+
+        assertEquals(6, fixture.data(data + 1));
+        assertEquals(3 + 1 + 3 * 6 + 1, cycles.get());
+    }
+
+    @Test
+    public void testInputAndOutputAreReportedForRecording() {
+        fixture.load(",.>,+.");
+        fixture.terminal.type("ab");
+        Recorder recorder = new Recorder();
+        cpu.setStepObserver(recorder);
+
+        assertEquals(RunState.STATE_STOPPED_NORMAL, cpu.run());
+
+        assertEquals(List.of("in terminal:0=97", "out terminal:0=97", "in terminal:0=98", "out terminal:0=99"),
+                recorder.io);
+        assertEquals(7, recorder.steps);
+        assertEquals("ac", fixture.terminal.printed());
+    }
+
+    @Test
+    public void testOnlyReadsOfDataAreReported() {
+        int data = fixture.load(">+[-]") + 1;
+        Recorder recorder = new Recorder();
+        cpu.setStepObserver(recorder);
+
+        assertEquals(RunState.STATE_STOPPED_NORMAL, cpu.run());
+
+        String cell = (data + 1) + "=";
+        assertEquals(List.of(cell + 0, cell + 1, cell + 1, cell + 0), recorder.reads);
+    }
+
+    @Test
+    public void testStepWaitsForInputWithoutMovingIP() {
+        int data = fixture.load(",") + 1;
+
+        assertEquals(RunState.STATE_STOPPED_BREAK, cpu.step());
+        assertEquals(0, fixture.context.getInstructionLocation());
+
+        fixture.terminal.type("x");
+        assertEquals(RunState.STATE_STOPPED_BREAK, cpu.step());
+        assertEquals(1, fixture.context.getInstructionLocation());
+        assertEquals('x', fixture.data(data));
+    }
+
+    @Test(timeout = 3000)
+    public void testEndedInputGivesZero() {
+        int data = fixture.load(",>,") + 1;
+        fixture.setData(data, 7, 7);
+        fixture.terminal.ended = true;
+
+        assertEquals(RunState.STATE_STOPPED_NORMAL, cpu.run());
+        assertEquals(0, fixture.data(data));
+        assertEquals(0, fixture.data(data + 1));
+    }
+
+    @Test(timeout = 5000)
+    public void testRunWaitsForInput() throws Exception {
+        fixture.load(",.");
+        CompletableFuture<RunState> run = CompletableFuture.supplyAsync(cpu::run);
+
+        Thread.sleep(100);
+        assertFalse(run.isDone());
+        fixture.terminal.type("q");
+
+        assertEquals(RunState.STATE_STOPPED_NORMAL, run.get(3, TimeUnit.SECONDS));
+        assertEquals("q", fixture.terminal.printed());
+    }
+
+    @Test(timeout = 5000)
+    public void testPauseWhileWaitingForInput() throws Exception {
+        fixture.load("+,.");
+        CompletableFuture<RunState> run = CompletableFuture.supplyAsync(cpu::run);
+
+        Thread.sleep(100);
+        cpu.pause();
+
+        assertEquals(RunState.STATE_STOPPED_BREAK, run.get(3, TimeUnit.SECONDS));
+        assertEquals(1, fixture.context.getInstructionLocation());
+        assertEquals(1, fixture.data(cpu.getP()));
+    }
+
+    @Test(timeout = 3000)
+    public void testWithoutTerminal() throws Exception {
+        CpuFixture alone = new CpuFixture(false);
+        int data = alone.load("+,+.") + 1;
+
+        assertEquals(RunState.STATE_STOPPED_NORMAL, alone.cpu.run());
+        assertEquals(1, alone.data(data));
+    }
+
+    @Test(timeout = 3000)
+    public void testBreakpointAddedAfterResetStopsOptimizedLoop() {
+        int data = fixture.load("+++[-]") + 1;
+        fixture.annotations.setBreakpoint(4);
+
+        assertEquals(RunState.STATE_STOPPED_BREAK, cpu.run());
+        assertEquals(4, fixture.context.getInstructionLocation());
+        assertEquals(3, fixture.data(data));
+
+        assertEquals(RunState.STATE_STOPPED_BREAK, cpu.run());
+        assertEquals(4, fixture.context.getInstructionLocation());
+        assertEquals(2, fixture.data(data));
+    }
+
+    @Test(timeout = 3000)
+    public void testChangedProgramIsProfiledAgain() {
+        int data = fixture.load("++[-]") + 1;
+        fixture.memory.write(3, CpuImpl.NEXT);
+
+        assertEquals(RunState.STATE_STOPPED_NORMAL, cpu.run());
+        assertEquals(data + 1, cpu.getP());
+        assertEquals(2, fixture.data(data));
+    }
+
+    @Test(timeout = 3000)
+    public void testUnmatchedBracketsAreBadInstructions() {
+        fixture.load("+-[+");
+        assertEquals(RunState.STATE_STOPPED_BAD_INSTR, cpu.run());
+        assertEquals(2, fixture.context.getInstructionLocation());
+
+        fixture.load("+]");
+        assertEquals(RunState.STATE_STOPPED_BAD_INSTR, cpu.run());
+        assertEquals(1, fixture.context.getInstructionLocation());
+    }
+
+    @Test(timeout = 3000)
+    public void testScanFallsOutOfMemory() {
+        int data = fixture.load("[>]") + 1;
+        Byte[] ones = new Byte[fixture.memory.getSize() - data];
+        Arrays.fill(ones, (byte) 1);
+        fixture.memory.write(data, ones);
+
+        assertEquals(RunState.STATE_STOPPED_ADDR_FALLOUT, cpu.run());
+        assertEquals(fixture.memory.getSize() - 1, cpu.getP());
+        assertEquals(1, fixture.context.getInstructionLocation());
+    }
+
+    @Test
+    public void testDecoder() throws Exception {
+        fixture.load("[-]");
+        assertEquals("[ (loop)", fixture.context.getDecoder().decode(0).getText());
+        assertEquals("- (*P--)", fixture.context.getDecoder().decode(1).getText());
+        assertEquals("halt", fixture.context.getDecoder().decode(3).getText());
+    }
+
+    @Test(timeout = 20000)
+    public void testRunGivesTheSameResultAsRecordedSteps() throws Exception {
+        assertSameResults(HELLO_WORLD, "", new int[0]);
+        assertSameResults(MULTIPLY, "", new int[0], 20, 5);
+        assertSameResults(MULTIPLY, "", new int[]{36}, 20, 5);
+        assertSameResults(SELF_PRINT, "ab\u0000", new int[]{19, 40});
+        assertSameResults(",[.,]", "Hello", new int[0]);
+        assertSameResults("+>+>+>>+>+[<]<<<[->+++>---<<]>[>]", "", new int[0]);
+        assertSameResults("+>>>>>++[-<<<<<+>>>>]+++[>[-]<-]", "", new int[]{12});
+        assertSameResults("<<<<<+++++", "", new int[0]);
+        assertSameResults("<<<<<<<<<<+++[-]", "", new int[0]);
+        assertSameResults("+[>+]", "", new int[0]);
+        assertSameResults("+[<<+]", "", new int[0]);
+        assertSameResults("++[-<+>]", "", new int[0]);
+    }
+
+    private static void assertSameResults(String program, String input, int[] breakpoints, int... data) throws Exception {
+        Result optimized = execute(program, input, breakpoints, data, false);
+        Result recorded = execute(program, input, breakpoints, data, true);
+
+        assertEquals(program, recorded.state, optimized.state);
+        assertEquals(program, recorded.ip, optimized.ip);
+        assertEquals(program, recorded.p, optimized.p);
+        assertEquals(program, recorded.output, optimized.output);
+        assertEquals(program, recorded.cycles, optimized.cycles);
+        assertArrayEquals(program, recorded.memory, optimized.memory);
+    }
+
+    private static Result execute(String program, String input, int[] breakpoints, int[] data, boolean record)
+            throws Exception {
+        CpuFixture fixture = new CpuFixture();
+        int start = fixture.load(program) + 1;
+        fixture.setData(start, data);
+        fixture.terminal.type(input);
+        fixture.terminal.ended = true;
+        for (int breakpoint : breakpoints) {
+            fixture.annotations.setBreakpoint(breakpoint);
+        }
+        AtomicLong cycles = new AtomicLong();
+        fixture.context.addPassedCyclesListener(cycles::addAndGet);
+        if (record) {
+            fixture.cpu.setStepObserver(new Recorder());
+        }
+
+        Result result = new Result();
+        do {
+            result.state = fixture.cpu.run();
+        } while (result.state == RunState.STATE_STOPPED_BREAK);
+        result.ip = fixture.context.getInstructionLocation();
+        result.p = fixture.cpu.getP();
+        result.output = fixture.terminal.printed();
+        result.cycles = cycles.get();
+        result.memory = fixture.memory.getRawBank(0).clone();
+        fixture.cpu.destroy();
+        return result;
+    }
+
+    private static final class Result {
+        RunState state;
+        int ip;
+        int p;
+        String output;
+        long cycles;
+        byte[] memory;
+    }
+
+    private static final class Recorder implements StepObserver {
+        final List<String> io = new ArrayList<>();
+        final List<String> reads = new ArrayList<>();
+        int steps;
+
+        @Override
+        public void beforeStep(int address) {
+            steps++;
+        }
+
+        @Override
+        public void read(int address, Object value) {
+            reads.add(address + "=" + value);
+        }
+
+        @Override
+        public void input(String source, int address, Object value) {
+            io.add("in " + source + ":" + address + "=" + value);
+        }
+
+        @Override
+        public void output(String source, int address, Object value) {
+            io.add("out " + source + ":" + address + "=" + value);
+        }
+
+        @Override
+        public void interrupt(String description) {
+        }
+
+        @Override
+        public void afterStep(int nextAddress, long cycles, RunState state) {
         }
     }
 }

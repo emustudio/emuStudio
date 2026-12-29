@@ -4,111 +4,46 @@ package net.emustudio.plugins.cpu.intel8080.api;
 
 import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.plugin.device.DeviceContext;
-
+import net.jcip.annotations.ThreadSafe;
 
 /**
- * Extended CPU context for 8080 processor.
+ * Context of the Intel 8080 CPU for devices. Devices are attached to I/O ports, and they can interrupt the CPU.
+ * <p>
+ * The Zilog Z80 CPU provides this context too.
  */
+@ThreadSafe
 public interface Context8080 extends CPUContext {
 
     /**
-     * Attaches a device to a low-byte I/O port. The device receives the full port address
-     * when the CPU checks whether it accepts a read or a write.
+     * Attaches a device to an I/O port. Instructions IN and OUT then call {@link DeviceContext#read(int)} and
+     * {@link DeviceContext#write(int, Object)} with the port number. The Z80 passes a 16-bit address instead, with the
+     * port number in the low byte. An unattached port reads as {@code 0xFF}.
      *
-     * @param port   CPU port where the device should be attached
+     * @param port   port number, 0 - 255
      * @param device the device
-     * @return true on success, false otherwise
+     * @return true if the device was attached, false if the port is taken already
+     * @throws IllegalArgumentException if the port is not 0 - 255
      */
-    boolean attachDevice(int port, DeviceContext<Integer, Integer> device);
+    boolean attachDevice(int port, DeviceContext<Byte> device);
 
     /**
-     * Detach a device from the CPU.
+     * Detaches a device from an I/O port. Nothing happens if the port is free.
      *
-     * @param port the CPU port number which will be freed.
+     * @param port port number, 0 - 255
+     * @throws IllegalArgumentException if the port is not 0 - 255
      */
     void detachDevice(int port);
 
     /**
-     * Detach a device from its port. A shared bus can use the device to release only its attachment.
-     */
-    default void detachDevice(int port, DeviceContext<Integer, Integer> device) {
-        detachDevice(port);
-    }
-
-    /**
-     * Sets the target clock in kHz for the next run.
+     * Signals an interrupt. Any thread can call it.
+     * <p>
+     * The device puts an instruction on the data bus: {@code RST n} (one byte), or {@code CALL nn} (three bytes: 0xCD, the
+     * low and the high byte of the address). If the CPU has interrupts enabled before the next instruction, it accepts the
+     * interrupt instead of executing the instruction, and disables interrupts. Otherwise the interrupt is lost. A newer
+     * interrupt replaces an older one which was not accepted yet.
      *
-     * @param frequency positive frequency in kHz
-     * @throws IllegalArgumentException      if the frequency is zero or negative
-     * @throws UnsupportedOperationException if this context exposes a read-only clock
+     * @param data the instruction
+     * @throws IllegalArgumentException if the instruction is not supported
      */
-    default void setCPUFrequency(int frequency) {
-        throw new UnsupportedOperationException("This context does not control the CPU clock");
-    }
-
-    /**
-     * Whether this CPU supports front panel bus capture and manual memory controls.
-     */
-    default boolean isFrontPanelSupported() {
-        return false;
-    }
-
-    /**
-     * Returns the latest logical bus transfer, which is safe to sample from the UI thread.
-     */
-    default Sample sample() {
-        throw new UnsupportedOperationException();
-    }
-
-    default void setBusCaptureEnabled(boolean enabled) {
-        throw new UnsupportedOperationException();
-    }
-
-    /**
-     * Reads memory and moves the instruction pointer. Call while paused on the machine worker.
-     */
-    default void examine(int address) {
-        throw new UnsupportedOperationException();
-    }
-
-    /**
-     * Writes memory and moves the instruction pointer. Call while paused on the machine worker.
-     */
-    default void deposit(int address, int data) {
-        throw new UnsupportedOperationException();
-    }
-
-    /**
-     * Controls writes from the CPU and panel. Call while paused on the machine worker.
-     */
-    default void setWriteProtected(boolean protectedMemory) {
-        throw new UnsupportedOperationException();
-    }
-
-    /**
-     * Signals displayed on an Intel 8080 front panel.
-     */
-    enum Signal {
-        INTE, PROT, MEMR, INP, M1, OUT, HLTA, STACK, WO, INT;
-
-        public int mask() {
-            return 1 << ordinal();
-        }
-    }
-
-    final class Sample {
-        public final int address;
-        public final int data;
-        private final int signals;
-
-        public Sample(int address, int data, int signals) {
-            this.address = address;
-            this.data = data;
-            this.signals = signals;
-        }
-
-        public boolean isAsserted(Signal signal) {
-            return (signals & signal.mask()) != 0;
-        }
-    }
+    void signalInterrupt(byte[] data);
 }

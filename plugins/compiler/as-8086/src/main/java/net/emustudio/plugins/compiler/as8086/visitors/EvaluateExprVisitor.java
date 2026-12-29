@@ -45,7 +45,9 @@ public final class EvaluateExprVisitor implements Expression.Visitor {
         }
         long value = 0;
         for (int character : characters) {
-            if (character > 0xff) throw expression.error("Character does not fit in a byte");
+            if (character > 0xff) {
+                throw expression.error("Character does not fit in a byte");
+            }
             value = (value << 8) | character;
         }
         return value;
@@ -59,15 +61,21 @@ public final class EvaluateExprVisitor implements Expression.Visitor {
     @Override
     public long visit(Expression.Symbol expression, Integer address) {
         CheckDeclarationsVisitor.Symbol symbol = declarations.find(expression.name);
-        if (symbol == null) throw expression.error("Undefined symbol " + expression.name);
+        if (symbol == null) {
+            throw expression.error("Undefined symbol " + expression.name);
+        }
         if (symbol.declaration.constant == null) {
             if (symbol.address == null) {
                 throw expression.error("Layout requires an earlier definition of " + expression.name);
             }
             return symbol.address;
         }
-        if (symbol.value != null) return symbol.value;
-        if (symbol.evaluating) throw expression.error("Circular EQU definition for " + expression.name);
+        if (symbol.value != null) {
+            return symbol.value;
+        }
+        if (symbol.evaluating) {
+            throw expression.error("Circular EQU definition for " + expression.name);
+        }
         symbol.evaluating = true;
         try {
             symbol.value = symbol.declaration.constant.accept(this, symbol.address);
@@ -82,7 +90,9 @@ public final class EvaluateExprVisitor implements Expression.Visitor {
      */
     @Override
     public long visit(Expression.Location expression, Integer address) {
-        if (address == null) throw expression.error("Location counter is unavailable before this definition");
+        if (address == null) {
+            throw expression.error("Location counter is unavailable before this definition");
+        }
         return address;
     }
 
@@ -138,7 +148,9 @@ public final class EvaluateExprVisitor implements Expression.Visitor {
                     return left % right;
                 case "SHL":
                 case "SHR":
-                    if (right < 0 || right > 63) throw expression.error("Shift count out of range");
+                    if (right < 0 || right > 63) {
+                        throw expression.error("Shift count out of range");
+                    }
                     return expression.operator.equals("SHL") ? left << right : left >>> right;
                 case "AND":
                     return left & right;

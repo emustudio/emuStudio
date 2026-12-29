@@ -2,97 +2,98 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.ram.ast;
 
-import net.emustudio.emulib.application.annotations.MemoryAnnotations;
 import net.emustudio.emulib.plugin.compiler.CompileException;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.plugins.memory.ram.api.RamInstruction;
+import net.emustudio.plugins.memory.ram.api.RamLabel;
+import net.emustudio.plugins.memory.ram.api.RamMemoryContext;
+import net.emustudio.plugins.memory.ram.api.RamProgram;
 import net.emustudio.plugins.memory.ram.api.RamValue;
-import net.emustudio.programs.RamProgram;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
 
+/**
+ * A parsed RAM program. The instruction at index i has the address i. Labels are case-insensitive.
+ */
 public class Program {
-    private final static Set<RamInstruction.Opcode> nonNegative = Set.of(
-            RamInstruction.Opcode.READ, RamInstruction.Opcode.WRITE,
-            RamInstruction.Opcode.STORE, RamInstruction.Opcode.LOAD, RamInstruction.Opcode.ADD,
-            RamInstruction.Opcode.SUB, RamInstruction.Opcode.MUL, RamInstruction.Opcode.DIV);
-    private final static Set<RamInstruction.Direction> directions = Set.of(
-            RamInstruction.Direction.DIRECT, RamInstruction.Direction.INDIRECT);
-
-
     private final List<Instruction> instructions = new ArrayList<>();
-    private final Map<String, Label> labels = new HashMap<>();
-    private final List<Value> inputs = new ArrayList<>();
-    private final String fileName;
+    private final Map<String, RamLabel> labels = new LinkedHashMap<>();
+    private final Map<RamLabel, SourceCodePosition> labelPositions = new LinkedHashMap<>();
+    private final List<RamValue> inputs = new ArrayList<>();
 
-    public Program(String fileName) {
-        this.fileName = Objects.requireNonNull(fileName);
-    }
-
+    /**
+     * Adds an instruction at the next address.
+     *
+     * @param instruction the instruction
+     * @throws CompileException if the memory is full
+     */
     public void add(Instruction instruction) {
-        this.instructions.add(instruction);
-    }
-
-    public void add(Label label) {
-        String labelNorm = label.getLabel().toLowerCase(Locale.ENGLISH);
-        if (labels.containsKey(labelNorm)) {
-            throw new CompileException(SourceCodePosition.of(label.line, label.column, fileName), "Label is already defined!");
+        if (instructions.size() >= RamMemoryContext.SIZE) {
+            throw new CompileException("The program does not fit into the memory (" + RamMemoryContext.SIZE
+                    + " instructions)", instruction.getPosition());
         }
-        this.labels.put(labelNorm, label);
+        instructions.add(instruction);
     }
 
-    public void add(Value input) {
-        this.inputs.add(input);
-    }
-
-    public void assignLabels() {
-        for (var iterator = instructions.listIterator(); iterator.hasNext(); ) {
-            Instruction instruction = iterator.next();
-            RamValue operand = instruction.getOperand();
-            if (operand != null && operand.getType() == RamValue.Type.ID) {
-                getLabel(operand.getStringValue()).ifPresent(label -> iterator.set(instruction.withLabel(label)));
-            }
+    /**
+     * Defines a label at the next address.
+     *
+     * @param name     name of the label
+     * @param position position of the label in the source code
+     * @throws CompileException if the label is already defined
+     */
+    public void addLabel(String name, SourceCodePosition position) {
+        String key = normalize(name);
+        if (labels.containsKey(key)) {
+            throw new CompileException("Label is already defined: " + name, position);
         }
+        RamLabel label = new RamLabel(instructions.size(), name);
+        labels.put(key, label);
+        labelPositions.put(label, position);
     }
 
-    public void check() {
+    public void addInput(RamValue input) {
+        inputs.add(input);
+    }
+
+    public List<Instruction> getInstructions() {
+        return Collections.unmodifiableList(instructions);
+    }
+
+    /**
+     * Returns the labels with their positions in the source code, in the order of their definition.
+     *
+     * @return the labels
+     */
+    public Map<RamLabel, SourceCodePosition> getLabels() {
+        return Collections.unmodifiableMap(labelPositions);
+    }
+
+    /**
+     * Creates the program for the memory.
+     *
+     * @return the program
+     * @throws CompileException if a jump goes to an undefined label
+     */
+    public RamProgram build() {
+        List<RamInstruction> result = new ArrayList<>();
         for (Instruction instruction : instructions) {
-            if (nonNegative.contains(instruction.getOpcode()) && directions.contains(instruction.getDirection())) {
-                RamValue operand = instruction.getOperand();
-                if (operand != null && operand.getType() == RamValue.Type.NUMBER && operand.getNumberValue() < 0) {
-                    throw new CompileException(
-                            SourceCodePosition.of(instruction.line, instruction.column, fileName),
-                            "Register number cannot be negative"
-                    );
-                }
-            }
+            result.add(instruction.resolve(this::findLabel));
         }
+        return new RamProgram(result, new ArrayList<>(labels.values()), inputs);
     }
 
-    public List<MemoryAnnotations.Entry> sourceAnnotations(long ownerId) {
-        List<MemoryAnnotations.Entry> annotations = new ArrayList<>(instructions.size());
-        for (Instruction instruction : instructions) {
-            int address = instruction.getAddress();
-            SourceCodePosition position = SourceCodePosition.of(instruction.line, instruction.column, fileName);
-            annotations.add(new MemoryAnnotations.Entry(ownerId, address, address, address + 1, "source", "", position));
-        }
-        return annotations;
+    private Optional<RamLabel> findLabel(String name) {
+        return Optional.ofNullable(labels.get(normalize(name)));
     }
 
-    public RamProgram toProgram() {
-        Map<Integer, Instruction> cells = new HashMap<>();
-        for (Instruction instruction : instructions) {
-            cells.put(instruction.getAddress(), instruction);
-        }
-        Map<Integer, String> programLabels = new HashMap<>();
-        for (Label label : labels.values()) {
-            programLabels.put(label.getAddress(), label.getLabel());
-        }
-        return new RamProgram(cells, programLabels, inputs);
-    }
-
-    private Optional<Label> getLabel(String name) {
-        String labelNorm = name.toLowerCase(Locale.ENGLISH);
-        return Optional.ofNullable(labels.get(labelNorm));
+    private static String normalize(String name) {
+        return name.toLowerCase(Locale.ENGLISH);
     }
 }

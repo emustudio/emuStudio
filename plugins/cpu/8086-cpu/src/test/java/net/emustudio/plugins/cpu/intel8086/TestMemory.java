@@ -3,7 +3,7 @@
 package net.emustudio.plugins.cpu.intel8086;
 
 import net.emustudio.cpu.testsuite.memory.ByteMemoryStub;
-import net.emustudio.emulib.Numbers;
+import net.emustudio.emulib.number.Numbers;
 
 class TestMemory extends ByteMemoryStub {
     TestMemory() {

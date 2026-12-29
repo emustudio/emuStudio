@@ -2,74 +2,80 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.ram;
 
+import net.emustudio.plugins.memory.ram.api.RamInstruction;
+import net.emustudio.plugins.memory.ram.api.RamProgram;
+import net.emustudio.plugins.memory.ram.api.RamValue;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
-import java.io.File;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.nio.file.StandardOpenOption;
+import java.nio.file.Path;
+import java.util.List;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 public class RunnerTest {
     @Rule
     public TemporaryFolder folder = new TemporaryFolder();
 
-    private static int run(String... args) {
-        return Runner.run(args);
-    }
-
     @Test
     public void testCommandLine() throws Exception {
-        File sourceFile = folder.newFile();
-        Files.write(sourceFile.toPath(), "READ 5".getBytes(), StandardOpenOption.WRITE);
-        File outputFile = folder.newFile();
+        Path source = folder.getRoot().toPath().resolve("source.txt");
+        Files.writeString(source, "READ 5\n", StandardCharsets.UTF_8);
+        Path output = folder.getRoot().toPath().resolve("out.bram");
 
-        assertEquals(0, run("--output", outputFile.getPath(), sourceFile.getPath()));
+        assertEquals(0, Runner.run("--output", output.toString(), source.toString()));
 
-        assertTrue(Files.size(outputFile.toPath()) > 0);
+        assertEquals(
+                List.of(RamInstruction.of(RamInstruction.Opcode.READ, RamInstruction.Direction.DIRECT, RamValue.number(5))),
+                RamProgram.load(output).getInstructions()
+        );
     }
 
     @Test
-    public void testCommandLineShortOption() throws Exception {
-        File sourceFile = folder.newFile();
-        Files.write(sourceFile.toPath(), "HALT".getBytes(), StandardOpenOption.WRITE);
-        File outputFile = folder.newFile();
+    public void testDefaultOutputReplacesExtension() throws Exception {
+        Path source = folder.getRoot().toPath().resolve("program.ram");
+        Files.writeString(source, "halt\n", StandardCharsets.UTF_8);
 
-        assertEquals(0, run("-o", outputFile.getPath(), sourceFile.getPath()));
+        assertEquals(0, Runner.run(source.toString()));
 
-        assertTrue(Files.size(outputFile.toPath()) > 0);
+        assertTrue(Files.exists(folder.getRoot().toPath().resolve("program.bram")));
     }
 
     @Test
     public void testCommandLinePrintHelp() {
-        assertEquals(0, run("--help"));
+        assertEquals(0, Runner.run("--help"));
     }
 
     @Test
-    public void testCommandLinePrintHelpShort() {
-        assertEquals(0, run("-h"));
+    public void testNonexistentSourceFileFails() {
+        assertEquals(1, Runner.run(folder.getRoot().toPath().resolve("missing.ram").toString()));
     }
 
     @Test
-    public void testCommandLineNonexistantSourceFileDoesNotThrow() {
-        assertEquals(1, run("slfjkdf"));
+    public void testArgumentsAfterSourceFileFail() throws Exception {
+        Path source = folder.getRoot().toPath().resolve("program.ram");
+        Files.writeString(source, "halt\n", StandardCharsets.UTF_8);
+
+        assertEquals(1, Runner.run(source.toString(), "-o", source.resolveSibling("out.bram").toString()));
+
+        assertFalse(Files.exists(source.resolveSibling("program.bram")));
+    }
+
+    @Test
+    public void testCompileErrorFails() throws Exception {
+        Path source = folder.getRoot().toPath().resolve("wrong.ram");
+        Files.writeString(source, "jmp nowhere\n", StandardCharsets.UTF_8);
+
+        assertEquals(1, Runner.run(source.toString()));
     }
 
     @Test
     public void testCommandLinePrintVersion() {
-        assertEquals(0, run("--version"));
-    }
-
-    @Test
-    public void testCommandLinePrintVersionShort() {
-        assertEquals(0, run("-v"));
-    }
-
-    @Test
-    public void testCommandLineNoArgs() {
-        assertEquals(1, run());
+        assertEquals(0, Runner.run("--version"));
     }
 }

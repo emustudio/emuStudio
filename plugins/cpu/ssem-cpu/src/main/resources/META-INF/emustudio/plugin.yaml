@@ -1,0 +1,23 @@
+type: cpu
+pluginClass: net.emustudio.plugins.cpu.ssem.CpuImpl
+title: SSEM CPU
+version: "@project.version@"
+description: Emulator of SSEM machine
+documentationUrl: https://www.emustudio.net/documentation/user/ssem/
+copyright: © Copyright 2006-@today.year@, Peter Jakubčo
+
+provides:
+  - context: net.emustudio.emulib.plugin.cpu.CPUContext
+requires:
+  - context: net.emustudio.emulib.plugin.memory.MemoryContext
+    cellType: java.lang.Byte
+
+settings:
+  - name: frequency_khz
+    label: CPU frequency (kHz)
+    type: float
+    default: 2.8
+  - name: output_file
+    label: Accumulator, CI and memory after the program ends (automation only; an existing file is overwritten)
+    type: file
+    default: ssem.out

@@ -15,6 +15,18 @@ import net.emustudio.emulib.plugin.cpu.CPUContext;
  */
 public interface Context8086 extends CPUContext {
     /**
+     * Request a maskable interrupt with a known vector.
+     * <p>
+     * The CPU services it at the next instruction boundary where the interrupt-enable flag is set. A request which is
+     * still pending is replaced. Boards with an interrupt controller implement {@link Bus#acknowledgeInterrupt()}
+     * instead. Safe to call from any thread.
+     *
+     * @param vector interrupt vector (0 - 255)
+     * @throws IllegalArgumentException if the vector is out of range
+     */
+    void signalInterrupt(int vector);
+
+    /**
      * Latch a rising edge on NMI.
      * <p>
      * The CPU services vector 2 at the next instruction boundary, regardless of the interrupt-enable
@@ -30,11 +42,6 @@ public interface Context8086 extends CPUContext {
      * The CPU calls all methods on its emulation thread. Every default implements the open bus.
      */
     interface Bus extends Context {
-        @Override
-        default String getName() {
-            return "8086 bus";
-        }
-
         /**
          * Deliver an ESC instruction and the CPU's dummy word read, if any.
          * An operand address of -1 indicates a register form.
@@ -85,10 +92,21 @@ public interface Context8086 extends CPUContext {
         }
 
         /**
+         * Wait states inserted before sampling READY for a data transfer of one memory bus cycle, which starts now.
+         * Instruction fetches do not use it.
+         *
+         * @param address 20-bit physical address
+         * @return nonnegative number of CPU clocks
+         */
+        default int memoryWaitStates(int address) {
+            return 0;
+        }
+
+        /**
          * Run the interrupt acknowledge cycle for one pending maskable interrupt (INTR/INTA).
          * <p>
          * Called at an instruction boundary only when IF is set, the boundary is not in an interrupt
-         * shadow, and no vector was supplied by {@link CPUContext#signalInterrupt(byte[])}.
+         * shadow, and no vector was supplied by {@link Context8086#signalInterrupt(int)}.
          * Returning a vector consumes the request.
          *
          * @return interrupt vector 0-255, or {@code -1} when no interrupt is pending

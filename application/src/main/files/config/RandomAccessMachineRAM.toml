@@ -1,4 +1,6 @@
 name = "Random Access Machine (RAM)"
+description = "Abstract machine for studying algorithms. The program is separate from the data, so it cannot change itself."
+documentationUrl = "https://www.emustudio.net/documentation/user/ram/"
 
 [MEMORY]
 schemaPoint = "100,240"
@@ -21,10 +23,6 @@ name = "ram-cpu"
 id = "e0e2e308-eee2-414e-90e5-b69caea2b032"
 type = "CPU"
 
-# Uncomment to apply additional settings
-#[DEVICE.settings]
-#showAtStartup = false
-
 [[DEVICE]]
 schemaPoint = "280,80"
 path = "abstract-tape.jar"
@@ -39,16 +37,16 @@ name = "abstract-tape"
 id = "57389401-fdf7-4bcd-8a66-f936332273bf"
 type = "DEVICE"
 
+# Uncomment to read the input tape from a file at each reset
+#[DEVICE.settings]
+#input_file = "ram-input.txt"
+
 [[DEVICE]]
 schemaPoint = "280,400"
 path = "abstract-tape.jar"
 name = "abstract-tape"
 id = "c3d76043-bb08-4711-bb8c-14f908fa763b"
 type = "DEVICE"
-
-# Uncomment to apply additional settings
-#[DEVICE.settings]
-#showAtStartup = false
 
 [[connections]]
 bidirectional = true

@@ -2,10 +2,10 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.ibmxt;
 
+import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.cpu.intel8086.api.Context8086;
 import net.emustudio.plugins.device.i8087.api.Coprocessor8087;
 import net.emustudio.plugins.device.ibmxt.api.XtExpansionContext;
-import net.emustudio.plugins.device.intel8255a.Ppi8255A;
 import net.emustudio.plugins.device.pcdisk.api.PcDiskContext;
 import net.emustudio.plugins.device.pcdma.api.DmaContext;
 import net.emustudio.plugins.device.pcfloppy.api.FloppyContext;
@@ -16,7 +16,7 @@ import net.emustudio.plugins.device.pcvideo.api.VideoContext;
 import org.junit.After;
 import org.junit.Test;
 
-import static net.emustudio.plugins.device.intel8255a.Ppi8255A.*;
+import static net.emustudio.plugins.device.ibmxt.Ppi8255A.*;
 import static org.easymock.EasyMock.*;
 import static org.junit.Assert.*;
 
@@ -41,18 +41,29 @@ public class XtBoardTest {
     }
 
     @Test
+    public void onlyDisplayMemoryHasWaitStates() {
+        expect(video.memoryWaitStates()).andReturn(5).times(2);
+        XtBoard board = start(false, false);
+
+        assertEquals(0, board.memoryWaitStates(0xb7fff));
+        assertEquals(5, board.memoryWaitStates(0xb8000));
+        assertEquals(5, board.memoryWaitStates(0xbbfff));
+        assertEquals(0, board.memoryWaitStates(0xbc000));
+    }
+
+    @Test
     public void routesEveryDmaPicAndPitRegisterUsingControllerOffsets() {
         for (int i = 0; i < 16; i++) {
-            expect(dma.readData(i)).andReturn(0x10 + i);
-            dma.writeData(i, 0x90 + i);
+            expect(dma.read(i)).andReturn(0x10 + i);
+            dma.write(i, 0x90 + i);
         }
         for (int i = 0; i < 2; i++) {
-            expect(pic.readData(i)).andReturn(0x20 + i);
-            pic.writeData(i, 0xa0 + i);
+            expect(pic.read(i)).andReturn(0x20 + i);
+            pic.write(i, 0xa0 + i);
         }
         for (int i = 0; i < 4; i++) {
-            expect(pit.readData(i)).andReturn(0x30 + i);
-            pit.writeData(i, 0xb0 + i);
+            expect(pit.read(i)).andReturn(0x30 + i);
+            pit.write(i, 0xb0 + i);
         }
         XtBoard board = start(false, false);
 
@@ -67,15 +78,15 @@ public class XtBoardTest {
 
     @Test
     public void routesVideoAndDiskPortsWithTheirFullAddresses() {
-        expect(video.readData(VIDEO_PORT)).andReturn(0x89);
-        video.writeData(VIDEO_PORT, 0x98);
+        expect(video.read(VIDEO_PORT)).andReturn(0x89);
+        video.write(VIDEO_PORT, 0x98);
         for (int port = 0x320; port <= 0x323; port++) {
-            expect(disk.readData(port)).andReturn(0x20 + port - 0x320);
-            disk.writeData(port, 0x60 + port - 0x320);
+            expect(disk.read(port)).andReturn(0x20 + port - 0x320);
+            disk.write(port, 0x60 + port - 0x320);
         }
         for (int port = 0x3f0; port <= 0x3f7; port++) {
-            expect(floppy.readData(port)).andReturn(0x30 + port - 0x3f0);
-            floppy.writeData(port, 0x70 + port - 0x3f0);
+            expect(floppy.read(port)).andReturn(0x30 + port - 0x3f0);
+            floppy.write(port, 0x70 + port - 0x3f0);
         }
         XtBoard board = start(false, true);
 
@@ -352,18 +363,16 @@ public class XtBoardTest {
 
     private XtBoard start(boolean monochrome, boolean adapterInstalled, XtExpansionPorts expansionPorts,
                           Coprocessor8087 coprocessor) {
-        expect(cpu.getCPUFrequency()).andReturn(CLOCK_KHZ);
         expect(video.memoryAddress()).andReturn(0xb8000);
         expect(video.memorySize()).andReturn(0x4000);
         expect(video.isMonochrome()).andReturn(monochrome);
-        expect(video.canRead(anyInt())).andStubAnswer(() -> (int) getCurrentArgument(0) == VIDEO_PORT);
-        expect(video.canWrite(anyInt())).andStubAnswer(() -> (int) getCurrentArgument(0) == VIDEO_PORT);
+        expect(video.decodesPort(anyInt())).andStubAnswer(() -> (int) getCurrentArgument(0) == VIDEO_PORT);
         video.setClockKhz(CLOCK_KHZ);
         speaker.setClockKhz(CLOCK_KHZ);
         replay(devices);
         XtMemory memory = new XtMemory();
-        memory.attach(null, video, new byte[0], adapterInstalled ? new byte[]{0x55} : new byte[0]);
-        XtBoard board = new XtBoard(cpu, memory, keyboard, expansionPorts, pic, pit, dma, floppy, disk, video, speaker,
+        memory.attach(mock(MemoryContext.class), 640, video, new byte[0], adapterInstalled ? new byte[]{0x55} : new byte[0]);
+        XtBoard board = new XtBoard(cpu, CLOCK_KHZ, memory, keyboard, expansionPorts, pic, pit, dma, floppy, disk, video, speaker,
                 coprocessor);
         board.reset();
         return board;

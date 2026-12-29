@@ -8,15 +8,20 @@ import net.emustudio.emulib.plugin.device.DeviceContext;
  * Three independent counters on an Intel 8253. The motherboard supplies input ticks.
  * Addresses 0 to 2 select counters. Address 3 selects the control register and reads as 0xff.
  */
-public interface PitContext extends DeviceContext<Integer, Integer> {
+public interface PitContext extends DeviceContext<Integer> {
     @Override
-    default Class<Integer> getReadType() {
+    default Class<Integer> getDataType() {
         return Integer.class;
     }
 
     @Override
-    default Class<Integer> getWriteType() {
-        return Integer.class;
+    default boolean canRead() {
+        return true;
+    }
+
+    @Override
+    default boolean canWrite() {
+        return true;
     }
 
     /**

@@ -116,6 +116,7 @@ public class ByteTestBuilder extends TestBuilder<Byte, ByteTestBuilder, CpuRunne
         return this;
     }
 
+
     public ByteTestBuilder verifyPC(Function<RunnerContext<Byte>, Integer> operation) {
         Objects.requireNonNull(operation);
         runner.verifyAfterTest(context -> cpuVerifier.checkPC(operation.apply(context)));
@@ -130,37 +131,6 @@ public class ByteTestBuilder extends TestBuilder<Byte, ByteTestBuilder, CpuRunne
 
     public ByteTestBuilder verify(Consumer<RunnerContext<Byte>> verifier) {
         runner.verifyAfterTest(verifier);
-        return this;
-    }
-
-    /**
-     * See {@link IntegerTestBuilder#verifyCycles(int)}.
-     */
-    public ByteTestBuilder verifyCycles(int expectedCycles) {
-        runner.injectFirst((tmpRunner, first) -> tmpRunner.clearCycles());
-        runner.verifyAfterTest(context -> cpuVerifier.checkCycles(expectedCycles));
-        return this;
-    }
-
-    public ByteTestBuilder verifyCycles(Function<RunnerContext<Byte>, Integer> operator) {
-        runner.injectFirst((tmpRunner, first) -> tmpRunner.clearCycles());
-        runner.verifyAfterTest(context -> cpuVerifier.checkCycles(operator.apply(context)));
-        return this;
-    }
-
-    public ByteTestBuilder verifyMemptr(int expectedMemptr) {
-        runner.verifyAfterTest(context -> cpuVerifier.checkMemptr(expectedMemptr));
-        return this;
-    }
-
-    public ByteTestBuilder verifyMemptr(Function<RunnerContext<Byte>, Integer> operator) {
-        Objects.requireNonNull(operator);
-        runner.verifyAfterTest(context -> cpuVerifier.checkMemptr(operator.apply(context)));
-        return this;
-    }
-
-    public ByteTestBuilder verifyR(int expectedR) {
-        runner.verifyAfterTest(context -> cpuVerifier.checkR(expectedR & 0x7F));
         return this;
     }
 }

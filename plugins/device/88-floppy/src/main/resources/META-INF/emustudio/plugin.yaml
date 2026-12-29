@@ -1,0 +1,102 @@
+type: device
+pluginClass: net.emustudio.plugins.device.mits88floppy.DeviceImpl
+title: Altair Floppy
+version: "@project.version@"
+description: Floppy disk controller MITS 88-DCDD (8" drives) or 88-MDS (5.25" minidisk drives) with up to 16 drives. Disk images are mounted in its window.
+documentationUrl: https://www.emustudio.net/documentation/user/altair8800/88-floppy
+copyright: © Copyright 2006-@today.year@, Peter Jakubčo
+category: storage
+
+provides: []
+requires:
+  - context: net.emustudio.plugins.cpu.intel8080.api.Context8080
+    label: CPU
+  - context: net.emustudio.emulib.plugin.compiler.CompilerContext
+    label: Compiler (to save compiled programs to CP/M disks)
+    optional: true
+
+settings:
+  - name: controller_type
+    label: Controller
+    description: DCDD has 8" drives, MDS has 5.25" minidisk drives
+    type: string
+    choices: [DCDD, MDS]
+    default: DCDD
+  - name: images
+    label: Disk images mounted at start
+    type: list
+    itemType: file
+    extensions: [dsk]
+    itemLabels: [Drive A, Drive B, Drive C, Drive D, Drive E, Drive F, Drive G, Drive H, Drive I, Drive J, Drive K, Drive L, Drive M, Drive N, Drive O, Drive P]
+    default: []
+  - name: read_only
+    label: Write-protected drives
+    type: list
+    itemType: boolean
+    itemLabels: [Drive A, Drive B, Drive C, Drive D, Drive E, Drive F, Drive G, Drive H, Drive I, Drive J, Drive K, Drive L, Drive M, Drive N, Drive O, Drive P]
+    default: []
+  - name: sector_sizes
+    label: Sector sizes in bytes
+    description: DCDD controller only. An empty value means 137.
+    type: list
+    itemType: integer
+    itemLabels: [Drive A, Drive B, Drive C, Drive D, Drive E, Drive F, Drive G, Drive H, Drive I, Drive J, Drive K, Drive L, Drive M, Drive N, Drive O, Drive P]
+    default: []
+  - name: sectors_per_track
+    label: Sectors per track
+    description: 1 - 32, DCDD controller only. An empty value means 32.
+    type: list
+    itemType: integer
+    itemLabels: [Drive A, Drive B, Drive C, Drive D, Drive E, Drive F, Drive G, Drive H, Drive I, Drive J, Drive K, Drive L, Drive M, Drive N, Drive O, Drive P]
+    default: []
+  - name: cpm_formats
+    label: CP/M formats for access to files
+    description: An empty value means the first format with the drive geometry
+    type: list
+    itemType: string
+    itemLabels: [Drive A, Drive B, Drive C, Drive D, Drive E, Drive F, Drive G, Drive H, Drive I, Drive J, Drive K, Drive L, Drive M, Drive N, Drive O, Drive P]
+    default: []
+  - name: cpm_format_catalog
+    label: File with CP/M formats
+    type: file
+    extensions: [yaml]
+    default: config/88-floppy/cpm-formats.yaml
+  - name: status_port
+    label: CPU port 1
+    description: 'IN: flags of the drive. OUT: select a drive.'
+    type: integer
+    min: 0
+    max: 0xFF
+    format: hex
+    section: Connection with CPU
+    default: 0x08
+  - name: control_port
+    label: CPU port 2
+    description: 'IN: current sector. OUT: set flags.'
+    type: integer
+    min: 0
+    max: 0xFF
+    format: hex
+    section: Connection with CPU
+    default: 0x09
+  - name: data_port
+    label: CPU port 3
+    description: 'IN: read data. OUT: write data.'
+    type: integer
+    min: 0
+    max: 0xFF
+    format: hex
+    section: Connection with CPU
+    default: 0x0A
+  - name: interrupts_supported
+    label: Interrupts supported
+    type: boolean
+    section: Interrupts
+    default: true
+  - name: interrupt_vector
+    label: Interrupt vector
+    description: RST 0 - 7
+    type: integer
+    choices: [0, 1, 2, 3, 4, 5, 6, 7]
+    section: Interrupts
+    default: 7

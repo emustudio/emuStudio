@@ -39,6 +39,6 @@ public abstract class Node {
      * @return the exception to report to the compiler
      */
     public CompileException error(String message) {
-        return new CompileException(position, message);
+        return new CompileException(message, position);
     }
 }

@@ -1,4 +1,6 @@
 name = "Space Invaders"
+description = "Arcade machine from 1978 with Intel 8080 at 2 MHz. It needs ROMs of the game, which are not distributed with emuStudio."
+documentationUrl = "https://www.emustudio.net/documentation/user/spaceinvaders/"
 
 [MEMORY]
 schemaPoint = "100,240"
@@ -8,32 +10,12 @@ id = "66d7906b-1815-470f-8473-07f49c6dbf0f"
 type = "MEMORY"
 
 [MEMORY.settings]
-# Cover the 8080 address space, including writes beyond the framebuffer during attract mode.
-memorySize = 65536
-banksCount = 1
-commonBoundary = 0
-# Ignore writes to ROM and its upper address windows.
-ROMfrom0 = 0
-ROMto0 = 8191
-ROMfrom1 = 16384
-ROMto1 = 24575
-ROMfrom2 = 32768
-ROMto2 = 40959
-ROMfrom3 = 49152
-ROMto3 = 57343
-# Original ROMs are not distributed. Configure legally obtained files here:
-#imageName0 = "invaders.h"
-#imageAddress0 = 0
-#imageBank0 = 0
-#imageName1 = "invaders.g"
-#imageAddress1 = 2048
-#imageBank1 = 0
-#imageName2 = "invaders.f"
-#imageAddress2 = 4096
-#imageBank2 = 0
-#imageName3 = "invaders.e"
-#imageAddress3 = 6144
-#imageBank3 = 0
+# Programs cannot write to the ROM and to the same place in the other 16 kB blocks
+rom_starts = [0, 0x4000, 0x8000, 0xC000]
+rom_ends = [0x1FFF, 0x5FFF, 0x9FFF, 0xDFFF]
+# ROMs are not distributed with emuStudio. Copy your own files to media/space-invaders and remove "#":
+#images = ["space-invaders/invaders.h", "space-invaders/invaders.g", "space-invaders/invaders.f", "space-invaders/invaders.e"]
+#image_addresses = [0, 0x800, 0x1000, 0x1800]
 
 [COMPILER]
 schemaPoint = "100,380"
@@ -46,10 +28,12 @@ type = "COMPILER"
 [CPU]
 schemaPoint = "280,240"
 path = "8080-cpu.jar"
-settings = { }
 name = "8080-cpu"
 id = "916ec602-826f-4150-bb24-b8016b1f38a7"
 type = "CPU"
+
+[CPU.settings]
+frequency_khz = 1996.8
 
 [[DEVICE]]
 schemaPoint = "280,80"
@@ -59,12 +43,9 @@ id = "543fbb19-f066-40ba-a4c7-8a845b5500ef"
 type = "DEVICE"
 
 [DEVICE.settings]
-scale = 2
-colorOverlay = true
-# Extract the standard Space Invaders sound samples (0.wav through 9.wav) into this directory.
-soundSamplesDirectory = "media/space-invaders/sounds"
-# Sound defaults to enabled with GUI and disabled during headless automation.
-#soundEnabled = true
+# Samples of the sounds (0.wav - 9.wav) are not distributed with emuStudio. Copy your own files to this
+# directory in media/.
+sound_samples_directory = "space-invaders/sounds"
 
 [[connections]]
 bidirectional = true

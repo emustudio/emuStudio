@@ -2,18 +2,24 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.cmdline;
 
-import net.emustudio.application.ApplicationApiImpl;
 import net.emustudio.application.Resources;
-import net.emustudio.application.compilation.CompilerSession;
+import net.emustudio.application.annotations.AnnotationStore;
+import net.emustudio.application.compilation.ProgramLoaders;
+import net.emustudio.application.debugging.DebuggingImpl;
 import net.emustudio.application.emulation.EmulationController;
+import net.emustudio.application.ui.ExtendedDialogs;
+import net.emustudio.application.ui.swing.GuiDialogsImpl;
 import net.emustudio.application.gui.dialogs.LoadingDialog;
-import net.emustudio.application.gui.framework.DialogsGui;
-import net.emustudio.application.gui.framework.EmuStudioGui;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
 import net.emustudio.application.settings.ConfigFiles;
-import net.emustudio.application.virtualcomputer.ContextPoolImpl;
+import net.emustudio.application.ui.PluginWindows;
+import net.emustudio.application.ui.swing.SwingDisplay;
+import net.emustudio.application.virtualcomputer.InvalidPluginException;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
+import net.emustudio.emulib.application.RunMode;
+import net.emustudio.emulib.plugin.PluginInitializationException;
+import net.emustudio.emulib.ui.GUI;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import picocli.CommandLine;
@@ -21,17 +27,13 @@ import picocli.CommandLine;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
-import java.util.OptionalInt;
-import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.stream.Stream;
 
 import static net.emustudio.application.cmdline.Utils.*;
+import static net.emustudio.application.gui.GuiUtils.setupLookAndFeel;
+import static net.emustudio.application.gui.GuiUtils.windowIcon;
 import static net.emustudio.application.settings.ConfigFiles.listConfigurationNames;
-import static picocli.CommandLine.ScopeType.INHERIT;
 
 @SuppressWarnings("unused")
 @CommandLine.Command(
@@ -39,118 +41,78 @@ import static picocli.CommandLine.ScopeType.INHERIT;
         mixinStandardHelpOptions = true,
         versionProvider = Runner.VersionProvider.class,
         description = "Universal emulation platform and framework",
+        scope = CommandLine.ScopeType.INHERIT,
         subcommands = {AutomationCommand.class}
 )
-public class Runner implements Callable<Integer> {
+public class Runner implements Runnable {
     private static final Logger LOGGER = LoggerFactory.getLogger(Runner.class);
-    @CommandLine.Option(names = {"-i", "--input-file"}, scope = INHERIT,
-            description = "input file name (source code)", paramLabel = "FILE")
+    @CommandLine.ArgGroup(heading = "Virtual computer%n")
+    public Exclusive exclusive;
+    @CommandLine.Option(names = {"-i", "--input-file"}, description = "input file name (source code)", paramLabel = "FILE")
     public Path inputFile;
-    @CommandLine.Option(names = "--config-dir", scope = INHERIT,
-            description = "configuration base directory", paramLabel = "DIR")
-    public Path configDirectory;
-    @CommandLine.Option(names = "--plugins-dir", scope = INHERIT,
-            description = "plugin base directory", paramLabel = "DIR")
-    public Path pluginsDirectory;
-    @CommandLine.Option(names = {"-cn", "--computer-name"}, scope = INHERIT,
-            description = "virtual computer name (see -cl for options)", paramLabel = "NAME")
-    String configName;
-    @CommandLine.Option(names = {"-cf", "--computer-file"}, scope = INHERIT,
-            description = "virtual computer configuration file", paramLabel = "FILE")
-    Path configFile;
-    @CommandLine.Option(names = {"-ci", "--computer-index"}, scope = INHERIT,
-            description = "virtual computer index (see -cl for options)", paramLabel = "INDEX")
-    Integer configIndex;
-    @CommandLine.Option(names = {"-cl", "--computers-list"}, scope = INHERIT,
-            description = "list all existing virtual computers")
+    @CommandLine.Option(names = {"-cl", "--computers-list"}, description = "list all existing virtual computers")
     private boolean listConfigs;
+    // Without an explicit default, picocli negates the current value when the inherited flag is given again
+    // after the subcommand, so "--no-gui automation --no-gui" would turn the GUI back on.
+    @CommandLine.Option(names = "--no-gui", defaultValue = "false", scope = CommandLine.ScopeType.INHERIT,
+            description = "no windows: a text UI in the terminal, or console input/output with automation")
+    public boolean noGui;
+    @CommandLine.Option(names = "--config-dir", scope = CommandLine.ScopeType.INHERIT, paramLabel = "DIR",
+            description = "directory with emuStudio.toml and config/ (default: EMUSTUDIO_CONFIG_DIR, or the installation)")
+    Path configDirectory;
+    @CommandLine.Option(names = "--plugins-dir", scope = CommandLine.ScopeType.INHERIT, paramLabel = "DIR",
+            description = "directory with compiler/, cpu/, memory/ and device/ (default: EMUSTUDIO_PLUGINS_DIR, or the "
+                    + "installation)")
+    Path pluginsDirectory;
 
     public static void main(String[] args) {
-        int exitCode = executeArgs(args);
+        int exitCode = createCommandLine().execute(args);
         if (exitCode != 0) {
+            // with 0, the main window may be still open
             System.exit(exitCode);
         }
     }
 
-    static int executeArgs(String... args) {
-        return createCommandLine(new Runner()).execute(args);
+    static CommandLine createCommandLine() {
+        return createCommandLine(new Runner());
     }
 
     static CommandLine createCommandLine(Runner runner) {
-        CommandLine cmdline = new CommandLine(runner).setAllowSubcommandsAsOptionParameters(true);
-        cmdline.registerConverter(Path.class, Path::of);
-        cmdline.setExecutionStrategy(new CommandLine.RunLast() {
-            @Override
-            protected List<Object> handle(CommandLine.ParseResult result) {
-                CommandLine.ParseResult subcommand = result.subcommand();
-                CommandLine.ParseResult selected = subcommand == null ? result : subcommand;
-                CommandLine command = selected.commandSpec().commandLine();
-                runner.validateOptions(result, subcommand, command);
-                if (runner.opensGui(selected)) {
-                    try {
-                        OptionalInt exitCode = SwayGuiLauncher.relaunchIfNeeded(result.originalArgs());
-                        if (exitCode.isPresent()) {
-                            int status = exitCode.getAsInt();
-                            command.setExecutionResult(status);
-                            return List.of(status);
-                        }
-                    } catch (IOException e) {
-                        throw new CommandLine.ExecutionException(command, "Could not start emuStudio on Sway", e);
-                    }
-                }
-                return super.handle(result);
-            }
-        });
-        return cmdline;
+        return new CommandLine(runner)
+                .registerConverter(Path.class, Path::of)
+                .setExecutionStrategy(parsed -> {
+                    ConfigFiles.setBasePaths(
+                            resolveDirectory(runner.configDirectory, System.getenv("EMUSTUDIO_CONFIG_DIR"),
+                                    System.getProperty("emustudio.config")),
+                            resolveDirectory(runner.pluginsDirectory, System.getenv("EMUSTUDIO_PLUGINS_DIR"), null)
+                    );
+                    return new CommandLine.RunLast().execute(parsed);
+                });
     }
 
     /**
-     * Installers copy the configuration for the user and pass its directory as {@code userValue}. A leading
-     * {@code ~/} stands for the user's home directory. Without that copy, emuStudio uses the bundled files.
+     * Installers copy the configuration for the user and pass its directory as {@code userCopy}. A leading
+     * {@code ~/} stands for the home directory of the user. Without that copy, emuStudio uses the installation.
      */
-    static Path resolveDirectory(Path commandLineValue, String environmentValue, String userValue) {
-        if (commandLineValue != null) {
-            return commandLineValue;
+    static Path resolveDirectory(Path option, String environment, String userCopy) {
+        if (option != null) {
+            return option;
         }
-        if (environmentValue != null && !environmentValue.isBlank()) {
-            return Path.of(environmentValue);
+        if (environment != null && !environment.isBlank()) {
+            return Path.of(environment);
         }
-        if (userValue != null) {
-            Path userDirectory = Path.of(userValue.startsWith("~/")
-                    ? System.getProperty("user.home") + userValue.substring(1) : userValue);
-            if (Files.isDirectory(userDirectory)) {
-                return userDirectory;
+        if (userCopy != null) {
+            Path directory = Path.of(userCopy.startsWith("~/")
+                    ? System.getProperty("user.home") + userCopy.substring(1) : userCopy);
+            if (Files.isDirectory(directory)) {
+                return directory;
             }
         }
-        return Path.of(System.getProperty("emustudio.home", System.getProperty("user.dir")));
-    }
-
-    private boolean opensGui(CommandLine.ParseResult selected) {
-        Object command = selected.commandSpec().userObject();
-        return command == this ? !listConfigs
-                : command instanceof AutomationCommand && ((AutomationCommand) command).opensGui();
-    }
-
-    private void validateOptions(CommandLine.ParseResult result, CommandLine.ParseResult subcommand,
-                                 CommandLine commandLine) {
-        // Picocli validates repeats per command and does not support inherited argument groups.
-        if (subcommand != null) {
-            for (CommandLine.Model.OptionSpec option : subcommand.matchedOptions()) {
-                if (option.inherited() && result.matchedOptions().contains(option.root())) {
-                    throw new CommandLine.OverwrittenOptionException(commandLine, option,
-                            "Option '" + option.longestName() + "' should be specified only once");
-                }
-            }
-        }
-        if (Stream.of(configName, configFile, configIndex).filter(Objects::nonNull).count() > 1) {
-            throw new CommandLine.MutuallyExclusiveArgsException(commandLine,
-                    "Specify only one of --computer-name, --computer-file, or --computer-index");
-        }
+        return ConfigFiles.getDefaultBasePath();
     }
 
     @Override
-    public Integer call() {
-        configureDirectories();
+    public void run() {
         if (listConfigs) {
             try {
                 AtomicInteger index = new AtomicInteger();
@@ -158,82 +120,108 @@ public class Runner implements Callable<Integer> {
                 listConfigurationNames().forEach(name -> System.out.println(index.getAndIncrement() + "\t" + name));
             } catch (IOException e) {
                 LOGGER.error("Could not list configuration names", e);
-                return 1;
+                System.exit(1);
             }
-            return 0;
+            System.exit(0);
         }
 
-        try {
-            // XRender mask uploads can stall Swing repaints on ARM Linux under XWayland.
-            if ("Linux".equals(System.getProperty("os.name"))
-                    && "aarch64".equals(System.getProperty("os.arch"))
-                    && System.getenv("WAYLAND_DISPLAY") != null
-                    && System.getProperty("sun.java2d.xrender") == null) {
-                System.setProperty("sun.java2d.xrender", "false");
+        if (noGui) {
+            Optional<ComputerConfig> computerConfig = Optional.empty();
+            try {
+                if (exclusive != null) {
+                    computerConfig = exclusive.loadConfiguration();
+                    if (computerConfig.isEmpty()) {
+                        System.err.println("Virtual computer must be selected!");
+                        System.exit(1);
+                    }
+                }
+            } catch (IOException | RuntimeException e) {
+                System.err.println("Could not load the virtual computer: " + e.getMessage());
+                System.exit(1);
             }
-            AppSettings appConfig = AppSettings.load(true);
-            EmuStudioGui gui = Utils.initializeGui(appConfig);
-            DialogsGui dialogs = new DialogsGui(gui);
-            Optional<ComputerConfig> computerConfigOpt = hasComputerSelection() ?
-                    loadConfiguration() :
-                    loadComputerConfigFromGui(appConfig, dialogs, gui);
+            System.exit(TerminalMode.run(computerConfig, Optional.ofNullable(inputFile)));
+        }
+        ExtendedDialogs dialogs = new GuiDialogsImpl();
+        try {
+            AppSettings appConfig = loadAppSettings(RunMode.GUI);
+            setupLookAndFeel(appConfig);
+            SwingDisplay display = new SwingDisplay();
+            display.setWindowIcon(windowIcon());
+            GUI gui = new PluginWindows(display); // apart from windows of plugins
+            Optional<ComputerConfig> computerConfigOpt = (exclusive != null) ?
+                    exclusive.loadConfiguration() :
+                    loadComputerConfigFromGui(gui, appConfig, dialogs);
 
             if (computerConfigOpt.isEmpty()) {
                 System.err.println("Virtual computer must be selected!");
-                return 1;
+                System.exit(1);
             }
 
             ComputerConfig computerConfig = computerConfigOpt.get();
 
             LoadingDialog splash = showSplashScreen(gui);
-            ContextPoolImpl contextPool = new ContextPoolImpl(EMUSTUDIO_ID);
-            ApplicationApiImpl api = new ApplicationApiImpl(contextPool, dialogs, gui);
-            VirtualComputer computer = loadComputer(appConfig, computerConfig, api, contextPool);
-            EmulationController emulation;
+            EmulationController controller = new EmulationController();
+            AnnotationStore annotations = new AnnotationStore();
+            DebuggingImpl debugging = new DebuggingImpl(annotations);
+            ProgramLoaders programLoaders = new ProgramLoaders(controller);
+            VirtualComputer computer;
             try {
-                emulation = startEmulation(computer, contextPool, api);
-            } catch (Exception | Error failure) {
-                closeAfterFailure(computer, failure);
-                throw failure;
+                computer = loadComputer(
+                        appConfig, computerConfig, dialogs, controller, annotations, debugging, programLoaders,
+                        new PluginWindows(display)
+                );
+            } finally {
+                splash.close();
             }
-            CompilerSession compilation = CompilerSession.create(computer, contextPool);
-            splash.dispose();
 
-            showMainWindow(computer, emulation, compilation, appConfig, dialogs, inputFile, gui);
-            return 0;
+            showMainWindow(
+                    computer, controller, annotations, debugging, programLoaders, appConfig, dialogs,
+                    gui, Optional.ofNullable(inputFile), display
+            );
+        } catch (InvalidPluginException | PluginInitializationException e) {
+            LOGGER.error("Could not open the computer", e);
+            dialogs.showError(e.getMessage(), "Open computer");
+            System.exit(1);
         } catch (Exception e) {
             LOGGER.error("Unexpected error", e);
-            return 1;
+            System.exit(1);
         }
     }
 
-    void configureDirectories() {
-        ConfigFiles.setBasePaths(
-                resolveDirectory(configDirectory, System.getenv("EMUSTUDIO_CONFIG_DIR"),
-                        System.getProperty("emustudio.config")),
-                resolveDirectory(pluginsDirectory, System.getenv("EMUSTUDIO_PLUGINS_DIR"), null)
-        );
-    }
+    public static class Exclusive {
+        @CommandLine.Option(names = {"-cn", "--computer-name"},
+                description = "virtual computer name (see -cl for options)",
+                paramLabel = "NAME"
+        )
+        public String configName;
 
-    boolean hasComputerSelection() {
-        return configName != null || configFile != null || configIndex != null;
-    }
+        @CommandLine.Option(
+                names = {"-cf", "--computer-file"},
+                description = "virtual computer configuration file",
+                paramLabel = "FILE"
+        )
+        public Path configFile;
 
-    Optional<ComputerConfig> loadConfiguration() throws IOException {
-        if (configName != null) {
-            Optional<ComputerConfig> optConfig = ConfigFiles.loadConfiguration(configName);
-            if (optConfig.isPresent()) {
-                return optConfig;
+        @CommandLine.Option(
+                names = {"-ci", "--computer-index"},
+                description = "virtual computer index (see -cl for options)",
+                paramLabel = "INDEX"
+        )
+        public Integer configIndex;
+
+        public Optional<ComputerConfig> loadConfiguration() throws IOException {
+            if (configFile != null) {
+                return ConfigFiles.loadConfiguration(configFile);
             }
-            throw new IOException("Non-existing virtual computer: " + configName);
+            Optional<ComputerConfig> optConfig = (configName != null)
+                    ? ConfigFiles.loadConfiguration(configName)
+                    : ConfigFiles.loadConfiguration(configIndex);
+            if (optConfig.isEmpty()) {
+                System.err.println("Non-existing virtual computer: " + (configName != null ? configName : configIndex));
+                System.exit(1);
+            }
+            return optConfig;
         }
-        if (configFile != null) {
-            return ConfigFiles.loadConfiguration(configFile);
-        }
-        if (configIndex != null) {
-            return ConfigFiles.loadConfiguration(configIndex);
-        }
-        return Optional.empty();
     }
 
     public static class VersionProvider implements CommandLine.IVersionProvider {

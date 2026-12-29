@@ -22,10 +22,6 @@ public class Dma8237Test {
     private final List<Integer> completions = new ArrayList<>();
     private final List<Boolean> terminalCounts = new ArrayList<>();
     private final DmaContext.Completion device = new DmaContext.Completion() {
-        @Override
-        public String getName() {
-            return "Test DMA device";
-        }
 
         @Override
         public void transferCompleted(int bytes, boolean terminalCount) {
@@ -69,7 +65,7 @@ public class Dma8237Test {
 
         assertEquals(Byte.valueOf((byte) 0x34), second.getValue());
         assertEquals(List.of(2), completions);
-        assertEquals("Channel 2 terminal count", 4, dma.readData(8).intValue());
+        assertEquals("Channel 2 terminal count", 4, dma.read(8).intValue());
         verify(memory);
     }
 
@@ -80,12 +76,12 @@ public class Dma8237Test {
         dma.refresh(1);
         grant(3);
 
-        assertEquals("Only the refresh request is visible before the fourth clock", 0x10, dma.readData(8).intValue());
+        assertEquals("Only the refresh request is visible before the fourth clock", 0x10, dma.read(8).intValue());
         assertTrue(dma.isBusRequested());
 
         grant(1);
 
-        assertEquals("Channel 0 terminal count", 1, dma.readData(8).intValue());
+        assertEquals("Channel 0 terminal count", 1, dma.read(8).intValue());
         assertFalse(dma.isBusRequested());
     }
 
@@ -112,7 +108,7 @@ public class Dma8237Test {
         assertEquals(List.of(3), completions);
         assertFalse(dma.isBusRequested());
         assertFalse("Terminal count masks a channel without auto-initialize", dma.isEnabled(3));
-        assertEquals(8, dma.readData(8).intValue());
+        assertEquals(8, dma.read(8).intValue());
         verify(memory);
     }
 
@@ -129,7 +125,7 @@ public class Dma8237Test {
         assertEquals(List.of(1), completions);
         assertEquals(List.of(true), terminalCounts);
         assertFalse(dma.isBusRequested());
-        assertEquals(2, dma.readData(8).intValue());
+        assertEquals(2, dma.read(8).intValue());
         verify(memory);
     }
 
@@ -146,7 +142,7 @@ public class Dma8237Test {
 
         assertEquals(List.of(2), completions);
         assertEquals(List.of(false), terminalCounts);
-        assertEquals("No terminal count in the status register", 0, dma.readData(8).intValue());
+        assertEquals("No terminal count in the status register", 0, dma.read(8).intValue());
         verify(memory);
     }
 
@@ -250,7 +246,7 @@ public class Dma8237Test {
 
     @Test
     public void rotatingPriorityServesTheNextChannelAfterEachGrant() {
-        dma.writeData(8, 0x10);
+        dma.write(8, 0x10);
         MemoryContext<Byte> memory = memory();
         memory.write(0x0100, (byte) 1);
         memory.write(0x0300, (byte) 3);
@@ -269,71 +265,71 @@ public class Dma8237Test {
         assertTrue(dma.transfer(2, memory(), new byte[1], true, device));
         assertTrue(dma.isBusRequested());
 
-        dma.writeData(8, 0x04);
+        dma.write(8, 0x04);
         assertFalse(dma.isEnabled(2));
         assertFalse(dma.isBusRequested());
 
-        dma.writeData(8, 0);
-        dma.writeData(10, 0x04 | 2);
+        dma.write(8, 0);
+        dma.write(10, 0x04 | 2);
         assertFalse("Single mask bit", dma.isBusRequested());
 
-        dma.writeData(14, 0);
+        dma.write(14, 0);
         assertTrue("Clear all masks", dma.isBusRequested());
 
-        dma.writeData(15, 0x04);
+        dma.write(15, 0x04);
         assertFalse("Write all masks", dma.isBusRequested());
         assertTrue(dma.isEnabled(1));
 
-        dma.writeData(14, 0);
-        dma.writeData(13, 0);
+        dma.write(14, 0);
+        dma.write(13, 0);
         for (int channel = 0; channel < 4; channel++) {
             assertFalse("Master clear masks every channel", dma.isEnabled(channel));
         }
-        dma.writeData(10, 2);
+        dma.write(10, 2);
         assertTrue("Master clear keeps the device request", dma.isBusRequested());
     }
 
     @Test
     public void addressAndCountRegistersUseTheBytePointer() {
-        dma.writeData(0, 0x34);
-        dma.writeData(0, 0x12);
-        dma.writeData(0, 0x78);
-        dma.writeData(12, 0);
-        dma.writeData(0, 0x56);
-        dma.writeData(12, 0);
+        dma.write(0, 0x34);
+        dma.write(0, 0x12);
+        dma.write(0, 0x78);
+        dma.write(12, 0);
+        dma.write(0, 0x56);
+        dma.write(12, 0);
 
-        assertEquals(0x56, dma.readData(0).intValue());
-        assertEquals(0x12, dma.readData(0).intValue());
+        assertEquals(0x56, dma.read(0).intValue());
+        assertEquals(0x12, dma.read(0).intValue());
 
-        dma.writeData(7, 0xcd);
-        dma.writeData(7, 0xab);
-        assertEquals(0xcd, dma.readData(7).intValue());
-        assertEquals(0xab, dma.readData(7).intValue());
+        dma.write(7, 0xcd);
+        dma.write(7, 0xab);
+        assertEquals(0xcd, dma.read(7).intValue());
+        assertEquals(0xab, dma.read(7).intValue());
         assertEquals(0xabcd, dma.snapshot()[3].count);
-        assertEquals("Only the status register is readable above port 7", 0xff, dma.readData(9).intValue());
+        assertEquals("Only the status register is readable above port 7", 0xff, dma.read(9).intValue());
     }
 
     @Test
     public void statusReportsRequestsAndClearsTerminalCountButSnapshotDoesNot() {
-        dma.writeData(10, 1);
-        dma.writeData(9, 0x04 | 1);
-        assertEquals("Software request", 0x20, dma.readData(8).intValue());
+        dma.write(10, 1);
+        dma.write(9, 0x04 | 1);
+        assertEquals("Software request", 0x20, dma.read(8).intValue());
         assertFalse("Software requests do not take the bus", dma.isBusRequested());
-        dma.writeData(9, 1);
+        dma.write(9, 1);
 
         program(2, 0, 0, SINGLE | WRITE);
         MemoryContext<Byte> memory = memory();
         memory.write(0, (byte) 0);
         replay(memory);
         assertTrue(dma.transfer(2, memory, new byte[1], true, device));
-        assertEquals("Device request", 0x40, dma.readData(8).intValue());
+        assertEquals("Device request", 0x40, dma.read(8).intValue());
 
         grant(5);
 
         assertTrue(dma.snapshot()[2].terminalCount);
         assertTrue(dma.snapshot()[2].terminalCount);
-        assertEquals(0x04, dma.readData(8).intValue());
-        assertEquals(0, dma.readData(8).intValue());
+        assertEquals(0x04, dma.read(8).intValue());
+        assertEquals(0, dma.read(8).intValue());
         assertFalse(dma.snapshot()[2].terminalCount);
         verify(memory);
     }
@@ -368,12 +364,12 @@ public class Dma8237Test {
     }
 
     private void program(int channel, int address, int count, int mode) {
-        dma.writeData(2 * channel, address & 0xff);
-        dma.writeData(2 * channel, address >>> 8);
-        dma.writeData(2 * channel + 1, count & 0xff);
-        dma.writeData(2 * channel + 1, count >>> 8);
-        dma.writeData(11, mode | channel);
-        dma.writeData(10, channel);
+        dma.write(2 * channel, address & 0xff);
+        dma.write(2 * channel, address >>> 8);
+        dma.write(2 * channel + 1, count & 0xff);
+        dma.write(2 * channel + 1, count >>> 8);
+        dma.write(11, mode | channel);
+        dma.write(10, channel);
     }
 
     private void grant(int clocks) {

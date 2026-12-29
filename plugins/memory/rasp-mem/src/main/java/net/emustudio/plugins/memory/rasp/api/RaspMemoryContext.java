@@ -1,41 +1,44 @@
-/* SPDX-FileCopyrightText: 2006-2026 Peter Jakubčo
+/* SPDX-FileCopyrightText: 2016-2017 Michal Šipoš
+   SPDX-FileCopyrightText: 2006-2026 Peter Jakubčo
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.memory.rasp.api;
 
 import net.emustudio.emulib.plugin.memory.MemoryContext;
-import net.emustudio.plugins.memory.rasp.gui.Disassembler;
+import net.jcip.annotations.ThreadSafe;
 
-import javax.annotation.concurrent.ThreadSafe;
 import java.util.List;
 import java.util.Optional;
 
 /**
- * Context of the RASP memory.
+ * Memory of the RASP machine. It holds both the program and the registers; a cell holds an integer.
+ * <p>
+ * Besides the cells, the memory keeps the labels and the input of the loaded program.
  */
 @ThreadSafe
-@SuppressWarnings("unused")
 public interface RaspMemoryContext extends MemoryContext<Integer> {
-    Optional<RaspLabel> getLabel(int address);
-
-    void setLabels(List<RaspLabel> labels);
 
     /**
-     * Immutable list of the program's configured input values.
+     * Number of cells.
      */
-    List<Integer> getInputs();
-
-    void setInputs(List<Integer> inputs);
+    int SIZE = 65536;
 
     @Override
-    default Class<Integer> getCellTypeClass() {
+    default Class<Integer> getCellType() {
         return Integer.class;
     }
 
-    default boolean isInstruction(int opcode) {
-        return Disassembler.isInstruction(opcode);
-    }
+    /**
+     * Returns the numbers which the loaded program wants on the input tape.
+     *
+     * @return the numbers; empty if the program does not say
+     */
+    List<Integer> getInputs();
 
-    default Optional<String> disassembleMnemo(int opcode) {
-        return Disassembler.disassembleMnemo(opcode);
-    }
+    /**
+     * Returns the label of an address.
+     *
+     * @param address the address
+     * @return the label, or empty if the address has none
+     */
+    Optional<RaspLabel> getLabel(int address);
 }

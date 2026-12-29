@@ -3,7 +3,8 @@
 package net.emustudio.plugins.compiler.as8086.visitors;
 
 import net.emustudio.emulib.plugin.compiler.CompileException;
-import net.emustudio.emulib.plugin.compiler.antlr.ParserErrorListener;
+import net.emustudio.emulib.plugin.compiler.CompilerMessage;
+import net.emustudio.emulib.plugin.compiler.antlr.SyntaxErrorListener;
 import net.emustudio.plugins.compiler.as8086.As8086BaseVisitor;
 import net.emustudio.plugins.compiler.as8086.As8086Parser;
 import net.emustudio.plugins.compiler.as8086.visitors.ExpandIncludesVisitor.SourceItem;
@@ -12,6 +13,7 @@ import org.antlr.v4.runtime.*;
 import org.antlr.v4.runtime.tree.TerminalNode;
 
 import java.util.*;
+import java.util.function.Consumer;
 
 import static net.emustudio.plugins.compiler.as8086.As8086Parser.*;
 import static net.emustudio.plugins.compiler.as8086.visitors.CreateExprVisitor.position;
@@ -24,6 +26,7 @@ import static net.emustudio.plugins.compiler.as8086.visitors.ExpandIncludesVisit
  * of data initializers. The resulting lines go through the normal declaration and code generation passes.
  */
 public final class ExpandMacrosVisitor extends As8086BaseVisitor<Void> {
+    private final Consumer<CompilerMessage> messages;
     private final Map<String, Macro> macros = new HashMap<>();
     private final Set<String> occupiedNames = new HashSet<>();
     private final Set<String> activeMacros = new HashSet<>();
@@ -31,6 +34,15 @@ public final class ExpandMacrosVisitor extends As8086BaseVisitor<Void> {
     private CommonTokenStream source;
     private int nextLocal;
     private boolean ended;
+
+    /**
+     * Creates the visitor.
+     *
+     * @param messages receives syntax errors in expanded lines, at the position of the macro call
+     */
+    public ExpandMacrosVisitor(Consumer<CompilerMessage> messages) {
+        this.messages = messages;
+    }
 
     private static List<Token> substitute(List<Token> body, Map<String, List<Token>> replacements, Token invocation) {
         List<Token> result = new ArrayList<>();
@@ -50,13 +62,15 @@ public final class ExpandMacrosVisitor extends As8086BaseVisitor<Void> {
         List<Token> result = new ArrayList<>();
         for (int i = context.start.getTokenIndex() + trim; i <= context.stop.getTokenIndex() - trim; i++) {
             Token token = input.get(i);
-            if (token.getChannel() == Token.DEFAULT_CHANNEL) result.add(token);
+            if (token.getChannel() == Token.DEFAULT_CHANNEL) {
+                result.add(token);
+            }
         }
         return result;
     }
 
     private static CompileException error(Token token, String message) {
-        return new CompileException(position(token), message);
+        return new CompileException(message, position(token));
     }
 
     /**
@@ -71,15 +85,23 @@ public final class ExpandMacrosVisitor extends As8086BaseVisitor<Void> {
             source = item.tokens;
             if (sources.add(source)) {
                 for (Token token : source.getTokens()) {
-                    if (token.getType() == ID) occupiedNames.add(upper(token.getText()));
+                    if (token.getType() == ID) {
+                        occupiedNames.add(upper(token.getText()));
+                    }
                 }
             }
-            if (item.tree.macroDefinition() != null) visit(item.tree.macroDefinition());
+            if (item.tree.macroDefinition() != null) {
+                visit(item.tree.macroDefinition());
+            }
         }
         for (SourceItem item : program.items) {
             source = item.tokens;
-            if (item.tree.line() != null) visit(item.tree.line());
-            if (ended) break;
+            if (item.tree.line() != null) {
+                visit(item.tree.line());
+            }
+            if (ended) {
+                break;
+            }
         }
         return List.copyOf(expanded);
     }
@@ -113,7 +135,9 @@ public final class ExpandMacrosVisitor extends As8086BaseVisitor<Void> {
             }
         }
         List<List<Token>> body = new ArrayList<>();
-        for (MacroBodyLineContext line : definition.macroBodyLine()) body.add(tokens(source, line, 0));
+        for (MacroBodyLineContext line : definition.macroBodyLine()) {
+            body.add(tokens(source, line, 0));
+        }
         Token name = definition.ID().getSymbol();
         if (macros.putIfAbsent(upper(name.getText()), new Macro(parameters, locals, body)) != null) {
             throw error(name, "Duplicate macro " + name.getText());
@@ -134,17 +158,23 @@ public final class ExpandMacrosVisitor extends As8086BaseVisitor<Void> {
             ended = isEnd(line);
             return;
         }
-        if (!line.label().isEmpty()) expanded.add(line);
+        if (!line.label().isEmpty()) {
+            expanded.add(line);
+        }
         Token invocation = call.ID().getSymbol();
         String name = upper(invocation.getText());
         Macro macro = macros.get(name);
-        if (macro == null) throw error(invocation, "Undefined macro " + invocation.getText());
+        if (macro == null) {
+            throw error(invocation, "Undefined macro " + invocation.getText());
+        }
         List<MacroArgumentContext> arguments = call.macroArgument();
         if (arguments.size() != macro.parameters.size()) {
             throw error(invocation, "Macro " + invocation.getText() + " expects " + macro.parameters.size()
                     + " argument(s), got " + arguments.size());
         }
-        if (!activeMacros.add(name)) throw error(invocation, "Recursive macro call " + invocation.getText());
+        if (!activeMacros.add(name)) {
+            throw error(invocation, "Recursive macro call " + invocation.getText());
+        }
         try {
             Map<String, List<Token>> replacements = new HashMap<>();
             for (int i = 0; i < arguments.size(); i++) {
@@ -153,7 +183,7 @@ public final class ExpandMacrosVisitor extends As8086BaseVisitor<Void> {
             }
             macro.locals.forEach((local, token) -> replacements.put(local, List.of(localName(token))));
             String sourceName = invocation.getInputStream().getSourceName();
-            ParserErrorListener errors = new ParserErrorListener(sourceName);
+            SyntaxErrorListener errors = new SyntaxErrorListener(position(invocation).getFile(), messages);
             for (List<Token> lineTokens : macro.body) {
                 List<Token> substituted = substitute(lineTokens, replacements, invocation);
                 if (!substituted.isEmpty()) {
@@ -162,12 +192,17 @@ public final class ExpandMacrosVisitor extends As8086BaseVisitor<Void> {
                     parser.removeErrorListeners();
                     parser.addErrorListener(errors);
                     LineContext expandedLine = parser.expandedLine().line();
+                    if (parser.getNumberOfSyntaxErrors() != 0) {
+                        break;
+                    }
                     if (expandedLine.includeDirective() != null) {
                         throw error(invocation, "INCLUDE is only allowed in source lines outside macro definitions");
                     }
                     expandLine(expandedLine, expandedTokens);
                 }
-                if (ended) break;
+                if (ended) {
+                    break;
+                }
             }
         } finally {
             activeMacros.remove(name);
@@ -186,7 +221,9 @@ public final class ExpandMacrosVisitor extends As8086BaseVisitor<Void> {
 
     private String uniqueName(Set<String> names, Token token) {
         String name = upper(token.getText());
-        if (!names.add(name)) throw error(token, "Duplicate macro parameter or local name " + token.getText());
+        if (!names.add(name)) {
+            throw error(token, "Duplicate macro parameter or local name " + token.getText());
+        }
         return name;
     }
 

@@ -29,6 +29,7 @@ final class MultipleSelection {
     private boolean draggingRectangle;
     private Point rectangleAnchor;
     private Point rectangleLead;
+
     MultipleSelection(TextEditorPane pane) {
         this.pane = pane;
         installFilter();
@@ -66,6 +67,13 @@ final class MultipleSelection {
         if (start == end && deleteDirection < 0 && start > 0) start = text.offsetByCodePoints(start, -1);
         if (start == end && deleteDirection > 0 && end < text.length()) end = text.offsetByCodePoints(end, 1);
         return new int[]{start, end};
+    }
+
+    void dispose() {
+        clear();
+        if (pane.getDocument().getProperty("activeSelections") == this) {
+            pane.getDocument().putProperty("activeSelections", null);
+        }
     }
 
     void installFilter() {
@@ -422,6 +430,13 @@ final class MultipleSelection {
             for (int key : new int[]{KeyEvent.VK_ADD, KeyEvent.VK_SUBTRACT, KeyEvent.VK_DIVIDE, KeyEvent.VK_MULTIPLY}) {
                 getInputMap().put(KeyStroke.getKeyStroke(key, shortcut), "none");
             }
+        }
+
+        @Override
+        public void updateUI() {
+            Font font = getFont();
+            super.updateUI(); // resets the font
+            if (font != null) setFont(font);
         }
 
         @Override

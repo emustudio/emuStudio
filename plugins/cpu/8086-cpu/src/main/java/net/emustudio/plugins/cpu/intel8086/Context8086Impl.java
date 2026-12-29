@@ -3,23 +3,43 @@
 package net.emustudio.plugins.cpu.intel8086;
 
 import net.emustudio.emulib.plugin.cpu.AbstractCPUContext;
-import net.emustudio.emulib.plugin.cpu.FrequencyCalculator;
+import net.emustudio.emulib.plugin.cpu.Decoder;
 import net.emustudio.plugins.cpu.intel8086.api.Context8086;
+import net.jcip.annotations.ThreadSafe;
 
 import java.util.concurrent.atomic.AtomicInteger;
 
+/**
+ * Context of the CPU for other plugins.
+ */
+@ThreadSafe
 final class Context8086Impl extends AbstractCPUContext implements Context8086 {
-    final FrequencyCalculator frequencyCalculator = new FrequencyCalculator();
-    private final AtomicInteger interruptVector = new AtomicInteger(-1);
-    private volatile EmulatorEngine engine;
-    private volatile int frequencyKhz;
+    private static final int NO_INTERRUPT = -1;
 
-    void setEngine(EmulatorEngine engine) {
-        this.engine = engine;
+    private final CpuImpl cpu;
+    private final AtomicInteger interruptVector = new AtomicInteger(NO_INTERRUPT);
+
+    Context8086Impl(CpuImpl cpu) {
+        super(cpu);
+        this.cpu = cpu;
     }
 
-    void setCPUFrequency(int frequencyKhz) {
-        this.frequencyKhz = frequencyKhz;
+    @Override
+    public Decoder getDecoder() {
+        return cpu.getDecoder();
+    }
+
+    @Override
+    public void signalInterrupt(int vector) {
+        if (vector < 0 || vector > 0xFF) {
+            throw new IllegalArgumentException("Interrupt vector must be 0 - 255: " + vector);
+        }
+        interruptVector.set(vector);
+    }
+
+    @Override
+    public void signalNonMaskableInterrupt() {
+        cpu.signalNonMaskableInterrupt();
     }
 
     /**
@@ -28,51 +48,10 @@ final class Context8086Impl extends AbstractCPUContext implements Context8086 {
      * @return the vector, or -1 if no interrupt is pending
      */
     int takeInterruptVector() {
-        return interruptVector.getAndSet(-1);
+        return interruptVector.getAndSet(NO_INTERRUPT);
     }
 
     void clearInterrupt() {
-        interruptVector.set(-1);
-    }
-
-    @Override
-    public String getName() {
-        return "Intel 8086/8088 CPU";
-    }
-
-    @Override
-    public void signalNonMaskableInterrupt() {
-        engine.requestNonMaskableInterrupt();
-    }
-
-    @Override
-    public int getInstructionLocation() {
-        EmulatorEngine engine = this.engine;
-        return engine == null ? -1 : engine.address();
-    }
-
-    @Override
-    public int getCPUFrequency() {
-        return frequencyKhz;
-    }
-
-    @Override
-    public float getCpuFrequencyKhz() {
-        return frequencyCalculator.sample();
-    }
-
-    @Override
-    public boolean isPassedCyclesSupported() {
-        return true;
-    }
-
-    @Override
-    public boolean isInterruptSupported() {
-        return true;
-    }
-
-    @Override
-    public void signalInterrupt(byte[] data) {
-        if (data.length == 1) interruptVector.set(data[0] & 0xff);
+        interruptVector.set(NO_INTERRUPT);
     }
 }

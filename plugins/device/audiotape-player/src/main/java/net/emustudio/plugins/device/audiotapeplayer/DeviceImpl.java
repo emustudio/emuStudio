@@ -3,149 +3,136 @@
 package net.emustudio.plugins.device.audiotapeplayer;
 
 import net.emustudio.emulib.application.ApplicationApi;
-import net.emustudio.emulib.application.ContextPool;
-import net.emustudio.emulib.application.settings.PluginSettings;
+import net.emustudio.emulib.application.PluginSettings;
+import net.emustudio.emulib.application.plugins.ContextPool;
 import net.emustudio.emulib.io.FileLoader;
 import net.emustudio.emulib.plugin.AbstractPlugin;
 import net.emustudio.emulib.plugin.PluginInitializationException;
-import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.plugin.device.DeviceContext;
-import net.emustudio.plugins.device.audiotapeplayer.gui.SettingsDialog;
-import net.emustudio.plugins.device.audiotapeplayer.gui.TapePlayerGui;
+import net.emustudio.plugins.device.audiotapeplayer.gui.TapePlayerWindow;
+import net.emustudio.plugins.device.zxspectrum.bus.api.ZxSpectrumBus;
+import net.jcip.annotations.ThreadSafe;
 
-import javax.swing.*;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.concurrent.CompletableFuture;
+import java.util.Optional;
 
+/**
+ * Cassette player, connected to the EAR input of the ZX Spectrum.
+ */
+@ThreadSafe
 public class DeviceImpl extends AbstractPlugin implements Device {
+    public static final String INPUT_FILE = "input_file";
+    public static final String AUTOMATION_EVENTS = "automation_events";
+    public static final String TAPE_DIRECTORY = "tape_directory";
+    public static final String RECENT_DIRECTORIES = "recent_directories";
 
-    private final boolean guiSupported;
-    private TapePlayerGui gui;
-    private TapePlaybackController controller;
-    private TapePlaybackImpl cassetteListener;
-    private AutomationController automationController;
-    private CPUContext cpu;
+    private volatile ZxSpectrumBus bus;
+    private volatile TapePlayer player;
+    private volatile TapeAutomation automation;
+    private volatile List<AutomationEvent> startupEvents = List.of();
 
-    private SettingsDialog settingsDialog;
+    private TapePlayerWindow window; // UI thread only
 
-    public DeviceImpl(long pluginID, ApplicationApi applicationApi, PluginSettings settings) {
-        super(pluginID, applicationApi, settings);
-
-        this.guiSupported = !settings.getBoolean(PluginSettings.EMUSTUDIO_NO_GUI).orElse(false);
+    public DeviceImpl(long pluginId, ApplicationApi applicationApi, PluginSettings settings) {
+        super(pluginId, applicationApi, settings);
     }
 
     @Override
+    @SuppressWarnings("unchecked")
     public void initialize() throws PluginInitializationException {
         ContextPool contextPool = applicationApi.getContextPool();
-
-        // a cassette player needs a device to which it will write at its own pace
-        cpu = contextPool.get(pluginID, CPUContext.class);
-        DeviceContext<Byte, Byte> lineIn = contextPool.getDevice(pluginID, Byte.class, Byte.class);
-        this.cassetteListener = new TapePlaybackImpl(lineIn, cpu::getCPUFrequency);
-        cpu.addPassedCyclesListener(this.cassetteListener);
-        this.controller = new TapePlaybackController(cassetteListener);
-        this.automationController = new AutomationController(controller);
-
-        if (guiSupported && settings.getBoolean(SettingsDialog.SETTINGS_KEY_SHOW_GUI_AT_STARTUP).orElse(false)) {
-            showGUI(null);
+        ZxSpectrumBus newBus = contextPool.getOrThrow(ZxSpectrumBus.class);
+        DeviceContext<Byte> earLine = contextPool.getOrThrow(DeviceContext.class);
+        if (applicationApi.getRunMode().isAutomation()) {
+            startupEvents = loadStartupEvents();
         }
+
+        player = new TapePlayer(level -> earLine.write(0, level), newBus::releaseTapeEarLine);
+        automation = new TapeAutomation(player);
+        bus = newBus;
+        newBus.addPassedCyclesListener(player);
+        newBus.addPassedCyclesListener(automation);
     }
 
-    @Override
-    public void reset() {
-        automationController.reset();
-        controller.reset();
-    }
-
-    @Override
-    public CompletableFuture<Void> startAutomation() {
-        List<String> events = settings.getArray(SettingsDialog.SETTINGS_KEY_EVENTS);
-        var parsed = AutomationEvent.deserializeAll(events);
-        if (parsed.size() != events.size()) {
-            return CompletableFuture.failedFuture(new IllegalArgumentException("Invalid audio tape automationEvents entry"));
+    private List<AutomationEvent> loadStartupEvents() throws PluginInitializationException {
+        List<AutomationEvent> events;
+        try {
+            events = AutomationEvent.parseAll(settings.getList(AUTOMATION_EVENTS, String.class).orElse(List.of()));
+        } catch (IllegalArgumentException e) {
+            throw new PluginInitializationException(AUTOMATION_EVENTS + ": " + e.getMessage(), e);
         }
-        var input = settings.getString("inputFileName");
-        if (input.isPresent()) {
+        Optional<Path> inputFile = settings.getPath(INPUT_FILE);
+        if (inputFile.isPresent()) {
             if (!events.isEmpty()) {
-                return CompletableFuture.failedFuture(new IllegalArgumentException(
-                        "Specify either audio tape inputFileName or automationEvents"));
+                throw new PluginInitializationException(
+                        INPUT_FILE + ": cannot be used together with " + AUTOMATION_EVENTS);
             }
-            parsed = List.of(new AutomationEvent(AutomationEvent.Type.LOAD_TAPE, input.get()),
+            events = List.of(
+                    new AutomationEvent(AutomationEvent.Type.LOAD_TAPE, inputFile.get().toString()),
                     new AutomationEvent(AutomationEvent.Type.PLAY));
         }
-        for (AutomationEvent event : parsed) {
-            if (event.getType() == AutomationEvent.Type.LOAD_TAPE) {
-                Path path = Path.of(event.getParameter());
-                if (!Files.isRegularFile(path) || !Files.isReadable(path)
-                        || FileLoader.Format.fromPath(path).filter(FileLoader.Format::isTape).isEmpty()) {
-                    return CompletableFuture.failedFuture(new IllegalArgumentException("Cannot read TAP/TZX file " + path));
-                }
+        for (AutomationEvent event : events) {
+            if (event.getType() == AutomationEvent.Type.LOAD_TAPE && !isReadableTape(event.getParameter())) {
+                throw new PluginInitializationException(
+                        (inputFile.isPresent() ? INPUT_FILE : AUTOMATION_EVENTS)
+                                + ": cannot read TAP or TZX file " + event.getParameter()
+                                + "; a relative path starts in directory media");
             }
         }
-        return automationController.play(parsed);
+        return events;
     }
 
+    /**
+     * Finds a media file. A relative path starts in directory {@code media} of the emuStudio installation.
+     *
+     * @param path path from settings
+     * @return the same path if it is absolute, otherwise the path in {@code media}
+     */
+    public static Path inMedia(Path path) {
+        return Path.of(System.getProperty("emustudio.home", ""), "media").resolve(path);
+    }
+
+    private static boolean isReadableTape(String file) {
+        try {
+            Path path = inMedia(Path.of(file));
+            return Files.isRegularFile(path) && Files.isReadable(path)
+                    && FileLoader.Format.fromPath(path).filter(FileLoader.Format::isTape).isPresent();
+        } catch (InvalidPathException e) {
+            return false;
+        }
+    }
+
+    /**
+     * Takes the tape out. Automation resets the computer before it starts the CPU, so the prepared steps begin here; they
+     * continue when the CPU runs.
+     */
     @Override
-    public CompletableFuture<Void> stopAutomation() {
-        CompletableFuture<Void> eventsStopped = automationController.shutdown();
-        CompletableFuture<Void> playbackStopped = controller.shutdown();
-        return CompletableFuture.allOf(eventsStopped, playbackStopped);
+    public void reset() {
+        if (bus == null) {
+            return;
+        }
+        automation.stop();
+        player.eject();
+        if (!startupEvents.isEmpty()) {
+            automation.play(startupEvents);
+        }
     }
 
     @Override
     public void destroy() {
-        if (settingsDialog != null) settingsDialog.dispose();
-        settingsDialog = null;
-        try {
-            if (automationController != null) {
-                stopAutomation().handle((ignored, failure) -> null).join();
-            } else if (controller != null) {
-                controller.close();
-            }
-        } finally {
-            if (cassetteListener != null) {
-                cpu.removePassedCyclesListener(cassetteListener);
-                cassetteListener.setGui(null);
-            }
-            if (gui != null) {
-                gui.dispose();
-                gui = null;
-            }
+        ZxSpectrumBus current = bus;
+        if (current == null) {
+            return;
         }
-    }
-
-    @Override
-    public void showSettings(JFrame jFrame) {
-        if (!guiSupported) return;
-        if (settingsDialog == null || !settingsDialog.isDisplayable()) {
-            settingsDialog = new SettingsDialog(jFrame, settings, applicationApi.getDialogs(), applicationApi.getGUI());
-        }
-        settingsDialog.setVisible(true);
-    }
-
-    @Override
-    public boolean isShowSettingsSupported() {
-        return guiSupported;
-    }
-
-    @Override
-    public void showGUI(JFrame parent) {
-        if (guiSupported) {
-            if (gui == null) {
-                this.gui = new TapePlayerGui(parent, applicationApi.getDialogs(), controller, automationController,
-                        settings, applicationApi.getGUI());
-                this.cassetteListener.setGui(gui);
-            }
-            this.gui.setVisible(true);
-        }
-    }
-
-    @Override
-    public boolean isGuiSupported() {
-        return guiSupported;
+        bus = null;
+        current.removePassedCyclesListener(automation);
+        current.removePassedCyclesListener(player);
+        automation.stop();
+        player.eject();
     }
 
     @Override
@@ -153,4 +140,19 @@ public class DeviceImpl extends AbstractPlugin implements Device {
         return true;
     }
 
+    @Override
+    public boolean isGuiSupported() {
+        return applicationApi.getRunMode().isGui();
+    }
+
+    @Override
+    public void showGUI() {
+        if (bus == null || !isGuiSupported()) {
+            return;
+        }
+        if (window == null) {
+            window = new TapePlayerWindow(getDescriptor().getTitle(), applicationApi, settings, player, automation);
+        }
+        window.show();
+    }
 }

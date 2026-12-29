@@ -2,13 +2,12 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.editor;
 
-import com.electronwill.nightconfig.core.Config;
 import net.emustudio.application.gui.AbstractSwingTest;
 import net.emustudio.application.settings.AppSettings;
-import net.emustudio.emulib.application.ui.Dialogs;
-import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
+import net.emustudio.emulib.application.RunMode;
+import net.emustudio.emulib.ui.Dialogs;
 import net.emustudio.emulib.plugin.compiler.Token;
-import net.emustudio.emulib.ui.components.DialogBase;
+import net.emustudio.emulib.plugin.compiler.TokenType;
 import org.fife.ui.rsyntaxtextarea.TextEditorPane;
 import org.fife.ui.rsyntaxtextarea.TokenTypes;
 import org.fife.ui.rtextarea.RTextArea;
@@ -23,16 +22,18 @@ import java.awt.event.ActionEvent;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Base64;
 import java.util.List;
+import java.util.Optional;
 
 import static org.junit.Assert.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 public class EditingFeaturesTest extends AbstractSwingTest {
     @Rule
@@ -54,7 +55,7 @@ public class EditingFeaturesTest extends AbstractSwingTest {
         Color originalCommentColor = new Color(0x80000000, true);
         Files.writeString(settingsFile, "tokenColorReserved = " + Color.BLACK.getRGB()
                 + "\ntokenColorComment = " + originalCommentColor.getRGB() + "\n");
-        AppSettings settings = AppSettings.fromFile(settingsFile, false);
+        AppSettings settings = AppSettings.fromFile(settingsFile, RunMode.GUI);
         REditor editor = editor("NOP");
         runOnEdt(() -> editor.configure(new EditorState(settings)));
         JFrame frame = showInFrame(editor.getView());
@@ -92,7 +93,7 @@ public class EditingFeaturesTest extends AbstractSwingTest {
             assertEquals(Color.MAGENTA, pane.getSyntaxScheme().getStyle(TokenTypes.RESERVED_WORD).foreground);
             assertEquals(Color.ORANGE, pane.getSyntaxScheme().getStyle(TokenTypes.COMMENT_EOL).foreground);
         });
-        AppSettings saved = AppSettings.fromFile(settingsFile, false);
+        AppSettings saved = AppSettings.fromFile(settingsFile, RunMode.GUI);
         assertEquals(Color.MAGENTA.getRGB(), saved.getInt("tokenColorReserved").orElseThrow().intValue());
         assertEquals(Color.ORANGE.getRGB(), saved.getInt("tokenColorComment").orElseThrow().intValue());
         String confirmedSettings = Files.readString(settingsFile);
@@ -110,33 +111,10 @@ public class EditingFeaturesTest extends AbstractSwingTest {
 
     private JDialog openTokenColors(REditor editor) {
         SwingUtilities.invokeLater(() -> command(editor, "Token colors..."));
-        DialogBase dialog = waitForWindow(DialogBase.class, window -> "Token colors".equals(window.getTitle()));
+        JDialog dialog = waitForWindow(JDialog.class, window -> "Token colors".equals(window.getTitle()));
         assertFalse(onEdt(dialog::isModal));
         assertSame(findButton(dialog, "OK"), onEdt(() -> dialog.getRootPane().getDefaultButton()));
         return dialog;
-    }
-
-    @Test
-    public void compilerSyntaxProvidesCommentRulesWithOldSyntaxOverride() throws Exception {
-        Path source = Files.writeString(files.newFile("program.asm").toPath(), "block\n  body\nend\n");
-        String encodedPath = Base64.getUrlEncoder().withoutPadding()
-                .encodeToString(source.toAbsolutePath().normalize().toString().getBytes(StandardCharsets.UTF_8));
-        AppSettings settings = new AppSettings(Config.inMemory(), false);
-        settings.set("editorSyntax" + encodedPath, "text/plain");
-        LexicalAnalyzer lexer = new TokenLexer(List.of(new Token(Token.BLOCK_START, 0, "block"),
-                new Token(Token.BLOCK_END, 13, "end"))) {
-            public String[] getLineCommentStartAndEnd() {
-                return new String[]{"##", null};
-            }
-        };
-        REditor editor = onEdt(() -> new REditor(mock(Dialogs.class), new CompilerStub(lexer)));
-        runOnEdt(() -> {
-            editor.configure(new EditorState(settings));
-            assertTrue(editor.openFile(source));
-        });
-        runOnEdt(() -> editor.textPane().select(0, 5));
-        command(editor, "Toggle comment");
-        assertTrue(onEdt(editor.textPane()::getText).startsWith("##block\n"));
     }
 
     @Test
@@ -144,19 +122,19 @@ public class EditingFeaturesTest extends AbstractSwingTest {
         String source = "([{}])";
         List<Token> tokens = new ArrayList<>();
         for (int i = 0; i < source.length(); i++)
-            tokens.add(new Token(Token.SEPARATOR, i, source.substring(i, i + 1)));
-        REditor editor = onEdt(() -> new REditor(mock(Dialogs.class), new CompilerStub(new TokenLexer(tokens))));
+            tokens.add(new Token(TokenType.SEPARATOR, i, source.substring(i, i + 1)));
+        REditor editor = onEdt(() -> new REditor(mock(Dialogs.class), CompilerStub.create(tokens)));
         runOnEdt(() -> editor.textPane().setText(source));
         for (int i = 0; i < source.length(); i++) {
             final int bracket = i;
-            java.awt.Point match = onEdt(() -> {
+            Point match = onEdt(() -> {
                 editor.textPane().setCaretPosition(bracket + 1);
                 return org.fife.ui.rsyntaxtextarea.RSyntaxUtilities.getMatchingBracketPosition(editor.textPane(), null);
             });
-            assertEquals(new java.awt.Point(i, source.length() - 1 - i), match);
+            assertEquals(new Point(i, source.length() - 1 - i), match);
         }
-        REditor comment = onEdt(() -> new REditor(mock(Dialogs.class), new CompilerStub(new TokenLexer(
-                List.of(new Token(Token.COMMENT, 0, "()"))))));
+        REditor comment = onEdt(() -> new REditor(mock(Dialogs.class), CompilerStub.create(
+                List.of(new Token(TokenType.COMMENT, 0, "()")))));
         runOnEdt(() -> {
             comment.textPane().setText("()");
             comment.textPane().setCaretPosition(1);
@@ -551,15 +529,15 @@ public class EditingFeaturesTest extends AbstractSwingTest {
     public void compilerHighlightingSurvivesOpeningSplittingAndUnsplit() throws Exception {
         Path source = files.newFile("generic.asm").toPath();
         Files.writeString(source, "nop\n");
-        LexicalAnalyzer lexer = new TokenLexer(List.of(new Token(Token.RESERVED, 0, "nop")));
-        TabbedEditor workspace = onEdt(() -> new TabbedEditor(mock(Dialogs.class), new CompilerStub(lexer)));
+        TabbedEditor workspace = onEdt(() -> new TabbedEditor(mock(Dialogs.class),
+                CompilerStub.create(List.of(new Token(TokenType.RESERVED, 0, "nop")))));
         assertTrue(onEdt(() -> workspace.openFile(source)));
         REditor original = workspace.activeEditor();
         assertEquals(TokenTypes.RESERVED_WORD, onEdt(() -> original.textPane().getTokenListForLine(0).getType()).intValue());
 
         runOnEdt(() -> workspace.split(true));
         JSplitPane split = onEdt(() -> (JSplitPane) ((JTabbedPane) workspace.getView()).getSelectedComponent());
-        TextEditorPane mirror = findComponent((java.awt.Container) split.getRightComponent(), TextEditorPane.class, pane -> true);
+        TextEditorPane mirror = findComponent((Container) split.getRightComponent(), TextEditorPane.class, pane -> true);
         assertEquals(TokenTypes.RESERVED_WORD, onEdt(() -> mirror.getTokenListForLine(0).getType()).intValue());
 
         runOnEdt(workspace::unsplit);
@@ -567,31 +545,21 @@ public class EditingFeaturesTest extends AbstractSwingTest {
     }
 
     @Test
-    public void commentToggleUsesAnUnknownCompilersDelimiter() {
-        LexicalAnalyzer lexer = new TokenLexer(List.of()) {
-            public String[] getLineCommentStartAndEnd() {
-                return new String[]{"##", null};
-            }
-        };
-        REditor editor = onEdt(() -> new REditor(mock(Dialogs.class), new CompilerStub(lexer)));
+    public void commentToggleUsesTheDelimiterOfTheCompiler() {
+                REditor editor = onEdt(() -> new REditor(mock(Dialogs.class), CompilerStub.withComments("//")));
         runOnEdt(() -> {
             editor.textPane().setText("first\nsecond\n");
             editor.textPane().select(0, 12);
         });
         command(editor, "Toggle comment");
-        assertEquals("##first\n##second\n", onEdt(editor.textPane()::getText));
+        assertEquals("//first\n//second\n", onEdt(editor.textPane()::getText));
         command(editor, "Toggle comment");
         assertEquals("first\nsecond\n", onEdt(editor.textPane()::getText));
     }
 
     @Test
     public void commentShortcutDoesNotInsertTheSlashFromTheTypedEvent() {
-        LexicalAnalyzer lexer = new TokenLexer(List.of()) {
-            public String[] getLineCommentStartAndEnd() {
-                return new String[]{";", null};
-            }
-        };
-        REditor editor = onEdt(() -> new REditor(mock(Dialogs.class), new CompilerStub(lexer)));
+                REditor editor = onEdt(() -> new REditor(mock(Dialogs.class), CompilerStub.withComments(";")));
         TextEditorPane pane = editor.textPane();
         String line = "dcx sp        ; stack initialization (0FFFFh)";
         int shortcut = RTextArea.getDefaultModifier();
@@ -633,7 +601,7 @@ public class EditingFeaturesTest extends AbstractSwingTest {
         JSplitPane split = onEdt(() -> (JSplitPane) view.getSelectedComponent());
         assertTrue(onEdt(() -> split.getLeftComponent().isVisible()));
         assertTrue(onEdt(() -> split.getRightComponent().isVisible()));
-        TextEditorPane second = findComponent((java.awt.Container) split.getRightComponent(), TextEditorPane.class, pane -> true);
+        TextEditorPane second = findComponent((Container) split.getRightComponent(), TextEditorPane.class, pane -> true);
         runOnEdt(() -> second.append(" edited"));
         assertEquals("source edited", onEdt(original.textPane()::getText));
         runOnEdt(tabs::unsplit);
@@ -647,7 +615,9 @@ public class EditingFeaturesTest extends AbstractSwingTest {
 
     @Test
     public void differentFilesSplitSideBySideAndTheirTabsRemainUsable() {
-        TabbedEditor tabs = onEdt(() -> new TabbedEditor(mock(Dialogs.class), null));
+        Dialogs dialogs = mock(Dialogs.class);
+        when(dialogs.choose(any(), any(), anyList(), any(), any())).thenAnswer(call -> Optional.of(call.getArgument(3)));
+        TabbedEditor tabs = onEdt(() -> new TabbedEditor(dialogs, null));
         runOnEdt(() -> {
             tabs.activeEditor().textPane().setText("first");
             tabs.newFile();
@@ -658,9 +628,7 @@ public class EditingFeaturesTest extends AbstractSwingTest {
             frame.setSize(1000, 600);
             frame.setVisible(true);
         });
-        SwingUtilities.invokeLater(() -> tabs.split(false));
-        JDialog chooser = waitForWindow(JDialog.class, dialog -> "Split editor".equals(dialog.getTitle()));
-        triggerButton(findButton(chooser, "OK"));
+        runOnEdt(() -> tabs.split(false));
         JTabbedPane view = (JTabbedPane) tabs.getView();
         JSplitPane split = onEdt(() -> (JSplitPane) view.getSelectedComponent());
         assertTrue(onEdt(() -> split.getLeftComponent().isVisible()));
@@ -672,31 +640,5 @@ public class EditingFeaturesTest extends AbstractSwingTest {
         });
         assertEquals("first", onEdt(tabs.activeEditor().textPane()::getText));
         assertEquals(0, onEdt(view::getSelectedIndex).intValue());
-    }
-
-    private static class TokenLexer implements LexicalAnalyzer {
-        final List<Token> tokens;
-        List<Token> current;
-        int index;
-
-        TokenLexer(List<Token> tokens) {
-            this.tokens = tokens;
-        }
-
-        public Token next() {
-            return current.get(index++);
-        }
-
-        public boolean hasNext() {
-            return index < current.size();
-        }
-
-        public void reset(char[] chars, int offset, int length) {
-            index = 0;
-            String text = new String(chars, offset, length);
-            current = tokens.stream().filter(token -> token.getOffset() >= 0
-                    && token.getOffset() + token.getText().length() <= length
-                    && text.startsWith(token.getText(), token.getOffset())).collect(java.util.stream.Collectors.toList());
-        }
     }
 }

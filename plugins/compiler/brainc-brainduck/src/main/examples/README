@@ -3,3 +3,10 @@ BrainDuck programming examples
 
 Open `BrainDuck`. Open `hello1.b` in the editor, compile it, and run the virtual
 computer. The program prints a greeting in the VT100 terminal.
+
+`sierpinski.b`, `life.b` and `tictactoe.b` are by Daniel B. Cristofani (http://brainfuck.org/), and their license is
+Creative Commons Attribution-ShareAlike 4.0 International (http://creativecommons.org/licenses/by-sa/4.0/). emuStudio
+changed only the comments. `life.b` and `tictactoe.b` read the keyboard; the beginning of each file explains how to use it.
+
+The compiler treats everything from the first other character to the end of the line as a comment. Programs from the
+internet often have comments in brackets, `[like this]`; remove these brackets before compiling them.

@@ -7,7 +7,7 @@ import net.emustudio.application.settings.AppSettings;
 import java.util.Optional;
 
 /**
- * Editor preferences use the existing application settings store.
+ * Preferences of the source editor in the application settings. Without settings, it returns defaults and saves nothing.
  */
 final class EditorState {
     private static final String TOKEN_COLOR_PREFIX = "tokenColor";
@@ -23,7 +23,7 @@ final class EditorState {
     }
 
     void setFlag(String name, boolean value) {
-        if (settings != null) settings.set("editor" + name, value);
+        if (settings != null) settings.setBoolean("editor" + name, value);
     }
 
     int number(String name, int fallback) {
@@ -31,7 +31,7 @@ final class EditorState {
     }
 
     void setNumber(String name, int value) {
-        if (settings != null) settings.set("editor" + name, value);
+        if (settings != null) settings.setInt("editor" + name, value);
     }
 
     Optional<Integer> tokenColor(String category) {
@@ -39,6 +39,6 @@ final class EditorState {
     }
 
     void setTokenColor(String category, int argb) {
-        if (settings != null) settings.set(TOKEN_COLOR_PREFIX + category, argb);
+        if (settings != null) settings.setInt(TOKEN_COLOR_PREFIX + category, argb);
     }
 }

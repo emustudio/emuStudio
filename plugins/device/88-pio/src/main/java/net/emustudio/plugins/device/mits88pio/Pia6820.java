@@ -5,7 +5,8 @@ package net.emustudio.plugins.device.mits88pio;
 import java.util.Arrays;
 
 /**
- * Motorola 6820 register and handshake behavior; one CPU access is one E pulse.
+ * Registers and handshake of the Motorola 6820 chip. The side is 0 for A and 1 for B. One CPU access is one pulse of the
+ * E clock. The class is not thread safe; the board guards it.
  */
 public final class Pia6820 {
     private final Signals signals;
@@ -18,6 +19,7 @@ public final class Pia6820 {
     private final boolean[] c2Output = {true, true};
     private final boolean[] irq1 = new boolean[2];
     private final boolean[] irq2 = new boolean[2];
+
     public Pia6820(Signals signals) {
         this.signals = signals;
     }
@@ -74,10 +76,6 @@ public final class Pia6820 {
 
     public int getInput(int side) {
         return input[side];
-    }
-
-    boolean getC1(int side) {
-        return c1[side];
     }
 
     public void setC1(int side, boolean high) {

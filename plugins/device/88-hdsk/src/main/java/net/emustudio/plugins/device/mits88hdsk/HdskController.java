@@ -2,15 +2,24 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.mits88hdsk;
 
+import net.emustudio.emulib.io.cpmfs.CpmFormat;
 import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.Objects;
 import java.util.Optional;
 
-final class HdskController implements DeviceContext<Integer, Integer>, AutoCloseable {
+/**
+ * HDSK controller of the simh AltairZ80 emulator. The computer sends a command with the drive, sector, track and memory
+ * address to the port, and the controller copies the sector between the memory and the image when the result is read.
+ */
+final class HdskController implements DeviceContext<Byte>, DriveController {
     static final int PORT = 0xFD;
     static final int DRIVE_COUNT = 16;
     static final int RESET = 1;
@@ -19,6 +28,8 @@ final class HdskController implements DeviceContext<Integer, Integer>, AutoClose
     static final int PARAM = 4;
     static final int OK = 0;
     static final int ERROR = 1;
+    private static final Logger LOGGER = LoggerFactory.getLogger(HdskController.class);
+
     private final MemoryContext<Byte> memory;
     private final HardDisk[] drives = new HardDisk[DRIVE_COUNT];
     private final int[] command = new int[6];
@@ -26,105 +37,167 @@ final class HdskController implements DeviceContext<Integer, Integer>, AutoClose
     private int lastCommand;
     private int commandPosition;
     private int parameterPosition;
+    private int lastTransfer; // for the user; 0 if there was none
+    private int lastResult;
+    private int lastDrive;
+    private int lastTrack;
+    private int lastSector;
+    private volatile Runnable changeListener = () -> {
+    };
+
     HdskController(MemoryContext<Byte> memory) {
         this.memory = memory;
         Arrays.setAll(drives, ignored -> new HardDisk());
     }
 
     @Override
-    public Class<Integer> getReadType() {
-        return Integer.class;
+    public Class<Byte> getDataType() {
+        return Byte.class;
     }
 
     @Override
-    public Class<Integer> getWriteType() {
-        return Integer.class;
+    public boolean canRead() {
+        return true;
     }
 
-    synchronized void configure(int drive, int sectorSize, int sectorsPerTrack) {
-        drive(drive).configure(sectorSize, sectorsPerTrack);
+    @Override
+    public boolean canWrite() {
+        return true;
     }
 
-    synchronized void attach(int drive, Path path) throws IOException {
-        attach(drive, path, false);
+    @Override
+    public int getDriveCount() {
+        return DRIVE_COUNT;
     }
 
-    synchronized void attach(int drive, Path path, boolean readOnly) throws IOException {
-        drive(drive).attach(path, readOnly);
+    @Override
+    public String getDriveName(int drive) {
+        return String.valueOf((char) ('A' + drive));
     }
 
-    synchronized void detach(int drive) throws IOException {
-        drive(drive).close();
+    @Override
+    public synchronized Optional<Path> getImage(int drive) {
+        return Optional.ofNullable(drives[drive].getImagePath());
     }
 
-    synchronized Optional<Path> imagePath(int drive) {
-        return Optional.ofNullable(drive(drive).getImagePath());
+    @Override
+    public synchronized boolean isReadOnly(int drive) {
+        return drives[drive].isReadOnly();
     }
 
-    synchronized boolean isReadOnly(int drive) {
-        return drive(drive).isReadOnly();
+    @Override
+    public synchronized void attach(int drive, Path image, boolean readOnly) throws IOException {
+        drives[drive].attach(image, readOnly);
+        changeListener.run();
     }
 
-    synchronized HdskCpmFiles.Image cpmImage(int index) {
-        HardDisk disk = drive(index);
-        if (!disk.isAttached() || !HdskCpmFormat.supportsSimhGeometry(disk.getSectorSize(), disk.getSectorsPerTrack())) {
-            return null;
-        }
-        return new HdskCpmFiles.Image(index, disk.getImagePath(), disk.imageChannel(), disk.isReadOnly(), HdskCpmFormat.SIMH);
+    @Override
+    public synchronized void detach(int drive) throws IOException {
+        drives[drive].close();
+        changeListener.run();
     }
 
-    synchronized <T> T accessCpmImage(HdskCpmFiles.Image image, boolean write, HdskCpmFiles.Operation<T> operation)
-            throws IOException {
-        if (write && (lastCommand == READ || lastCommand == WRITE)) {
-            throw new IOException("A guest disk transfer is in progress");
-        }
-        return image.access(cpmImage(image.drive), write, operation);
+    @Override
+    public void createImage(Path image) throws IOException {
+        Files.createFile(image); // the disk is empty, sectors are added by writing
     }
 
-    synchronized int sectorSize(int drive) {
-        return drive(drive).getSectorSize();
+    @Override
+    public synchronized int getSectorSize(int drive) {
+        return drives[drive].getSectorSize();
     }
 
-    synchronized int sectorsPerTrack(int drive) {
-        return drive(drive).getSectorsPerTrack();
+    @Override
+    public synchronized int getSectorsPerTrack(int drive) {
+        return drives[drive].getSectorsPerTrack();
     }
 
-    synchronized int tracks(int drive) {
+    @Override
+    public synchronized int getTracks(int drive) {
         try {
-            return drive(drive).getTracks();
+            return drives[drive].getTracks();
         } catch (IOException e) {
-            throw new IllegalStateException("Could not read HDSK image size", e);
+            LOGGER.warn("Cannot find out the size of the image in drive {}", getDriveName(drive), e);
+            return 0;
         }
     }
 
-    synchronized String activity(int drive) {
-        return drive(drive).getActivity();
+    @Override
+    public boolean isGeometryEditable() {
+        return true;
     }
 
-    synchronized void reset() {
+    @Override
+    public synchronized void setGeometry(int drive, int sectorSize, int sectorsPerTrack) {
+        drives[drive].configure(sectorSize, sectorsPerTrack);
+        changeListener.run();
+    }
+
+    @Override
+    public synchronized String getActivity() {
+        if (lastTransfer == 0) {
+            return "none";
+        }
+        return "Drive " + getDriveName(lastDrive) + ": " + (lastTransfer == READ ? "read" : "write") + " track "
+                + lastTrack + ", sector " + lastSector + (lastResult == OK ? "" : " (error)");
+    }
+
+    @Override
+    public CpmFormat getCpmFormat() {
+        return HdskCpmFormat.SIMH;
+    }
+
+    @Override
+    public synchronized <T> T accessCpm(int drive, Path image, boolean write, CpmOperation<T> operation) throws IOException {
+        HardDisk disk = drives[drive];
+        if (!image.equals(disk.getImagePath())) {
+            throw new IOException("Drive " + getDriveName(drive) + " has a different image");
+        }
+        if (!HdskCpmFormat.supportsSimhGeometry(disk.getSectorSize(), disk.getSectorsPerTrack())) {
+            throw new IOException("CP/M files need " + HardDisk.DEFAULT_SECTOR_SIZE + "-byte sectors and "
+                    + HardDisk.DEFAULT_SECTORS_PER_TRACK + " sectors per track");
+        }
+        if (write && disk.isReadOnly()) {
+            throw new IOException("The image is write protected");
+        }
+        if (write && (lastCommand == READ || lastCommand == WRITE)) {
+            throw new IOException("The computer is transferring data; try it again");
+        }
+        return MountedCpm.access(HdskCpmFormat.SIMH, disk.imageChannel(), write, operation);
+    }
+
+    @Override
+    public void setChangeListener(Runnable listener) {
+        changeListener = Objects.requireNonNull(listener);
+    }
+
+    @Override
+    public synchronized void reset() {
         resetCommand();
         Arrays.fill(command, 0);
     }
 
     @Override
-    public synchronized Integer readData(int portAddress) {
+    public synchronized Byte read(int portAddress) {
         if ((lastCommand == READ || lastCommand == WRITE) && commandPosition == command.length) {
-            int result = executeTransfer();
+            lastTransfer = lastCommand;
+            lastResult = executeTransfer();
             resetCommand();
-            return result;
+            changeListener.run();
+            return (byte) lastResult;
         }
         if (lastCommand == PARAM && parameterPosition < parameters.length) {
             byte result = parameters[parameterPosition++];
             if (parameterPosition == parameters.length) {
                 resetCommand();
             }
-            return result & 0xFF;
+            return result;
         }
-        return OK;
+        return (byte) OK;
     }
 
     @Override
-    public synchronized void writeData(int portAddress, Integer value) {
+    public synchronized void write(int portAddress, Byte value) {
         int unsigned = value & 0xFF;
         if (lastCommand == PARAM) {
             parameters = parameterBlock(unsigned < DRIVE_COUNT ? unsigned : 0);
@@ -155,11 +228,14 @@ final class HdskController implements DeviceContext<Integer, Integer>, AutoClose
     private int executeTransfer() {
         int driveIndex = command[0] < DRIVE_COUNT ? command[0] : 0;
         HardDisk disk = drives[driveIndex];
+        int sector = command[1];
+        int track = command[2] | (command[3] << 8);
+        lastDrive = driveIndex;
+        lastTrack = track;
+        lastSector = sector;
         if (!disk.isAttached()) {
             return ERROR;
         }
-        int sector = command[1];
-        int track = command[2] | (command[3] << 8);
         int dma = command[4] | (command[5] << 8);
         try {
             if (sector >= disk.getSectorsPerTrack()) {
@@ -168,24 +244,21 @@ final class HdskController implements DeviceContext<Integer, Integer>, AutoClose
             if (track >= disk.getTracks()) {
                 track = 0;
             }
-            int memorySize = memory.getSize();
-            if (memorySize <= 0) {
-                return ERROR;
-            }
             if (lastCommand == READ) {
                 byte[] data = disk.read(track, sector);
                 for (int i = 0; i < data.length; i++) {
-                    memory.write((dma + i) % memorySize, data[i]);
+                    memory.write((dma + i) & 0xFFFF, data[i]);
                 }
             } else {
                 byte[] data = new byte[disk.getSectorSize()];
                 for (int i = 0; i < data.length; i++) {
-                    data[i] = memory.read((dma + i) % memorySize);
+                    data[i] = memory.read((dma + i) & 0xFFFF);
                 }
                 disk.write(track, sector, data);
             }
             return OK;
         } catch (IOException | RuntimeException e) {
+            LOGGER.error("Cannot access the image in drive {}", getDriveName(driveIndex), e);
             return ERROR;
         }
     }
@@ -216,25 +289,13 @@ final class HdskController implements DeviceContext<Integer, Integer>, AutoClose
         parameterPosition = 0;
     }
 
-    private HardDisk drive(int index) {
-        if (index < 0 || index >= DRIVE_COUNT) {
-            throw new IllegalArgumentException("Drive must be between 0 and " + (DRIVE_COUNT - 1));
-        }
-        return drives[index];
-    }
-
-    @Override
-    public String getName() {
-        return "SIMH Altair HDSK";
-    }
-
     @Override
     public synchronized void close() {
         for (HardDisk drive : drives) {
             try {
                 drive.close();
             } catch (IOException e) {
-                throw new IllegalStateException("Could not close HDSK image", e);
+                LOGGER.warn("Cannot close a disk image", e);
             }
         }
         reset();

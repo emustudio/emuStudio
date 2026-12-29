@@ -2,7 +2,6 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.pcfloppy;
 
-import net.emustudio.emulib.application.settings.PluginSettings;
 import org.junit.After;
 import org.junit.Rule;
 import org.junit.Test;
@@ -14,12 +13,14 @@ import java.nio.file.Path;
 import java.util.Arrays;
 
 import static net.emustudio.plugins.device.pcfloppy.DiskDrive.SECTOR_BYTES;
+import static net.emustudio.plugins.device.pcfloppy.TestSettings.emptySettings;
 import static org.junit.Assert.*;
+import static org.junit.Assume.assumeTrue;
 
 public class DiskDriveTest {
     @Rule
     public final TemporaryFolder temp = new TemporaryFolder();
-    private final DiskDrive drive = new DiskDrive(PluginSettings.UNAVAILABLE, 0);
+    private final DiskDrive drive = new DiskDrive(emptySettings(), 0);
 
     @After
     public void close() {
@@ -32,9 +33,9 @@ public class DiskDriveTest {
         byte[] sector = new byte[SECTOR_BYTES];
         Arrays.fill(sector, (byte) 0x5c);
 
-        drive.selectMedia(raw, DiskGeometry.FLOPPY_160, false);
+        drive.selectMedia(raw, false);
         drive.write(drive.generation(), 1, sector, sector.length);
-        drive.selectMedia(raw, DiskGeometry.FLOPPY_160, true);
+        drive.selectMedia(raw, true);
         byte[] before = new byte[SECTOR_BYTES], written = new byte[SECTOR_BYTES], after = new byte[SECTOR_BYTES];
         drive.read(drive.generation(), 0, before);
         drive.read(drive.generation(), 1, written);
@@ -47,38 +48,48 @@ public class DiskDriveTest {
     }
 
     @Test
-    public void wrongImageSizeIsRejectedAndReleasedForTheMatchingGeometry() throws Exception {
-        Path raw = image(DiskGeometry.FLOPPY_160);
-        int expected = DiskGeometry.FLOPPY_180.sectors * SECTOR_BYTES;
+    public void imageOfUnsupportedSizeIsRejectedAndReleased() throws Exception {
+        Path raw = Files.write(temp.newFile().toPath(), new byte[SECTOR_BYTES]);
 
-        IOException error = assertThrows(IOException.class,
-                () -> drive.selectMedia(raw, DiskGeometry.FLOPPY_180, false));
+        IOException error = assertThrows(IOException.class, () -> drive.selectMedia(raw, false));
 
-        assertTrue(error.getMessage(), error.getMessage().contains("exactly " + expected + " bytes"));
+        assertTrue(error.getMessage(), error.getMessage().contains("exactly 160, 180, 320 or 360 KiB"));
         assertFalse(drive.isMounted());
-        drive.selectMedia(raw, DiskGeometry.FLOPPY_160, false);
-        assertTrue(drive.isMounted());
+        Files.write(raw, new byte[DiskGeometry.FLOPPY_180.sectors * SECTOR_BYTES]);
+        drive.selectMedia(raw, false);
+        assertEquals(DiskGeometry.FLOPPY_180, drive.geometry());
     }
 
     @Test
     public void failedRemountOfTheSameImageKeepsThePreviousMedia() throws Exception {
         Path raw = image(DiskGeometry.FLOPPY_160);
-        drive.selectMedia(raw, DiskGeometry.FLOPPY_160, false);
+        drive.selectMedia(raw, true);
+        assumeTrue(raw.toFile().setWritable(false) && !Files.isWritable(raw));
 
-        assertThrows(IOException.class, () -> drive.selectMedia(raw, DiskGeometry.FLOPPY_180, true));
+        assertThrows(IOException.class, () -> drive.selectMedia(raw, false));
 
-        assertEquals(raw.toAbsolutePath().normalize().toString(), drive.mountedImage());
+        assertEquals(raw.toAbsolutePath().normalize(), drive.mountedImage());
         assertEquals(DiskGeometry.FLOPPY_160, drive.geometry());
-        assertFalse(drive.isReadOnly());
-        drive.write(drive.generation(), 0, new byte[SECTOR_BYTES], SECTOR_BYTES);
+        assertTrue(drive.isReadOnly());
+        drive.read(drive.generation(), 0, new byte[SECTOR_BYTES]);
+    }
+
+    @Test
+    public void imageCannotBeMountedTwice() throws Exception {
+        Path raw = image(DiskGeometry.FLOPPY_160);
+        drive.selectMedia(raw, true);
+
+        try (DiskDrive other = new DiskDrive(emptySettings(), 1)) {
+            assertThrows(IOException.class, () -> other.selectMedia(raw, true));
+        }
     }
 
     @Test
     public void staleGenerationIsRejectedAfterMediaChange() throws Exception {
-        drive.selectMedia(image(DiskGeometry.FLOPPY_160), DiskGeometry.FLOPPY_160, false);
+        drive.selectMedia(image(DiskGeometry.FLOPPY_160), false);
         long generation = drive.generation();
 
-        drive.selectMedia(image(DiskGeometry.FLOPPY_160), DiskGeometry.FLOPPY_160, false);
+        drive.selectMedia(image(DiskGeometry.FLOPPY_160), false);
 
         assertThrows(IOException.class, () -> drive.read(generation, 0, new byte[SECTOR_BYTES]));
     }

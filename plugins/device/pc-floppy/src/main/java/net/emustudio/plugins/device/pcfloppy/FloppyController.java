@@ -50,11 +50,6 @@ final class FloppyController implements FloppyContext, DmaContext.Completion {
         drives = Arrays.stream(disks).map(DriveState::new).toArray(DriveState[]::new);
     }
 
-    @Override
-    public String getName() {
-        return "PC floppy controller";
-    }
-
     void attach(DmaContext dma, PicContext pic, MemoryContext<Byte> memory, int irq, int dmaChannel) {
         this.dma = dma;
         this.pic = pic;
@@ -81,7 +76,7 @@ final class FloppyController implements FloppyContext, DmaContext.Completion {
     }
 
     @Override
-    public synchronized Integer readData(int port) {
+    public synchronized Integer read(int port) {
         if (port == 0x3f4) return mainStatus();
         if (port != 0x3f5 || dmaActive) return 0xff;
         if (transfer != null && !writing) {
@@ -93,7 +88,7 @@ final class FloppyController implements FloppyContext, DmaContext.Completion {
     }
 
     @Override
-    public synchronized void writeData(int port, Integer value) {
+    public synchronized void write(int port, Integer value) {
         if (port == 0x3f2) {
             boolean released = (control & 4) == 0 && (value & 4) != 0;
             if ((value & 4) == 0) reset();

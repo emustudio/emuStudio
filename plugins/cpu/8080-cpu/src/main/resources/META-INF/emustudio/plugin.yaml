@@ -1,0 +1,21 @@
+type: cpu
+pluginClass: net.emustudio.plugins.cpu.intel8080.CpuImpl
+title: Intel 8080 CPU
+version: "@project.version@"
+description: Emulator of Intel 8080 CPU
+documentationUrl: https://www.emustudio.net/documentation/user/altair8800/8080-cpu
+copyright: © Copyright 2006-@today.year@, Peter Jakubčo
+
+provides:
+  - context: net.emustudio.emulib.plugin.cpu.CPUContext
+  - context: net.emustudio.plugins.cpu.intel8080.api.Context8080
+  - context: net.emustudio.plugins.cpu.intel8080.api.FrontPanelBus
+requires:
+  - context: net.emustudio.emulib.plugin.memory.MemoryContext
+    cellType: java.lang.Byte
+
+settings:
+  - name: frequency_khz
+    label: CPU frequency (kHz)
+    type: float
+    default: 2000

@@ -1,0 +1,39 @@
+type: device
+pluginClass: net.emustudio.plugins.device.audiotapeplayer.DeviceImpl
+title: Audio tape player
+version: "@project.version@"
+description: >-
+  Cassette player for ZX Spectrum computers. It plays TAP and TZX tape images to the EAR input, by hand or as a list of
+  prepared steps.
+documentationUrl: https://www.emustudio.net/documentation/user/zxspectrum/audiotape-player
+copyright: © Copyright 2006-@today.year@, Peter Jakubčo
+category: storage
+
+provides: []
+requires:
+  - context: net.emustudio.plugins.device.zxspectrum.bus.api.ZxSpectrumBus
+    label: ZX Spectrum bus
+  - context: net.emustudio.emulib.plugin.device.DeviceContext
+    cellType: java.lang.Byte
+    label: Tape input (EAR)
+
+settings:
+  - name: input_file
+    label: Tape image
+    description: A .tap or .tzx file played in automation
+    type: file
+    extensions: [tap, tzx]
+  - name: automation_events
+    label: Automation steps
+    description: Performed in automation instead of the tape image, e.g. DELAY:2
+    type: list
+    itemType: string
+  - name: tape_directory
+    label: Directory with tape images
+    description: The window shows its files
+    type: directory
+  - name: recent_directories
+    label: Recent directories
+    description: The window offers them. The newest one is the first.
+    type: list
+    itemType: directory

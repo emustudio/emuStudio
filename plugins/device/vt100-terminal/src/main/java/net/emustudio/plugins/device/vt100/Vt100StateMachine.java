@@ -14,6 +14,7 @@ import java.util.function.Consumer;
  * <a href="https://graphcomp.com/info/specs/ansi_col.html">ansi_col</a>
  */
 public class Vt100StateMachine {
+    private static final int MAX_PARAM = 16383; // as VT510; a longer number must not overflow
     private final Vt100Dispatcher dispatcher;
     private final List<Integer> collected = new ArrayList<>();
     private final List<Integer> params = new ArrayList<>(); // max 16 originally
@@ -480,19 +481,17 @@ public class Vt100StateMachine {
     }
 
     /**
-     * Converts a list of digit character codes into a single integer value.
+     * Converts a list of digit character codes into a single integer value, at most {@link #MAX_PARAM}.
      *
      * @param numerals a list of digit character codes (e.g., {@code 0x33} for '3')
      * @return the parsed integer value
-     * @throws NumberFormatException if the numerals do not form a valid integer
      */
     private int parseNumerals(List<Integer> numerals) {
-        char[] number = new char[numerals.size()];
-        int i = 0;
+        int number = 0;
         for (int n : numerals) {
-            number[i++] = (char) n;
+            number = Math.min(MAX_PARAM, number * 10 + n - '0');
         }
-        return Integer.parseInt(String.valueOf(number));
+        return number;
     }
 
     /**

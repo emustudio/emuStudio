@@ -1,0 +1,40 @@
+type: device
+pluginClass: net.emustudio.plugins.device.pcvideo.DeviceImpl
+title: PC display
+version: "@project.version@"
+description: CGA or MDA display of IBM PC compatible computers.
+documentationUrl: https://www.emustudio.net/documentation/user/ibmpcxt/pc-video
+copyright: © Copyright 2006-@today.year@, Peter Jakubčo
+category: display
+
+provides:
+  - context: net.emustudio.plugins.device.pcvideo.api.VideoContext
+    label: Video adapter
+requires:
+  - context: net.emustudio.emulib.plugin.memory.MemoryContext
+    cellType: java.lang.Byte
+    label: Memory
+  - context: net.emustudio.plugins.device.pcvideo.api.XtKeyboardContext
+    label: Keyboard
+    optional: true
+
+settings:
+  - name: display
+    label: Display adapter
+    type: string
+    choices: [CGA, MDA]
+    default: CGA
+  - name: no_artwork
+    label: No artwork
+    description: The window shows only the screen and buttons, without pictures of the monitor and the keyboard
+    type: boolean
+    default: false
+  - name: cga_flicker
+    label: CGA flicker and snow
+    description: The timing and picture of the original CGA. The screen flickers when BIOS scrolls text, and programs which write to the display memory can cause snow
+    type: boolean
+    default: false
+  - name: output_file
+    label: Output file
+    description: Automation saves the text of the screen to it
+    type: file

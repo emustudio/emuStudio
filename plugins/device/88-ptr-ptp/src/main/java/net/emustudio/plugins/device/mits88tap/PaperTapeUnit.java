@@ -3,116 +3,164 @@
 package net.emustudio.plugins.device.mits88tap;
 
 import net.emustudio.plugins.device.mits88tap.api.PaperTapeContext;
+import net.jcip.annotations.GuardedBy;
+import net.jcip.annotations.ThreadSafe;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
+import java.util.Objects;
 import java.util.Optional;
 
-public final class PaperTapeUnit implements PaperTapeContext, AutoCloseable {
-    public static final int STATUS_PORT = 0x12;
-    public static final int DATA_PORT = 0x13;
-    private static final int CAN_READ = 0x01;
-    private static final int CAN_WRITE = 0x02;
-    private static final int RESET = 0x03;
-    private static final int CPM_END_OF_FILE = 0x1A;
+/**
+ * Paper tape reader and punch, with the behavior of PTR and PTP devices of the simh AltairZ80 emulator.
+ * <p>
+ * The status has bit 0 set if the reader has data, and bit 1 always, because the punch is always ready. After the last
+ * byte of a tape the reader returns the CP/M end of file once, and then zeros. The value 3 written to the status port
+ * clears the end of the tape.
+ */
+@ThreadSafe
+public final class PaperTapeUnit implements PaperTapeContext {
+    private static final Logger LOGGER = LoggerFactory.getLogger(PaperTapeUnit.class);
 
-    private final TapePorts ports;
-    private byte[] readerData;
+    static final int CAN_READ = 1;
+    static final int CAN_WRITE = 2;
+    static final int RESET = 3;
+    static final int CPM_END_OF_FILE = 0x1A;
+
+    private final int statusPort;
+    private final int dataPort;
+    private volatile Runnable changeListener = () -> {
+    };
+
+    @GuardedBy("this")
+    private Path readerPath; // null if the reader is empty
+    @GuardedBy("this")
+    private byte[] readerData = new byte[0];
+    @GuardedBy("this")
     private int readerPosition;
+    @GuardedBy("this")
     private boolean endOfTape;
-    private Path readerPath;
-    private Path punchPath;
+    @GuardedBy("this")
+    private Path punchPath; // null if the punch is empty
+    @GuardedBy("this")
     private OutputStream punch;
+    @GuardedBy("this")
+    private long punchedCount;
 
-    public PaperTapeUnit() {
-        this(TapePorts.DEFAULT);
+    PaperTapeUnit(int statusPort, int dataPort) {
+        this.statusPort = statusPort;
+        this.dataPort = dataPort;
     }
 
-    PaperTapeUnit(TapePorts ports) {
-        this.ports = ports;
-    }
-
-    @Override
-    public synchronized Integer readData(int portAddress) {
-        int port = portAddress & 0xFF;
-        if (port == ports.status) {
-            return CAN_WRITE | (readerData != null && !endOfTape ? CAN_READ : 0);
-        }
-        if (port == ports.data) {
-            return readTape() & 0xFF;
-        }
-        return 0xFF;
+    /**
+     * Sets a listener called after any change of the tapes, on the thread which made the change.
+     *
+     * @param listener listener
+     */
+    public void setChangeListener(Runnable listener) {
+        changeListener = Objects.requireNonNull(listener);
     }
 
     @Override
-    public synchronized void writeData(int portAddress, Integer data) {
+    public Class<Byte> getDataType() {
+        return Byte.class;
+    }
+
+    @Override
+    public boolean canRead() {
+        return true;
+    }
+
+    @Override
+    public boolean canWrite() {
+        return true;
+    }
+
+    @Override
+    public synchronized Byte read(int portAddress) {
         int port = portAddress & 0xFF;
-        if (port == ports.status && (data & 0xFF) == RESET) {
+        if (port == statusPort) {
+            return (byte) (CAN_WRITE | (readerPath != null && !endOfTape ? CAN_READ : 0));
+        }
+        return port == dataPort ? readTape() : (byte) 0xFF;
+    }
+
+    @Override
+    public synchronized void write(int portAddress, Byte data) {
+        int port = portAddress & 0xFF;
+        if (port == statusPort && data == RESET) {
             endOfTape = false;
-        } else if (port == ports.data) {
-            writeTape(data.byteValue());
+        } else if (port == dataPort) {
+            punchTape(data);
         }
     }
 
-    @Override
-    public String getName() {
-        return "Altair PTR/PTP";
-    }
-
+    @GuardedBy("this")
     private byte readTape() {
-        if (readerData == null || endOfTape) {
+        if (readerPath == null || endOfTape) {
             return 0;
         }
-        if (readerPosition < readerData.length) {
-            return readerData[readerPosition++];
+        if (readerPosition == readerData.length) {
+            endOfTape = true;
+            return CPM_END_OF_FILE;
         }
-        endOfTape = true;
-        return CPM_END_OF_FILE;
+        byte data = readerData[readerPosition++];
+        changeListener.run();
+        return data;
     }
 
-    private void writeTape(byte data) {
+    @GuardedBy("this")
+    private void punchTape(byte data) {
         if (punch == null) {
             return;
         }
         try {
-            punch.write(data & 0xFF);
-            punch.flush();
+            punch.write(data);
+            punchedCount++;
+            changeListener.run();
         } catch (IOException e) {
-            throw new java.io.UncheckedIOException("Cannot write paper tape " + punchPath, e);
+            LOGGER.error("Cannot write to paper tape {}; it is removed from the punch", punchPath, e);
+            detachPunch();
         }
     }
 
     @Override
     public synchronized void attachReader(Path path) throws IOException {
+        if (isSameFile(path, punchPath)) {
+            throw new IOException("The tape is in the punch: " + path);
+        }
         readerData = Files.readAllBytes(path);
-        readerPath = path.toAbsolutePath().normalize();
-        readerPosition = 0;
-        endOfTape = false;
+        readerPath = path;
+        rewindReader();
     }
 
     @Override
     public synchronized void detachReader() {
-        readerData = null;
+        readerData = new byte[0];
         readerPath = null;
-        readerPosition = 0;
-        endOfTape = false;
+        rewindReader();
     }
 
     @Override
     public synchronized void rewindReader() {
         readerPosition = 0;
         endOfTape = false;
+        changeListener.run();
     }
 
     @Override
     public synchronized void attachPunch(Path path) throws IOException {
+        if (isSameFile(path, readerPath)) {
+            throw new IOException("The tape is in the reader: " + path);
+        }
         detachPunch();
-        punch = Files.newOutputStream(path, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING,
-                StandardOpenOption.WRITE);
-        punchPath = path.toAbsolutePath().normalize();
+        punch = Files.newOutputStream(path);
+        punchPath = path;
+        changeListener.run();
     }
 
     @Override
@@ -121,11 +169,12 @@ public final class PaperTapeUnit implements PaperTapeContext, AutoCloseable {
             try {
                 punch.close();
             } catch (IOException e) {
-                throw new java.io.UncheckedIOException("Cannot close paper tape " + punchPath, e);
-            } finally {
-                punch = null;
-                punchPath = null;
+                LOGGER.error("Cannot close paper tape {}", punchPath, e);
             }
+            punch = null;
+            punchPath = null;
+            punchedCount = 0;
+            changeListener.run();
         }
     }
 
@@ -146,12 +195,14 @@ public final class PaperTapeUnit implements PaperTapeContext, AutoCloseable {
 
     @Override
     public synchronized int getReaderLength() {
-        return readerData == null ? 0 : readerData.length;
+        return readerData.length;
     }
 
-    @Override
-    public synchronized void close() {
-        detachReader();
-        detachPunch();
+    public synchronized long getPunchedCount() {
+        return punchedCount;
+    }
+
+    private static boolean isSameFile(Path path, Path other) throws IOException {
+        return other != null && Files.exists(path) && Files.exists(other) && Files.isSameFile(path, other);
     }
 }

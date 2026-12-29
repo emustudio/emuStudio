@@ -2,66 +2,50 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.dialogs;
 
-import net.emustudio.emulib.application.ui.GUI;
-import net.emustudio.emulib.ui.components.DialogBase;
-
-import javax.swing.*;
-import java.util.Objects;
-
-import static net.emustudio.application.gui.framework.EmuStudioGui.loadIcon;
+import net.emustudio.application.gui.GuiUtils;
+import net.emustudio.emulib.application.MachineControl;
+import net.emustudio.emulib.ui.Button;
+import net.emustudio.emulib.ui.GUI;
+import net.emustudio.emulib.ui.Label;
+import net.emustudio.emulib.ui.Panel;
+import net.emustudio.emulib.ui.Style;
+import net.emustudio.emulib.ui.Window;
 
 /**
- * This is the dialog form that displays when the emuStudio automatization
- * is running.
+ * Shows progress of the automatic emulation. The user can stop the emulation, but cannot close the window.
  */
-public class AutoDialog extends DialogBase {
-    private final Runnable cancel;
-    private final GUI gui;
+public final class AutoDialog {
+    private final Window window;
+    private final Label action;
+    private final Button stop;
 
-    private final JLabel lblAction;
-    private final JButton btnStop = new JButton("Stop");
-
-    public AutoDialog(Runnable cancel, GUI gui) {
-        super((JFrame) null, "Automatic Emulation", false);
-        this.cancel = Objects.requireNonNull(cancel);
-        this.gui = gui;
-        this.lblAction = gui.label("Initializing...");
-        setResizable(false);
-        setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
-        buildContent();
+    public AutoDialog(GUI gui, MachineControl machineControl) {
+        window = gui.window("emuStudio").closable(false);
+        Panel title = window.row();
+        title.image(GuiUtils.icon("motherboard.svg"));
+        title.label("Running automatic emulation, please wait...").style(Style.BOLD);
+        action = window.label("Initializing...");
+        Panel buttons = window.row();
+        buttons.label("").grow();
+        stop = buttons.button("Stop", machineControl::stop).enabled(false);
     }
 
-    @Override
-    protected JComponent initializeComponents() {
-        JPanel panel = gui.panel("insets dialog, filly", "[]", "[grow]");
+    public void show() {
+        window.show();
+    }
 
-        JLabel lblPerforming = gui.labelBold("Running automatic emulation, please wait...");
-        lblPerforming.setIcon(loadIcon("/net/emustudio/application/gui/icons/motherboard.png"));
-
-        btnStop.addActionListener(e -> {
-            setAction("Stopping emulation...", false);
-            cancel.run();
-        });
-        btnStop.setEnabled(false);
-
-        panel.add(lblPerforming, "wrap, gapbottom 10");
-        panel.add(lblAction, "growx, wrap, gapbottom 10");
-        panel.add(btnStop, "align right");
-
-        return panel;
+    public void close() {
+        window.close();
     }
 
     /**
-     * Sets abstract action. The abstract action is represented by a state
-     * string and whether to enable the "Stop" button.
+     * Sets the action which is shown.
      *
-     * @param action           action to show in the dialog
-     * @param enableStopButton whether to enable the "Stop" button
+     * @param text       text of the action
+     * @param enableStop whether the user can stop the emulation now
      */
-    public void setAction(String action, boolean enableStopButton) {
-        lblAction.setText(action);
-        lblAction.repaint();
-        btnStop.setEnabled(enableStopButton);
+    public void setAction(String text, boolean enableStop) {
+        action.text(text);
+        stop.enabled(enableStop);
     }
-
 }

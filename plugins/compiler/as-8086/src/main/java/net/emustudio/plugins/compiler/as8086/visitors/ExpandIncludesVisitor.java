@@ -3,8 +3,9 @@
 package net.emustudio.plugins.compiler.as8086.visitors;
 
 import net.emustudio.emulib.plugin.compiler.CompileException;
+import net.emustudio.emulib.plugin.compiler.CompilerMessage;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
-import net.emustudio.emulib.plugin.compiler.antlr.ParserErrorListener;
+import net.emustudio.emulib.plugin.compiler.antlr.SyntaxErrorListener;
 import net.emustudio.plugins.compiler.as8086.As8086BaseVisitor;
 import net.emustudio.plugins.compiler.as8086.As8086Lexer;
 import net.emustudio.plugins.compiler.as8086.As8086Parser;
@@ -18,35 +19,46 @@ import org.antlr.v4.runtime.Token;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Consumer;
 
 import static net.emustudio.plugins.compiler.as8086.visitors.CreateExprVisitor.position;
 import static net.emustudio.plugins.compiler.as8086.visitors.CreateExprVisitor.unquote;
 
 /**
  * Reads included files at their directive while retaining each file's tokens and source positions.
+ * <p>
+ * All syntax errors of a file are reported. The expansion stops after the first file which has some.
  */
 public final class ExpandIncludesVisitor extends As8086BaseVisitor<Void> {
-    private final SourceReader reader;
+    private final Consumer<CompilerMessage> messages;
     private final Set<Path> activeFiles = new HashSet<>();
     private final List<SourceItem> items = new ArrayList<>();
     private CommonTokenStream tokens;
     private boolean ended;
 
-    public ExpandIncludesVisitor(SourceReader reader) {
-        this.reader = reader;
+    /**
+     * Creates the visitor.
+     *
+     * @param messages receives syntax errors
+     */
+    public ExpandIncludesVisitor(Consumer<CompilerMessage> messages) {
+        this.messages = messages;
     }
 
-    public static String includeFilename(Token token) {
-        return token.getType() == As8086Lexer.STRING ? unquote(token.getText()) : token.getText();
+    private static String includeFilename(Token token) {
+        String text = token.getText();
+        boolean quoted = text.startsWith("'") || text.startsWith("\"");
+        return quoted ? unquote(text) : text;
     }
 
-    public static Path resolveInclude(Path sourceFile, String filename) {
+    private static Path resolveInclude(Path sourceFile, String filename) {
         Path target = Path.of(filename);
         if (target.isAbsolute()) {
             return target;
@@ -70,8 +82,12 @@ public final class ExpandIncludesVisitor extends As8086BaseVisitor<Void> {
         for (TopLevelContext item : program.topLevel()) {
             LineContext line = item.line();
             IncludeDirectiveContext include = line == null ? null : line.includeDirective();
-            if (include == null || !line.label().isEmpty()) items.add(new SourceItem(item, tokens));
-            if (include != null) visit(include);
+            if (include == null || !line.label().isEmpty()) {
+                items.add(new SourceItem(item, tokens));
+            }
+            if (include != null) {
+                visit(include);
+            }
             if (ended || isEnd(line)) {
                 ended = true;
                 break;
@@ -85,25 +101,25 @@ public final class ExpandIncludesVisitor extends As8086BaseVisitor<Void> {
         SourceCodePosition directive = position(include.start);
         String filename = includeFilename(include.filename);
         try {
-            Path file = resolveInclude(Path.of(directive.fileName), filename);
+            Path file = resolveInclude(directive.getFile(), filename);
             Path identity = file.toRealPath();
-            if (!activeFiles.add(identity))
-                throw new CompileException(directive, "Include cycle involving " + filename);
+            if (!activeFiles.add(identity)) {
+                throw new CompileException("Include cycle involving " + filename, directive);
+            }
             try {
                 expandFile(file);
             } finally {
                 activeFiles.remove(identity);
             }
         } catch (IOException | InvalidPathException e) {
-            throw new CompileException(directive, "Could not read include file " + filename + ": " + e.getMessage(), e);
+            throw new CompileException("Could not read include file " + filename + ": " + e, directive, e);
         }
         return null;
     }
 
     private Token expandFile(Path file) throws IOException {
-        String sourceName = file.toString();
-        ParserErrorListener errors = new ParserErrorListener(sourceName);
-        As8086Lexer lexer = new As8086Lexer(CharStreams.fromString(reader.read(file), sourceName));
+        SyntaxErrorListener errors = new SyntaxErrorListener(file, messages);
+        As8086Lexer lexer = new As8086Lexer(CharStreams.fromPath(file, StandardCharsets.UTF_8));
         lexer.removeErrorListeners();
         lexer.addErrorListener(errors);
         CommonTokenStream parentTokens = tokens;
@@ -113,16 +129,15 @@ public final class ExpandIncludesVisitor extends As8086BaseVisitor<Void> {
             parser.removeErrorListeners();
             parser.addErrorListener(errors);
             ProgramContext program = parser.program();
-            visit(program);
+            if (parser.getNumberOfSyntaxErrors() == 0) {
+                visit(program);
+            } else {
+                ended = true;
+            }
             return program.start;
         } finally {
             tokens = parentTokens;
         }
-    }
-
-    @FunctionalInterface
-    public interface SourceReader {
-        String read(Path file) throws IOException;
     }
 
     public static final class SourceProgram {

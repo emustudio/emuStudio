@@ -1,192 +1,168 @@
 {
     "application/src/main/resources/net/emustudio/application/gui/icons": {
-        "add.png": "virtual-computer/add-plugin.svg",
-        "ascii.png": "text/ascii-table.svg",
-        "bidirection.png": "virtual-computer/bidirectional-connection.svg",
-        "breakpoint.png": "inspection/breakpoint-marker.svg",
-        "breakpoints.png": "emulation/toggle-breakpoint.svg",
-        "compiler-dark.png": "virtual-computer/compiler-dark.svg",
-        "compiler.png": "virtual-computer/compiler.svg",
-        "computer.png": "virtual-computer/computer.svg",
-        "connection.png": "virtual-computer/connect-plugins.svg",
-        "copy.png": "text/copy.svg",
-        "cpu.png": "virtual-computer/cpu.svg",
-        "cut.png": "text/cut.svg",
-        "delete.png": "text/delete.svg",
-        "device.png": "virtual-computer/device.svg",
-        "disk-empty.png": "memory/disk-empty.svg",
-        "disk-mounted.png": "memory/disk-mounted.svg",
-        "eject.png": "memory/eject-media.svg",
-        "erase-memory.png": "memory/erase-memory.svg",
-        "favicon-light.png": "application/emustudio-light.svg",
-        "favicon.png": "application/emustudio.svg",
-        "find-dark.png": "text/find-dark.svg",
-        "find.png": "text/find.svg",
-        "grid.png": "memory/show-memory.svg",
-        "indicator-blue.png": "status/blue-indicator.svg",
-        "indicator-green.png": "status/green-indicator.svg",
-        "indicator-red.png": "status/red-indicator.svg",
-        "jump-to-beginning.png": "emulation/go-to-beginning.svg",
-        "jump.png": "emulation/go-to-address.svg",
-        "load.png": "memory/load-image.svg",
-        "memory.png": "virtual-computer/memory.svg",
-        "motherboard.png": "virtual-computer/motherboard.svg",
-        "move-down.png": "virtual-computer/move-plugin-down.svg",
-        "move-up.png": "virtual-computer/move-plugin-up.svg",
-        "new-file-dark.png": "text/new-file-dark.svg",
-        "new-file.png": "text/new-file.svg",
-        "open-file-dark.png": "text/open-file-dark.svg",
-        "open-file.png": "text/open-file.svg",
-        "page-back.png": "emulation/run-emulation.svg flop",
-        "page-current.png": "pagination/current-page.svg",
-        "page-first.png": "pagination/first-page.svg",
-        "page-last.png": "pagination/first-page.svg flop",
-        "page-seek-backward.png": "pagination/seek-backward.svg",
-        "page-seek-forward.png": "pagination/seek-forward.svg",
-        "paste.png": "text/paste.svg",
-        "pause.png": "emulation/pause-emulation.svg",
-        "record.png": "emulation/record-instructions.svg",
-        "redo-dark.png": "text/undo-dark.svg flop",
-        "redo.png": "text/redo.svg",
-        "remove.png": "virtual-computer/remove-plugin.svg",
-        "rename.png": "text/rename.svg",
-        "replace.png": "text/replace.svg",
-        "reset.png": "emulation/reset-emulation.svg",
-        "run-timed.png": "emulation/run-timed.svg",
-        "run.png": "emulation/run-emulation.svg",
-        "save-dark.png": "text/save-file-dark.svg",
-        "save.png": "text/save-file.svg",
-        "snapshot.png": "emulation/save-snapshot.svg",
-        "step-back.png": "emulation/step-back.svg",
-        "step.png": "emulation/step-instruction.svg",
-        "stop.png": "emulation/stop-emulation.svg",
-        "undo-dark.png": "text/undo-dark.svg",
-        "undo.png": "text/undo.svg",
-        "volume.png": "audio/volume.svg"
-    },
-    "application/src/main/resources/net/emustudio/application/gui/icons/text": {
-        "close-search.png": "text/close-search.svg",
-        "hide-replacement.png": "text/hide-replacement.svg",
-        "match-case.png": "text/match-case.svg",
-        "match-regex.png": "text/match-regex.svg",
-        "match-whole-word.png": "text/match-whole-word.svg",
-        "preserve-case.png": "text/preserve-case.svg",
-        "replace-all.png": "text/replace-all.svg",
-        "show-replacement.png": "text/show-replacement.svg"
-    },
-    "plugins/device/adm3A-terminal/src/main/resources/net/emustudio/plugins/device/adm3a/gui": {
-        "clear-screen.png": "plugins/adm3A-terminal/clear-screen.svg"
-    },
-    "plugins/device/zxspectrum-ula/src/main/resources/net/emustudio/plugins/device/zxspectrum/ula/gui": {
-        "keyboard.png": "plugins/zxspectrum-ula/show-keyboard.svg"
-    },
-    "plugins/device/pc-video/src/main/resources/net/emustudio/plugins/device/pcvideo": {
-        "keyboard.png": "plugins/zxspectrum-ula/show-keyboard.svg"
-    },
-    "plugins/memory/byte-mem/src/main/resources/net/emustudio/plugins/memory/bytemem/gui": {
-        "goto-address.png": "plugins/byte-mem/go-to-address.svg"
+        "add.svg": "virtual-computer/add-plugin.svg",
+        "bidirection.svg": "virtual-computer/bidirectional-connection.svg",
+        "breakpoint.svg": "inspection/breakpoint-marker.svg",
+        "breakpoints.svg": "emulation/toggle-breakpoint.svg",
+        "close.svg": "application/close.svg",
+        "compiler.svg": "virtual-computer/compiler.svg",
+        "computer.svg": "virtual-computer/computer.svg",
+        "connection.svg": "virtual-computer/connect-plugins.svg",
+        "copy.svg": "text/copy.svg",
+        "cpu.svg": "virtual-computer/cpu.svg",
+        "cut.svg": "text/cut.svg",
+        "delete.svg": "text/delete.svg",
+        "device.svg": "virtual-computer/device.svg",
+        "dock.svg": "application/dock.svg",
+        "favicon-dark.png": "application/emustudio.svg",
+        "favicon.png": "application/emustudio-light.svg",
+        "find.svg": "text/find.svg",
+        "grid.svg": "memory/show-memory.svg",
+        "hide-replacement.svg": "text/hide-replacement.svg",
+        "jump-to-beginning.svg": "emulation/go-to-beginning.svg",
+        "jump.svg": "emulation/go-to-address.svg",
+        "match-case.svg": "text/match-case.svg",
+        "memory.svg": "virtual-computer/memory.svg",
+        "motherboard.svg": "virtual-computer/motherboard.svg",
+        "move-down.svg": "virtual-computer/move-plugin-down.svg",
+        "move-up.svg": "virtual-computer/move-plugin-up.svg",
+        "new-file.svg": "text/new-file.svg",
+        "open-file.svg": "text/open-file.svg",
+        "page-back.svg": "pagination/previous-page.svg",
+        "page-current.svg": "pagination/current-page.svg",
+        "page-first.svg": "pagination/first-page.svg",
+        "page-forward.svg": "pagination/next-page.svg",
+        "page-last.svg": "pagination/last-page.svg",
+        "page-seek-backward.svg": "pagination/seek-backward.svg",
+        "page-seek-forward.svg": "pagination/seek-forward.svg",
+        "paste.svg": "text/paste.svg",
+        "pause.svg": "emulation/pause-emulation.svg",
+        "pin.svg": "application/pin.svg",
+        "preserve-case.svg": "text/preserve-case.svg",
+        "record.svg": "emulation/record-instructions.svg",
+        "redo.svg": "text/redo.svg",
+        "regex.svg": "text/match-regex.svg",
+        "remove.svg": "virtual-computer/remove-plugin.svg",
+        "rename.svg": "text/rename.svg",
+        "replace-all.svg": "text/replace-all.svg",
+        "replace.svg": "text/replace.svg",
+        "reset.svg": "emulation/reset-emulation.svg",
+        "run-timed.svg": "emulation/run-timed.svg",
+        "run.svg": "emulation/run-emulation.svg",
+        "save.svg": "text/save-file.svg",
+        "show-replacement.svg": "text/show-replacement.svg",
+        "step-back.svg": "emulation/step-back.svg",
+        "step.svg": "emulation/step-instruction.svg",
+        "stop.svg": "emulation/stop-emulation.svg",
+        "undo.svg": "text/undo.svg",
+        "whole-word.svg": "text/match-whole-word.svg",
+        "zoom-fit.svg": "virtual-computer/zoom-fit.svg",
+        "zoom-in.svg": "virtual-computer/zoom-in.svg",
+        "zoom-out.svg": "virtual-computer/zoom-out.svg"
     },
     "application/src/main/resources/net/emustudio/application/gui/icons/emulation": {
-        "fold.png": "emulation/fold.svg",
-        "show.png": "emulation/show.svg",
-        "new-recording.png": "emulation/new-recording.svg",
-        "open-recording.png": "emulation/open-recording.svg",
-        "save-recording.png": "emulation/save-recording.svg",
-        "edit-recording.png": "emulation/edit-recording.svg",
-        "delete-recording.png": "emulation/delete-recording.svg"
-    },
-    "application/src/main/resources/net/emustudio/application/gui/icons/inspection": {
-        "search-annotations.png": "inspection/search-annotations.svg",
-        "add-annotation.png": "inspection/add-annotation.svg",
-        "edit-annotation.png": "inspection/edit-annotation.svg",
-        "remove-annotation.png": "inspection/remove-annotation.svg",
-        "open-annotations.png": "inspection/open-annotations.svg",
-        "save-annotations.png": "inspection/save-annotations.svg",
-        "add-watch.png": "inspection/add-watch.svg",
-        "remove-watch.png": "inspection/remove-watch.svg",
-        "refresh-watch.png": "inspection/refresh-watch.svg",
-        "watch-help.png": "inspection/watch-help.svg"
-    },
-    "plugins/memory/ssem-mem/src/main/resources/net/emustudio/plugins/memory/ssem/gui/icons": {
-        "erase-memory.png": "memory/erase-memory.svg",
-        "open-file.png": "text/open-file.svg"
-    },
-    "plugins/memory/rasp-mem/src/main/resources/net/emustudio/plugins/memory/rasp/gui/icons": {
-        "erase-memory.png": "memory/erase-memory.svg",
-        "open-file.png": "text/open-file.svg"
-    },
-    "plugins/memory/ram-mem/src/main/resources/net/emustudio/plugins/memory/ram/gui/icons": {
-        "erase-memory.png": "memory/erase-memory.svg",
-        "open-file.png": "text/open-file.svg"
+        "delete-recording.svg": "emulation/delete-recording.svg",
+        "edit-recording.svg": "emulation/edit-recording.svg",
+        "fold.svg": "emulation/fold.svg",
+        "open-recording.svg": "emulation/open-recording.svg",
+        "save-recording.svg": "emulation/save-recording.svg",
+        "show.svg": "emulation/show.svg"
     },
     "plugins/memory/byte-mem/src/main/resources/net/emustudio/plugins/memory/bytemem/gui/icons": {
-        "erase-memory.png": "memory/erase-memory.svg",
-        "compiler.png": "virtual-computer/compiler.svg",
-        "move-down.png": "virtual-computer/move-plugin-down.svg",
-        "move-up.png": "virtual-computer/move-plugin-up.svg",
-        "open-file.png": "text/open-file.svg",
-        "find.png": "text/find.svg",
-        "ascii.png": "text/ascii-table.svg"
+        "ascii.svg": "text/ascii-table.svg",
+        "erase-memory.svg": "memory/erase-memory.svg",
+        "find.svg": "text/find.svg",
+        "goto-address.svg": "emulation/go-to-address.svg",
+        "move-down.svg": "virtual-computer/move-plugin-down.svg",
+        "move-up.svg": "virtual-computer/move-plugin-up.svg",
+        "open-file.svg": "text/open-file.svg",
+        "save.svg": "text/save-file.svg",
+        "settings.svg": "virtual-computer/compiler.svg"
     },
-    "plugins/device/spaceinvaders-display/src/main/resources/net/emustudio/plugins/device/spaceinvaders/icons": {
-        "record.png": "emulation/record-instructions.svg",
-        "stop.png": "emulation/stop-emulation.svg",
-        "volume.png": "audio/volume.svg"
+    "plugins/memory/ram-mem/src/main/resources/net/emustudio/plugins/memory/ram/gui/icons": {
+        "erase-memory.svg": "memory/erase-memory.svg",
+        "open-file.svg": "text/open-file.svg",
+        "save.svg": "text/save-file.svg"
     },
-    "plugins/device/vt100-terminal/src/main/resources/net/emustudio/plugins/device/vt100/gui/icons": {
-        "ascii.png": "text/ascii-table.svg",
-        "indicator-blue.png": "status/blue-indicator.svg",
-        "indicator-red.png": "status/red-indicator.svg"
+    "plugins/memory/rasp-mem/src/main/resources/net/emustudio/plugins/memory/rasp/gui/icons": {
+        "erase-memory.svg": "memory/erase-memory.svg",
+        "open-file.svg": "text/open-file.svg",
+        "save.svg": "text/save-file.svg"
     },
-    "plugins/device/88-ptr-ptp/src/main/resources/net/emustudio/plugins/device/mits88tap/icons": {
-        "eject.png": "memory/eject-media.svg",
-        "load.png": "memory/load-image.svg",
-        "open-file.png": "text/open-file.svg",
-        "reset.png": "emulation/reset-emulation.svg",
-        "save.png": "text/save-file.svg",
-        "stop.png": "emulation/stop-emulation.svg"
+    "plugins/memory/ssem-mem/src/main/resources/net/emustudio/plugins/memory/ssem/gui/icons": {
+        "erase-memory.svg": "memory/erase-memory.svg",
+        "open-file.svg": "text/open-file.svg",
+        "save.svg": "text/save-file.svg"
     },
     "plugins/device/abstract-tape/src/main/resources/net/emustudio/plugins/device/abstracttape/gui/icons": {
-        "move-down.png": "virtual-computer/move-plugin-down.svg",
-        "move-up.png": "virtual-computer/move-plugin-up.svg"
+        "clear.svg": "memory/erase-memory.svg",
+        "move-down.svg": "virtual-computer/move-plugin-down.svg",
+        "move-up.svg": "virtual-computer/move-plugin-up.svg",
+        "open-file.svg": "text/open-file.svg",
+        "remove.svg": "virtual-computer/remove-plugin.svg",
+        "save.svg": "text/save-file.svg"
     },
-    "plugins/device/audiotape-player/src/main/resources/net/emustudio/plugins/device/audiotapeplayer/gui/icons": {
-        "add.png": "virtual-computer/add-plugin.svg",
-        "copy.png": "text/copy.svg",
-        "eject.png": "memory/eject-media.svg",
-        "load.png": "memory/load-image.svg",
-        "move-down.png": "virtual-computer/move-plugin-down.svg",
-        "move-up.png": "virtual-computer/move-plugin-up.svg",
-        "open-file.png": "text/open-file.svg",
-        "remove.png": "virtual-computer/remove-plugin.svg",
-        "reset.png": "emulation/reset-emulation.svg",
-        "run.png": "emulation/run-emulation.svg",
-        "save.png": "text/save-file.svg",
-        "stop.png": "emulation/stop-emulation.svg"
+    "plugins/device/adm3A-terminal/src/main/resources/net/emustudio/plugins/device/adm3a/icons": {
+        "clear-screen.svg": "plugins/terminal/clear-screen.svg",
+        "font.svg": "plugins/terminal/font.svg",
+        "half-duplex.svg": "plugins/terminal/half-duplex.svg",
+        "no-artwork.svg": "plugins/terminal/no-artwork.svg"
     },
-    "plugins/device/audio-ay3_8910-chip/src/main/resources/net/emustudio/plugins/device/ay38910/gui/icons": {
-        "volume.png": "audio/volume.svg"
+    "plugins/device/vt100-terminal/src/main/resources/net/emustudio/plugins/device/vt100/icons": {
+        "ascii.svg": "text/ascii-table.svg",
+        "clear-screen.svg": "plugins/terminal/clear-screen.svg",
+        "end-input.svg": "plugins/terminal/end-input.svg"
+    },
+    "plugins/device/88-floppy/src/main/resources/net/emustudio/plugins/device/mits88floppy/gui/icons": {
+        "cpm-delete.svg": "text/delete.svg",
+        "cpm-download.svg": "memory/download-file.svg",
+        "cpm-refresh.svg": "memory/refresh-files.svg",
+        "cpm-upload.svg": "memory/upload-file.svg",
+        "mount.svg": "memory/disk-mounted.svg",
+        "new-disk.svg": "memory/new-disk.svg",
+        "unmount.svg": "memory/eject-media.svg"
+    },
+    "plugins/device/88-hdsk/src/main/resources/net/emustudio/plugins/device/mits88hdsk/gui/icons": {
+        "cpm-delete.svg": "text/delete.svg",
+        "cpm-download.svg": "memory/download-file.svg",
+        "cpm-refresh.svg": "memory/refresh-files.svg",
+        "cpm-upload.svg": "memory/upload-file.svg",
+        "mount.svg": "memory/disk-mounted.svg",
+        "unmount.svg": "memory/eject-media.svg"
     },
     "plugins/device/zxspectrum-ula/src/main/resources/net/emustudio/plugins/device/zxspectrum/ula/gui/icons": {
-        "joystick.png": "plugins/kempston-joystick/toggle-joystick.svg",
-        "record.png": "emulation/record-instructions.svg",
-        "stop.png": "emulation/stop-emulation.svg",
-        "volume.png": "audio/volume.svg"
+        "joystick.svg": "plugins/zxspectrum-ula/joystick.svg",
+        "keyboard.svg": "plugins/zxspectrum-ula/show-keyboard.svg",
+        "record.svg": "emulation/record-instructions.svg",
+        "stop.svg": "emulation/stop-emulation.svg",
+        "volume.svg": "plugins/zxspectrum-ula/volume.svg"
     },
-    "plugins/device/88-dcdd/src/main/resources/net/emustudio/plugins/device/mits88dcdd/gui/icons": {
-        "disk-empty.png": "memory/disk-empty.svg",
-        "disk-mounted.png": "memory/disk-mounted.svg",
-        "indicator-green.png": "status/green-indicator.svg",
-        "indicator-red.png": "status/red-indicator.svg"
+    "plugins/device/audiotape-player/src/main/resources/net/emustudio/plugins/device/audiotapeplayer/gui/icons": {
+        "add.svg": "virtual-computer/add-plugin.svg",
+        "eject.svg": "memory/eject-media.svg",
+        "load.svg": "memory/disk-mounted.svg",
+        "move-down.svg": "virtual-computer/move-plugin-down.svg",
+        "move-up.svg": "virtual-computer/move-plugin-up.svg",
+        "open-file.svg": "text/open-file.svg",
+        "play.svg": "emulation/run-emulation.svg",
+        "refresh.svg": "memory/refresh-files.svg",
+        "remove.svg": "virtual-computer/remove-plugin.svg",
+        "save.svg": "text/save-file.svg",
+        "stop.svg": "emulation/stop-emulation.svg"
     },
-    "plugins/device/88-hdsk/src/main/resources/net/emustudio/plugins/device/mits88hdsk/icons": {
-        "cpm-delete.png": "text/delete.svg",
-        "cpm-download.png": "plugins/88-hdsk/download.svg",
-        "cpm-refresh.png": "plugins/88-hdsk/refresh.svg",
-        "cpm-upload.png": "plugins/88-hdsk/upload.svg",
-        "disk-empty.png": "memory/disk-empty.svg",
-        "disk-mounted.png": "memory/disk-mounted.svg",
-        "indicator-green.png": "status/green-indicator.svg",
-        "indicator-red.png": "status/red-indicator.svg"
+    "plugins/device/pc-video/src/main/resources/net/emustudio/plugins/device/pcvideo": {
+        "keyboard.svg": "plugins/zxspectrum-ula/show-keyboard.svg"
+    },
+    "plugins/device/spaceinvaders-display/src/main/resources/net/emustudio/plugins/device/spaceinvaders/gui/icons": {
+        "record.svg": "emulation/record-instructions.svg",
+        "volume.svg": "plugins/zxspectrum-ula/volume.svg"
+    },
+    "plugins/device/zxspectrum-beta128/src/main/resources/net/emustudio/plugins/device/zxspectrum/beta128/gui/icons": {
+        "mount.svg": "memory/disk-mounted.svg",
+        "unmount.svg": "memory/eject-media.svg"
+    },
+    "plugins/device/zxspectrum-plus3-disk/src/main/resources/net/emustudio/plugins/device/zxspectrum/plus3/gui/icons": {
+        "mount.svg": "memory/disk-mounted.svg",
+        "unmount.svg": "memory/eject-media.svg"
     }
 }

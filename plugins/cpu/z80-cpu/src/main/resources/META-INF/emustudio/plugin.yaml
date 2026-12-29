@@ -1,0 +1,21 @@
+type: cpu
+pluginClass: net.emustudio.plugins.cpu.zilogZ80.CpuImpl
+title: Zilog Z80 CPU
+version: "@project.version@"
+description: Emulator of Zilog Z80 CPU
+documentationUrl: https://www.emustudio.net/documentation/user/altair8800/z80-cpu
+copyright: © Copyright 2006-@today.year@, Peter Jakubčo
+
+provides:
+  - context: net.emustudio.emulib.plugin.cpu.CPUContext
+  - context: net.emustudio.plugins.cpu.intel8080.api.Context8080
+  - context: net.emustudio.plugins.cpu.zilogZ80.api.ContextZ80
+requires:
+  - context: net.emustudio.emulib.plugin.memory.MemoryContext
+    cellType: java.lang.Byte
+
+settings:
+  - name: frequency_khz
+    label: CPU frequency (kHz)
+    type: float
+    default: 4000

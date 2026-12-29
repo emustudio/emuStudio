@@ -3,152 +3,125 @@
 package net.emustudio.plugins.device.pcserial;
 
 import net.emustudio.emulib.application.ApplicationApi;
-import net.emustudio.emulib.application.settings.PluginSettings;
+import net.emustudio.emulib.application.PluginSettings;
+import net.emustudio.emulib.application.plugins.ContextPool;
 import net.emustudio.emulib.plugin.AbstractPlugin;
 import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.plugin.device.DeviceContext;
+import net.emustudio.emulib.plugin.device.DeviceContext.ReadState;
 import net.emustudio.plugins.device.ibmxt.api.XtExpansionContext;
 import net.emustudio.plugins.device.pcpic.api.PicContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import javax.swing.*;
 import java.io.IOException;
-import java.io.OutputStream;
-import java.nio.file.Files;
-import java.nio.file.LinkOption;
-import java.nio.file.Path;
-import java.util.function.IntConsumer;
-import java.util.function.IntSupplier;
+import java.util.Optional;
 
-public final class DeviceImpl extends AbstractPlugin implements Device {
+public class DeviceImpl extends AbstractPlugin implements Device {
     private static final Logger LOGGER = LoggerFactory.getLogger(DeviceImpl.class);
-    private volatile Uart8250 uart;
-    private volatile Mode mode;
+
+    static final String PORT = "port";
+    static final String MODE = "mode";
+    static final String INPUT_FILE = "input_file";
+    static final String OUTPUT_FILE = "output_file";
+
+    private static final int UART_REGISTERS = 8;
+    private static final int TERMINAL_DATA = 0;
+
+    private Uart8250 uart;
+    private SerialFiles files; // null if mode is not FILES, or the files cannot be used
     private XtExpansionContext.Attachment attachment;
-    private byte[] input = new byte[0];
-    private int inputPosition;
-    private OutputStream output;
-    private volatile IOException outputFailure;
-    private SettingsDialog dialog;
-    public DeviceImpl(long id, ApplicationApi api, PluginSettings settings) {
-        super(id, api, settings);
-        api.getContextPool().register(id, new DeviceContext<Byte, Byte>() {
-            @Override
-            public String getName() {
-                return portTitle();
-            }
 
-            @Override
-            public Byte readData(int address) {
-                return 0;
-            }
-
-            @Override
-            public void writeData(int address, Byte data) {
-                Uart8250 active = uart;
-                if (active != null && mode == Mode.TERMINAL) active.offerInput(data);
-            }
-
-            @Override
-            public Class<Byte> getReadType() {
-                return Byte.class;
-            }
-
-            @Override
-            public Class<Byte> getWriteType() {
-                return Byte.class;
-            }
-        }, DeviceContext.class);
+    public DeviceImpl(long pluginId, ApplicationApi applicationApi, PluginSettings settings) {
+        super(pluginId, applicationApi, settings);
     }
 
     @Override
     public void initialize() throws PluginInitializationException {
+        Port port = choice(PORT, Port.class, Port.COM1);
+        Mode mode = choice(MODE, Mode.class, Mode.TERMINAL);
+        ContextPool contexts = applicationApi.getContextPool();
+        XtExpansionContext expansion = contexts.getOrThrow(XtExpansionContext.class);
+        PicContext pic = contexts.getOrThrow(PicContext.class);
+        Runnable raiseInterrupt = () -> pic.raise(port.irq);
+
+        switch (mode) {
+            case FILES:
+                files = openFiles(port);
+                uart = files == null
+                        ? createTerminalUart(raiseInterrupt, null)
+                        : new Uart8250(raiseInterrupt, files::write, files::read, files::isWorking);
+                break;
+            case LOOPBACK:
+                uart = new Uart8250(raiseInterrupt, data -> uart.offerInput(data), () -> -1, () -> true);
+                break;
+            default:
+                uart = createTerminalUart(raiseInterrupt, findTerminal(contexts, port));
+        }
+        attachment = expansion.attach(port.base, UART_REGISTERS, uart);
+    }
+
+    private <E extends Enum<E>> E choice(String setting, Class<E> type, E defaultValue)
+            throws PluginInitializationException {
+        Optional<String> value = settings.getString(setting);
         try {
-            Port port = Port.valueOf(settings.getString("port").orElse(Port.COM1.name()));
-            mode = Mode.valueOf(settings.getString("mode").orElse(Mode.TERMINAL.name()));
-            var pool = applicationApi.getContextPool();
-            var expansion = pool.get(pluginID, XtExpansionContext.class);
-            var pic = pool.get(pluginID, PicContext.class);
-            IntConsumer transmit;
-            IntSupplier receive = () -> -1;
-            switch (mode) {
-                case FILES:
-                    Path in = path("inputFileName"), out = path("outputFileName");
-                    if (in != null && !Files.isRegularFile(in)) {
-                        throw new IOException("Input is not a regular file: " + in);
-                    }
-                    if (out != null && Files.exists(out, LinkOption.NOFOLLOW_LINKS)) {
-                        if (!Files.isRegularFile(out)) throw new IOException("Output is not a regular file: " + out);
-                        if (in != null && Files.isSameFile(in, out)) {
-                            throw new IOException("Serial input and output must use different files");
-                        }
-                    }
-                    input = in == null ? new byte[0] : Files.readAllBytes(in);
-                    output = out == null ? OutputStream.nullOutputStream() : Files.newOutputStream(out);
-                    transmit = this::writeOutput;
-                    receive = () -> inputPosition < input.length ? input[inputPosition++] & 0xff : -1;
-                    break;
-                case LOOPBACK:
-                    transmit = data -> uart.offerInput(data);
-                    break;
-                default:
-                    var terminal = pool.getDevice(pluginID, Byte.class, Byte.class);
-                    transmit = data -> terminal.writeData(0, (byte) data);
-            }
-            uart = new Uart8250(() -> pic.raise(port.irq), transmit, receive, () -> outputFailure == null);
-            attachment = expansion.attach(port.base, 8, uart);
-        } catch (IOException | RuntimeException | PluginInitializationException error) {
-            destroy();
-            throw new PluginInitializationException(portTitle() + ": " + error.getMessage(), error);
+            return value.map(name -> Enum.valueOf(type, name)).orElse(defaultValue);
+        } catch (IllegalArgumentException e) {
+            throw new PluginInitializationException(setting + ": unknown value " + value.orElse(""), e);
         }
     }
 
-    private Path path(String key) {
-        String value = settings.getString(key).orElse("").trim();
-        return value.isEmpty() ? null : Path.of(value);
-    }
-
-    private void writeOutput(int data) {
-        if (outputFailure != null) return;
+    private SerialFiles openFiles(Port port) throws PluginInitializationException {
         try {
-            output.write(data);
-        } catch (IOException error) {
-            // The carrier drops and the transmitter keeps clocking.
-            outputFailure = error;
-            LOGGER.error("{}: cannot write serial output", portTitle(), error);
+            return new SerialFiles(settings.getPath(INPUT_FILE).orElse(null), settings.getPath(OUTPUT_FILE).orElse(null));
+        } catch (IOException e) {
+            fileFailed(new PluginInitializationException(port + ": " + e.getMessage(), e));
+            return null;
         }
     }
 
-    private String portTitle() {
-        return "PC Serial Port (" + settings.getString("port").orElse(Port.COM1.name()) + ")";
+    // Without a file the plugin still works, but nobody would see the message in automation
+    private void fileFailed(PluginInitializationException e) throws PluginInitializationException {
+        if (applicationApi.getRunMode().isAutomation()) {
+            throw e;
+        }
+        LOGGER.warn(e.getMessage(), e);
+        applicationApi.getDialogs().showError(e.getMessage(), getDescriptor().getTitle());
+    }
+
+    @SuppressWarnings("unchecked")
+    private static DeviceContext<Byte> findTerminal(ContextPool contexts, Port port) throws PluginInitializationException {
+        Optional<DeviceContext> device = contexts.get(DeviceContext.class);
+        if (device.isEmpty()) {
+            LOGGER.warn("No terminal is connected to {}", port);
+            return null;
+        }
+        if (device.get().getDataType() != Byte.class) {
+            throw new PluginInitializationException("The device connected to " + port + " must work with bytes, but it uses "
+                    + device.get().getDataType().getName());
+        }
+        return device.get();
+    }
+
+    private static Uart8250 createTerminalUart(Runnable raiseInterrupt, DeviceContext<Byte> terminal) {
+        if (terminal == null) {
+            return new Uart8250(raiseInterrupt, data -> {
+            }, () -> -1, () -> false);
+        }
+        return new Uart8250(raiseInterrupt,
+                data -> terminal.write(TERMINAL_DATA, (byte) data),
+                () -> terminal.getReadState(TERMINAL_DATA) == ReadState.READY
+                        ? Byte.toUnsignedInt(terminal.read(TERMINAL_DATA)) : -1,
+                () -> true);
     }
 
     @Override
     public void reset() {
-        if (uart != null) uart.reset();
-        inputPosition = 0;
-    }
-
-    @Override
-    public boolean isAutomationSupported() {
-        return true;
-    }
-
-    @Override
-    public boolean isShowSettingsSupported() {
-        return !settings.getBoolean(PluginSettings.EMUSTUDIO_NO_GUI).orElse(false);
-    }
-
-    @Override
-    public void showSettings(JFrame parent) {
-        if (!isShowSettingsSupported()) return;
-        if (dialog == null || !dialog.isDisplayable()) {
-            dialog = new SettingsDialog(parent, applicationApi.getGUI(), applicationApi.getDialogs(), settings,
-                    outputFailure);
+        uart.reset();
+        if (files != null) {
+            files.rewind();
         }
-        dialog.setVisible(true);
     }
 
     @Override
@@ -157,22 +130,28 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
             attachment.close();
             attachment = null;
         }
-        if (output != null) {
-            try {
-                output.close();
-            } catch (IOException error) {
-                LOGGER.error("{}: cannot close serial output", portTitle(), error);
-            }
-            output = null;
-        }
-        if (dialog != null) {
-            dialog.dispose();
-            dialog = null;
+        if (files != null) {
+            files.close();
+            files = null;
         }
     }
 
+    @Override
+    public boolean isAutomationSupported() {
+        return true;
+    }
+
+    @Override
+    public boolean isGuiSupported() {
+        return false;
+    }
+
+    @Override
+    public void showGUI() {
+    }
+
     enum Port {
-        COM1(0x3f8, 4), COM2(0x2f8, 3);
+        COM1(0x3F8, 4), COM2(0x2F8, 3);
 
         private final int base;
         private final int irq;
@@ -183,5 +162,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
         }
     }
 
-    enum Mode {TERMINAL, FILES, LOOPBACK}
+    enum Mode {
+        TERMINAL, FILES, LOOPBACK
+    }
 }

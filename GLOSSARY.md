@@ -41,7 +41,7 @@ while execution is paused.
 
 ## Virtual computer reset
 
-A reset of the virtual computer's configured compiler, memory, devices, and CPU.
+A reset of the virtual computer's memory, CPU, and devices.
 
 ## CPU reset
 

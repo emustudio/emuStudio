@@ -2,11 +2,9 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.simh.commands;
 
-import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 
-import static net.emustudio.emulib.Numbers.bin2bcd;
+import static net.emustudio.emulib.number.Numbers.bin2bcd;
 
 public class GetClockZSDOS implements Command {
     public final static GetClockZSDOS INS = new GetClockZSDOS();
@@ -70,8 +68,8 @@ public class GetClockZSDOS implements Command {
 
     @Override
     public void start(Control control) {
-        int delta = SetClockZSDOS.INS.ClockZSDOSDelta;
-        currentTime = LocalDateTime.ofInstant(Instant.ofEpochSecond(Instant.now().getEpochSecond() + delta), ZoneOffset.UTC);
+        long delta = SetClockZSDOS.INS.ClockZSDOSDelta;
+        currentTime = LocalDateTime.now().plusSeconds(delta);
         currentTimeValid = true;
         getClockZSDOSPos = 0;
         control.clearWriteCommand();

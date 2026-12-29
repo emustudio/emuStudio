@@ -1,4 +1,9 @@
 name = "Didaktik Gama ’89"
+description = "Czechoslovak computer compatible with ZX Spectrum 48K, with 80 kB of RAM. OpenSE BASIC replaces its original ROM."
+documentationUrl = "https://www.emustudio.net/documentation/user/zxspectrum/"
+
+# The original ROM is not distributed with emuStudio, so OpenSE BASIC replaces it. If you have the original, copy it to
+# media/didaktik-gama and set roms = ["didaktik-gama/dgama89.rom"].
 
 [COMPILER]
 schemaPoint = "100,80"
@@ -14,7 +19,7 @@ path = "byte-mem.jar"
 name = "byte-mem"
 id = "1e13a25d-fb23-4061-853a-5fe996b03281"
 type = "MEMORY"
-settings = { memorySize = 81920 }
+settings = { banks = 2, common_boundary = 65536 }
 
 [CPU]
 schemaPoint = "300,400"
@@ -38,7 +43,7 @@ path = "zxspectrum-bus.jar"
 name = "zxspectrum-bus"
 id = "c16f6ea4-c26f-4dbf-972b-893c22a0d92c"
 type = "DEVICE"
-settings = { model = "DIDAKTIK_GAMA_89", rom0FileName = "dgama89.rom" }
+settings = { model = "DIDAKTIK_GAMA_89", roms = ["zx-spectrum/opense-basic/opense.rom"] }
 
 [[DEVICE]]
 schemaPoint = "500,240"

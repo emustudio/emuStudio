@@ -1,7 +1,236 @@
+# Version 0.52 (unreleased)
+
+## Before you upgrade
+
+- Plugins for older versions do not work. Plugins now need emuLib 13 and describe themselves in
+  `META-INF/emustudio/plugin.yaml`.
+- Many plugin settings have new names, and lists are TOML arrays. Start from the bundled computer configurations instead
+  of copying old ones.
+- Relative paths of ROMs, disk images, tape images and sound samples in plugin settings start in `media/` of the
+  installation.
+- Examples are in `examples/<computer>`; boot loaders, disk images and tapes are in `media/<computer>`.
+- Compiling no longer loads the program into memory. Click "Load to" in the compiler output. Automation still loads it.
+
+## New virtual computers
+
+- IBM PC/XT (5160)
+- Space Invaders
+- ZX Spectrum 16K, 48K (Issue 2, Issue 3, NTSC, and one with an AY sound chip), +, 128K, +2, +2A, +2B and +3
+- Pentagon 128K, Timex TC2048 and Didaktik Gama '89
+
+emuStudio does not include ROMs of [Space Invaders](application/src/main/files/media/space-invaders/README.md),
+[Pentagon 128K](application/src/main/files/media/pentagon-128k/README.md) and the fixed disk adapter of
+[IBM PC/XT](application/src/main/files/media/ibm-pc-xt/README.md); the links list the files and where to copy them.
+
+## Bundled media
+
+- CP/M 2.2 boot disk for Altair 8800, in drive A of both configurations
+- ROMs of ZX Spectrum models, with the permission of Amstrad
+- OpenSE BASIC, a free ROM; Timex TC2048 and Didaktik Gama '89 use it instead of their original ROMs
+- GLaBIOS, a free BIOS of IBM PC/XT
+- tests of CPU and hardware: z80test, ZEXDOC and ZEXALL, ZX Diagnostics
+- Brainfuck examples `sierpinski.b`, `life.b` and `tictactoe.b` by Daniel B. Cristofani
+
+## Application
+
+- new look (FlatLaf) with a light and a dark theme, see View -> Theme; SVG icons, sharp on HiDPI screens
+- Settings dialog for all plugins of the virtual computer, grouped by their type, with search; explanations are in gray
+  below the settings
+- Settings: numbers accept all formats, e.g. `0xFF`, `FFh`, `0b101`, `77o`; addresses and ports are shown in hexadecimal
+- Settings: windows of all plugins can be always on top (also the pin in the window turns it on), and can be shown when
+  the virtual computer opens
+- file dialogs start in the directory used last time
+- long names of files are shortened in the middle, the tooltip shows the full path
+- a program without an entry point starts at address 0
+- loading a compiled program can be repeated and does not reset the virtual computer
+- loading a program to the memory pauses the running virtual computer
+- Compile saves all changed files, so that included files are up to date
+- peripheral devices of the same kind are named by their role, e.g. "Abstract tape (Input tape)"
+- a missing or invalid file in plugin settings, e.g. a ROM or a disk image, does not prevent the virtual computer from
+  opening; emuStudio shows an error. Automation still fails
+- emuStudio starts from any directory; `--config-dir` and `--plugins-dir`, or `EMUSTUDIO_CONFIG_DIR` and
+  `EMUSTUDIO_PLUGINS_DIR`, select other directories with configurations and plugins
+- the About dialog shows the open computer, Java and the system, and can copy them for a bug report; it has links to the
+  documentation, the issue tracker and the license
+- installers for Windows and macOS, a Flatpak and a portable archive for Linux; all include Java
+- bundled fonts Liberation Sans and Liberation Mono on Linux, so emuStudio looks the same in all distributions
+- fix: wrong size of windows and position of menus in tiling window managers on Linux (e.g. Sway)
+- fix: names of registers in the CPU panel were cut off on HiDPI screens
+
+### Terminal and automation
+
+- `--no-gui` runs emuStudio in a terminal with a text user interface
+- `automation --no-gui` connects standard input and output to the virtual computer
+- `automation --format FORMAT` selects the output file of the compiler, e.g. `bin`
+- `automation --set TARGET.KEY=VALUE` changes a plugin setting for one run
+- automation returns exit code 0 on success, 1 if the compilation or emulation failed, and 2 for a wrong command line
+
+### Source editor
+
+- a tab for each open file, and a split view of two files or two places of one file
+- multiple carets and column selection
+- find and replace inside the editor window
+- toggle comment, go to line, soft wrap, and custom colors of tokens
+- Ctrl+click on an included file opens it
+- click on a compiler message to go to its position, also in included files
+- bundled font JetBrains Mono
+
+### Schema editor
+
+- drag a border of a plugin to resize it; the size is saved
+- drag plugins from a searchable list; a moved plugin pushes the others aside
+- edit settings and connections next to the schema; if no plugin is selected, edit the description of the computer and
+  the address of its documentation
+- a badge marks plugins with missing or ambiguous connections
+- zoom the schema, also in the dialog for opening a virtual computer (Ctrl+mouse wheel)
+- the saved image of a schema shows whole names of plugins
+- the dialogs for opening and viewing a virtual computer show settings of its plugins
+- the dialog for opening a virtual computer shows its description and a button for its user documentation; they are
+  optional keys `description` and `documentationUrl` at the top of the computer configuration
+
+### Debugger
+
+- recording of executed instructions with changes of registers, reads and writes of memory, device transfers and
+  interrupts
+- watches, which are expressions over registers, memory and labels; changed values are bold. Each watch can have its own
+  format, and watches can be reordered
+- watches can read bigger numbers from memory: `mem16` and `mem32` in little endian, `mem16be` and `mem32be` in big endian
+- arrows show where the CPU jumped; click on an arrow which leads out of the page to show its other end
+- adjacent identical instructions (e.g. a long run of `nop`) can be folded to one row
+- double click on an instruction shows its source code
+- annotations (comments) can be searched, edited and saved to a file; an annotation can cover more addresses and color
+  their rows
+- watches, breakpoints and annotations of the user are saved for each virtual computer, in the directory
+  `config/debugger`; automation does not use them. The Emulation menu can turn it off
+
+## Compilers
+
+- as-8080, as-z80: the extension of the output file selects its format: Intel HEX, BIN, TAP, TZX, or PRL/RSX for CP/M Plus
+- as-8080, as-z80: `save` writes a part of the program to a BIN or TAP file
+- as-8080, as-z80: `disp` and `ent` assemble code for another address than where it is loaded
+- as-8080, as-z80: `dup`/`edup` (or `rept`/`endr`) repeat statements, `align` pads to a boundary, and `assert` checks an
+  expression
+- as-8080, as-z80: `incbin` includes a part of a file, and `ds` can fill the space with given bytes
+- as-8080, as-z80: `name = value`, `==`, `!=`, dots in names and before directives, and more statements on a line
+  separated by `:`
+- as-8080, as-z80: option `-I` adds a directory with included files
+- as-8080, as-z80: division by zero is an error
+- as-8086: new compiler, assembler of Intel 8086, 8088 and 8087
+- as-8080, as-z80: fix forward references, `if` blocks and sizes of data items
+- as-z80: accept `(ix-n)`, and refuse relative jumps out of range
+- as-z80: refuse displacements outside -128 to 127, negative bit numbers, IX mixed with IY in one instruction, and
+  `out (c), n` other than 0
+- as-z80: fix displacements with more operators, e.g. `(ix-2-1)`, and strings as 16-bit operands
+- as-8080, as-z80: `if` blocks can have an `else` part; `else` is now a reserved word
+- as-8080: syntax errors show what was expected
+- ramc-ram, raspc-rasp: errors, such as undefined labels, show their position in the source
+
+## CPUs
+
+- the CPU frequency is the setting `frequency_khz`, and can be changed during emulation
+- 8086-cpu: new CPU, Intel 8086 and 8088
+- 8080-cpu: support the Altair 8800 front panel
+- z80-cpu: devices can add wait states and follow the bus in each cycle, and can cancel an interrupt before the CPU
+  accepts it
+- z80-cpu: fix undocumented flags, MEMPTR, register R and timing of several instructions
+- z80-cpu: an interrupt right after `LD A,I` or `LD A,R` clears flag P/V, as in NMOS Z80
+- z80-cpu: a halted CPU reads the opcode after `HALT`, not `HALT` itself
+- z80-cpu: fix disassembling of `ld r, (ix+d)`
+- ssem-cpu: the file with the result of automation is the setting `output_file`, previously `snapshotFileName`
+- 8080-cpu: the INT lamp of the Altair 8800 front panel lights when the CPU accepts an interrupt
+- ram-cpu, rasp-cpu: numbers on tapes are numbers in watches, e.g. `r(1) > 10`
+- ram-cpu: arithmetic with a text stops the CPU instead of being ignored
+
+## Altair 8800 devices
+
+- 88-hdsk: new device, SIMH hard disk or MITS 88-HDSK controller (needs 88-pio)
+- 88-floppy: replaces 88-dcdd and 88-mds. It is MITS 88-DCDD, or the minidisk controller 88-MDS if `controller_type` is
+  `MDS`. Computers with the old plugins open with 88-floppy, but disk images must be mounted again
+- 88-pio: new device, MITS parallel boards 88-PIO and 88-4PIO
+- 88-ptr-ptp: new device, paper tape reader and punch
+- altair8800-frontpanel: new device, front panel with lamps and switches; it works only with 8080-cpu
+- 88-floppy, 88-hdsk: upload, download and delete files of CP/M disk images, and create new images
+- 88-hdsk: the window of MITS controller groups disks by drive: a removable cartridge and a fixed disk
+- 88-hdsk: disks are write-protected by check boxes in the list; geometry and files of the selected disk are beside it
+- 88-hdsk: a read-only image file can be mounted; it is write-protected
+- 88-floppy: drives can be write-protected, and a compiled program can be saved to a CP/M disk image
+- 88-floppy, 88-hdsk: more CP/M files can be uploaded, downloaded and deleted at once. Files of user N are saved to
+  `user-N`, and existing files are never overwritten
+- 88-pio, 88-sio, 88-floppy: settings explain ports and check them while you type; choosing a board of 88-pio fills in its
+  usual ports
+- 88-floppy, 88-hdsk: Settings show a row for each drive; clearing or replacing an image does not move other drives
+- 88-floppy: the window has two tabs, for drives with their files and for the controller
+- 88-floppy: drives are write-protected by check boxes in the list; settings and files of the selected drive are beside it
+- 88-floppy: bit 5 of the status register is 0 when interrupts are enabled
+- 88-floppy: both status registers are `FFh` when no drive is selected; MITS Programming System II loads now
+- 88-floppy: the CP/M format of a drive is selected from a list of known formats
+- 88-floppy: CP/M disk formats are in `config/88-floppy/cpm-formats.yaml`; fix sector skew of the DeRamp formats
+- 88-floppy: format `cpm2-simh` is for 254-track disks; the format for 77-track disks is now `cpm2-simh-77`
+- adm3A-terminal: "No artwork" shows only the text, without the picture of the terminal
+- 88-sio: can decode the control register of 88-2SIO, which CP/M needs for interrupts
+- 88-sio: the window has two tabs, for the status and for options, and names the connected device
+- simh-pseudo: attach, detach and reset PTP and PTR devices; set the CPU frequency; fix clock addresses
+- simh-pseudo: clocks of CP/M 3 and ZSDOS use the local time, and invalid dates do not stop the emulation
+- simh-pseudo: selecting a memory bank which does not exist is ignored; banks above 127 can be selected
+- simh-pseudo: timer interrupts keep real time if the CPU frequency is unlimited
+
+## ZX Spectrum devices
+
+- zxspectrum-display was removed, replaced by zxspectrum-bus and zxspectrum-ula
+- zxspectrum-bus: new device, connects the CPU, memory and devices; it emulates 14 models with memory and port
+  contention, the snow effect, and early or late timing of the ULA
+- zxspectrum-ula: new device, picture, sound, keyboard and joysticks; a picture of the ZX Spectrum keyboard below the
+  display has working keys, with sticky shifts, and shows keys pressed on your keyboard
+- zxspectrum-beta128: new device, Beta 128 disk interface with TR-DOS; the command `bin/zxspectrum-beta128` works with
+  files in `.trd` disk images
+- zxspectrum-plus3-disk: new device, disk drive of ZX Spectrum +3; `.dsk` disk images are read-only
+- kempston-joystick: new device, controlled by the keyboard, or by a gamepad on Linux; its window shows the movements.
+  You set the keys by pressing them. A gamepad works only while the joystick is on and its window has the keyboard
+- audio-ay3_8910-chip: new device, sound chip AY-3-8910/8912; choosing a machine fills in its ports
+- audiotape-player: new device, plays `.tap` and `.tzx` tape images, by hand or as a list of prepared steps; it
+  remembers the last 10 directories, and rows of its log can be copied
+
+## IBM PC/XT devices
+
+- ibm-xt-board: new device, motherboard with the BIOS, keyboard and 8255A; it connects the CPU, memory and adapters.
+  Its settings apply after a reset
+- pc-pic, pc-pit, pc-dma: new devices, interrupt controller 8259A, timer 8253 and DMA controller 8237A
+- pc-video: new device, CGA or MDA display adapter; "No artwork" shows a plain window without the IBM monitor.
+  A picture of the IBM keyboard has working keys, and shows keys pressed on your keyboard. CGA programs can make
+  their own modes, like 160x100 in 16 colors, by changing registers of the 6845 controller. "CGA flicker and
+  snow" gives the CGA its original timing: the screen flickers when text scrolls, and programs can cause snow
+- pc-floppy: new device, floppy disk controller with four drives
+- pc-disk: new device, fixed disk adapter with two drives; it needs its own ROM
+- pc-floppy, pc-disk: the window has two tabs, for drives with their images and for registers of the controller
+- pc-serial, pc-parallel: new devices, serial ports COM1 and COM2, and three printer ports
+- pc-speaker: new device, PC speaker
+- i8087-coprocessor: new device, Intel 8087
+
+## Memories
+
+- byte-mem: memory of any size up to 16 MB, see the setting `size`
+- byte-mem: find integers and floats in little or big endian, with the number of matches
+- byte-mem: ROM ranges changed in the window can be saved to the settings
+- byte-mem: labels and annotations color their cells; the label of the selected cell is shown below the memory, and
+  annotations in the tooltip
+- ram-mem, rasp-mem, ssem-mem: a compiled program can be loaded at start, see the setting `image`; RASP and SSEM can load
+  also input data, see `input_file` and `input_address`
+- byte-mem: load CODE files of ZX Spectrum tapes (TAP and TZX) to the addresses in their headers
+
+## Other devices
+
+- spaceinvaders-display: new device, monitor, controls, shift register and sounds of the arcade cabinet; it can record
+  the picture and sound to a video. Sound can be switched off in the toolbar
+- vt100-terminal: VT100 control sequences, including colors, text effects, tab stops and a scrolling region
+- vt100-terminal: characters can be input by their ASCII codes
+- vt100-terminal: the Enter key can send CR instead of LF, see the setting `enter_key`; DOS on IBM PC/XT needs it
+- abstract-tape: read a tape from a file and save it when the emulation stops
+- abstract-tape: windows of tapes dock next to each other and move together; the clip in the header docks or undocks a tape
+
 # Version 0.50
 
 - Added bundled ZX Spectrum 48K + AY and Space Invaders configurations. Supply ROMs as described in the
-  [Spectrum guide](https://www.emustudio.net/documentation/user/zxspectrum48k/) and
+  [Spectrum guide](https://www.emustudio.net/documentation/user/zxspectrum/) and
   [Space Invaders guide](https://www.emustudio.net/documentation/user/spaceinvaders/).
 - Updated the source editor with split views, multiple carets, column selection, and inline Find and Replace.
   [Source editing](https://www.emustudio.net/documentation/user/application/source-editing)
@@ -216,8 +445,8 @@ All issues for the milestone are listed [here](https://github.com/emustudio/emuS
 
 - fix: selected value is white and has white background (invisible)
 - fix: Could not open memory image from "all files (.)" filter
-- fix: loaded memory content is shown in the table
-- fix: load image dialog asks for memory location first
+- fix: with banking: no memory content is shown in the table (e.g. loaded image)
+- fix: in case of banked memory, during load image first ask about memory location, then bank index
 - fix: Find sequence dialog does not search by pressing ENTER
 
 ## 8080-cpu:

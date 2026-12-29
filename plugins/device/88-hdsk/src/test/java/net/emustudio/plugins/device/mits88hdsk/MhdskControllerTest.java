@@ -55,11 +55,11 @@ public class MhdskControllerTest {
     }
 
     private void out(int port, int value) {
-        pio.writeData(port, value);
+        pio.write(port, (byte) value);
     }
 
     private int in(int port) {
-        return pio.readData(port) & 255;
+        return pio.read(port) & 255;
     }
 
     private boolean ready(int port) {
@@ -85,7 +85,7 @@ public class MhdskControllerTest {
 
     private Path mount(int platter, boolean readOnly) throws Exception {
         Path path = files.getRoot().toPath().resolve("platter" + platter);
-        MhdskController.createImage(path);
+        controller.createImage(path);
         controller.attach(platter, path, readOnly);
         return path;
     }
@@ -123,12 +123,12 @@ public class MhdskControllerTest {
     }
 
     @Test
-    public void powerOnStatusIsAllOnes() {
+    public void testPowerOnStatusIsAllOnes() {
         assertEquals(255, response());
     }
 
     @Test
-    public void allFourBuffersRoundTripAndPartialWritePreservesTail() {
+    public void testAllFourBuffersRoundTripAndPartialWritePreservesTail() {
         for (int buffer = 0; buffer < 4; buffer++) {
             byte[] data = pattern(buffer);
             writeBuffer(buffer, data);
@@ -140,7 +140,7 @@ public class MhdskControllerTest {
     }
 
     @Test
-    public void lastCylinderAllUnitsAndHeadsUseIndependentPlatterOffsets() throws Exception {
+    public void testLastCylinderAllUnitsAndHeadsUseIndependentPlatterOffsets() throws Exception {
         for (int platter = 0; platter < 8; platter++) {
             mount(platter, false);
         }
@@ -161,7 +161,7 @@ public class MhdskControllerTest {
                 command(0x30 | unit * 4 | head, head * 32 + 23);
                 assertEquals(0, response());
                 assertArrayEquals(pattern(unit * 4 + head), readBuffer(head, 256));
-                Path image = controller.getImage(unit * 2 + head / 2);
+                Path image = controller.getImage(unit * 2 + head / 2).orElseThrow();
                 try (RandomAccessFile file = new RandomAccessFile(image.toFile(), "r")) {
                     file.seek(((long) (405 - unit) * 2 + (head & 1)) * 24 * 256 + 23 * 256);
                     byte[] stored = new byte[256];
@@ -173,7 +173,7 @@ public class MhdskControllerTest {
     }
 
     @Test
-    public void invalidSectorHeadAndCylinderReportErrorsWithoutChangingPosition() throws Exception {
+    public void testInvalidSectorHeadAndCylinderReportErrorsWithoutChangingPosition() throws Exception {
         mount(0, false);
         command(0x30, 24);
         assertEquals(2, response());
@@ -185,7 +185,7 @@ public class MhdskControllerTest {
         writeBuffer(0, data);
         command(0x20, 0);
         assertEquals(0, response());
-        try (RandomAccessFile file = new RandomAccessFile(controller.getImage(0).toFile(), "r")) {
+        try (RandomAccessFile file = new RandomAccessFile(controller.getImage(0).orElseThrow().toFile(), "r")) {
             byte[] stored = new byte[256];
             file.readFully(stored);
             assertArrayEquals(data, stored);
@@ -193,7 +193,7 @@ public class MhdskControllerTest {
     }
 
     @Test
-    public void missingOrTruncatedMediaNeverReturnsSuccess() throws Exception {
+    public void testMissingOrTruncatedMediaNeverReturnsSuccess() throws Exception {
         command(0x30, 0);
         assertEquals(1, response());
         Path image = mount(0, false);
@@ -207,7 +207,7 @@ public class MhdskControllerTest {
     }
 
     @Test
-    public void writeProtectedReadWorksAndWriteAndFormatPreserveImage() throws Exception {
+    public void testWriteProtectedReadWorksAndWriteAndFormatPreserveImage() throws Exception {
         Path image = mount(0, true);
         writeBuffer(0, pattern(10));
         command(0x20, 0);
@@ -221,7 +221,7 @@ public class MhdskControllerTest {
     }
 
     @Test
-    public void setIvWaitsForDataAndReadStatusReturnsByteWithAcknowledgements() throws Exception {
+    public void testSetIvWaitsForDataAndReadStatusReturnsByteWithAcknowledgements() throws Exception {
         mount(0, false);
         command(0x80, 34);
         assertFalse(ready(0xA0));
@@ -237,7 +237,7 @@ public class MhdskControllerTest {
     }
 
     @Test
-    public void formatPreservesDataAndMovesToLastCylinder() throws Exception {
+    public void testFormatPreservesDataAndMovesToLastCylinder() throws Exception {
         mount(0, false);
         writeBuffer(0, pattern(5));
         command(0x20, 0);
@@ -255,7 +255,7 @@ public class MhdskControllerTest {
     }
 
     @Test
-    public void readStatusDoesNotRewriteCylinderIvBytesSetByGuest() throws Exception {
+    public void testReadStatusDoesNotRewriteCylinderIvBytesSetByGuest() throws Exception {
         mount(0, false);
         for (int address : new int[]{18, 19}) {
             command(0x80, address);
@@ -268,7 +268,7 @@ public class MhdskControllerTest {
     }
 
     @Test
-    public void resetAbortsIncompleteTransferAndPreservesMountedImage() throws Exception {
+    public void testResetAbortsIncompleteTransferAndPreservesMountedImage() throws Exception {
         Path image = mount(0, false);
         command(0x40, 2);
         out(0xA7, 0xAA);
@@ -276,12 +276,12 @@ public class MhdskControllerTest {
         pio.reset();
         initializePio();
         assertEquals(255, response());
-        assertEquals(image, controller.getImage(0));
+        assertEquals(image, controller.getImage(0).orElseThrow());
         assertArrayEquals(new byte[256], readBuffer(0, 256));
     }
 
     @Test
-    public void failedMountAndCreateDoNotReplaceExistingMedia() throws Exception {
+    public void testFailedMountAndCreateDoNotReplaceExistingMedia() throws Exception {
         Path image = mount(0, false);
         Path bad = files.newFile("short").toPath();
         try {
@@ -289,9 +289,9 @@ public class MhdskControllerTest {
             fail("Short image must fail");
         } catch (IOException expected) {
         }
-        assertEquals(image, controller.getImage(0));
+        assertEquals(image, controller.getImage(0).orElseThrow());
         try {
-            MhdskController.createImage(image);
+            controller.createImage(image);
             fail("Create must not overwrite");
         } catch (IOException expected) {
         }

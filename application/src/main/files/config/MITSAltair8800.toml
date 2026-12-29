@@ -1,7 +1,6 @@
 name = "MITS Altair8800"
-
-# 88-DCDD uses 08h-0Ah. 88-4PIO owns A0h-A7h; MHDSK connects through it.
-# Original 88-PIO is selectable in the same plugin (boardType = "88-PIO").
+description = "Microcomputer from 1975 with Intel 8080 at 2 MHz, floppy disks, a terminal and a front panel with lamps and switches. A CP/M 2.2 boot disk is in drive A."
+documentationUrl = "https://www.emustudio.net/documentation/user/altair8800/"
 
 [MEMORY]
 schemaPoint = "100,240"
@@ -11,23 +10,20 @@ id = "fee24374-8d28-4472-85ef-e8ef182f44e3"
 type = "MEMORY"
 
 [MEMORY.settings]
-banksCount = 1
-commonBoundary = 0
-#size = "64K"
+banks = 1
+common_boundary = 0
 
-# ROM areas are stored as pairs ROMfromN and ROMtoN, where N is 0-based counter. There can be multiple rom areas.
-#ROMfromN = someAddress
-#ROMtoN = someAddress
+# ROM ranges: rom_starts[i] - rom_ends[i] (inclusive); a write to ROM does nothing.
+#rom_starts = [0xF800]
+#rom_ends = [0xFFFF]
 
-# Memory "images" (files) will be loaded at startup into memory. They are stored here as triplet:
-# - imageNameN (file name),
-# - imageAddressN (address where the file will be loaded),
-# - imageBankN (if memory has >1 banksCount, then number of bank; 0 otherwise)
-#
-# where N is a 0-based counter
-#imageNameN = imageFileName  # if the suffix ends with ".hex", the format will be Intel HEX; otherwise it will be binary
-#imageAddressN = ...
-#imageBankN = 0
+# Memory images loaded at startup. Intel HEX files (*.hex) are loaded at their own addresses; other files are binary
+# and loaded at image_addresses[i] into bank image_banks[i]. Missing addresses and banks are 0.
+# Relative paths start in media/.
+# mdbl.bin is the boot loader of the 88-DCDD drive A: run from 0xFF00.
+images = ["altair8800/boot/mdbl.bin"]
+image_addresses = [0xFF00]
+image_banks = [0]
 
 [COMPILER]
 schemaPoint = "100,80"
@@ -40,58 +36,34 @@ type = "COMPILER"
 [CPU]
 schemaPoint = "280,240"
 path = "8080-cpu.jar"
-settings = { }
 name = "8080-cpu"
 id = "0c7bc110-554b-433d-b6e2-29885379fac6"
 type = "CPU"
 
-# Uncomment the following for specific settings (and remove settings = {} above)
-#[CPU.settings]
+[CPU.settings]
+frequency_khz = 2000.0
+
 
 [[DEVICE]]
 schemaPoint = "280,80"
-path = "88-dcdd.jar"
-name = "88-dcdd"
+path = "88-floppy.jar"
+name = "88-floppy"
 id = "ad934179-3690-4bbc-b6ab-f4634346927a"
 type = "DEVICE"
 
 [DEVICE.settings]
-#imageN = "..."  # Load file into drive N at startup
-sectorSize8 = 137
-sectorSize9 = 137
-sectorSize6 = 137
-sectorSize7 = 137
-sectorSize4 = 137
-sectorSize5 = 137
-sectorSize2 = 137
-sectorSize3 = 137
-sectorSize0 = 137
-sectorSize1 = 137
-port2CPU = 9
-sectorsPerTrack15 = 32
-sectorsPerTrack14 = 32
-sectorsPerTrack13 = 32
-sectorsPerTrack12 = 32
-sectorsPerTrack1 = 32
-sectorsPerTrack11 = 32
-sectorsPerTrack2 = 32
-sectorsPerTrack10 = 32
-sectorsPerTrack0 = 32
-sectorsPerTrack5 = 32
-sectorsPerTrack6 = 32
-sectorsPerTrack3 = 32
-sectorsPerTrack4 = 32
-sectorsPerTrack9 = 32
-sectorsPerTrack7 = 32
-sectorsPerTrack8 = 32
-port1CPU = 8
-port3CPU = 10
-sectorSize15 = 137
-sectorSize13 = 137
-sectorSize14 = 137
-sectorSize11 = 137
-sectorSize12 = 137
-sectorSize10 = 137
+# CP/M 2.2: run from 0xFF00 to boot it from the drive A. Other SIMH images (e.g. cpm2.dsk from
+# https://schorn.ch/cpm/zip/cpm2.zip) boot in the same way; mount them here or in the window of 88-floppy.
+# Relative paths of images start in media/.
+# Lists have one item per drive: A, B, ... An empty image means no image; missing items use the defaults.
+images = ["altair8800/cpm22/cpm22.dsk"]
+sector_sizes = [137, 137]
+sectors_per_track = [32, 32]
+status_port = 0x08
+control_port = 0x09
+data_port = 0x0A
+interrupts_supported = true
+interrupt_vector = 7
 
 [[DEVICE]]
 schemaPoint = "460,240"
@@ -101,32 +73,33 @@ id = "515f3dfd-5005-4b62-b002-a20f23324573"
 type = "DEVICE"
 
 [DEVICE.settings]
-statusPorts = "0x10, 0x14, 0x16, 0x18"
-dataPorts = "0x11, 0x15, 0x17, 0x19"
-clearInputBit8 = false
-clearOutputBit8 = false
-inputToUpperCase = false
-mapDeleteChar = "UNCHANGED"
-mapBackspaceChar = "UNCHANGED"
-use2SioControlRegister = true
-interruptsSupported = true
-inputInterruptVector = 7
-outputInterruptVector = 7
+status_ports = [0x10, 0x14, 0x16, 0x18]
+data_ports = [0x11, 0x15, 0x17, 0x19]
+use_2sio_control_register = true
+clear_input_bit8 = false
+clear_output_bit8 = false
+input_to_upper_case = false
+map_delete_char = "unchanged"
+map_backspace_char = "unchanged"
+interrupts_supported = true
+input_interrupt_vector = 7
+output_interrupt_vector = 7
 
 [[DEVICE]]
 schemaPoint = "460,80"
 path = "adm3A-terminal.jar"
+alwaysOnTop = true
 name = "adm3A-terminal"
 id = "654a684c-b65e-4c6d-b1f1-1371a3027a90"
 type = "DEVICE"
 
 [DEVICE.settings]
-outputFileName = "adm3A-terminal.out"
-inputFileName = "adm3A-terminal.in"
-alwaysOnTop = true
-inputReadDelayMillis = 0
-halfDuplex = false
+# "-" means the standard input or output in automation, otherwise only the keyboard or the screen
+input_file = "-"
+output_file = "-"
+half_duplex = false
 font = "original"
+no_artwork = false
 
 [[DEVICE]]
 schemaPoint = "280,400"
@@ -136,18 +109,22 @@ id = "7e7f84b5-d958-41d6-968b-d50f93600369"
 type = "DEVICE"
 
 [DEVICE.settings]
-boardType = "88-4PIO"
-basePort = 160
-piaCount = 2
-interruptVector = 7
+# "88-4PIO" uses the ports A0h - A7h; "88-PIO" is the older board with one 8-bit port
+board_type = "88-4PIO"
+base_port = 0xA0
+pia_count = 2
+interrupt_vector = 7
 
 [[DEVICE]]
 schemaPoint = "460,400"
 path = "88-ptr-ptp.jar"
-settings = { }
 name = "88-ptr-ptp"
 id = "d5f4104a-a803-47ba-b867-603408ef04ae"
 type = "DEVICE"
+
+[DEVICE.settings]
+status_port = 0x12
+data_port = 0x13
 
 [[DEVICE]]
 schemaPoint = "100,400"
@@ -157,15 +134,17 @@ id = "f4cd9b5d-6c99-4f60-a92f-0727a9d1b266"
 type = "DEVICE"
 
 [DEVICE.settings]
-controllerType = "MITS"
-# One raw image per platter (406 cylinders, 2 surfaces, 24 sectors, 256 bytes).
-# image0/readOnly0: unit 0 removable; image1/readOnly1: unit 0 fixed; ... unit 3.
-# image0 = "disk.dsk"
-# readOnly0 = false
+# "MITS" is the 88-HDSK controller connected to 88-4PIO, "SIMH" is the hard disk of simh on the port FDh (connect it to the
+# CPU and memory instead).
+controller_type = "MITS"
+# One image per platter (406 cylinders, 2 surfaces, 24 sectors, 256 bytes): unit 0 removable, unit 0 fixed, unit 1 ...
+images = []
+read_only = []
 
 [[DEVICE]]
 schemaPoint = "640,240"
 path = "altair8800-frontpanel.jar"
+settings = { }
 name = "altair8800-frontpanel"
 id = "f8c460a5-75a1-4633-98be-28dc161b3d60"
 type = "DEVICE"
@@ -202,6 +181,12 @@ points = []
 
 [[connections]]
 bidirectional = true
+from = "14a9121e-348e-48d9-90ae-05a61b6ed8a8"
+to = "ad934179-3690-4bbc-b6ab-f4634346927a"
+points = []
+
+[[connections]]
+bidirectional = true
 from = "7e7f84b5-d958-41d6-968b-d50f93600369"
 to = "0c7bc110-554b-433d-b6e2-29885379fac6"
 points = []
@@ -223,9 +208,3 @@ bidirectional = true
 from = "f8c460a5-75a1-4633-98be-28dc161b3d60"
 to = "0c7bc110-554b-433d-b6e2-29885379fac6"
 points = ["640,315", "325,315"]
-
-[[connections]]
-bidirectional = false
-from = "ad934179-3690-4bbc-b6ab-f4634346927a"
-to = "14a9121e-348e-48d9-90ae-05a61b6ed8a8"
-points = []

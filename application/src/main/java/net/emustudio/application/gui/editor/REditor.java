@@ -3,13 +3,15 @@
 package net.emustudio.application.gui.editor;
 
 import com.formdev.flatlaf.FlatLaf;
-import net.emustudio.application.Constants;
-import net.emustudio.emulib.application.ui.Dialogs;
-import net.emustudio.emulib.io.FileType;
+import net.emustudio.application.Palette;
+import net.emustudio.application.annotations.AnnotationStore;
+import net.emustudio.application.naming.AnnotationOwners;
 import net.emustudio.emulib.plugin.compiler.Compiler;
-import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
+import net.emustudio.emulib.io.FileType;
+import net.emustudio.emulib.ui.Dialogs;
 import org.fife.io.UnicodeWriter;
 import org.fife.ui.rsyntaxtextarea.*;
+import org.fife.ui.rtextarea.RTextArea;
 import org.fife.ui.rtextarea.RTextScrollPane;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -17,33 +19,53 @@ import org.slf4j.LoggerFactory;
 import javax.swing.*;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
+import javax.swing.event.HyperlinkEvent;
 import javax.swing.text.BadLocationException;
 import java.awt.*;
 import java.awt.event.ActionEvent;
+import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseWheelEvent;
 import java.awt.font.TextAttribute;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
-import java.util.*;
 import java.util.List;
+import java.util.*;
 import java.util.function.Consumer;
 
-import static java.awt.event.InputEvent.CTRL_DOWN_MASK;
-import static net.emustudio.application.Constants.FONT_CODE;
+import static java.awt.event.InputEvent.SHIFT_DOWN_MASK;
 
 public class REditor implements Editor {
     private final static Logger LOGGER = LoggerFactory.getLogger(REditor.class);
+
     private static final String COMPILER_STYLE = "text/emustudio";
+    private static final int SHORTCUT = RTextArea.getDefaultModifier(); // Cmd on macOS, Ctrl elsewhere
+    private static final Font FONT_CODE = loadFontResource(
+            "/net/emustudio/application/gui/JetBrainsMonoNL-Regular.ttf", 14);
+
+    // Syntax of the light theme
+    private static final Color TOKEN_COMMENT = new Color(0, 128, 0);
+    private static final Color TOKEN_RESERVED = Color.BLACK;
+    private static final Color TOKEN_IDENTIFIER = Color.BLACK;
+    private static final Color TOKEN_LITERAL = new Color(0, 0, 128);
+    private static final Color TOKEN_LABEL = new Color(0, 128, 128);
+    private static final Color TOKEN_REGISTER = new Color(128, 0, 0);
+    private static final Color TOKEN_PREPROCESSOR = new Color(80, 80, 80);
+    private static final Color TOKEN_SEPARATOR = Color.BLACK;
+    private static final Color TOKEN_OPERATOR = new Color(0, 0, 128);
+    private static final Color TOKEN_ERROR = Color.RED;
+    private static final Color TOKEN_COMMENT_DARK = new Color(0x8c9aa0);
+    private static final Color TOKEN_REGISTER_DARK = new Color(0xe59a94);
+
     private final TextEditorPane textPane = new MultipleSelection.Pane();
     private final RTextScrollPane scrollPane = new RTextScrollPane(textPane) {
         @Override
         public void updateUI() {
             super.updateUI();
-            // Swing calls this during construction and when the application changes look and feel.
-            if (commands != null) {
+            if (commands != null) { // not during construction
                 applyTheme();
             }
         }
@@ -51,25 +73,24 @@ public class REditor implements Editor {
         @Override
         protected void processMouseWheelEvent(MouseWheelEvent event) {
             int rotation = event.getWheelRotation();
-            if (rotation != 0 && (event.getModifiersEx() & CTRL_DOWN_MASK) != 0) {
-                setFontSize(getFontSize() + (rotation > 0 ? -1 : 1));
+            if (rotation != 0 && (event.getModifiersEx() & SHORTCUT) != 0) {
+                changeFontSize(rotation > 0 ? -1 : 1);
                 event.consume();
             } else {
                 super.processMouseWheelEvent(event);
             }
         }
     };
-    private final List<DocumentListener> changeListeners = new ArrayList<>();
 
     private final Dialogs dialogs;
     private final List<FileType> fileTypes;
     private final Compiler compiler;
     private final EditorCommands commands;
-    private final IncludeLinks includeLinks;
-    private REditor sharedWith;
-    private Consumer<Path> openFileHandler = path -> {
-    };
+    private final List<DocumentListener> changeListeners = new ArrayList<>();
+    private REditor sharedWith; // editor of the same document in the other side of a split view; null if not a mirror
     private boolean isnew = true;
+    private BreakpointGutter breakpoints;
+    private Consumer<Path> includeOpener;
 
     public REditor(Dialogs dialogs) {
         this(dialogs, null);
@@ -82,42 +103,60 @@ public class REditor implements Editor {
 
         UnicodeWriter.setWriteUtf8BOM(false);
 
-        // RSyntaxTextArea 4.0.1 measures an empty suffix after trailing tabs.
-        // Kerning routes that measurement through TextLayout, which rejects empty text.
-        textPane.setFont(FONT_CODE.deriveFont(Collections.singletonMap(TextAttribute.KERNING, 0)));
+        textPane.setFont(FONT_CODE);
 
         textPane.setEncoding(StandardCharsets.UTF_8.name());
+        textPane.setAnimateBracketMatching(true);
         textPane.setAutoIndentEnabled(true);
         textPane.setBracketMatchingEnabled(true);
         textPane.setAntiAliasingEnabled(true);
-        if (compiler != null) installCompilerSyntax();
 
         textPane.setCaretPosition(0);
         textPane.requestFocusInWindow();
         textPane.setMarkOccurrences(true);
         textPane.setClearWhitespaceLinesEnabled(false);
-        scrollPane.setIconRowHeaderEnabled(true);
 
-        bindFontZoom("zoomIn", 1,
-                KeyStroke.getKeyStroke(KeyEvent.VK_PLUS, CTRL_DOWN_MASK),
-                KeyStroke.getKeyStroke(KeyEvent.VK_EQUALS, CTRL_DOWN_MASK),
-                KeyStroke.getKeyStroke(KeyEvent.VK_EQUALS, CTRL_DOWN_MASK | KeyEvent.SHIFT_DOWN_MASK),
-                KeyStroke.getKeyStroke(KeyEvent.VK_ADD, CTRL_DOWN_MASK));
-        bindFontZoom("zoomOut", -1,
-                KeyStroke.getKeyStroke(KeyEvent.VK_MINUS, CTRL_DOWN_MASK),
-                KeyStroke.getKeyStroke(KeyEvent.VK_SUBTRACT, CTRL_DOWN_MASK));
+        bindZoom("zoomIn", 1,
+                KeyStroke.getKeyStroke(KeyEvent.VK_PLUS, SHORTCUT),
+                KeyStroke.getKeyStroke(KeyEvent.VK_EQUALS, SHORTCUT),
+                KeyStroke.getKeyStroke(KeyEvent.VK_EQUALS, SHORTCUT | SHIFT_DOWN_MASK),
+                KeyStroke.getKeyStroke(KeyEvent.VK_ADD, SHORTCUT));
+        bindZoom("zoomOut", -1,
+                KeyStroke.getKeyStroke(KeyEvent.VK_MINUS, SHORTCUT),
+                KeyStroke.getKeyStroke(KeyEvent.VK_SUBTRACT, SHORTCUT));
 
-        includeLinks = new IncludeLinks(textPane, compiler, () -> getCurrentFile().map(File::toPath),
-                path -> openFileHandler.accept(path));
+        setupIncludeLinks();
 
         if (compiler != null) {
-            fileTypes = List.copyOf(compiler.getSourceFileTypes());
+            fileTypes = compiler.getSourceFileTypes();
+            installCompilerSyntax(compiler);
         } else {
             fileTypes = Collections.emptyList();
         }
         textPane.setDirty(false);
-        commands = new EditorCommands(textPane, compiler);
+        commands = new EditorCommands(textPane, dialogs);
         applyTheme();
+    }
+
+    /**
+     * The document keeps the syntax of the compiler, so that both sides of a split view have it.
+     */
+    private void installCompilerSyntax(Compiler compiler) {
+        TokenMakerFactory common = TokenMakerFactory.getDefaultInstance();
+        ((RSyntaxDocument) textPane.getDocument()).setTokenMakerFactory(new TokenMakerFactory() {
+            @Override
+            protected TokenMaker getTokenMakerImpl(String key) {
+                return COMPILER_STYLE.equals(key) ? new RTokenMaker(compiler) : common.getTokenMaker(key);
+            }
+
+            @Override
+            public Set<String> keySet() {
+                Set<String> keys = new HashSet<>(common.keySet());
+                keys.add(COMPILER_STYLE);
+                return keys;
+            }
+        });
+        textPane.setSyntaxEditingStyle(COMPILER_STYLE);
     }
 
     static DocumentListener onChange(Runnable listener) {
@@ -143,14 +182,6 @@ public class REditor implements Editor {
         return textPane;
     }
 
-    Compiler compiler() {
-        return compiler;
-    }
-
-    REditor sourceEditor() {
-        return sharedWith == null ? this : sharedWith;
-    }
-
     EditorCommands commands() {
         return commands;
     }
@@ -159,14 +190,61 @@ public class REditor implements Editor {
         commands.configure(state);
     }
 
+    /**
+     * @return editor which owns the document: this one, or the one from which this one was mirrored
+     */
+    REditor sourceEditor() {
+        return (sharedWith == null) ? this : sharedWith;
+    }
+
+    /**
+     * @return another view of the same document, with its own cursor. Dispose it when it is not needed.
+     */
     REditor mirror() {
         REditor mirror = new REditor(dialogs, compiler);
         mirror.sharedWith = this;
         mirror.textPane.setDocument(textPane.getDocument());
         mirror.commands.selections().installFilter();
         mirror.configure(commands.state());
-        mirror.setOpenFileHandler(openFileHandler);
+        mirror.setIncludeOpener(includeOpener);
+        mirror.setFontSize(getFontSize());
         return mirror;
+    }
+
+    /**
+     * @param listener called when the text changes
+     */
+    void addChangeListener(Runnable listener) {
+        DocumentListener documentListener = onChange(listener);
+        changeListeners.add(documentListener);
+        textPane.getDocument().addDocumentListener(documentListener);
+    }
+
+    void dispose() {
+        if (breakpoints != null) {
+            breakpoints.dispose();
+            breakpoints = null;
+        }
+        commands.closeSettings();
+        changeListeners.forEach(textPane.getDocument()::removeDocumentListener);
+        changeListeners.clear();
+        commands.selections().dispose();
+        // Swing listens to the document, which the other side of a split view still uses
+        textPane.setDocument(new RSyntaxDocument(SyntaxConstants.SYNTAX_STYLE_NONE));
+    }
+
+    /**
+     * Shows breakpoints in the margin, and lets the user add or remove them there. Call it only if the CPU supports
+     * breakpoints.
+     */
+    public void showBreakpoints(AnnotationStore annotations, AnnotationOwners owners) {
+        breakpoints = new BreakpointGutter(scrollPane, textPane, this::getCurrentFile, annotations, owners);
+    }
+
+    void currentFileChanged() {
+        if (breakpoints != null) {
+            breakpoints.refresh();
+        }
     }
 
     @Override
@@ -180,28 +258,40 @@ public class REditor implements Editor {
     }
 
     @Override
-    public float getFontSize() {
-        return textPane.getFont().getSize2D();
+    public int getZoom() {
+        return Math.round(getFontSize() * 100 / FONT_CODE.getSize2D());
     }
 
     @Override
-    public void setFontSize(float size) {
-        float minimum = FONT_CODE.getSize2D() * MIN_FONT_ZOOM / 100.0f;
-        float maximum = FONT_CODE.getSize2D() * MAX_FONT_ZOOM / 100.0f;
-        textPane.setFont(textPane.getFont().deriveFont(Math.max(minimum, Math.min(size, maximum))));
+    public void setZoom(int percents) {
+        setFontSize(FONT_CODE.getSize2D() * percents / 100);
     }
 
     @Override
-    public void addFontSizeChangeListener(Runnable listener) {
+    public void addZoomListener(Runnable listener) {
         Objects.requireNonNull(listener);
         textPane.addPropertyChangeListener("font", e -> listener.run());
     }
 
-    private void bindFontZoom(String name, int step, KeyStroke... keys) {
+    private float getFontSize() {
+        return textPane.getFont().getSize2D();
+    }
+
+    private void setFontSize(float size) {
+        float minimum = FONT_CODE.getSize2D() * MIN_ZOOM / 100;
+        float maximum = FONT_CODE.getSize2D() * MAX_ZOOM / 100;
+        textPane.setFont(textPane.getFont().deriveFont(Math.max(minimum, Math.min(size, maximum))));
+    }
+
+    private void changeFontSize(int points) {
+        setFontSize(getFontSize() + points);
+    }
+
+    private void bindZoom(String name, int points, KeyStroke... keys) {
         textPane.getActionMap().put(name, new AbstractAction() {
             @Override
             public void actionPerformed(ActionEvent e) {
-                setFontSize(getFontSize() + step);
+                changeFontSize(points);
             }
         });
         for (KeyStroke key : keys) {
@@ -210,30 +300,47 @@ public class REditor implements Editor {
     }
 
     @Override
-    public void setPosition(SourceCodePosition position) {
-        if (position.line >= 0) {
+    public void setPosition(int line, int column) {
+        if (line >= 0) {
             try {
-                int line = Math.max(0, position.line - 1);
-                int start = textPane.getLineStartOffset(line);
-                int end = textPane.getLineEndOffset(line);
-                if (line + 1 < textPane.getLineCount()) end--;
-                String text = textPane.getText(start, end - start);
-                int column = Math.min(Math.max(0, position.column), text.codePointCount(0, text.length()));
-                textPane.setCaretPosition(start + text.offsetByCodePoints(0, column));
+                int lineIndex = Math.min(Math.max(0, line - 1), textPane.getLineCount() - 1);
+                int start = textPane.getLineStartOffset(lineIndex);
+                int position = start;
+                if (column >= 0) {
+                    String text = textPane.getText(start, textPane.getLineEndOffset(lineIndex) - start);
+                    position += charOffset(text.replaceFirst("\\R$", ""), column);
+                }
+                textPane.setCaretPosition(position);
             } catch (BadLocationException ignored) {
             }
         }
     }
 
+    /**
+     * @return offset in chars of the code point, or the length of the line if the line is shorter
+     */
+    static int charOffset(String line, int codePoints) {
+        if (codePoints >= line.codePointCount(0, line.length())) {
+            return line.length();
+        }
+        return line.offsetByCodePoints(0, codePoints);
+    }
+
+    @Override
+    public void setIncludeOpener(Consumer<Path> opener) {
+        this.includeOpener = opener;
+    }
+
     @Override
     public boolean isDirty() {
-        if (sharedWith != null) return sharedWith.isDirty();
-        return textPane.isDirty();
+        return sourceEditor().textPane.isDirty();
     }
 
     @Override
     public boolean saveFile() {
-        if (sharedWith != null) return sharedWith.saveFile();
+        if (sharedWith != null) {
+            return sharedWith.saveFile();
+        }
         Optional<File> fileSource = Optional.ofNullable(textPane.getFileFullPath()).map(File::new);
         if (isnew || fileSource.isEmpty() || fileSource.filter(File::canWrite).isEmpty()) {
             return saveFileAs();
@@ -243,7 +350,7 @@ public class REditor implements Editor {
                 isnew = false;
                 return true;
             } catch (IOException e) {
-                LOGGER.error("Could not save file: {}", fileSource.get().getPath(), e);
+                LOGGER.error("Could not save file: " + fileSource.get().getPath(), e);
                 dialogs.showError("Cannot save current file. Please see log file for details.", "Error");
                 return false;
             }
@@ -252,21 +359,26 @@ public class REditor implements Editor {
 
     @Override
     public Optional<File> getCurrentFile() {
-        if (sharedWith != null) return sharedWith.getCurrentFile();
+        if (sharedWith != null) {
+            return sharedWith.getCurrentFile();
+        }
         return isnew ? Optional.empty() : Optional.ofNullable(textPane.getFileFullPath()).map(File::new);
     }
 
     @Override
     public boolean saveFileAs() {
-        if (sharedWith != null) return sharedWith.saveFileAs();
-        Optional<Path> savedPath = dialogs.chooseFile("Save file", "Save", getCurrentBaseDirectory(), true, fileTypes);
+        if (sharedWith != null) {
+            return sharedWith.saveFileAs();
+        }
+        Optional<Path> savedPath = dialogs.saveFile("Save file", currentLocation(), fileTypes);
         if (savedPath.isPresent()) {
             try {
                 textPane.saveAs(FileLocation.create(savedPath.get().toFile()));
                 isnew = false;
+                currentFileChanged();
                 return true;
             } catch (IOException e) {
-                LOGGER.error("Could not save file: {}", savedPath.get(), e);
+                LOGGER.error("Could not save file: " + savedPath.get(), e);
                 dialogs.showError("Cannot save current file. Please see log file for details.", "Error");
             }
         }
@@ -275,39 +387,28 @@ public class REditor implements Editor {
 
     @Override
     public boolean openFile() {
-        return chooseFileToOpen().map(this::openFile).orElse(false);
+        return chooseFile().map(this::openFile).orElse(false);
     }
 
-    Optional<Path> chooseFileToOpen() {
-        return dialogs.chooseFile(
-                "Open a file", "Open", getCurrentBaseDirectory(), false, openFilters()
-        );
-    }
-
-    void addChangeListener(Runnable listener) {
-        DocumentListener documentListener = onChange(listener);
-        changeListeners.add(documentListener);
-        textPane.getDocument().addDocumentListener(documentListener);
-    }
-
-    void dispose() {
-        commands.closeSettings();
-        changeListeners.forEach(textPane.getDocument()::removeDocumentListener);
-        changeListeners.clear();
-        commands.selections().clear();
-        if (textPane.getDocument().getProperty("activeSelections") == commands.selections()) {
-            textPane.getDocument().putProperty("activeSelections", null);
+    /**
+     * Asks the user which file to open.
+     */
+    Optional<Path> chooseFile() {
+        List<FileType> types = new ArrayList<>();
+        String[] sourceExtensions = fileTypes.stream()
+                .flatMap(type -> type.getExtensions().stream())
+                .distinct()
+                .toArray(String[]::new);
+        if (fileTypes.size() > 1) {
+            types.add(new FileType("All source files", sourceExtensions));
         }
-        // Detach Swing's document, undo and syntax listeners from a shared split document.
-        textPane.setDocument(new RSyntaxDocument(SyntaxConstants.SYNTAX_STYLE_NONE));
+        types.addAll(fileTypes);
+
+        return dialogs.openFile("Open a file", currentLocation(), types);
     }
 
-    void setOpenFileHandler(Consumer<Path> openFileHandler) {
-        this.openFileHandler = Objects.requireNonNull(openFileHandler);
-    }
-
-    void openIncludeAt(int offset) {
-        includeLinks.openAt(offset);
+    private Path currentLocation() {
+        return getCurrentFile().map(File::toPath).orElseGet(() -> Path.of(System.getProperty("user.dir")));
     }
 
     @Override
@@ -316,6 +417,7 @@ public class REditor implements Editor {
             textPane.load(FileLocation.create(fileName.toString()));
             textPane.discardAllEdits();
             isnew = false;
+            currentFileChanged();
             return true;
         } catch (IOException e) {
             LOGGER.error("Could not open file.", e);
@@ -330,6 +432,7 @@ public class REditor implements Editor {
         textPane.discardAllEdits();
         textPane.setDirty(false);
         isnew = true;
+        currentFileChanged();
     }
 
     @Override
@@ -337,81 +440,124 @@ public class REditor implements Editor {
         return textPane.getSelectedText();
     }
 
-    private Path getCurrentBaseDirectory() {
-        return Optional.ofNullable(textPane.getFileFullPath())
-                .filter(path -> !isnew)
-                .map(Path::of)
-                .map(Path::getParent)
-                .orElseGet(() -> Path.of(System.getProperty("user.dir")));
-    }
-
-    private List<FileType> openFilters() {
-        String[] sourceExtensions = fileTypes.stream()
-                .flatMap(fileType -> fileType.getExtensions().stream())
-                .distinct()
-                .toArray(String[]::new);
-
-        if (sourceExtensions.length == 0) {
-            return Collections.emptyList();
-        }
-        return List.of(new FileType("All source files", sourceExtensions));
-    }
-
-    private void installCompilerSyntax() {
-        // Keep compiler tokenization with the document when two panes share it.
-        TokenMakerFactory fallback = TokenMakerFactory.getDefaultInstance();
-        ((RSyntaxDocument) textPane.getDocument()).setTokenMakerFactory(new TokenMakerFactory() {
+    private void setupIncludeLinks() {
+        textPane.setLinkGenerator((area, offset) -> includeAt(offset).map(link -> new LinkGeneratorResult() {
             @Override
-            protected TokenMaker getTokenMakerImpl(String key) {
-                return COMPILER_STYLE.equals(key) ? new RTokenMaker(compiler) : fallback.getTokenMaker(key);
+            public HyperlinkEvent execute() {
+                Consumer<Path> opener = includeOpener;
+                if (opener != null) {
+                    opener.accept(link.file);
+                }
+                return null;
             }
 
             @Override
-            public Set<String> keySet() {
-                Set<String> keys = new HashSet<>(fallback.keySet());
-                keys.add(COMPILER_STYLE);
-                return keys;
+            public int getSourceOffset() {
+                return link.offset;
             }
+        }).orElse(null));
+        // without parsers, RSyntaxTextArea does not register itself for tooltips
+        ToolTipManager.sharedInstance().registerComponent(textPane);
+        textPane.setUseFocusableTips(false);
+        textPane.setToolTipSupplier((area, event) -> {
+            int offset = textPane.viewToModel2D(event.getPoint());
+            String key = (Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx() & InputEvent.META_DOWN_MASK) != 0
+                    ? "Cmd" : "Ctrl";
+            return offset < 0 ? null : includeAt(offset)
+                    .map(link -> key + "+click to open " + link.file)
+                    .orElse(null);
         });
-        textPane.setSyntaxEditingStyle(COMPILER_STYLE);
+    }
+
+    private Optional<IncludeLink> includeAt(int offset) {
+        if (includeOpener == null) {
+            return Optional.empty();
+        }
+        Token token = textPane.modelToToken(offset);
+        if (token == null || token.getType() != RTokenMaker.INCLUDE_PATH) {
+            return Optional.empty();
+        }
+        int tokenOffset = token.getOffset();
+        Path editedFile = getCurrentFile().map(File::toPath).orElse(null);
+        return IncludePath.resolve(editedFile, token.getLexeme()).map(file -> new IncludeLink(file, tokenOffset));
+    }
+
+    private static final class IncludeLink {
+        private final Path file;
+        private final int offset;
+
+        private IncludeLink(Path file, int offset) {
+            this.file = file;
+            this.offset = offset;
+        }
     }
 
     private void applyTheme() {
         boolean dark = FlatLaf.isLafDark();
         String resource = dark ? "themes/dark.xml" : "themes/default.xml";
-        try {
-            Theme theme = Theme.load(Theme.class.getResourceAsStream(resource), textPane.getFont());
-            theme.apply(textPane);
-            if (!dark) {
-                applyLightTokenColors();
-            }
-            textPane.setForeground(textPane.getForegroundForTokenType(Token.IDENTIFIER));
-            commands.applyColors();
+        try (InputStream in = Theme.class.getResourceAsStream(resource)) {
+            Theme.load(in, textPane.getFont()).apply(textPane);
         } catch (IOException e) {
-            LOGGER.warn("Could not load the source editor theme {}", resource, e);
+            LOGGER.error("Could not load theme of the editor: {}", resource, e);
+        }
+        scrollPane.getGutter().setLineNumberFont(FONT_CODE); // the theme cannot find a bundled font by its name
+        if (dark) {
+            setupDarkSyntax();
+        } else {
+            setupLightSyntax();
+        }
+        commands.applyColors();
+    }
+
+    private void setupDarkSyntax() {
+        SyntaxScheme scheme = textPane.getSyntaxScheme();
+        scheme.getStyle(Token.COMMENT_EOL).foreground = TOKEN_COMMENT_DARK;
+        scheme.getStyle(Token.COMMENT_MULTILINE).foreground = TOKEN_COMMENT_DARK;
+        scheme.getStyle(Token.RESERVED_WORD_2).foreground = TOKEN_REGISTER_DARK;
+        for (int error : new int[]{Token.ERROR_IDENTIFIER, Token.ERROR_CHAR, Token.ERROR_NUMBER_FORMAT,
+                Token.ERROR_STRING_DOUBLE}) {
+            scheme.getStyle(error).foreground = Palette.DARK.error;
+            scheme.getStyle(error).background = null;
         }
     }
 
-    private void applyLightTokenColors() {
+    private void setupLightSyntax() {
         SyntaxScheme scheme = textPane.getSyntaxScheme();
-        scheme.getStyle(Token.COMMENT_MARKUP).foreground = Constants.TOKEN_COMMENT;
-        scheme.getStyle(Token.RESERVED_WORD).foreground = Constants.TOKEN_RESERVED;
-        scheme.getStyle(Token.IDENTIFIER).foreground = Constants.TOKEN_IDENTIFIER;
-        scheme.getStyle(Token.LITERAL_NUMBER_DECIMAL_INT).foreground = Constants.TOKEN_LITERAL;
-        scheme.getStyle(Token.LITERAL_BACKQUOTE).foreground = Constants.TOKEN_LITERAL;
-        scheme.getStyle(Token.LITERAL_BOOLEAN).foreground = Constants.TOKEN_LITERAL;
-        scheme.getStyle(Token.LITERAL_CHAR).foreground = Constants.TOKEN_LITERAL;
-        scheme.getStyle(Token.LITERAL_NUMBER_FLOAT).foreground = Constants.TOKEN_LITERAL;
-        scheme.getStyle(Token.LITERAL_NUMBER_HEXADECIMAL).foreground = Constants.TOKEN_LITERAL;
-        scheme.getStyle(Token.LITERAL_STRING_DOUBLE_QUOTE).foreground = Constants.TOKEN_LITERAL;
-        scheme.getStyle(Token.ANNOTATION).foreground = Constants.TOKEN_LABEL;
-        scheme.getStyle(Token.RESERVED_WORD_2).foreground = Constants.TOKEN_REGISTER;
-        scheme.getStyle(Token.PREPROCESSOR).foreground = Constants.TOKEN_PREPROCESSOR;
-        scheme.getStyle(Token.SEPARATOR).foreground = Constants.TOKEN_SEPARATOR;
-        scheme.getStyle(Token.OPERATOR).foreground = Constants.TOKEN_OPERATOR;
-        scheme.getStyle(Token.ERROR_IDENTIFIER).foreground = Constants.TOKEN_ERROR;
-        scheme.getStyle(Token.ERROR_CHAR).foreground = Constants.TOKEN_ERROR;
-        scheme.getStyle(Token.ERROR_NUMBER_FORMAT).foreground = Constants.TOKEN_ERROR;
-        scheme.getStyle(Token.ERROR_STRING_DOUBLE).foreground = Constants.TOKEN_ERROR;
+        scheme.getStyle(Token.COMMENT_EOL).foreground = TOKEN_COMMENT;
+        scheme.getStyle(Token.COMMENT_MARKUP).foreground = TOKEN_COMMENT;
+        scheme.getStyle(Token.RESERVED_WORD).foreground = TOKEN_RESERVED;
+        scheme.getStyle(Token.IDENTIFIER).foreground = TOKEN_IDENTIFIER;
+        scheme.getStyle(Token.LITERAL_NUMBER_DECIMAL_INT).foreground = TOKEN_LITERAL;
+        scheme.getStyle(Token.LITERAL_BACKQUOTE).foreground = TOKEN_LITERAL;
+        scheme.getStyle(Token.LITERAL_BOOLEAN).foreground = TOKEN_LITERAL;
+        scheme.getStyle(Token.LITERAL_CHAR).foreground = TOKEN_LITERAL;
+        scheme.getStyle(Token.LITERAL_NUMBER_FLOAT).foreground = TOKEN_LITERAL;
+        scheme.getStyle(Token.LITERAL_NUMBER_HEXADECIMAL).foreground = TOKEN_LITERAL;
+        scheme.getStyle(Token.LITERAL_STRING_DOUBLE_QUOTE).foreground = TOKEN_LITERAL;
+        scheme.getStyle(Token.ANNOTATION).foreground = TOKEN_LABEL;
+        scheme.getStyle(Token.RESERVED_WORD_2).foreground = TOKEN_REGISTER;
+        scheme.getStyle(Token.PREPROCESSOR).foreground = TOKEN_PREPROCESSOR;
+        scheme.getStyle(Token.SEPARATOR).foreground = TOKEN_SEPARATOR;
+        scheme.getStyle(Token.OPERATOR).foreground = TOKEN_OPERATOR;
+        scheme.getStyle(Token.ERROR_IDENTIFIER).foreground = TOKEN_ERROR;
+        scheme.getStyle(Token.ERROR_CHAR).foreground = TOKEN_ERROR;
+        scheme.getStyle(Token.ERROR_NUMBER_FORMAT).foreground = TOKEN_ERROR;
+        scheme.getStyle(Token.ERROR_STRING_DOUBLE).foreground = TOKEN_ERROR;
+    }
+
+    private static Font loadFontResource(String path, int size) {
+        try (InputStream in = REditor.class.getResourceAsStream(path)) {
+            Font font = Font
+                    .createFont(Font.TRUETYPE_FONT, Objects.requireNonNull(in))
+                    .deriveFont(Font.PLAIN, size)
+                    // RSyntaxTextArea 4.0.1 measures an empty text after tabs at the end of a line, and TextLayout, which
+                    // is used with kerning, does not accept it
+                    .deriveFont(Map.of(TextAttribute.KERNING, 0));
+            GraphicsEnvironment.getLocalGraphicsEnvironment().registerFont(font);
+            return font;
+        } catch (Exception e) {
+            LOGGER.warn("Could not load font {}", path, e);
+            return new Font(Font.MONOSPACED, Font.PLAIN, size);
+        }
     }
 }

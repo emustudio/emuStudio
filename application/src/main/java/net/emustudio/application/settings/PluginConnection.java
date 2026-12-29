@@ -3,16 +3,24 @@
 package net.emustudio.application.settings;
 
 import com.electronwill.nightconfig.core.Config;
-import net.emustudio.emulib.application.ContextPool;
+import net.emustudio.emulib.plugin.ContextDescriptor;
 
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
-import static net.emustudio.emulib.application.ContextPool.DEFAULT_PORT;
-
+/**
+ * Connection of two plugins in a computer configuration.
+ * <p>
+ * The plugin at the "from" end can look up contexts of the plugin at the "to" end. A bidirectional connection works
+ * both ways. Each end has a context ID, stored in {@code from_port} and {@code to_port}. A missing key means
+ * {@value ContextDescriptor#DEFAULT_ID}.
+ */
 public class PluginConnection {
+    private static final Pattern ID = Pattern.compile("[a-z][a-z0-9-]{0,31}");
+    private static final String FROM_PORT = "from_port";
+    private static final String TO_PORT = "to_port";
 
     private final Config config;
 
@@ -21,9 +29,23 @@ public class PluginConnection {
     }
 
     public static PluginConnection create(String fromPluginId, String toPluginId, boolean bidirectional, List<SchemaPoint> schemaPoints) {
-        return create(fromPluginId, toPluginId, bidirectional, schemaPoints, DEFAULT_PORT, DEFAULT_PORT);
+        return create(
+                fromPluginId, toPluginId, bidirectional, schemaPoints, ContextDescriptor.DEFAULT_ID, ContextDescriptor.DEFAULT_ID
+        );
     }
 
+    /**
+     * Creates a connection.
+     *
+     * @param fromPluginId  plugin at the "from" end
+     * @param toPluginId    plugin at the "to" end
+     * @param bidirectional whether the plugin at the "to" end can look up contexts of the other one
+     * @param schemaPoints  points of the line in the schema
+     * @param fromPort      context ID at the "from" end
+     * @param toPort        context ID at the "to" end
+     * @return connection
+     * @throws IllegalArgumentException if an ID is not valid, see {@link #requireValidId(String)}
+     */
     public static PluginConnection create(String fromPluginId, String toPluginId, boolean bidirectional,
                                           List<SchemaPoint> schemaPoints, String fromPort, String toPort) {
         Config config = Config.inMemory();
@@ -31,19 +53,40 @@ public class PluginConnection {
         config.set("to", Objects.requireNonNull(toPluginId));
         config.set("bidirectional", bidirectional);
         config.set("points", schemaPoints.stream().map(SchemaPoint::toString).collect(Collectors.toList()));
-        setPort(config, "from_port", fromPort);
-        setPort(config, "to_port", toPort);
+        setPort(config, FROM_PORT, fromPort);
+        setPort(config, TO_PORT, toPort);
         return new PluginConnection(config);
     }
 
-    public static boolean allowsLookup(String from, String to, boolean bidirectional, String requester, String provider) {
-        return (from.equals(requester) && to.equals(provider))
-                || (bidirectional && from.equals(provider) && to.equals(requester));
+    /**
+     * Tells whether a text can be the context ID at an end of a connection.
+     *
+     * @param id ID
+     * @return true if it has up to 32 lowercase letters, digits or hyphens and starts with a letter
+     */
+    public static boolean isValidId(String id) {
+        return id != null && ID.matcher(id).matches();
     }
 
-    private static void setPort(Config config, String field, String id) {
-        if (!DEFAULT_PORT.equals(ContextPool.requirePortId(id))) {
-            config.set(field, id);
+    /**
+     * Checks the context ID at an end of a connection.
+     *
+     * @param id ID
+     * @return the ID
+     * @throws IllegalArgumentException if the ID is not valid
+     */
+    public static String requireValidId(String id) {
+        if (!isValidId(id)) {
+            throw new IllegalArgumentException(
+                    "Invalid connection ID '" + id + "'. Use up to 32 lowercase letters, digits or hyphens, starting with a letter."
+            );
+        }
+        return id;
+    }
+
+    private static void setPort(Config config, String key, String id) {
+        if (!ContextDescriptor.DEFAULT_ID.equals(requireValidId(id))) {
+            config.set(key, id);
         }
     }
 
@@ -64,58 +107,34 @@ public class PluginConnection {
         return points.stream().map(SchemaPoint::parse).collect(Collectors.toList());
     }
 
+    /**
+     * @return context ID at the "from" end
+     * @throws IllegalArgumentException if the configuration contains an invalid ID
+     */
     public String getFromPort() {
-        return getPort("from_port");
+        return getPort(FROM_PORT);
     }
 
+    /**
+     * @return context ID at the "to" end
+     * @throws IllegalArgumentException if the configuration contains an invalid ID
+     */
     public String getToPort() {
-        return getPort("to_port");
+        return getPort(TO_PORT);
     }
 
-    public boolean isOrdinary() {
-        return DEFAULT_PORT.equals(getFromPort()) && DEFAULT_PORT.equals(getToPort());
-    }
-
-    public boolean allowsOrdinaryLookup(String requester, String provider) {
-        return isOrdinary() && allowsLookup(requester, provider);
-    }
-
-    boolean allowsLookup(String requester, String provider) {
-        return allowsLookup(getFromPluginId(), getToPluginId(), isBidirectional(), requester, provider);
-    }
-
-    public Optional<Endpoint> connectedPort(String requester, String localPort) {
-        if (getFromPluginId().equals(requester) && getFromPort().equals(localPort)) {
-            return Optional.of(new Endpoint(getToPluginId(), getToPort()));
+    private String getPort(String key) {
+        Object id = config.get(key);
+        if (id == null) {
+            return ContextDescriptor.DEFAULT_ID;
         }
-        if (isBidirectional() && getToPluginId().equals(requester) && getToPort().equals(localPort)) {
-            return Optional.of(new Endpoint(getFromPluginId(), getFromPort()));
+        if (!(id instanceof String)) {
+            throw new IllegalArgumentException("Connection ID " + key + " must be a text, but it is " + id);
         }
-        return Optional.empty();
-    }
-
-    private String getPort(String field) {
-        Object value = config.get(field);
-        if (value == null) {
-            return DEFAULT_PORT;
-        }
-        if (!(value instanceof String)) {
-            throw new IllegalArgumentException("Expected a text context port ID for " + field);
-        }
-        return ContextPool.requirePortId((String) value);
+        return requireValidId((String) id);
     }
 
     public Config getConfig() {
         return config;
-    }
-
-    public static final class Endpoint {
-        public final String pluginId;
-        public final String portId;
-
-        private Endpoint(String pluginId, String portId) {
-            this.pluginId = pluginId;
-            this.portId = portId;
-        }
     }
 }

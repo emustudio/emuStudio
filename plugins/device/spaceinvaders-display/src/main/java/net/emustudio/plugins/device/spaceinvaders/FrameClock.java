@@ -2,44 +2,51 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.spaceinvaders;
 
-import net.emustudio.plugins.cpu.intel8080.api.Context8080;
+import java.util.Objects;
+import java.util.function.Consumer;
 
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.TimeUnit;
+/**
+ * Timing of the monitor. It interrupts the CPU twice in a frame: in the middle of the picture and at its end.
+ * <p>
+ * Only the emulation thread passes cycles; the reset comes when the CPU does not run.
+ */
+class FrameClock {
+    static final int LINE_CYCLES = 128;
+    static final int FRAME_CYCLES = 262 * LINE_CYCLES;
+    static final int MIDDLE_CYCLE = 96 * LINE_CYCLES;
+    static final int PICTURE_END_CYCLE = 224 * LINE_CYCLES;
+    private static final byte RST_1 = (byte) 0xCF;
+    private static final byte RST_2 = (byte) 0xD7;
 
-final class FrameClock implements AutoCloseable {
-    private static final long HALF_FRAME_NANOS = 1_000_000_000L / 120;
-    private final Context8080 cpu;
-    private final Runnable frameReady;
-    private final ScheduledExecutorService executor = Executors.newSingleThreadScheduledExecutor(runnable -> {
-        Thread thread = new Thread(runnable, "space-invaders-frame-clock");
-        thread.setDaemon(true);
-        return thread;
-    });
-    private boolean lowerScreen;
+    private final Consumer<byte[]> interrupt;
+    private final Runnable frameFinished;
+    private volatile long cycle; // from the start of the frame
 
-    FrameClock(Context8080 cpu, Runnable frameReady) {
-        this.cpu = cpu;
-        this.frameReady = frameReady;
+    /**
+     * Creates the timing.
+     *
+     * @param interrupt     interrupts the CPU with an instruction
+     * @param frameFinished called when the picture is complete
+     */
+    FrameClock(Consumer<byte[]> interrupt, Runnable frameFinished) {
+        this.interrupt = Objects.requireNonNull(interrupt);
+        this.frameFinished = Objects.requireNonNull(frameFinished);
     }
 
-    void start() {
-        executor.scheduleAtFixedRate(this::tick, HALF_FRAME_NANOS, HALF_FRAME_NANOS, TimeUnit.NANOSECONDS);
+    void reset() {
+        cycle = 0;
     }
 
-    synchronized void tick() {
-        lowerScreen = !lowerScreen;
-        if (cpu.isInterruptSupported()) {
-            cpu.signalInterrupt(new byte[]{(byte) (lowerScreen ? 0xCF : 0xD7)}); // RST 1 / RST 2
+    void passedCycles(long cycles) {
+        long previous = cycle;
+        long current = previous + cycles;
+        if (previous < MIDDLE_CYCLE && current >= MIDDLE_CYCLE) {
+            interrupt.accept(new byte[]{RST_1});
         }
-        if (!lowerScreen) {
-            frameReady.run();
+        if (previous < PICTURE_END_CYCLE && current >= PICTURE_END_CYCLE) {
+            frameFinished.run();
+            interrupt.accept(new byte[]{RST_2});
         }
-    }
-
-    @Override
-    public void close() {
-        executor.shutdownNow();
+        cycle = current % FRAME_CYCLES;
     }
 }

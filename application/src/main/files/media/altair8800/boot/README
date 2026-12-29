@@ -4,7 +4,8 @@ Altair 8800 SIMH boot loader
 - `mdbl.asm` and `mdbl.bin` contain the modified 88-DISK boot loader
   from SIMH. See `mdbl-LICENSE.txt` for its copyright and license notice.
 
-Altair 88-DCDD Floppy disk images can be downloaded at:
+A CP/M 2.2 boot disk is in ../cpm22. More floppy disk images for Altair 88-DCDD can be
+downloaded at:
 
 - http://schorn.ch/
 - http://simh.trailing-edge.com/kits/ceoaltair.zip

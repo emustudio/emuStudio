@@ -3,30 +3,38 @@
 package net.emustudio.plugins.device.pcvideo.api;
 
 import net.emustudio.emulib.plugin.Context;
+import net.emustudio.emulib.ui.KeyListener;
 
-import java.awt.event.KeyEvent;
+import java.util.Set;
 
 /**
- * XT keyboard input for a connected display.
+ * XT keyboard which gets keys from a display. The {@link KeyListener} passes keys of the host.
  */
-public interface XtKeyboardContext extends Context {
-    /**
-     * Handle a host key press and consume the event if it maps to an XT key.
-     */
-    void keyPressed(KeyEvent event);
+public interface XtKeyboardContext extends Context, KeyListener {
 
     /**
-     * Handle a host key release and consume the event if the key was held.
+     * Releases keys which are held on the keyboard of the host. The display calls it when it loses the focus, because it
+     * does not get releases of the keys any more.
      */
-    void keyReleased(KeyEvent event);
+    void focusLost();
 
     /**
-     * Press or release an on-screen key identified by its XT make code.
+     * Presses or releases an on-screen key.
+     *
+     * @param scanCode XT make code
+     * @param down     true if the key is pressed
      */
     void setOverlayKey(int scanCode, boolean down);
 
     /**
-     * Release all held host and on-screen keys.
+     * Returns keys which are held on the keyboard of the host.
+     *
+     * @return their XT make codes
+     */
+    Set<Integer> getHostKeys();
+
+    /**
+     * Releases all held host and on-screen keys.
      */
     void releaseKeys();
 }

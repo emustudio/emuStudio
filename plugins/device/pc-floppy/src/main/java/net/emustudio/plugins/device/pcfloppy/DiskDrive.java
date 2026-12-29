@@ -2,13 +2,16 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.pcfloppy;
 
-import net.emustudio.emulib.application.settings.PluginSettings;
+import net.emustudio.emulib.application.PluginSettings;
 import net.emustudio.emulib.plugin.PluginInitializationException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.EOFException;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
+import java.nio.channels.OverlappingFileLockException;
 import java.nio.file.Path;
 import java.util.Objects;
 
@@ -17,15 +20,15 @@ import static java.nio.file.StandardOpenOption.WRITE;
 
 /**
  * Drive with a raw, sector-linear image. The image stays locked while mounted, and completed writes are forced to disk.
- * Drive A: uses unsuffixed settings keys; drives B: to D: append their letter.
  */
 final class DiskDrive implements AutoCloseable {
     static final int SECTOR_BYTES = 512;
-    private static final System.Logger LOG = System.getLogger(DiskDrive.class.getName());
+    private static final Logger LOGGER = LoggerFactory.getLogger(DiskDrive.class);
 
     final String name;
     private final PluginSettings settings;
-    private final String settingsSuffix;
+    private final String imageSetting;
+    private final String readOnlySetting;
     private FileChannel image;
     private Path path;
     private DiskGeometry geometry = DiskGeometry.FLOPPY_360;
@@ -37,75 +40,98 @@ final class DiskDrive implements AutoCloseable {
         char letter = (char) ('A' + index);
         this.settings = settings;
         name = letter + ":";
-        settingsSuffix = index == 0 ? "" : String.valueOf(letter);
+        String suffix = "_" + Character.toLowerCase(letter);
+        imageSetting = "image" + suffix;
+        readOnlySetting = "read_only" + suffix;
     }
 
-    private static FileChannel open(Path path, DiskGeometry geometry, boolean readOnly) throws IOException {
+    private static FileChannel open(Path path, boolean readOnly) throws IOException {
         FileChannel channel = readOnly ? FileChannel.open(path, READ) : FileChannel.open(path, READ, WRITE);
         try {
             // Closing the channel releases the lock.
-            if (channel.tryLock(0, Long.MAX_VALUE, readOnly) == null)
+            if (channel.tryLock(0, Long.MAX_VALUE, readOnly) == null) {
                 throw new IOException("Image already mounted: " + path);
-            long bytes = (long) geometry.sectors * SECTOR_BYTES;
-            if (channel.size() != bytes) throw new IOException(path + " must contain exactly " + bytes + " bytes");
-            return channel;
-        } catch (IOException | RuntimeException failure) {
-            try {
-                channel.close();
-            } catch (IOException cleanup) {
-                failure.addSuppressed(cleanup);
             }
-            throw failure;
+            return channel;
+        } catch (OverlappingFileLockException e) {
+            throw closed(channel, new IOException("Image already mounted: " + path, e));
+        } catch (IOException | RuntimeException e) {
+            closed(channel, e);
+            throw e;
         }
     }
 
-    void initialize() throws PluginInitializationException {
-        int sectors = settings.getInt("sectors" + settingsSuffix).orElse(DiskGeometry.FLOPPY_360.sectors);
-        boolean protect = settings.getBoolean("readOnly" + settingsSuffix).orElse(true);
-        String filename = settings.getString("imageFileName" + settingsSuffix).orElse("");
+    private static <E extends Exception> E closed(FileChannel channel, E failure) {
         try {
-            DiskGeometry configured = DiskGeometry.find(sectors).orElseThrow(() ->
-                    new IllegalArgumentException("Unsupported disk geometry: " + sectors + " sectors"));
-            mount(filename.isBlank() ? null : Path.of(filename), configured, protect);
-        } catch (IOException | RuntimeException error) {
-            throw new PluginInitializationException("Cannot configure drive " + name + " " + error.getMessage(), error);
+            channel.close();
+        } catch (IOException e) {
+            failure.addSuppressed(e);
+        }
+        return failure;
+    }
+
+    // Every supported capacity belongs to one geometry
+    private static DiskGeometry findGeometry(Path path, FileChannel image) throws IOException {
+        return DiskGeometry.findByCapacity(image.size()).orElseThrow(
+                () -> new IOException(path + " must contain exactly 160, 180, 320 or 360 KiB"));
+    }
+
+    void initialize() throws PluginInitializationException {
+        try {
+            mount(settings.getPath(imageSetting).map(DeviceImpl::inMedia).orElse(null),
+                    settings.getBoolean(readOnlySetting).orElse(true));
+        } catch (IOException | RuntimeException e) {
+            throw new PluginInitializationException(imageSetting + ": " + e.getMessage(), e);
         }
     }
 
     /**
      * Mounts the image, or unmounts with {@code null}, and saves the choice to plugin settings.
      */
-    synchronized void selectMedia(Path file, DiskGeometry geometry, boolean protect) throws IOException {
-        mount(file, geometry, protect);
-        settings.set("imageFileName" + settingsSuffix, mountedImage());
-        settings.set("sectors" + settingsSuffix, geometry.sectors);
-        settings.set("readOnly" + settingsSuffix, protect);
+    synchronized void selectMedia(Path file, boolean protect) throws IOException {
+        mount(file, protect);
+        if (file == null) {
+            settings.remove(imageSetting);
+        } else {
+            settings.set(imageSetting, path);
+        }
+        settings.set(readOnlySetting, protect);
     }
 
-    private synchronized void mount(Path file, DiskGeometry newGeometry, boolean protect) throws IOException {
+    private synchronized void mount(Path file, boolean protect) throws IOException {
         Path target = file == null ? null : file.toAbsolutePath().normalize();
-        if (Objects.equals(target, path) && newGeometry == geometry && protect == readOnly) return;
-        FileChannel next;
-        if (target != null && target.equals(path)) {
+        if (Objects.equals(target, path) && protect == readOnly) {
+            return;
+        }
+        boolean remount = target != null && target.equals(path);
+        if (remount) {
             unmount(); // Release the lock so the same file can be reopened; restore it if that fails.
-            try {
-                next = open(target, newGeometry, protect);
-            } catch (IOException | RuntimeException failure) {
+        }
+        FileChannel next = null;
+        DiskGeometry nextGeometry = geometry;
+        try {
+            if (target != null) {
+                next = open(target, protect);
+                nextGeometry = findGeometry(target, next);
+            }
+        } catch (IOException | RuntimeException failure) {
+            if (next != null) {
+                closed(next, failure);
+            }
+            if (remount) {
                 try {
-                    image = open(target, geometry, readOnly);
+                    image = open(target, readOnly);
                     path = target;
                 } catch (IOException | RuntimeException recovery) {
                     failure.addSuppressed(recovery);
                 }
-                throw failure;
             }
-        } else {
-            next = target == null ? null : open(target, newGeometry, protect);
-            unmount();
+            throw failure;
         }
+        unmount();
         image = next;
         path = target;
-        geometry = newGeometry;
+        geometry = nextGeometry;
         readOnly = protect;
         nextSector = 0;
     }
@@ -134,8 +160,11 @@ final class DiskDrive implements AutoCloseable {
         return generation;
     }
 
-    synchronized String mountedImage() {
-        return path == null ? "" : path.toString();
+    /**
+     * @return mounted image, or null if there is none
+     */
+    synchronized Path mountedImage() {
+        return path;
     }
 
     synchronized void read(long generation, int sector, byte[] data) throws IOException {
@@ -179,7 +208,7 @@ final class DiskDrive implements AutoCloseable {
         try {
             closing.close();
         } catch (IOException failure) {
-            LOG.log(System.Logger.Level.ERROR, "Cannot close floppy image", failure);
+            LOGGER.error("Cannot close floppy image", failure);
         }
     }
 }

@@ -7,11 +7,11 @@ import net.emustudio.plugins.memory.bytemem.api.ByteMemoryContext;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 
-import static net.emustudio.emulib.Numbers.bcd2bin;
+import static net.emustudio.emulib.number.Numbers.bcd2bin;
 
 public class SetClockZSDOS implements Command {
     public final static SetClockZSDOS INS = new SetClockZSDOS();
-    public int ClockZSDOSDelta = 0; // delta between real clock and Altair clock
+    public long ClockZSDOSDelta = 0; // delta between real clock and Altair clock
     private int setClockZSDOSPos = 0; // determines state for receiving address of parameter block
     private int setClockZSDOSAdr = 0; // address in M of 6 byte parameter block for setting time
 
@@ -27,7 +27,7 @@ public class SetClockZSDOS implements Command {
             setClockZSDOSAdr = data & 0xFF;
             setClockZSDOSPos = 1;
         } else {
-            setClockZSDOSAdr |= ((data & 0xFF) << 8);
+            setClockZSDOSAdr |= (data & 0xFF) << 8;
             setClockZSDOS(control.getMemory());
             setClockZSDOSPos = 0;
             control.clearCommand();
@@ -50,7 +50,13 @@ public class SetClockZSDOS implements Command {
         int tm_min = bcd2bin(mem.read(setClockZSDOSAdr + 4));
         int tm_sec = bcd2bin(mem.read(setClockZSDOSAdr + 5));
 
-        LocalDateTime newTime = LocalDateTime.of(tm_year, tm_mon, tm_mday, tm_hour, tm_min, tm_sec);
-        ClockZSDOSDelta = (int) (newTime.toEpochSecond(ZoneOffset.UTC) - LocalDateTime.now().toEpochSecond(ZoneOffset.UTC));
+        // Values out of range move to the next or previous unit as in SIMH, e.g. month 0 is the last month of the previous year
+        LocalDateTime newTime = LocalDateTime.of(tm_year, 1, 1, 0, 0)
+                .plusMonths(tm_mon - 1L)
+                .plusDays(tm_mday - 1L)
+                .plusHours(tm_hour)
+                .plusMinutes(tm_min)
+                .plusSeconds(tm_sec);
+        ClockZSDOSDelta = newTime.toEpochSecond(ZoneOffset.UTC) - LocalDateTime.now().toEpochSecond(ZoneOffset.UTC);
     }
 }

@@ -3,11 +3,13 @@
 package net.emustudio.plugins.device.pcspeaker;
 
 import net.emustudio.emulib.application.ApplicationApi;
-import net.emustudio.emulib.application.ContextPool;
-import net.emustudio.emulib.application.settings.PluginSettings;
-import net.emustudio.emulib.application.ui.GUI;
+import net.emustudio.emulib.application.plugins.ContextPool;
+import net.emustudio.emulib.application.PluginSettings;
+import net.emustudio.emulib.application.RunMode;
+import net.emustudio.emulib.ui.GUI;
+import net.emustudio.emulib.ui.Slider;
+import net.emustudio.emulib.ui.Window;
 import net.emustudio.emulib.io.audio.AudioSink;
-import net.emustudio.emulib.plugin.Context;
 import net.emustudio.plugins.device.pcspeaker.api.SpeakerContext;
 import org.easymock.Capture;
 import org.junit.Test;
@@ -18,6 +20,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.IntConsumer;
 
 import static org.easymock.EasyMock.*;
 import static org.junit.Assert.*;
@@ -37,36 +40,49 @@ public class DeviceImplTest {
 
     @Test
     public void registersSpeakerContextAndSupportsHeadlessAutomation() {
-        DeviceImpl device = createDevice(null, null);
+        DeviceImpl device = createDevice(null);
 
         device.initialize();
         assertTrue(device.isAutomationSupported());
         assertFalse(device.isGuiSupported());
-        assertFalse(device.isShowSettingsSupported());
-        device.showGUI(null);
+        device.showGUI();
         device.advance(25_456, true, true);
         device.reset();
         device.destroy();
     }
 
     @Test
-    public void supportsGuiWithoutSeparateSettings() {
-        DeviceImpl device = createDevice(null, mock(GUI.class));
+    public void volumeChangedInTheWindowTakesEffectAndIsSaved() {
+        Capture<IntConsumer> onVolumeChange = newCapture();
+        Slider slider = createMock(Slider.class);
+        expect(slider.value(100)).andReturn(slider);
+        expect(slider.onChange(capture(onVolumeChange))).andReturn(slider);
+        Window window = createNiceMock(Window.class);
+        expect(window.slider("Volume", 0, 100)).andReturn(slider);
+        GUI gui = createMock(GUI.class);
+        expect(gui.window(anyString())).andReturn(window);
+        PluginSettings settings = createMock(PluginSettings.class);
+        expect(settings.getInt("volume")).andReturn(Optional.empty());
+        settings.set("volume", 50);
+        replay(slider, window, gui, settings);
 
-        assertTrue(device.isGuiSupported());
-        assertFalse(device.isShowSettingsSupported());
-        device.showGUI(null);
-        device.destroy();
+        DeviceImpl device = createDevice(settings, RunMode.GUI, gui);
+        device.sink = sink;
+        device.showGUI();
+        onVolumeChange.getValue().accept(50);
+        device.setClockKhz(48);
+        device.advance(FRAMES_PER_BLOCK, true, true);
+
+        verify(gui, settings);
+        assertArrayEquals(constantBlock(FULL_VOLUME_SAMPLE / 2), sink.blocks.get(0));
     }
 
     @Test
     public void rendersSignedLittleEndianSamplesAndSilenceForBothDisabledLevels() {
         SpeakerContext speaker = createSpeaker(null);
-        assertEquals(Void.class, speaker.getReadType());
-        assertEquals(SpeakerContext.Signal.class, speaker.getWriteType());
         speaker.setClockKhz(48); // One frame per input cycle.
 
-        speaker.writeData(0, new SpeakerContext.Signal(64, true, true));
+        speaker.write(0, new SpeakerContext.Signal(64, true, true));
         speaker.advance(64, true, false);
         speaker.advance(64, false, true);
         speaker.advance(64, false, false);
@@ -185,26 +201,32 @@ public class DeviceImplTest {
         assertEquals(1, sink.blocks.size());
     }
 
-    private DeviceImpl createDevice(Integer volume, GUI gui) {
+    private DeviceImpl createDevice(PluginSettings settings, RunMode runMode, GUI gui) {
         ApplicationApi api = mock(ApplicationApi.class);
         ContextPool contexts = mock(ContextPool.class);
-        PluginSettings settings = mock(PluginSettings.class);
-        Capture<Context> registeredContext = newCapture();
+        Capture<SpeakerContext> registeredContext = newCapture();
         expect(api.getContextPool()).andReturn(contexts);
+        expect(api.getRunMode()).andStubReturn(runMode);
         expect(api.getGUI()).andStubReturn(gui);
-        expect(settings.getInt("volumePercent")).andReturn(Optional.ofNullable(volume));
-        contexts.register(eq(PLUGIN_ID), capture(registeredContext), eq(SpeakerContext.class));
-        replay(api, contexts, settings);
+        contexts.register(eq(SpeakerContext.class), capture(registeredContext));
+        replay(api, contexts);
 
         DeviceImpl device = new DeviceImpl(PLUGIN_ID, api, settings);
 
-        verify(api, contexts, settings);
+        verify(api, contexts);
         assertSame(device, registeredContext.getValue());
         return device;
     }
 
+    private DeviceImpl createDevice(Integer volume) {
+        PluginSettings settings = mock(PluginSettings.class);
+        expect(settings.getInt("volume")).andReturn(Optional.ofNullable(volume));
+        replay(settings);
+        return createDevice(settings, RunMode.CLI_AUTO, null);
+    }
+
     private DeviceImpl createSpeaker(Integer volume) {
-        DeviceImpl device = createDevice(volume, null);
+        DeviceImpl device = createDevice(volume);
         device.sink = sink;
         return device;
     }

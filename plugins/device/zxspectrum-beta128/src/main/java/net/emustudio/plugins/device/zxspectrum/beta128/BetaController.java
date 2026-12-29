@@ -2,28 +2,32 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.zxspectrum.beta128;
 
-import net.emustudio.emulib.plugin.cpu.CPUContext;
-import net.emustudio.emulib.plugin.device.DeviceContext;
+import net.emustudio.emulib.emulation.PassedCyclesListener;
 import net.emustudio.plugins.device.zxspectrum.beta128.disk.TrdImage;
+import net.emustudio.plugins.device.zxspectrum.bus.api.PortDevice;
+import net.jcip.annotations.ThreadSafe;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Optional;
+import java.util.function.BooleanSupplier;
 
 import static net.emustudio.plugins.device.zxspectrum.beta128.disk.TrdImage.SECTORS_PER_TRACK;
 import static net.emustudio.plugins.device.zxspectrum.beta128.disk.TrdImage.SECTOR_SIZE;
 
 /**
- * Beta 128 registers and the FD1793 commands used for sector I/O.
+ * Beta 128 registers and commands of the disk controller FD1793 which read and write sectors. Only drive A exists.
  */
-final class BetaController implements DeviceContext<Integer, Integer>, CPUContext.PassedCyclesListener {
+@ThreadSafe
+public class BetaController implements PortDevice, PassedCyclesListener {
     static final int STATUS_PORT = 0x1F;
     static final int TRACK_PORT = 0x3F;
     static final int SECTOR_PORT = 0x5F;
     static final int DATA_PORT = 0x7F;
     static final int SYSTEM_PORT = 0xFF;
+    static final int[] PORTS = {STATUS_PORT, TRACK_PORT, SECTOR_PORT, DATA_PORT, SYSTEM_PORT};
     private static final Logger LOGGER = LoggerFactory.getLogger(BetaController.class);
     private static final int BUSY = 0x01;
     private static final int INDEX_OR_DRQ = 0x02;
@@ -37,7 +41,8 @@ final class BetaController implements DeviceContext<Integer, Integer>, CPUContex
     private static final int REVOLUTION_CYCLES = 700_000;
     private static final int INDEX_PULSE_CYCLES = 14_000;
     private static final int[] STEP_CYCLES = {21_000, 42_000, 70_000, 105_000};
-    private TrDosRom rom;
+
+    private final BooleanSupplier selected;
     private TrdImage driveA;
     private int system;
     private int track;
@@ -56,7 +61,14 @@ final class BetaController implements DeviceContext<Integer, Integer>, CPUContex
     private int transferPosition;
     private boolean writing;
     private boolean multiple;
-    BetaController() {
+
+    /**
+     * Creates the controller.
+     *
+     * @param selected tells whether the ROM with TR-DOS is active. Otherwise, ports of the controller do not answer.
+     */
+    BetaController(BooleanSupplier selected) {
+        this.selected = selected;
         reset();
     }
 
@@ -72,22 +84,24 @@ final class BetaController implements DeviceContext<Integer, Integer>, CPUContex
         return crc;
     }
 
-    void setRom(TrDosRom rom) {
-        this.rom = rom;
-    }
-
     @Override
     public boolean canRead(int port) {
-        return rom != null && rom.isActive();
+        return selected.getAsBoolean();
     }
 
     @Override
     public boolean canWrite(int port) {
-        return canRead(port);
+        return selected.getAsBoolean();
     }
 
-    synchronized void mount(Path path) throws IOException {
-        if (mountedPath().filter(path.toAbsolutePath().normalize()::equals).isPresent()) {
+    /**
+     * Mounts a disk image instead of the current one. If it fails, the current one stays mounted.
+     *
+     * @param path file with the image
+     * @throws IOException if the image cannot be opened, or the current one cannot be closed
+     */
+    public synchronized void mount(Path path) throws IOException {
+        if (getImage().filter(path.toAbsolutePath().normalize()::equals).isPresent()) {
             return;
         }
         TrdImage replacement = TrdImage.mount(path);
@@ -104,7 +118,12 @@ final class BetaController implements DeviceContext<Integer, Integer>, CPUContex
         driveA = replacement;
     }
 
-    synchronized void eject() throws IOException {
+    /**
+     * Unmounts the disk image. Nothing happens if there is none.
+     *
+     * @throws IOException if the image cannot be closed
+     */
+    public synchronized void eject() throws IOException {
         try (TrdImage ejected = driveA) {
             driveA = null;
             if (ejected != null && busy() && (system & 3) == 0) {
@@ -113,15 +132,22 @@ final class BetaController implements DeviceContext<Integer, Integer>, CPUContex
         }
     }
 
-    synchronized Optional<Path> mountedPath() {
+    /**
+     * Returns the mounted disk image.
+     *
+     * @return absolute path of the image, or empty if there is none
+     */
+    public synchronized Optional<Path> getImage() {
         return Optional.ofNullable(driveA).map(TrdImage::path);
     }
 
-    synchronized String driveStatus() {
-        if (driveA == null) {
-            return "Empty";
-        }
-        return driveA.writable() ? "Writable" : "Write-protected";
+    /**
+     * Tells whether the mounted disk image is write-protected, because its file is read-only.
+     *
+     * @return true if it is; false if it can be written or there is none
+     */
+    public synchronized boolean isWriteProtected() {
+        return driveA != null && !driveA.writable();
     }
 
     synchronized void reset() {
@@ -144,21 +170,6 @@ final class BetaController implements DeviceContext<Integer, Integer>, CPUContex
     }
 
     @Override
-    public String getName() {
-        return "Beta 128 floppy controller";
-    }
-
-    @Override
-    public Class<? super Integer> getReadType() {
-        return Integer.class;
-    }
-
-    @Override
-    public Class<? super Integer> getWriteType() {
-        return Integer.class;
-    }
-
-    @Override
     public synchronized void passedCycles(long elapsed) {
         cycles += elapsed;
         if (seekCompleteAt > 0 && cycles >= seekCompleteAt) {
@@ -167,8 +178,12 @@ final class BetaController implements DeviceContext<Integer, Integer>, CPUContex
     }
 
     @Override
-    public synchronized Integer readData(int address) {
-        switch (address & 0xFF) {
+    public synchronized Byte read(int port) {
+        return (byte) readRegister(port);
+    }
+
+    private int readRegister(int port) {
+        switch (port & 0xFF) {
             case STATUS_PORT:
                 return readStatus();
             case TRACK_PORT:
@@ -185,17 +200,21 @@ final class BetaController implements DeviceContext<Integer, Integer>, CPUContex
     }
 
     @Override
-    public synchronized void writeData(int address, Integer value) {
+    public synchronized void write(int port, Byte value) {
         int registerValue = value & 0xFF;
-        switch (address & 0xFF) {
+        switch (port & 0xFF) {
             case STATUS_PORT:
                 command(registerValue);
                 break;
             case TRACK_PORT:
-                if (!busy()) track = registerValue;
+                if (!busy()) {
+                    track = registerValue;
+                }
                 break;
             case SECTOR_PORT:
-                if (!busy()) sector = registerValue;
+                if (!busy()) {
+                    sector = registerValue;
+                }
                 break;
             case DATA_PORT:
                 writeByte(registerValue);

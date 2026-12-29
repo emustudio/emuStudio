@@ -3,173 +3,117 @@
 package net.emustudio.plugins.device.ay38910;
 
 import net.emustudio.emulib.application.ApplicationApi;
-import net.emustudio.emulib.application.settings.PluginSettings;
+import net.emustudio.emulib.application.PluginSettings;
 import net.emustudio.emulib.io.audio.AudioSink;
+import net.emustudio.emulib.io.audio.WavRecorder;
 import net.emustudio.emulib.plugin.AbstractPlugin;
 import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.device.Device;
-import net.emustudio.plugins.cpu.intel8080.api.Context8080;
-import net.emustudio.plugins.device.ay38910.gui.Ay38910Gui;
-import net.emustudio.plugins.device.ay38910.gui.AyPortSettingsDialog;
+import net.emustudio.plugins.device.ay38910.gui.SoundWindow;
+import net.emustudio.plugins.device.zxspectrum.bus.api.ZxSpectrumBus;
+import net.jcip.annotations.ThreadSafe;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import javax.sound.sampled.LineUnavailableException;
-import javax.swing.*;
-import java.io.BufferedOutputStream;
 import java.io.IOException;
-import java.io.OutputStream;
-import java.io.UncheckedIOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.List;
+import java.util.Optional;
 
-import static net.emustudio.plugins.device.ay38910.Ay38910Chip.DEFAULT_SAMPLE_RATE;
-
-@SuppressWarnings("unused")
+/**
+ * Sound generator AY-3-8910, connected to the bus of the ZX Spectrum.
+ */
+@ThreadSafe
 public class DeviceImpl extends AbstractPlugin implements Device {
     private static final Logger LOGGER = LoggerFactory.getLogger(DeviceImpl.class);
 
-    private final boolean guiSupported;
-    private final List<Integer> attachedPorts = new ArrayList<>();
-    private Ay38910Chip chip;
-    private Ay38910Gui gui;
-    private Context8080 cpu;
+    public static final String AUDIO_FILE = "audio_file";
+    public static final String IO_PORT_A_INPUT = "io_port_a_input";
+    private static final double DEFAULT_FREQUENCY_KHZ = 3500;
+    private static final int LOW_BYTES = 256;
 
-    private AyPortSettingsDialog settingsDialog;
+    private volatile ZxSpectrumBus bus;
+    private volatile PortWiring wiring;
+    private volatile Ay38910Chip chip;
 
-    public DeviceImpl(long pluginID, ApplicationApi applicationApi, PluginSettings settings) {
-        super(pluginID, applicationApi, settings);
+    private SoundWindow window; // UI thread only
 
-        this.guiSupported = !settings.getBoolean(PluginSettings.EMUSTUDIO_NO_GUI).orElse(false);
+    public DeviceImpl(long pluginId, ApplicationApi applicationApi, PluginSettings settings) {
+        super(pluginId, applicationApi, settings);
     }
 
     @Override
     public void initialize() throws PluginInitializationException {
-        this.cpu = applicationApi.getContextPool().get(pluginID, Context8080.class);
-        AyPortWiring wiring;
-        try {
-            wiring = AyPortWiring.load(settings);
-        } catch (IllegalArgumentException e) {
-            throw new PluginInitializationException("Invalid AY-3-8910 port wiring.", e);
+        ZxSpectrumBus newBus = applicationApi.getContextPool().getOrThrow(ZxSpectrumBus.class);
+        PortWiring newWiring = PortWiring.load(settings, newBus.getProfile());
+        int ioPortAInput = settings.getInt(IO_PORT_A_INPUT).orElse(Ay38910Chip.NO_INPUT);
+        if (ioPortAInput != Ay38910Chip.NO_INPUT && (ioPortAInput & 0xFF) != ioPortAInput) {
+            throw new PluginInitializationException(IO_PORT_A_INPUT + ": must be 0 - 255");
         }
-        int ioPortAInput = settings.getInt("ioPortAInput").orElse(-1);
-        if (ioPortAInput < -1 || ioPortAInput > 255) {
-            throw new PluginInitializationException("AY port A input must be a byte from 0 to 255.");
-        }
-        chip = new Ay38910Chip(openAudio(), DEFAULT_SAMPLE_RATE, cpu::getCPUFrequency, wiring, ioPortAInput);
-        try {
-            for (int port = 0; port < 0x100; port++) {
-                if (!wiring.decodesLowPort(port)) {
-                    continue;
-                }
-                if (!cpu.attachDevice(port, chip)) {
-                    throw new PluginInitializationException(
-                            String.format("AY-3-8910 cannot be attached to CPU port 0x%02X.", port));
-                }
-                attachedPorts.add(port);
+        Ay38910Chip newChip = new Ay38910Chip(openAudio(), () -> getFrequencyHz(newBus), newWiring, ioPortAInput);
+        wiring = newWiring;
+        chip = newChip;
+        bus = newBus;
+
+        for (int port = 0; port < LOW_BYTES; port++) {
+            if (newWiring.usesLowByte(port)) {
+                newBus.attachDevice(port, newChip);
             }
-            cpu.addPassedCyclesListener(chip);
-        } catch (PluginInitializationException | RuntimeException e) {
-            releaseChip();
-            throw e;
         }
+        newBus.addPassedCyclesListener(newChip);
     }
 
     private AudioSink openAudio() throws PluginInitializationException {
-        var path = settings.getString("outputFileName").map(Path::of);
-        if (path.isPresent()) {
-            try {
-                OutputStream stream = new BufferedOutputStream(Files.newOutputStream(path.get()));
-                return new AudioSink() {
-                    @Override
-                    public void accept(byte[] pcm, int length) {
-                        try {
-                            stream.write(pcm, 0, length);
-                        } catch (IOException e) {
-                            throw new UncheckedIOException("Cannot write AY audio " + path.get(), e);
-                        }
-                    }
-
-                    @Override
-                    public void close() {
-                        try {
-                            stream.close();
-                        } catch (IOException e) {
-                            throw new UncheckedIOException("Cannot close AY audio " + path.get(), e);
-                        }
-                    }
-                };
-            } catch (IOException e) {
-                throw new PluginInitializationException("Cannot open AY audio output " + path.get(), e);
-            }
-        }
-        if (!guiSupported) return AudioSink.NULL;
+        Optional<Path> file = settings.getPath(AUDIO_FILE);
         try {
-            return AudioSink.open(DEFAULT_SAMPLE_RATE, Ay38910Chip.CHANNELS);
-        } catch (LineUnavailableException | IllegalArgumentException e) {
-            LOGGER.warn("AY-3-8910 tone output is unavailable; continuing without sound", e);
+            if (file.isPresent()) {
+                return new WavRecorder(file.get(), Ay38910Chip.SAMPLE_RATE, Ay38910Chip.CHANNELS);
+            }
+            return isGuiSupported() ? AudioSink.open(Ay38910Chip.SAMPLE_RATE, Ay38910Chip.CHANNELS) : AudioSink.NULL;
+        } catch (IOException e) {
+            fileFailed(new PluginInitializationException("Cannot write audio file " + file.get(), e));
+            return AudioSink.NULL;
+        } catch (LineUnavailableException e) {
+            LOGGER.warn("There is no sound, because no audio device can be opened", e);
             return AudioSink.NULL;
         }
     }
 
+    // Without a file the plugin still works, but nobody would see the message in automation
+    private void fileFailed(PluginInitializationException e) throws PluginInitializationException {
+        if (applicationApi.getRunMode().isAutomation()) {
+            throw e;
+        }
+        LOGGER.warn(e.getMessage(), e);
+        applicationApi.getDialogs().showError(e.getMessage(), getDescriptor().getTitle());
+    }
+
+    private static double getFrequencyHz(ZxSpectrumBus bus) {
+        double frequencyKHz = bus.getTargetFrequencyKHz();
+        return 1000 * (Double.isFinite(frequencyKHz) && frequencyKHz > 0 ? frequencyKHz : DEFAULT_FREQUENCY_KHZ);
+    }
+
     @Override
     public void reset() {
-        if (chip != null) {
+        if (bus != null) {
             chip.reset();
         }
     }
 
     @Override
     public void destroy() {
-        if (settingsDialog != null) settingsDialog.dispose();
-        settingsDialog = null;
-        if (gui != null) {
-            gui.destroy();
-            gui = null;
+        ZxSpectrumBus current = bus;
+        if (current == null) {
+            return;
         }
-        releaseChip();
-    }
-
-    private void releaseChip() {
-        if (chip != null) {
-            cpu.removePassedCyclesListener(chip);
-            attachedPorts.forEach(port -> cpu.detachDevice(port, chip));
-            attachedPorts.clear();
-            chip.close();
-            chip = null;
-        }
-    }
-
-    @Override
-    public void showSettings(JFrame parent) {
-        if (!guiSupported) return;
-        if (settingsDialog == null || !settingsDialog.isDisplayable()) {
-            settingsDialog = new AyPortSettingsDialog(parent, settings, applicationApi.getDialogs(),
-                    applicationApi.getGUI());
-        }
-        settingsDialog.setVisible(true);
-    }
-
-    @Override
-    public boolean isShowSettingsSupported() {
-        return guiSupported;
-    }
-
-    @Override
-    public void showGUI(JFrame parent) {
-        if (guiSupported) {
-            if (gui == null) {
-                gui = new Ay38910Gui(parent, chip, applicationApi.getGUI());
+        bus = null;
+        current.removePassedCyclesListener(chip);
+        for (int port = 0; port < LOW_BYTES; port++) {
+            if (wiring.usesLowByte(port)) {
+                current.detachDevice(port, chip);
             }
-            gui.setVisible(true);
         }
-    }
-
-    @Override
-    public boolean isGuiSupported() {
-        return guiSupported;
+        chip.close();
     }
 
     @Override
@@ -177,4 +121,19 @@ public class DeviceImpl extends AbstractPlugin implements Device {
         return true;
     }
 
+    @Override
+    public boolean isGuiSupported() {
+        return applicationApi.getRunMode().isGui();
+    }
+
+    @Override
+    public void showGUI() {
+        if (bus == null || !isGuiSupported()) {
+            return;
+        }
+        if (window == null) {
+            window = new SoundWindow(getDescriptor().getTitle(), applicationApi.getGUI(), chip);
+        }
+        window.show();
+    }
 }

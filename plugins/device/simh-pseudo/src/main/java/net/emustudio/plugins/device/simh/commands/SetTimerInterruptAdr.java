@@ -18,7 +18,7 @@ public class SetTimerInterruptAdr implements Command {
             timerInterruptHandler = data & 0xFF;
             setTimerInterruptAdrPos = 1;
         } else {
-            timerInterruptHandler |= ((data & 0xFF) << 8);
+            timerInterruptHandler |= (data & 0xFF) << 8;
             setTimerInterruptAdrPos = 0;
             control.clearCommand();
         }

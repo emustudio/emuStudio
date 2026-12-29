@@ -1,51 +1,54 @@
 /* SPDX-FileCopyrightText: 2006-2026 Peter Jakubčo
    SPDX-License-Identifier: GPL-3.0-or-later */
+import org.apache.tools.ant.filters.ReplaceTokens
+
 import java.text.SimpleDateFormat
 
 plugins {
-  id 'org.asciidoctor.jvm.convert' version '4.0.4'
-  id 'com.adarshr.test-logger' version '4.0.0' apply false
+  id 'org.asciidoctor.jvm.convert' version '4.0.5'
 }
 
 apply from: 'test_report.gradle'
 
 ext.versions = [
-        slf4j  : '2.0.17',
-        flatlaf: '3.7.1'
+        flatlaf: '3.8.1',
+        slf4j: '2.0.20'
 ]
 
 ext.libs = [
         emuLib           : "net.emustudio:emulib:13.0.0-SNAPSHOT",
-        cpuTestSuite     : "net.emustudio:cpu-testsuite_12:1.3.0-SNAPSHOT",
+        cpuTestSuite     : "net.emustudio:cpu-testsuite_13:2.0.0-SNAPSHOT",
 
-        migLayout        : "com.miglayout:miglayout-swing:11.4.3",
-        flatLaf          : "com.formdev:flatlaf:${versions.flatlaf}:no-natives",
-        flatLafExtras    : "com.formdev:flatlaf-extras:${versions.flatlaf}",
-
-        jsr305           : "com.google.code.findbugs:jsr305:3.0.2",
+        jcipAnnotations  : "net.jcip:jcip-annotations:1.0",
         antlr            : "org.antlr:antlr4:4.13.2",
         antlrRuntime     : "org.antlr:antlr4-runtime:4.13.2",
 
         slf4JApi         : "org.slf4j:slf4j-api:${versions.slf4j}",
         slf4JSimple      : "org.slf4j:slf4j-simple:${versions.slf4j}",
         slf4JNop         : "org.slf4j:slf4j-nop:${versions.slf4j}",
-        logback          : "ch.qos.logback:logback-classic:1.5.32",
+        logback          : "ch.qos.logback:logback-classic:1.6.10",
 
         picocli          : "info.picocli:picocli:4.7.7",
         picocliAnnotation: "info.picocli:picocli-codegen:4.7.7",
 
-        tomlj            : "com.electronwill.night-config:toml:3.8.3",
+        tomlj            : "com.electronwill.night-config:toml:3.9.0",
 
-        editor           : "com.fifesoft:rsyntaxtextarea:4.0.1",
+        flatLaf          : "com.formdev:flatlaf:${versions.flatlaf}:no-natives",
+        flatLafExtras    : "com.formdev:flatlaf-extras:${versions.flatlaf}",
+        editor           : "com.fifesoft:rsyntaxtextarea:4.2.0",
 
-        cacioTta         : "com.github.caciocavallosilano:cacio-tta:1.11.1",
+        lanterna         : "com.googlecode.lanterna:lanterna:3.1.5",
+
         junit            : "junit:junit:4.13.2",
-        easyMock         : "org.easymock:easymock:5.6.0",
-        mockito          : "org.mockito:mockito-core:5.23.0"
+        easyMock         : "org.easymock:easymock:5.7.0",
+        mockito          : "org.mockito:mockito-core:5.25.0"
 ]
 
 allprojects {
   version = '0.52-SNAPSHOT'
+
+  // Java 11 bytecode and API, whichever JDK runs the build
+  tasks.withType(JavaCompile).configureEach { options.release = 11 }
 
   configurations {
     compilerLib
@@ -59,27 +62,25 @@ allprojects {
     implementation.extendsFrom(cpuLib)
   }
 
+  def libClassPath = {
+    def libs = configurations.runtimeClasspath.files.collect { "lib/" + it.getName() } +
+            configurations.compilerLib.files.collect { "compiler/" + it.getName() } +
+            configurations.memoryLib.files.collect { "memory/" + it.getName() } +
+            configurations.deviceLib.files.collect { "device/" + it.getName() } +
+            configurations.cpuLib.files.collect { "cpu/" + it.getName() }
+
+    return libs.join(' ')
+  }
+
   ext.manifestAttributes = { String mainClass ->
     def baseAttributes = [
+            'Class-Path'            : libClassPath(),
             "Implementation-Title"  : project.name,
             "Implementation-Version": project.version,
             'Build-Timestamp'       : new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSZ").format(new Date()),
             'Build-Jdk'             : "${System.properties['java.version']} (${System.properties['java.vendor']} ${System.properties['java.vm.version']})",
             'Build-OS'              : "${System.properties['os.name']} ${System.properties['os.arch']} ${System.properties['os.version']}"
     ]
-
-    // Plugins must not use manifest Class-Path (PluginLoader rejects it). Instead, declare other plugins
-    // this plugin depends on (e.g. z80-cpu -> "cpu:8080-cpu"), as "<type>:<name>" entries derived
-    // from :plugins:<type>:<name> project dependencies. PluginLoader resolves them transitively from the
-    // plugin root and loads them into the same per-machine class loader.
-    def pluginDependencies = configurations.runtimeClasspath.allDependencies.withType(ProjectDependency)
-            .collect { it.path.tokenize(':') }
-            .findAll { it.size() == 3 && it[0] == 'plugins' }
-            .collect { it[1] + ':' + it[2] }
-            .unique()
-    if (!pluginDependencies.isEmpty()) {
-      baseAttributes.put('Plugin-Dependencies', pluginDependencies.join(' '))
-    }
 
     if (mainClass != null && mainClass != '') {
       baseAttributes.put('Main-Class', mainClass)
@@ -91,45 +92,50 @@ allprojects {
 
 subprojects {
   repositories {
+    mavenLocal()
+    mavenCentral()
     maven {
       name = 'Central Portal Snapshots'
       url = 'https://central.sonatype.com/repository/maven-snapshots/'
     }
-    mavenCentral()
   }
 }
 
-// Common setup of plugin modules (plugins/<type>/<name>)
-ext.bundledPlugins = subprojects.findAll { it.parent?.parent?.path == ':plugins' }
-configure(bundledPlugins) {
+// Plugins bundled with emuStudio, included in settings.gradle as :plugins:<type>:<name>.
+// emuStudio provides emuLib, SLF4J, jcip-annotations and the ANTLR runtime, so the JARs do not contain them.
+// The version of the project replaces @project.version@ in META-INF/emustudio/plugin.yaml.
+configure(subprojects.findAll { it.parent?.parent?.path == ':plugins' }) {
   apply plugin: 'java'
-  apply plugin: 'jacoco'
-  apply plugin: 'com.adarshr.test-logger'
-
-  configurations {
-    toolPluginLib {
-      canBeConsumed = false
-      canBeResolved = false
-    }
-    implementation.extendsFrom(toolPluginLib)
-  }
 
   dependencies {
-    implementation libs.emuLib
-    implementation libs.slf4JApi
-    compileOnly libs.jsr305
+    compileOnly libs.emuLib
+    compileOnly libs.slf4JApi
+    compileOnly libs.jcipAnnotations
 
+    testImplementation libs.emuLib
+    testImplementation libs.slf4JApi
+    testImplementation libs.jcipAnnotations
     testImplementation libs.junit
     testImplementation libs.easyMock
-    testImplementation libs.slf4JSimple
+    testRuntimeOnly libs.slf4JSimple
   }
 
-  test {
-    finalizedBy jacocoTestReport
+  tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+  tasks.withType(Javadoc).configureEach { options.encoding = 'UTF-8' }
+
+  jar {
+    archiveVersion = ''
+    manifest {
+      attributes('Implementation-Title': project.name, 'Implementation-Version': project.version)
+    }
   }
 
-  jacocoTestReport {
-    dependsOn test
+  processResources {
+    def tokens = ['project.version': project.version.toString(), 'today.year': new Date().format('yyyy')]
+    inputs.properties(tokens)
+    filesMatching('META-INF/emustudio/plugin.yaml') {
+      filter(ReplaceTokens, tokens: tokens)
+    }
   }
 }
 

@@ -3,174 +3,167 @@
 package net.emustudio.application.settings;
 
 import com.electronwill.nightconfig.core.Config;
-import net.emustudio.emulib.application.settings.PluginSettings;
+import net.emustudio.emulib.application.PluginSettings;
+import net.emustudio.emulib.plugin.PluginDescriptor;
+import net.emustudio.emulib.plugin.PluginSetting;
+import net.emustudio.emulib.ui.Key;
+import net.jcip.annotations.ThreadSafe;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 /**
- * Plugin settings backed by a configuration subtree.
+ * Settings of one plugin, stored in the {@code settings} table of the plugin in the computer configuration.
  * <p>
- * Keys starting with {@link #EMUSTUDIO_PREFIX} are read-only and delegated to the application settings.
+ * Only settings declared in the plugin descriptor are accessible. A stored value which does not match the declaration
+ * is ignored with a warning, so the plugin sees no value. Stored settings which the plugin does not declare are left
+ * untouched.
  */
+@ThreadSafe
 public class PluginSettingsImpl implements PluginSettings {
+    private final static Logger LOGGER = LoggerFactory.getLogger(PluginSettingsImpl.class);
+
+    private final PluginDescriptor descriptor;
     private final Config config;
-    private final PluginSettings application;
+    private final Object lock;
     private final Runnable save;
-    private final Set<String> overrides;
-    private final ConcurrentHashMap<String, String> pendingOverrides = new ConcurrentHashMap<>();
-    private final String target;
 
-    public PluginSettingsImpl(Config config, PluginSettings application, Runnable save) {
-        this(config, application, save, Set.of(), "");
+    /**
+     * Creates settings which are not saved.
+     *
+     * @param descriptor descriptor of the plugin
+     * @param config     settings of the plugin, used by nobody else
+     */
+    public PluginSettingsImpl(PluginDescriptor descriptor, Config config) {
+        this(descriptor, config, new Object(), () -> {
+        });
     }
 
-    public PluginSettingsImpl(Config config, PluginSettings application, Runnable save,
-                              Set<String> overrides, String target) {
+    /**
+     * Creates settings which are a part of a bigger configuration.
+     *
+     * @param descriptor descriptor of the plugin
+     * @param config     settings of the plugin
+     * @param lock       guards the whole configuration. Saving reads settings of all plugins, so all settings in the
+     *                   configuration must share the lock, and the save must hold it too.
+     * @param save       called after each change while holding the lock, to save the configuration
+     */
+    public PluginSettingsImpl(PluginDescriptor descriptor, Config config, Object lock, Runnable save) {
+        this.descriptor = Objects.requireNonNull(descriptor);
         this.config = Objects.requireNonNull(config);
-        this.application = Objects.requireNonNull(application);
+        this.lock = Objects.requireNonNull(lock);
         this.save = Objects.requireNonNull(save);
-        this.overrides = Set.copyOf(overrides);
-        overrides.forEach(key -> pendingOverrides.put(key, ""));
-        this.target = target;
     }
 
-    private static boolean isSupported(Object value) {
+    /**
+     * Creates settings with the declared default values.
+     *
+     * @param descriptor descriptor of the plugin
+     * @return new configuration with a value for each setting which has a default
+     */
+    public static Config defaults(PluginDescriptor descriptor) {
+        Config config = Config.inMemory();
+        for (PluginSetting setting : descriptor.getSettings()) {
+            setting.getDefault().ifPresent(value -> config.set(List.of(setting.getName()), toConfigValue(value)));
+        }
+        return config;
+    }
+
+    /**
+     * Returns names of stored settings which the plugin does not declare.
+     *
+     * @return names in the order of the configuration
+     */
+    public List<String> getUndeclaredNames() {
+        synchronized (lock) {
+            return config.valueMap().keySet().stream()
+                    .filter(name -> descriptor.getSetting(name).isEmpty())
+                    .collect(Collectors.toList());
+        }
+    }
+
+    @Override
+    public <T> Optional<T> get(String name, Class<T> type) {
+        PluginSetting setting = declared(name);
+        if (setting.getType() == PluginSetting.Type.LIST || setting.getType().getJavaType() != type) {
+            throw new IllegalArgumentException(
+                    "Setting '" + name + "' is of type " + setting.getType() + ", not " + type.getSimpleName()
+            );
+        }
+        return read(setting).map(type::cast);
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public <T> Optional<List<T>> getList(String name, Class<T> itemType) {
+        PluginSetting setting = declared(name);
+        if (setting.getType() != PluginSetting.Type.LIST || setting.getItemType().getJavaType() != itemType) {
+            throw new IllegalArgumentException(
+                    "Setting '" + name + "' is not a list of " + itemType.getSimpleName() + ", but " + describe(setting)
+            );
+        }
+        return read(setting).map(value -> (List<T>) value);
+    }
+
+    @Override
+    public void set(String name, Object value) {
+        Object converted = toConfigValue(declared(name).convert(value));
+        synchronized (lock) {
+            config.set(List.of(name), converted);
+            save.run();
+        }
+    }
+
+    @Override
+    public void remove(String name) {
+        declared(name);
+        synchronized (lock) {
+            config.remove(List.of(name));
+            save.run();
+        }
+    }
+
+    private PluginSetting declared(String name) {
+        return descriptor.getSetting(name).orElseThrow(() -> new IllegalArgumentException(
+                "Setting '" + name + "' is not declared in plugin " + descriptor.getTitle()
+        ));
+    }
+
+    private Optional<Object> read(PluginSetting setting) {
+        Object stored;
+        synchronized (lock) {
+            stored = config.get(List.of(setting.getName()));
+        }
+        if (stored == null) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(setting.convert(stored));
+        } catch (IllegalArgumentException e) {
+            LOGGER.warn("Ignoring stored value of plugin {}: {}", descriptor.getTitle(), e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    static Object toConfigValue(Object value) {
+        if (value instanceof Path || value instanceof Key.Code) {
+            return value.toString();
+        }
         if (value instanceof List) {
-            return isStringList((List<?>) value);
-        }
-        return value instanceof String || value instanceof Boolean || value instanceof Integer
-                || value instanceof Long || value instanceof Double;
-    }
-
-    private static boolean isStringList(List<?> list) {
-        return list.stream().allMatch(item -> item instanceof String);
-    }
-
-    private static boolean isApplicationKey(String key) {
-        return key.startsWith(EMUSTUDIO_PREFIX);
-    }
-
-    private static String applicationKey(String key) {
-        return key.substring(EMUSTUDIO_PREFIX.length());
-    }
-
-    private static void checkNotApplicationKey(String key) {
-        if (isApplicationKey(key)) {
-            throw new IllegalArgumentException("Key cannot start with " + EMUSTUDIO_PREFIX);
-        }
-    }
-
-    @Override
-    public Optional<String> getString(String key) {
-        if (isApplicationKey(key)) {
-            return application.getString(applicationKey(key));
-        }
-        return validateOverride(key, get(key, String.class), "string");
-    }
-
-    @Override
-    public Optional<Boolean> getBoolean(String key) {
-        if (isApplicationKey(key)) {
-            return application.getBoolean(applicationKey(key));
-        }
-        return validateOverride(key, get(key, Boolean.class), "boolean");
-    }
-
-    @Override
-    public Optional<Integer> getInt(String key) {
-        if (isApplicationKey(key)) {
-            return application.getInt(applicationKey(key));
-        }
-        Optional<Integer> value = getIntegral(key)
-                .filter(number -> number.longValue() == number.intValue())
-                .map(Number::intValue);
-        return validateOverride(key, value, "32-bit integer");
-    }
-
-    @Override
-    public Optional<Long> getLong(String key) {
-        if (isApplicationKey(key)) {
-            return application.getLong(applicationKey(key));
-        }
-        return validateOverride(key, getIntegral(key).map(Number::longValue), "integer");
-    }
-
-    @Override
-    public Optional<Double> getDouble(String key) {
-        if (isApplicationKey(key)) {
-            return application.getDouble(applicationKey(key));
-        }
-        return validateOverride(key, get(key, Number.class).map(Number::doubleValue), "number");
-    }
-
-    @Override
-    public List<String> getArray(String key) {
-        if (isApplicationKey(key)) {
-            return application.getArray(applicationKey(key));
-        }
-        Optional<List<String>> value = get(key, List.class)
-                .<List<?>>map(list -> list)
-                .filter(PluginSettingsImpl::isStringList)
-                .map(list -> list.stream().map(String.class::cast).collect(Collectors.toList()));
-        return validateOverride(key, value, "array of strings").orElse(List.of());
-    }
-
-    @Override
-    public Optional<PluginSettings> getSubSettings(String key) {
-        checkNotApplicationKey(key);
-        return get(key, Config.class).map(c -> new PluginSettingsImpl(c, application, save));
-    }
-
-    @Override
-    public PluginSettings setSubSettings(String key) {
-        checkNotApplicationKey(key);
-        Config subConfig = config.createSubConfig();
-        config.set(key, subConfig);
-        save.run();
-        return new PluginSettingsImpl(subConfig, application, save);
-    }
-
-    @Override
-    public void set(String key, Object value) {
-        checkNotApplicationKey(key);
-        if (value == null) {
-            config.remove(key);
-        } else if (isSupported(value)) {
-            config.set(key, value);
-        } else {
-            throw new IllegalArgumentException("Unsupported setting value type: " + value.getClass());
-        }
-        save.run();
-    }
-
-    private <T> Optional<T> get(String key, Class<T> type) {
-        Object value = config.get(key);
-        return type.isInstance(value) ? Optional.of(type.cast(value)) : Optional.empty();
-    }
-
-    private Optional<Number> getIntegral(String key) {
-        return get(key, Number.class).filter(value -> value instanceof Integer || value instanceof Long);
-    }
-
-    private <T> Optional<T> validateOverride(String key, Optional<T> value, String expected) {
-        if (overrides.contains(key)) {
-            if (value.isPresent()) pendingOverrides.remove(key);
-            else pendingOverrides.computeIfPresent(key, (k, previous) -> expected);
+            return ((List<?>) value).stream().map(PluginSettingsImpl::toConfigValue).collect(Collectors.toList());
         }
         return value;
     }
 
-    public void validateOverrides() {
-        pendingOverrides.forEach((key, expected) -> {
-            String setting = "--set " + target + "." + key;
-            throw new IllegalArgumentException(expected.isEmpty()
-                    ? setting + " is not used by this plugin in this run"
-                    : setting + " requires " + expected);
-        });
+    private static String describe(PluginSetting setting) {
+        if (setting.getType() == PluginSetting.Type.LIST) {
+            return "a list of " + setting.getItemType();
+        }
+        return "of type " + setting.getType();
     }
 }

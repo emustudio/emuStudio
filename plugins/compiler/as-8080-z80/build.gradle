@@ -1,0 +1,84 @@
+/* SPDX-FileCopyrightText: 2006-2026 Peter Jakubčo
+   SPDX-License-Identifier: GPL-3.0-or-later */
+import org.apache.tools.ant.filters.ReplaceTokens
+
+plugins {
+  id 'antlr'
+}
+
+ext.examplesDirectory = 'altair8800'
+
+// The root build.gradle configures all bundled plugins
+dependencies {
+  antlr libs.antlr
+  compileOnly libs.antlrRuntime
+  testImplementation libs.antlrRuntime
+}
+
+// The ANTLR plugin puts the tool on the compile classpath; emuStudio provides only the runtime
+configurations.api.setExtendsFrom([])
+
+def importedGrammars = file('src/main/antlr/imports')
+
+generateGrammarSource {
+  maxHeapSize = "128m"
+  exclude 'imports/**'
+  inputs.dir(importedGrammars).withPropertyName('importedGrammars').withPathSensitivity(PathSensitivity.RELATIVE)
+  arguments += [
+          '-package', 'net.emustudio.plugins.compiler.asm', '-visitor', '-no-listener', '-lib', importedGrammars.path
+  ]
+  outputDirectory = file("${buildDir}/generated-src/antlr/main/net/emustudio/plugins/compiler/asm")
+}
+
+// The project makes two plugins with the same classes. They have different main classes and descriptors.
+def descriptorOf = { String name, String pluginClass, String title, String description ->
+  tasks.register("${name}Descriptor", Copy) {
+    from 'src/main/descriptor'
+    into layout.buildDirectory.dir("descriptors/$name")
+    eachFile { it.path = 'META-INF/emustudio/plugin.yaml' }
+    def tokens = [
+            'plugin.name'       : name,
+            'plugin.class'      : pluginClass,
+            'plugin.title'      : title,
+            'plugin.description': description,
+            'project.version'   : project.version.toString(),
+            'today.year'        : new Date().format('yyyy')
+    ]
+    inputs.properties(tokens)
+    filteringCharset = 'UTF-8'
+    filter(ReplaceTokens, tokens: tokens)
+  }
+}
+def descriptor8080 = descriptorOf('as-8080', 'i8080.Assembler8080', 'Intel 8080 Assembler',
+        'Modified and extended clone of the original Intel 8080 assembler')
+def descriptorZ80 = descriptorOf('as-z80', 'z80.AssemblerZ80', 'Zilog Z80 Assembler',
+        'Assembler targetting Z80 microprocessor')
+
+jar {
+  archiveBaseName = 'as-8080'
+  from descriptor8080
+  manifest {
+    attributes(
+            'Implementation-Title': 'as-8080',
+            'Main-Class': 'net.emustudio.plugins.compiler.asm.i8080.Runner'
+    )
+  }
+}
+
+def jarZ80 = tasks.register('jarZ80', Jar) {
+  archiveBaseName = 'as-z80'
+  archiveVersion = ''
+  from sourceSets.main.output
+  from descriptorZ80
+  manifest {
+    attributes(
+            'Implementation-Title': 'as-z80',
+            'Implementation-Version': project.version,
+            'Main-Class': 'net.emustudio.plugins.compiler.asm.z80.Runner'
+    )
+  }
+}
+assemble.dependsOn jarZ80
+
+// Tests create both assemblers
+test.classpath += files(descriptor8080, descriptorZ80)

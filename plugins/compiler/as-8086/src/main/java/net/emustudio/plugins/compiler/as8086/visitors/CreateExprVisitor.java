@@ -10,6 +10,7 @@ import org.antlr.v4.runtime.Token;
 import org.antlr.v4.runtime.tree.RuleNode;
 import org.antlr.v4.runtime.tree.TerminalNode;
 
+import java.nio.file.Path;
 import java.util.Locale;
 
 import static net.emustudio.plugins.compiler.as8086.As8086Parser.*;
@@ -21,7 +22,8 @@ import static net.emustudio.plugins.compiler.as8086.As8086Parser.*;
  */
 final class CreateExprVisitor extends As8086BaseVisitor<Expression> {
     static SourceCodePosition position(Token token) {
-        return SourceCodePosition.of(token.getLine(), token.getCharPositionInLine(), token.getInputStream().getSourceName());
+        Path file = Path.of(token.getInputStream().getSourceName());
+        return new SourceCodePosition(file, token.getLine(), token.getCharPositionInLine());
     }
 
     static String unquote(String text) {
@@ -77,7 +79,9 @@ final class CreateExprVisitor extends As8086BaseVisitor<Expression> {
      */
     @Override
     public Expression visitBitNot(BitNotContext context) {
-        if (context.NOT() == null) return visit(context.sum());
+        if (context.NOT() == null) {
+            return visit(context.sum());
+        }
         return new Expression.Unary(position(context.start), "NOT", visit(context.bitNot()));
     }
 
@@ -89,7 +93,9 @@ final class CreateExprVisitor extends As8086BaseVisitor<Expression> {
      */
     @Override
     public Expression visitUnary(UnaryContext context) {
-        if (context.atom() != null) return visit(context.atom());
+        if (context.atom() != null) {
+            return visit(context.atom());
+        }
         return new Expression.Unary(position(context.start), upper(context.start.getText()), visit(context.unary()));
     }
 
@@ -104,9 +110,15 @@ final class CreateExprVisitor extends As8086BaseVisitor<Expression> {
     @Override
     public Expression visitAtom(AtomContext context) {
         SourceCodePosition position = position(context.start);
-        if (context.expression() != null) return visit(context.expression());
-        if (context.ID() != null) return new Expression.Symbol(position, context.getText());
-        if (context.DOLLAR() != null) return new Expression.Location(position);
+        if (context.expression() != null) {
+            return visit(context.expression());
+        }
+        if (context.ID() != null) {
+            return new Expression.Symbol(position, context.getText());
+        }
+        if (context.DOLLAR() != null) {
+            return new Expression.Location(position);
+        }
         String text = context.getText();
         if (context.STRING() != null) {
             return new Expression.Text(position, unquote(text));
@@ -114,7 +126,7 @@ final class CreateExprVisitor extends As8086BaseVisitor<Expression> {
         try {
             return new Expression.NumberLiteral(position, number(upper(text)));
         } catch (NumberFormatException e) {
-            throw new CompileException(position, "Number out of range: " + text, e);
+            throw new CompileException("Number out of range: " + text, position, e);
         }
     }
 }

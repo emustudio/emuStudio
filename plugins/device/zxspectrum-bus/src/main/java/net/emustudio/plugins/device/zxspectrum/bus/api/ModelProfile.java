@@ -2,377 +2,335 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.zxspectrum.bus.api;
 
+import net.jcip.annotations.Immutable;
+
 /**
- * Immutable ZX Spectrum hardware definitions used by the bus, ULA, display, and beeper.
- *
- * <p>Each entry defines one model. Runtime state, such as cycle counters and selected memory
- * banks, belongs to the bus and devices, never to these shared enum instances. The CPU context
- * supplies the current clock.
+ * Models of the ZX Spectrum: their memory, timing and differences of the ULA.
+ * <p>
+ * Positions in a frame are T-states (CPU cycles) since the start of the frame interrupt.
  */
+@Immutable
 public enum ModelProfile {
-
-    ZX_SPECTRUM_48K("ZX Spectrum 48K", 3, 1, Paging.LINEAR, Timing.PAL, Ear.LEGACY, Joystick.NONE),
-    ZX_SPECTRUM_16K("Sinclair ZX Spectrum 16K", 1, 1, Paging.LINEAR, Timing.PAL, Ear.ISSUE_2, Joystick.NONE),
-    ZX_SPECTRUM_48K_ISSUE_2("Sinclair ZX Spectrum 48K Issue 2", 3, 1, Paging.LINEAR, Timing.PAL, Ear.ISSUE_2, Joystick.NONE),
-    ZX_SPECTRUM_48K_ISSUE_3("Sinclair ZX Spectrum 48K Issue 3", 3, 1, Paging.LINEAR, Timing.PAL, Ear.ISSUE_3, Joystick.NONE),
-    ZX_SPECTRUM_48K_NTSC("Sinclair ZX Spectrum 48K NTSC", 3, 1, Paging.LINEAR, Timing.NTSC, Ear.ISSUE_3, Joystick.NONE),
-    ZX_SPECTRUM_PLUS("Sinclair ZX Spectrum+", 3, 1, Paging.LINEAR, Timing.PAL, Ear.ISSUE_3, Joystick.NONE),
-    ZX_SPECTRUM_128K("Sinclair ZX Spectrum 128K", 8, 2, Paging.SPECTRUM_128, Timing.SPECTRUM_128, Ear.ISSUE_3, Joystick.NONE),
-    ZX_SPECTRUM_PLUS_2("Amstrad ZX Spectrum +2", 8, 2, Paging.SPECTRUM_128, Timing.SPECTRUM_128, Ear.ISSUE_3, Joystick.SINCLAIR),
-    ZX_SPECTRUM_PLUS_2A("Amstrad ZX Spectrum +2A", 8, 4, Paging.AMSTRAD, Timing.AMSTRAD, Ear.DIRECT, Joystick.SINCLAIR),
-    ZX_SPECTRUM_PLUS_2B("Amstrad ZX Spectrum +2B", 8, 4, Paging.AMSTRAD, Timing.AMSTRAD, Ear.DIRECT, Joystick.SINCLAIR),
-    ZX_SPECTRUM_PLUS_3("Amstrad ZX Spectrum +3", 8, 4, Paging.AMSTRAD, Timing.AMSTRAD, Ear.DIRECT, Joystick.SINCLAIR),
+    ZX_SPECTRUM_48K("ZX Spectrum 48K", 3, 1, Paging.NONE, Timing.PAL, Ear.ISSUE_3, Joystick.NONE),
+    ZX_SPECTRUM_16K("ZX Spectrum 16K", 1, 1, Paging.NONE, Timing.PAL, Ear.ISSUE_2, Joystick.NONE),
+    ZX_SPECTRUM_48K_ISSUE_2("ZX Spectrum 48K Issue 2", 3, 1, Paging.NONE, Timing.PAL, Ear.ISSUE_2, Joystick.NONE),
+    ZX_SPECTRUM_48K_ISSUE_3("ZX Spectrum 48K Issue 3", 3, 1, Paging.NONE, Timing.PAL, Ear.ISSUE_3, Joystick.NONE),
+    ZX_SPECTRUM_48K_NTSC("ZX Spectrum 48K NTSC", 3, 1, Paging.NONE, Timing.NTSC, Ear.ISSUE_3, Joystick.NONE),
+    ZX_SPECTRUM_PLUS("ZX Spectrum+", 3, 1, Paging.NONE, Timing.PAL, Ear.ISSUE_3, Joystick.NONE),
+    ZX_SPECTRUM_128K("ZX Spectrum 128K", 8, 2, Paging.SPECTRUM_128, Timing.SPECTRUM_128, Ear.ISSUE_3, Joystick.NONE),
+    ZX_SPECTRUM_PLUS_2("ZX Spectrum +2", 8, 2, Paging.SPECTRUM_128, Timing.SPECTRUM_128, Ear.ISSUE_3,
+            Joystick.SINCLAIR),
+    ZX_SPECTRUM_PLUS_2A("ZX Spectrum +2A", 8, 4, Paging.AMSTRAD, Timing.AMSTRAD, Ear.DIRECT, Joystick.SINCLAIR),
+    ZX_SPECTRUM_PLUS_2B("ZX Spectrum +2B", 8, 4, Paging.AMSTRAD, Timing.AMSTRAD, Ear.DIRECT, Joystick.SINCLAIR),
+    ZX_SPECTRUM_PLUS_3("ZX Spectrum +3", 8, 4, Paging.AMSTRAD, Timing.AMSTRAD, Ear.DIRECT, Joystick.SINCLAIR),
     TIMEX_TC2048("Timex TC2048", 3, 1, Paging.TIMEX, Timing.TIMEX, Ear.DIRECT, Joystick.KEMPSTON),
-    PENTAGON_128K("Pentagon 128K (1991)", 8, 2, Paging.PENTAGON, Timing.PENTAGON, Ear.ISSUE_3, Joystick.KEMPSTON),
-    DIDAKTIK_GAMA_89("Didaktik Gama ’89", 5, 1, Paging.GAMA, Timing.PAL, Ear.ISSUE_3, Joystick.GAMA);
+    PENTAGON_128K("Pentagon 128K", 8, 2, Paging.PENTAGON, Timing.PENTAGON, Ear.ISSUE_3, Joystick.KEMPSTON),
+    DIDAKTIK_GAMA_89("Didaktik Gama '89", 5, 1, Paging.GAMA, Timing.PAL, Ear.ISSUE_3, Joystick.GAMA);
 
-    /**
-     * Model used when the bus plugin settings omit the model.
-     */
-    public static final ModelProfile DEFAULT = ZX_SPECTRUM_48K;
-    private static final int SCREEN_WIDTH = 256;
-    private static final int SCREEN_HEIGHT = 192;
-    private static final int SCREEN_FETCH_CYCLES = SCREEN_WIDTH / 2;
+    public static final int SCREEN_WIDTH = 256;
+    public static final int SCREEN_HEIGHT = 192;
+    private static final int BITMAP_START = 0x4000;
+    private static final int ATTRIBUTES_START = 0x5800;
+    private static final int SNOW_LEAD_TSTATES = 4; // the first refresh which disturbs a line comes before contention
+    private static final int SCREEN_FETCH_TSTATES = SCREEN_WIDTH / 2;
+    private static final int FLOATING_BUS_OFFSET = 3;
 
-    /**
-     * Model name used in device descriptions.
-     */
     public final String displayName;
+    /**
+     * Number of RAM banks of 16 kB.
+     */
     public final int ramBanks;
+    /**
+     * Number of ROM pages of 16 kB.
+     */
     public final int romPages;
     public final Paging paging;
+    /**
+     * Joystick ports built in the computer.
+     */
     public final Joystick joystick;
     /**
-     * Visible bitmap dimensions in pixels.
+     * Lines of a frame before the first line of the bitmap.
      */
-    public final int screenWidthPixels = SCREEN_WIDTH;
+    public final int linesBeforeScreen;
+    public final int frameLines;
+    public final int lineTstates;
+    public final int frameTstates;
     /**
-     * Visible bitmap height in pixels.
-     */
-    public final int screenHeightPixels = SCREEN_HEIGHT;
-    /**
-     * Number of 8-pixel attribute cells per row.
-     */
-    public final int attributesWidth = screenWidthPixels / 8;
-    /**
-     * Number of 8-pixel attribute rows.
-     */
-    public final int attributeHeight = screenHeightPixels / 8;
-    /**
-     * Displayed border width on each horizontal side, in pixels.
-     */
-    public final int borderWidthPixels = 48;
-    /**
-     * CPU address of the bitmap in the current unbanked model.
-     */
-    public final int screenMemoryBase = 0x4000;
-    /**
-     * CPU address of the attribute area in the current unbanked model.
-     */
-    public final int attributeMemoryBase = 0x5800;
-    /**
-     * Border color selected on reset.
-     */
-    public final int defaultBorderColor = 7;
-    /**
-     * Number of frames between FLASH attribute swaps.
-     */
-    public final int flashSwapFrameCount = 16;
-    /**
-     * Value returned by an undriven bus and during interrupt acknowledge.
-     */
-    public final int undrivenBusDataByte = 0xFF;
-    /**
-     * Inclusive start of the RAM range slowed down by ULA screen fetches.
-     */
-    public final int contendedMemoryStart = 0x4000;
-    /**
-     * Inclusive end of the RAM range slowed down by ULA screen fetches.
-     */
-    public final int contendedMemoryEnd = 0x7FFF;
-    /**
-     * Border lines before the visible bitmap area starts.
-     */
-    public final int preScreenLines;
-    /**
-     * Border lines after the visible bitmap area ends.
-     */
-    public final int postScreenLines;
-    /**
-     * Number of T-states in one full raster line, including borders and blanking.
-     */
-    public final int displayLineTstates;
-    /**
-     * Duration of the frame interrupt pulse asserted by the ULA.
+     * Length of the frame interrupt.
      */
     public final int interruptTstates;
     /**
-     * First frame T-state where visible-line contention begins.
+     * Position in a frame where the ULA starts to slow down the CPU.
      */
     public final int firstContendedTstate;
     /**
-     * Offset from {@link #firstContendedTstate} to the first floating-bus sample point.
+     * Position in a frame where the ULA starts to draw the bitmap.
      */
-    public final int floatingBusSampleOffsetTstates = 3;
-    /**
-     * Total frame height in raster lines, including top and bottom borders.
-     */
-    public final int frameLineCount;
-    /**
-     * Total number of T-states in one complete frame.
-     */
-    public final int displayFrameTstates;
-    /**
-     * Visible-line fetch window in T-states, covering bitmap and attribute reads.
-     */
-    public final int screenFetchCycles = SCREEN_FETCH_CYCLES;
-    /**
-     * Absolute frame T-state of the first floating-bus sample on the first visible line.
-     */
-    public final long firstFloatingBusTstate;
+    public final int firstPixelTstate;
     private final Timing timing;
     private final Ear ear;
 
-    ModelProfile(String displayName, int ramBanks, int romPages, Paging paging, Timing timing,
-                 Ear ear, Joystick joystick) {
+    ModelProfile(String displayName, int ramBanks, int romPages, Paging paging, Timing timing, Ear ear,
+                 Joystick joystick) {
         this.displayName = displayName;
         this.ramBanks = ramBanks;
         this.romPages = romPages;
         this.paging = paging;
-        this.timing = timing;
-        this.ear = ear;
         this.joystick = joystick;
-        this.preScreenLines = timing.preScreenLines;
-        this.postScreenLines = timing.postScreenLines;
-        this.displayLineTstates = timing.lineTstates;
+        this.linesBeforeScreen = timing.linesBeforeScreen;
+        this.frameLines = timing.linesBeforeScreen + SCREEN_HEIGHT + timing.linesAfterScreen;
+        this.lineTstates = timing.lineTstates;
+        this.frameTstates = frameLines * lineTstates;
         this.interruptTstates = timing.interruptTstates;
         this.firstContendedTstate = timing.firstContendedTstate;
-        this.frameLineCount = preScreenLines + screenHeightPixels + postScreenLines;
-        this.displayFrameTstates = timing.contentionDelays.length;
-        this.firstFloatingBusTstate = (long) firstContendedTstate + floatingBusSampleOffsetTstates;
+        this.firstPixelTstate = timing.firstPixelTstate;
+        this.timing = timing;
+        this.ear = ear;
     }
 
-    private static double[] normalizeBeeperVoltages(double[] voltages) {
-        double min = voltages[0];
-        double max = voltages[voltages.length - 1];
-        double mid = (min + max) / 2.0;
-        double halfRange = (max - min) / 2.0;
-        double[] levels = new double[voltages.length];
-        for (int i = 0; i < levels.length; i++) {
-            levels[i] = (voltages[i] - mid) / halfRange;
+    /**
+     * Returns the address of 8 pixels in the bitmap. Lines are interleaved: the address has bits
+     * {@code 010 y7 y6 y2 y1 y0 y5 y4 y3 c4 c3 c2 c1 c0}.
+     *
+     * @param y      line, 0 - 191
+     * @param column column of 8 pixels, 0 - 31
+     * @return address
+     */
+    public static int bitmapAddress(int y, int column) {
+        return BITMAP_START | ((y & 0xC0) << 5) | ((y & 0x07) << 8) | ((y & 0x38) << 2) | column;
+    }
+
+    /**
+     * Returns the address of the attribute of 8 x 8 pixels.
+     *
+     * @param y      line, 0 - 191
+     * @param column column of 8 pixels, 0 - 31
+     * @return address
+     */
+    public static int attributeAddress(int y, int column) {
+        return ATTRIBUTES_START + (y >> 3) * 32 + column;
+    }
+
+    /**
+     * Returns how long the CPU waits if it starts to read or write the contended memory.
+     *
+     * @param frameTstate position in the frame
+     * @return number of T-states
+     */
+    public int getContention(int frameTstate) {
+        int position = frameTstate - firstContendedTstate;
+        if (position < 0 || position / lineTstates >= SCREEN_HEIGHT) {
+            return 0;
         }
-        return levels;
+        int inLine = position % lineTstates;
+        return inLine < timing.contendedTstates ? timing.contention[inLine & 7] : 0;
     }
 
     /**
-     * Returns whether the address lies in the model's contended RAM window.
-     */
-    public boolean isContendedMemoryAddress(int location) {
-        return timing != Timing.PENTAGON && location >= contendedMemoryStart && location <= contendedMemoryEnd;
-    }
-
-    /**
-     * Returns the ULA-imposed wait-state penalty for a frame T-state.
+     * Returns how long the CPU waits in a cycle without a read or write, if the address of the contended memory is on the
+     * address bus. The ULA of Amstrad models recognizes only real reads and writes.
      *
-     * <p>The lookup wraps around frame boundaries so callers can pass absolute cycle counters.
+     * @param frameTstate position in the frame
+     * @return number of T-states
      */
-    public int contentionDelayAt(long cycle) {
-        return timing.contentionDelays[Math.floorMod(cycle, displayFrameTstates)];
+    public int getInternalContention(int frameTstate) {
+        return timing == Timing.AMSTRAD ? 0 : getContention(frameTstate);
     }
 
     /**
-     * Returns the extra wait states for an I/O access at the given frame T-state.
+     * Returns how long the CPU waits if it starts to read or write a port.
      *
-     * <p>The rules match the 48K ULA behaviour:
-     * <ul>
-     * <li>contended odd ports apply up to four successive per-T-state delays</li>
-     * <li>contended even ports apply one delay before T1 and one before T2</li>
-     * <li>non-contended even ports still incur one delayed slot before T2</li>
-     * <li>non-contended odd ports do not stall</li>
-     * </ul>
+     * @param frameTstate position in the frame
+     * @param port        16-bit port address
+     * @param contended   true if the port address, taken as a memory address, is in the contended memory
+     * @return number of T-states
      */
-    public int portContentionDelay(long frameCycle, int portAddress) {
-        return portContentionDelay(frameCycle, portAddress, isContendedMemoryAddress(portAddress));
-    }
-
-    public int portContentionDelay(long frameCycle, int portAddress, boolean contendedHighByte) {
+    public int getPortContention(int frameTstate, int port, boolean contended) {
         if (timing == Timing.PENTAGON || timing == Timing.AMSTRAD) {
             return 0;
         }
-        long cycle = frameCycle;
-        int delay = 0;
-
-        if (contendedHighByte) {
-            int currentDelay = contentionDelayAt(cycle);
-            delay += currentDelay;
-            cycle += currentDelay;
+        int wait = contended ? getContention(frameTstate) : 0;
+        if (isUlaPort(port) || isTimexPort(port)) {
+            return wait + getContention(frameTstate + wait + 1);
         }
-
-        cycle++; // T1
-
-        int lowPort = portAddress & 0xFF;
-        if (isUlaPort(portAddress) || timing == Timing.TIMEX && (lowPort == 0xF4 || lowPort == 0xFF)) {
-            return delay + contentionDelayAt(cycle);
+        if (contended) {
+            for (int cycle = 1; cycle < 4; cycle++) {
+                wait += getContention(frameTstate + wait + cycle);
+            }
         }
+        return wait;
+    }
 
-        if (!contendedHighByte) {
-            return 0;
+    /**
+     * Returns the address in the screen memory which the ULA reads, so its value is on the data bus.
+     *
+     * @param frameTstate position in the frame
+     * @return address, or -1 if the data bus is idle
+     */
+    public int getFloatingBusAddress(int frameTstate) {
+        int position = frameTstate - firstContendedTstate - FLOATING_BUS_OFFSET;
+        if (!timing.floatingBus || position < 0) {
+            return -1;
         }
-
-        for (int i = 0; i < 3; i++) {
-            int currentDelay = contentionDelayAt(cycle);
-            delay += currentDelay;
-            cycle += currentDelay + 1;
+        int y = position / lineTstates;
+        int inLine = position % lineTstates;
+        if (y >= SCREEN_HEIGHT || inLine >= SCREEN_FETCH_TSTATES || (inLine & 7) >= 4) {
+            return -1;
         }
-        return delay;
+        int column = inLine / 8 * 2 + ((inLine & 2) >>> 1);
+        return (inLine & 1) == 0 ? bitmapAddress(y, column) : attributeAddress(y, column);
     }
 
     /**
-     * Returns whether the floating bus is driven by screen fetch data at this line-local cycle.
+     * Tells whether the snow effect appears on the screen. Only the original Sinclair ULA has it.
+     *
+     * @return true if the model has the snow effect
      */
-    public boolean isFloatingBusDrivenAtCycle(int cycleInLine) {
-        return timing.floatingBus && cycleInLine >= 0 && cycleInLine < screenFetchCycles && (cycleInLine & 7) < 4;
+    public boolean hasSnow() {
+        return paging == Paging.NONE || paging == Paging.SPECTRUM_128;
     }
 
     /**
-     * Returns whether the driven floating-bus byte comes from attributes rather than bitmap data.
+     * Tells whether the ULA reads the screen one cycle later against the interrupt than positions in this profile say. A
+     * 48K can have either timing; the early one is the default.
+     *
+     * @return true if the model has the late timing by default
      */
-    public boolean isFloatingBusAttributePhase(int cycleInLine) {
-        return (cycleInLine & 1) == 1;
+    public boolean hasLateTiming() {
+        return timing == Timing.SPECTRUM_128;
     }
 
     /**
-     * Maps a driven floating-bus cycle to the screen or attribute column being fetched.
+     * Tells how often the border can change its colour. The ULA takes the colour every 4 cycles, Pentagon every cycle.
+     *
+     * @return true if the border can change every cycle
      */
-    public int floatingBusColumnAt(int cycleInLine) {
-        return (cycleInLine / 8) * 2 + ((cycleInLine & 2) >>> 1);
+    public boolean hasFineBorder() {
+        return paging == Paging.PENTAGON;
     }
 
     /**
-     * Returns the Spectrum bitmap memory address for a pixel row and 8-pixel column.
+     * Finds the 8 pixels which the ULA reads from a wrong address, because the CPU refreshed the contended memory at the
+     * same time. If the column is even, the ULA uses 7 bits of register R instead of its own ones. If it is odd, the ULA
+     * reads nothing, and repeats the previous column.
+     *
+     * @param frameTstate position in the frame right after the refresh
+     * @return line * 32 + column, or -1 if the ULA is not disturbed
      */
-    public int screenAddressAt(int line, int column) {
-        int lineOffset = ((line & 0xC0) << 5) | ((line & 7) << 8) | ((line & 0x38) << 2);
-        return screenMemoryBase + lineOffset + column;
+    public int getSnowCell(int frameTstate) {
+        int position = frameTstate - firstContendedTstate + SNOW_LEAD_TSTATES;
+        if (!hasSnow() || position < 0) {
+            return -1;
+        }
+        int y = position / lineTstates;
+        int inLine = position % lineTstates;
+        if (y >= SCREEN_HEIGHT || inLine >= SCREEN_FETCH_TSTATES) {
+            return -1;
+        }
+        int cell = y * 32 + inLine / 4;
+        switch (inLine & 7) {
+            case 0:
+                return cell;
+            case 2:
+                return cell + 1;
+            default:
+                return -1;
+        }
     }
 
     /**
-     * Returns the Spectrum attribute memory address for a pixel row and attribute column.
+     * Tells whether the ULA answers on a port.
+     *
+     * @param port port address, only its low byte matters
+     * @return true if the port is of the ULA
      */
-    public int attributeAddressAt(int line, int column) {
-        int attributeOffset = ((line >>> 3) << 5) | column;
-        return attributeMemoryBase + attributeOffset;
+    public boolean isUlaPort(int port) {
+        return paging == Paging.TIMEX || paging == Paging.PENTAGON ? (port & 0xFF) == 0xFE : (port & 1) == 0;
+    }
+
+    private boolean isTimexPort(int port) {
+        return paging == Paging.TIMEX && ((port & 0xFF) == 0xF4 || (port & 0xFF) == 0xFF);
     }
 
     /**
-     * Convenience wrapper that accepts an 8-pixel character row instead of a pixel row.
+     * Tells what the ULA reads from the EAR input if no tape is connected. On older models, it is the last output.
+     *
+     * @param earOutput last output to EAR (speaker)
+     * @param micOutput last output to MIC
+     * @return level of the EAR input
      */
-    public int attributeAddressAtRow(int row, int column) {
-        return attributeAddressAt(row << 3, column);
+    public boolean getEarFeedback(boolean earOutput, boolean micOutput) {
+        return ear != Ear.DIRECT && earOutput || ear == Ear.ISSUE_2 && micOutput;
     }
 
     /**
-     * Returns whether the ULA handles this I/O address.
+     * Returns the level of the speaker.
+     *
+     * @param earOutput last output to EAR (speaker)
+     * @param micOutput last output to MIC
+     * @return level from -1 to 1
      */
-    public boolean isUlaPort(int portAddress) {
-        return paging == Paging.TIMEX || paging == Paging.PENTAGON
-                ? (portAddress & 0xFF) == 0xFE : (portAddress & 1) == 0;
+    public double getSpeakerLevel(boolean earOutput, boolean micOutput) {
+        double[] volts = ear.volts;
+        double level = volts[(earOutput ? 2 : 0) | (micOutput ? 1 : 0)];
+        return 2 * (level - volts[0]) / (volts[3] - volts[0]) - 1;
     }
 
     /**
-     * Preserves the current keyboard read decoding, including port aliases.
+     * Hardware which pages the memory.
      */
-    public boolean isKeyboardReadPort(int portAddress) {
-        return ear == Ear.LEGACY ? (portAddress & 0xFE) == 0xFE : isUlaPort(portAddress);
-    }
+    public enum Paging {NONE, SPECTRUM_128, AMSTRAD, TIMEX, PENTAGON, GAMA}
 
     /**
-     * Idle ULA read value with the EAR input bit cleared.
+     * Built-in joystick ports. {@link #SINCLAIR} has two ports which press keys, {@link #GAMA} has two ports of the
+     * 8255A chip.
      */
-    public byte ulaIdleReadData() {
-        return (byte) (undrivenBusDataByte & ~0x40);
-    }
-
-    public int borderColorFrom(byte data) {
-        return data & 7;
-    }
-
-    public boolean earOutputFrom(byte data) {
-        return (data & 0x10) != 0;
-    }
-
-    public boolean micOutputFrom(byte data) {
-        return ((data & 0x08) == 0) == (ear == Ear.LEGACY);
-    }
-
-    public boolean earFeedback(boolean earHigh, boolean micHigh) {
-        return ear == Ear.ISSUE_2 && (earHigh || micHigh) || ear == Ear.ISSUE_3 && earHigh;
-    }
-
-    public byte earInputFrom(byte tapeData) {
-        return (byte) ((tapeData & 1) << 6);
-    }
-
-    /**
-     * Hardware beeper level centered and scaled to [-1, 1], independent of host PCM format.
-     */
-    public double beeperLevel(boolean earOn, boolean micOn) {
-        return ear.levels[(earOn ? 2 : 0) | (micOn ? 1 : 0)];
-    }
-
-    public enum Paging {LINEAR, SPECTRUM_128, AMSTRAD, TIMEX, PENTAGON, GAMA}
-
     public enum Joystick {NONE, SINCLAIR, KEMPSTON, GAMA}
 
     private enum Ear {
-        LEGACY,
         ISSUE_2(0.39, 0.73, 3.66, 3.79),
-        ISSUE_3,
-        DIRECT;
+        ISSUE_3(0.34, 0.66, 3.56, 3.70),
+        DIRECT(0.34, 0.66, 3.56, 3.70);
 
-        private final double[] levels;
+        // Voltages for EAR and MIC outputs: 00, 01, 10, 11
+        private final double[] volts;
 
-        Ear() {
-            this(0.34, 0.66, 3.56, 3.70);
-        }
-
-        Ear(double... voltages) {
-            levels = normalizeBeeperVoltages(voltages);
+        Ear(double... volts) {
+            this.volts = volts;
         }
     }
 
     private enum Timing {
-        PAL(64, 56, 224, 32, 14335, true),
-        NTSC(40, 32, 224, 32, 8959, true),
-        SPECTRUM_128(63, 56, 228, 36, 14361, true),
-        AMSTRAD(63, 56, 228, 32, 14364, false, 7, 6, 5, 4, 3, 2, 1, 0),
-        TIMEX(64, 56, 224, 32, 14320, false),
-        PENTAGON(80, 48, 224, 36, 17987, false, 0);
+        PAL(64, 56, 224, 32, 14335, 14336, true, SCREEN_FETCH_TSTATES, 6, 5, 4, 3, 2, 1, 0, 0),
+        NTSC(40, 32, 224, 32, 8959, 8960, true, SCREEN_FETCH_TSTATES, 6, 5, 4, 3, 2, 1, 0, 0),
+        SPECTRUM_128(63, 56, 228, 36, 14361, 14362, true, SCREEN_FETCH_TSTATES, 6, 5, 4, 3, 2, 1, 0, 0),
+        AMSTRAD(63, 56, 228, 32, 14361, 14365, false, SCREEN_FETCH_TSTATES + 1, 1, 0, 7, 6, 5, 4, 3, 2),
+        TIMEX(64, 56, 224, 32, 14320, 14321, false, SCREEN_FETCH_TSTATES, 6, 5, 4, 3, 2, 1, 0, 0),
+        PENTAGON(80, 48, 224, 36, 17987, 17988, false, SCREEN_FETCH_TSTATES, 0, 0, 0, 0, 0, 0, 0, 0);
 
-        private final int preScreenLines;
-        private final int postScreenLines;
+        private final int linesBeforeScreen;
+        private final int linesAfterScreen;
         private final int lineTstates;
         private final int interruptTstates;
         private final int firstContendedTstate;
+        private final int firstPixelTstate;
         private final boolean floatingBus;
-        private final int[] contentionDelays;
+        private final int contendedTstates; // in a line
+        private final int[] contention;
 
-        Timing(int preScreenLines, int postScreenLines, int lineTstates,
-               int interruptTstates, int firstContendedTstate, boolean floatingBus, int... contention) {
-            this.preScreenLines = preScreenLines;
-            this.postScreenLines = postScreenLines;
+        Timing(int linesBeforeScreen, int linesAfterScreen, int lineTstates, int interruptTstates,
+               int firstContendedTstate, int firstPixelTstate, boolean floatingBus, int contendedTstates,
+               int... contention) {
+            this.linesBeforeScreen = linesBeforeScreen;
+            this.linesAfterScreen = linesAfterScreen;
             this.lineTstates = lineTstates;
             this.interruptTstates = interruptTstates;
             this.firstContendedTstate = firstContendedTstate;
+            this.firstPixelTstate = firstPixelTstate;
             this.floatingBus = floatingBus;
-            int[] pattern = contention.length == 0 ? new int[]{6, 5, 4, 3, 2, 1, 0, 0} : contention;
-            contentionDelays = new int[(preScreenLines + SCREEN_HEIGHT + postScreenLines) * lineTstates];
-            for (int line = 0; line < SCREEN_HEIGHT; line++) {
-                int start = firstContendedTstate + line * lineTstates;
-                for (int slot = 0; slot < SCREEN_FETCH_CYCLES; slot += pattern.length) {
-                    System.arraycopy(pattern, 0, contentionDelays, start + slot, pattern.length);
-                }
-            }
+            this.contendedTstates = contendedTstates;
+            this.contention = contention;
         }
     }
 }

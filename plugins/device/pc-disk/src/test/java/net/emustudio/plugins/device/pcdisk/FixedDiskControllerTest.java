@@ -2,7 +2,6 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.pcdisk;
 
-import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.plugins.device.pcdma.api.DmaContext;
 import org.easymock.Capture;
 import org.junit.After;
@@ -14,6 +13,7 @@ import org.junit.rules.TemporaryFolder;
 import java.io.RandomAccessFile;
 import java.util.Arrays;
 
+import static net.emustudio.plugins.device.pcdisk.TestSettings.emptySettings;
 import static net.emustudio.plugins.device.pcdisk.DiskDrive.SECTOR_BYTES;
 import static org.easymock.EasyMock.*;
 import static org.junit.Assert.assertEquals;
@@ -23,8 +23,8 @@ public class FixedDiskControllerTest {
     @Rule
     public final TemporaryFolder temp = new TemporaryFolder();
 
-    private final DiskDrive drive0 = new DiskDrive(PluginSettings.UNAVAILABLE, 0);
-    private final DiskDrive drive1 = new DiskDrive(PluginSettings.UNAVAILABLE, 1);
+    private final DiskDrive drive0 = new DiskDrive(emptySettings(), 0);
+    private final DiskDrive drive1 = new DiskDrive(emptySettings(), 1);
     private final FixedDiskController controller = new FixedDiskController(drive0, drive1);
     private final Capture<byte[]> buffer = newCapture();
     private final Capture<DmaContext.Completion> completion = newCapture();
@@ -46,7 +46,7 @@ public class FixedDiskControllerTest {
                 .andReturn(true).anyTimes();
         replay(dma);
         controller.attach(dma, null, null, 5, 3, new byte[0]);
-        controller.writeData(0x323, 1);
+        controller.write(0x323, 1);
     }
 
     @After
@@ -61,17 +61,17 @@ public class FixedDiskControllerTest {
         DiskGeometry large = DiskGeometry.XEBEC_10;
         mount(drive0, small, 20, 0x11);
         mount(drive1, large, 121, 0x22);
-        assertEquals(0xf3, controller.readData(0x322).intValue());
+        assertEquals(0xf3, controller.read(0x322).intValue());
 
         command(8, 0, 0, 1, 3);
         assertEquals(0x11, buffer.getValue()[0]);
         completeDma();
-        assertEquals(0, controller.readData(0x320).intValue());
+        assertEquals(0, controller.read(0x320).intValue());
 
         command(8, 1, 1, 3, 2);
         assertEquals(0x22, buffer.getValue()[0]);
         completeDma();
-        assertEquals(0x20, controller.readData(0x320).intValue());
+        assertEquals(0x20, controller.read(0x320).intValue());
         assertEquals(1, drive0.head());
         assertEquals(3, drive1.head());
         assertEquals(0, drive0.cylinder());
@@ -82,7 +82,7 @@ public class FixedDiskControllerTest {
         command(0x0a, 1, 1, 3, 2);
         Arrays.fill(buffer.getValue(), (byte) 0x44);
         completeDma();
-        assertEquals(0x20, controller.readData(0x320).intValue());
+        assertEquals(0x20, controller.read(0x320).intValue());
         assertEquals(0x44, firstByte(drive1, 121));
         assertEquals(0x11, firstByte(drive0, 20));
     }
@@ -101,22 +101,22 @@ public class FixedDiskControllerTest {
         controller.advance();
         Arrays.fill(buffer.getValue(), (byte) 0x44);
         completeDma();
-        assertEquals(0x20, controller.readData(0x320).intValue());
+        assertEquals(0x20, controller.read(0x320).intValue());
         assertEquals(0x44, firstByte(drive1, 0));
 
         command(0x0a, 1, 0, 0, 0);
         Arrays.fill(buffer.getValue(), (byte) 0x33);
         mount(drive1, geometry, 0, 0x55);
         completeDma();
-        assertEquals(0x22, controller.readData(0x320).intValue());
+        assertEquals(0x22, controller.read(0x320).intValue());
         assertEquals(0x55, firstByte(drive1, 0));
         assertEquals(0x11, firstByte(drive0, 0));
     }
 
     private void command(int operation, int unit, int cylinder, int head, int sector) {
-        controller.writeData(0x322, 0);
+        controller.write(0x322, 0);
         for (int value : new int[]{operation, unit << 5 | head, sector, cylinder, 1, 0}) {
-            controller.writeData(0x320, value);
+            controller.write(0x320, value);
         }
     }
 
@@ -133,6 +133,6 @@ public class FixedDiskControllerTest {
             file.seek((long) sector * SECTOR_BYTES);
             file.write(marker);
         }
-        drive.selectMedia(image.toPath(), geometry, false);
+        drive.selectMedia(image.toPath(), false);
     }
 }

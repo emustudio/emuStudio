@@ -3,213 +3,170 @@
 package net.emustudio.application.settings;
 
 import com.electronwill.nightconfig.core.Config;
-import net.emustudio.emulib.application.settings.PluginSettings;
-import org.junit.Before;
+import net.emustudio.emulib.plugin.PluginDescriptor;
+import net.emustudio.emulib.ui.Key;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 
-import java.util.Arrays;
-import java.util.Collections;
+import java.nio.file.Path;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.Assert.*;
 
 public class PluginSettingsImplTest {
-    private static final String PREFIX = PluginSettings.EMUSTUDIO_PREFIX;
-    private static final Runnable NOOP = () -> {
-    };
+    public static final PluginDescriptor DESCRIPTOR = PluginDescriptor.parse(
+            "type: cpu\npluginClass: test.Plugin\ntitle: Test\nversion: 1.0.0\nsettings:\n"
+                    + "  - {name: text, label: Text, type: string, default: hello}\n"
+                    + "  - {name: count, label: Count, type: integer}\n"
+                    + "  - {name: ratio, label: Ratio, type: float}\n"
+                    + "  - {name: enabled, label: Enabled, type: boolean}\n"
+                    + "  - {name: baud, label: Baud rate, type: integer, choices: [300, 9600], default: 9600}\n"
+                    + "  - {name: image, label: Image, type: file, extensions: [bin]}\n"
+                    + "  - {name: folder, label: Folder, type: directory}\n"
+                    + "  - {name: date, label: Date, type: local_date}\n"
+                    + "  - {name: time, label: Time, type: local_time}\n"
+                    + "  - {name: moment, label: Moment, type: local_date_time}\n"
+                    + "  - {name: stamp, label: Stamp, type: offset_date_time}\n"
+                    + "  - {name: disks, label: Disks, type: list, itemType: file, default: [a.dsk, b.dsk]}\n"
+                    + "  - {name: jump, label: Jump, type: key}\n",
+            "test"
+    );
 
-    private AppSettings application;
-    private Config pluginConfig;
+    @Rule
+    public TemporaryFolder folder = new TemporaryFolder();
 
-    @Before
-    public void setUp() {
-        application = new AppSettings(Config.inMemory(), false);
-        pluginConfig = Config.inMemory();
-    }
+    @Test
+    public void testDefaultsAreTheDeclaredDefaultsInConfigurationForm() {
+        Config defaults = PluginSettingsImpl.defaults(DESCRIPTOR);
 
-    private PluginSettingsImpl createSettings() {
-        return new PluginSettingsImpl(pluginConfig, application, NOOP);
-    }
-
-    private PluginSettingsImpl createSettings(Runnable save) {
-        return new PluginSettingsImpl(pluginConfig, application, save);
-    }
-
-    @Test(expected = NullPointerException.class)
-    public void constructorRejectsNullApplication() {
-        new PluginSettingsImpl(Config.inMemory(), null, NOOP);
+        assertEquals("hello", defaults.get("text"));
+        assertEquals(9600L, (long) defaults.get("baud"));
+        assertEquals(List.of("a.dsk", "b.dsk"), defaults.get("disks"));
+        assertEquals(3, defaults.size());
     }
 
     @Test
-    public void prefixedKeysDelegateToApplicationSettings() {
-        application.set("sharedString", "value");
-        application.set("sharedBoolean", true);
-        application.set("sharedInt", 7);
-        application.set("sharedLong", 8L);
-        application.set("sharedDouble", 1.25);
-        application.set("sharedArray", Arrays.asList("a", "b"));
+    public void testUndeclaredSettingsAreReportedAndKept() {
+        Config config = Config.inMemory();
+        config.set("old", 1);
+        config.set("text", "x");
+        PluginSettingsImpl settings = new PluginSettingsImpl(DESCRIPTOR, config);
 
-        PluginSettingsImpl settings = createSettings();
-
-        assertEquals(Optional.of("value"), settings.getString(PREFIX + "sharedString"));
-        assertEquals(Optional.of(true), settings.getBoolean(PREFIX + "sharedBoolean"));
-        assertEquals(Optional.of(7), settings.getInt(PREFIX + "sharedInt"));
-        assertEquals(Optional.of(8L), settings.getLong(PREFIX + "sharedLong"));
-        assertEquals(Optional.of(1.25), settings.getDouble(PREFIX + "sharedDouble"));
-        assertEquals(Arrays.asList("a", "b"), settings.getArray(PREFIX + "sharedArray"));
+        assertEquals(List.of("old"), settings.getUndeclaredNames());
+        settings.set("text", "y");
+        settings.remove("text");
+        assertEquals(1, (int) config.get("old"));
     }
 
     @Test
-    public void prefixedNoGuiIsReadFromApplication() {
-        application = new AppSettings(Config.inMemory(), true);
-        PluginSettingsImpl settings = createSettings();
+    public void testEveryChangeIsSaved() {
+        AtomicInteger saves = new AtomicInteger();
+        PluginSettingsImpl settings = new PluginSettingsImpl(
+                DESCRIPTOR, Config.inMemory(), new Object(), saves::incrementAndGet
+        );
 
-        assertEquals(Optional.of(true), settings.getBoolean(PluginSettings.EMUSTUDIO_NO_GUI));
+        settings.set("count", 1L);
+        settings.remove("count");
+
+        assertEquals(2, saves.get());
     }
 
     @Test
-    public void prefixedKeysReturnEmptyWhenMissing() {
-        PluginSettingsImpl settings = createSettings();
-
-        assertFalse(settings.getString(PREFIX + "missing").isPresent());
-        assertFalse(settings.getBoolean(PREFIX + "missing").isPresent());
-        assertFalse(settings.getInt(PREFIX + "missing").isPresent());
-        assertFalse(settings.getLong(PREFIX + "missing").isPresent());
-        assertFalse(settings.getDouble(PREFIX + "missing").isPresent());
-        assertEquals(Collections.emptyList(), settings.getArray(PREFIX + "missing"));
-    }
-
-    @Test
-    public void localKeysAreStoredLocallyAndTriggerSaveCallback() {
-        AtomicInteger saveCalls = new AtomicInteger();
-        PluginSettingsImpl settings = createSettings(saveCalls::incrementAndGet);
-
-        settings.set("local", "value");
-        settings.setSubSettings("nested").set("count", 4);
-
-        assertEquals(Optional.of("value"), settings.getString("local"));
-        assertEquals(3, saveCalls.get());
-        assertTrue(settings.getSubSettings("nested").isPresent());
-        assertEquals(Optional.of(4), settings.getSubSettings("nested").get().getInt("count"));
-    }
-
-    @Test
-    public void setAndGetAllSupportedTypes() {
-        AtomicInteger saveCalls = new AtomicInteger();
-        PluginSettingsImpl settings = createSettings(saveCalls::incrementAndGet);
-        List<String> items = Arrays.asList("one", "two", "three");
-
-        settings.set("name", "emuStudio");
-        settings.set("flag", true);
-        settings.set("count", 42);
-        settings.set("bigNum", 100000L);
-        settings.set("ratio", 2.718);
-        settings.set("list", items);
-
-        assertEquals(Optional.of("emuStudio"), settings.getString("name"));
-        assertEquals(Optional.of(true), settings.getBoolean("flag"));
-        assertEquals(Optional.of(42), settings.getInt("count"));
-        assertEquals(Optional.of(100000L), settings.getLong("bigNum"));
-        assertEquals(Optional.of(2.718), settings.getDouble("ratio"));
-        assertEquals(items, settings.getArray("list"));
-        assertEquals(6, saveCalls.get());
-    }
-
-    @Test
-    public void missingKeysReturnEmpty() {
-        PluginSettingsImpl settings = createSettings();
-
-        assertFalse(settings.getString("missing").isPresent());
-        assertFalse(settings.getBoolean("missing").isPresent());
-        assertFalse(settings.getInt("missing").isPresent());
-        assertFalse(settings.getLong("missing").isPresent());
-        assertFalse(settings.getDouble("missing").isPresent());
-        assertEquals(Collections.emptyList(), settings.getArray("missing"));
-        assertFalse(settings.getSubSettings("missing").isPresent());
-    }
-
-    @Test
-    public void valuesOfDifferentTypeReturnEmpty() {
-        PluginSettingsImpl settings = createSettings();
-        settings.set("text", "value");
-        settings.set("tooBig", Long.MAX_VALUE);
-
-        assertFalse(settings.getBoolean("text").isPresent());
-        assertFalse(settings.getInt("text").isPresent());
-        assertFalse(settings.getDouble("text").isPresent());
-        assertEquals(Collections.emptyList(), settings.getArray("text"));
-        assertFalse(settings.getSubSettings("text").isPresent());
-        assertFalse(settings.getInt("tooBig").isPresent());
-    }
-
-    @Test
-    public void integralNumbersAreConvertedBetweenNumericTypes() {
-        PluginSettingsImpl settings = createSettings();
-        pluginConfig.set("int", 5);
-        pluginConfig.set("long", 6L);
-
-        assertEquals(Optional.of(5L), settings.getLong("int"));
-        assertEquals(Optional.of(6), settings.getInt("long"));
-        assertEquals(Optional.of(5.0), settings.getDouble("int"));
-    }
-
-    @Test
-    public void setNullRemovesKeyAndTriggersSave() {
-        AtomicInteger saveCalls = new AtomicInteger();
-        PluginSettingsImpl settings = createSettings(saveCalls::incrementAndGet);
-
-        settings.set("toRemove", "value");
-        assertTrue(settings.getString("toRemove").isPresent());
-        saveCalls.set(0);
-
-        settings.set("toRemove", null);
-
-        assertFalse(settings.getString("toRemove").isPresent());
-        assertEquals(1, saveCalls.get());
-    }
-
-    @Test(expected = IllegalArgumentException.class)
-    public void setRejectsUnsupportedValueType() {
-        createSettings().set("key", new Object());
-    }
-
-    @Test(expected = IllegalArgumentException.class)
-    public void setRejectsListOfNonStrings() {
-        createSettings().set("key", List.of(1, 2));
-    }
-
-    @Test
-    public void mutatingPrefixedKeysIsRejected() {
-        final PluginSettingsImpl settings = createSettings();
-
-        expectIllegalArgument(() -> settings.set(PREFIX + "key", "value"));
-        expectIllegalArgument(() -> settings.set(PREFIX + "key", null));
-        expectIllegalArgument(() -> settings.getSubSettings(PREFIX + "key"));
-        expectIllegalArgument(() -> settings.setSubSettings(PREFIX + "key"));
-    }
-
-    @Test
-    public void subSettingsShareSaveCallbackAndApplication() {
-        application.set("shared", "app");
-        AtomicInteger saveCalls = new AtomicInteger();
-        PluginSettingsImpl settings = createSettings(saveCalls::incrementAndGet);
-
-        PluginSettings subSettings = settings.setSubSettings("nested");
-        subSettings.set("message", "hello");
-
-        assertEquals(Optional.of("hello"), settings.getSubSettings("nested").orElseThrow().getString("message"));
-        assertEquals(Optional.of("app"), subSettings.getString(PREFIX + "shared"));
-        assertEquals(2, saveCalls.get());
-    }
-
-    private void expectIllegalArgument(Runnable runnable) {
-        try {
-            runnable.run();
-            fail("Expected IllegalArgumentException");
-        } catch (IllegalArgumentException e) {
-            assertTrue(e.getMessage().contains(PREFIX));
+    public void testEveryTypeIsReadBackFromTheFile() throws Exception {
+        Path file = folder.getRoot().toPath().resolve("computer.toml");
+        OffsetDateTime stamp = OffsetDateTime.of(1975, 1, 31, 23, 59, 59, 0, ZoneOffset.ofHours(1));
+        try (ComputerConfig computer = ComputerConfig.create("Test", file)) {
+            computer.setCPU(plugin("cpu", PluginDescriptor.Type.CPU));
+            PluginSettingsImpl settings = new PluginSettingsImpl(
+                    DESCRIPTOR, computer.getCPU().orElseThrow().getPluginSettings(), computer, computer::save
+            );
+            settings.set("text", "hi");
+            settings.set("count", 42L);
+            settings.set("ratio", 2.5);
+            settings.set("enabled", true);
+            settings.set("baud", 300L);
+            settings.set("image", Path.of("rom.bin"));
+            settings.set("folder", Path.of("disks"));
+            settings.set("date", LocalDate.of(1975, 1, 31));
+            settings.set("time", LocalTime.of(23, 59, 59));
+            settings.set("moment", LocalDateTime.of(1975, 1, 31, 23, 59, 59));
+            settings.set("stamp", stamp);
+            settings.set("disks", List.of(Path.of("c.dsk")));
+            settings.set("jump", Key.Code.UP);
         }
+
+        try (ComputerConfig computer = ComputerConfig.load(file)) {
+            PluginSettingsImpl settings = new PluginSettingsImpl(
+                    DESCRIPTOR, computer.getCPU().orElseThrow().getPluginSettings()
+            );
+            assertEquals(Optional.of("hi"), settings.get("text", String.class));
+            assertEquals(Optional.of(42L), settings.get("count", Long.class));
+            assertEquals(Optional.of(2.5), settings.get("ratio", Double.class));
+            assertEquals(Optional.of(true), settings.get("enabled", Boolean.class));
+            assertEquals(Optional.of(300L), settings.get("baud", Long.class));
+            assertEquals(Optional.of(Path.of("rom.bin")), settings.get("image", Path.class));
+            assertEquals(Optional.of(Path.of("disks")), settings.get("folder", Path.class));
+            assertEquals(Optional.of(LocalDate.of(1975, 1, 31)), settings.get("date", LocalDate.class));
+            assertEquals(Optional.of(LocalTime.of(23, 59, 59)), settings.get("time", LocalTime.class));
+            assertEquals(Optional.of(LocalDateTime.of(1975, 1, 31, 23, 59, 59)), settings.get("moment", LocalDateTime.class));
+            assertEquals(Optional.of(stamp), settings.get("stamp", OffsetDateTime.class));
+            assertEquals(Optional.of(List.of(Path.of("c.dsk"))), settings.getList("disks", Path.class));
+            assertEquals(Optional.of(Key.Code.UP), settings.get("jump", Key.Code.class));
+        }
+    }
+
+    @Test
+    public void testSettingsOfOneComputerCanBeWrittenWhileSaving() throws Exception {
+        Path file = folder.getRoot().toPath().resolve("computer.toml");
+        try (ComputerConfig computer = ComputerConfig.create("Test", file)) {
+            computer.setCPU(plugin("cpu", PluginDescriptor.Type.CPU));
+            computer.setMemory(plugin("memory", PluginDescriptor.Type.MEMORY));
+            PluginSettingsImpl saving = new PluginSettingsImpl(
+                    DESCRIPTOR, computer.getCPU().orElseThrow().getPluginSettings(), computer, computer::save
+            );
+            PluginSettingsImpl editing = new PluginSettingsImpl(
+                    DESCRIPTOR, computer.getMemory().orElseThrow().getPluginSettings(), computer, () -> {
+            });
+            AtomicBoolean saved = new AtomicBoolean();
+            ExecutorService executor = Executors.newSingleThreadExecutor();
+            try {
+                Future<?> editor = executor.submit(() -> {
+                    while (!saved.get()) {
+                        editing.set("count", 1L);
+                        editing.remove("count");
+                    }
+                });
+                try {
+                    for (long i = 0; i < 100; i++) {
+                        saving.set("count", i);
+                    }
+                } finally {
+                    saved.set(true);
+                }
+                editor.get();
+            } finally {
+                executor.shutdownNow();
+            }
+        }
+
+        try (ComputerConfig computer = ComputerConfig.load(file)) {
+            assertEquals(99, computer.getCPU().orElseThrow().getPluginSettings().<Number>get("count").intValue());
+        }
+    }
+
+    private static PluginConfig plugin(String id, PluginDescriptor.Type type) {
+        return PluginConfig.create(id, type, id, id + ".jar", SchemaPoint.of(0, 0), Config.inMemory());
     }
 }

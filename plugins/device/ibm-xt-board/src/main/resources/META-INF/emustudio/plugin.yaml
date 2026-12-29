@@ -1,0 +1,73 @@
+type: device
+pluginClass: net.emustudio.plugins.device.ibmxt.DeviceImpl
+title: IBM PC/XT motherboard
+version: "@project.version@"
+description: Motherboard of the IBM PC/XT (5160). It connects the CPU, memory, keyboard and all devices.
+documentationUrl: https://www.emustudio.net/documentation/user/ibmpcxt/ibm-xt-board
+copyright: © Copyright 2006-@today.year@, Peter Jakubčo
+category: bus
+
+provides:
+  - context: net.emustudio.emulib.plugin.memory.MemoryContext
+    cellType: java.lang.Byte
+    label: Memory seen by the CPU
+  - context: net.emustudio.plugins.cpu.intel8086.api.Context8086$Bus
+    label: Bus of the CPU
+  - context: net.emustudio.plugins.device.pcvideo.api.XtKeyboardContext
+    label: Keyboard
+  - context: net.emustudio.plugins.device.ibmxt.api.XtExpansionContext
+    label: Expansion slots
+
+requires:
+  - context: net.emustudio.emulib.plugin.memory.MemoryContext
+    cellType: java.lang.Byte
+    label: RAM of 1 MiB
+  - context: net.emustudio.plugins.cpu.intel8086.api.Context8086
+    label: CPU
+  - context: net.emustudio.plugins.device.pcpic.api.PicContext
+    label: Interrupt controller
+  - context: net.emustudio.plugins.device.pcpit.api.PitContext
+    label: Timer
+  - context: net.emustudio.plugins.device.pcdma.api.DmaContext
+    label: DMA controller
+  - context: net.emustudio.plugins.device.pcfloppy.api.FloppyContext
+    label: Floppy disk controller
+  - context: net.emustudio.plugins.device.pcdisk.api.PcDiskContext
+    label: Fixed disk adapter
+  - context: net.emustudio.plugins.device.pcvideo.api.VideoContext
+    label: Display adapter
+  - context: net.emustudio.plugins.device.pcspeaker.api.SpeakerContext
+    label: Speaker
+  - context: net.emustudio.plugins.device.i8087.api.Coprocessor8087
+    label: Coprocessor 8087
+    optional: true
+
+
+settings:
+  - name: firmware
+    label: ROM with BIOS
+    description: 8, 16, 32, 40 or 64 KiB. Used after a reset.
+    type: file
+    extensions: [bin, rom]
+    default: ibm-pc-xt/xt-bios.bin
+  - name: ram_kb
+    label: Conventional RAM [KiB]
+    description: Used after a reset
+    type: integer
+    choices: [
+      64, 80, 96, 112, 128, 144, 160, 176, 192, 208, 224, 240,
+      256, 272, 288, 304, 320, 336, 352, 368, 384, 400, 416, 432,
+      448, 464, 480, 496, 512, 528, 544, 560, 576, 592, 608, 624,
+      640
+    ]
+    default: 640
+  - name: input_file
+    label: File with keys typed after start
+    description: Used after a reset
+    type: file
+  - name: input_delay_ms
+    label: Delay before the first typed key [ms]
+    description: Used after a reset
+    type: integer
+    min: 0
+    default: 2500

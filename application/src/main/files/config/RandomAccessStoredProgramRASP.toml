@@ -1,4 +1,6 @@
 name = "Random-Access Stored Program (RASP)"
+description = "Abstract machine for studying algorithms. The program is in the same memory as the data, so it can change itself."
+documentationUrl = "https://www.emustudio.net/documentation/user/rasp/"
 
 [MEMORY]
 schemaPoint = "100,240"
@@ -27,6 +29,10 @@ path = "abstract-tape.jar"
 name = "abstract-tape"
 id = "d3ddf28a-b865-41af-986f-bd1b2584a1bc"
 type = "DEVICE"
+
+# Uncomment to read the input tape from a file at each reset
+#[DEVICE.settings]
+#input_file = "rasp-input.txt"
 
 [[DEVICE]]
 schemaPoint = "460,240"

@@ -23,7 +23,7 @@ public class Pit8253Test {
 
     @Test
     public void controlRegisterReadsAsAllOnes() {
-        timer.writeData(CONTROL, 0x30);
+        timer.write(CONTROL, 0x30);
 
         assertEquals(0xff, read(CONTROL));
     }
@@ -35,7 +35,7 @@ public class Pit8253Test {
         load(2, 0, 4);
         timer.gate(2, true);
 
-        timer.writeData(CONTROL, 0xff); // Selector 3 addresses no counter on the 8253.
+        timer.write(CONTROL, 0xff); // Selector 3 addresses no counter on the 8253.
 
         assertEquals(2, read(0));
         assertEquals(3, read(1));
@@ -56,8 +56,8 @@ public class Pit8253Test {
 
     @Test
     public void highByteOnlyAccessLoadsTheCountWithAZeroLowByte() {
-        timer.writeData(CONTROL, 0x20); // Channel 0, mode 0, high byte only.
-        timer.writeData(0, 0x02);
+        timer.write(CONTROL, 0x20); // Channel 0, mode 0, high byte only.
+        timer.write(0, 0x02);
 
         assertEquals(0, timer.advance(0, 511));
         assertEquals(0, read(0));
@@ -66,26 +66,26 @@ public class Pit8253Test {
 
     @Test
     public void lowThenHighAccessStartsCountingOnlyAfterBothBytesArrive() {
-        timer.writeData(CONTROL, 0x30); // Channel 0, mode 0, low byte then high byte.
-        timer.writeData(0, 0x02);
+        timer.write(CONTROL, 0x30); // Channel 0, mode 0, low byte then high byte.
+        timer.write(0, 0x02);
 
         assertEquals(0, timer.advance(0, 2));
         assertFalse(timer.output(0));
 
-        timer.writeData(0, 0x01);
+        timer.write(0, 0x01);
         assertEquals(0, timer.advance(0, 257));
         assertEquals(1, timer.advance(0, 1));
     }
 
     @Test
     public void countersKeepTheirOwnPendingWritesAndElapsedClocks() {
-        timer.writeData(CONTROL, 0x30); // Channel 0, mode 0, low byte then high byte.
-        timer.writeData(CONTROL, 0x70); // Channel 1, same format.
+        timer.write(CONTROL, 0x30); // Channel 0, mode 0, low byte then high byte.
+        timer.write(CONTROL, 0x70); // Channel 1, same format.
 
-        timer.writeData(0, 0x03);
-        timer.writeData(1, 0x07);
-        timer.writeData(0, 0x01);
-        timer.writeData(1, 0x02);
+        timer.write(0, 0x03);
+        timer.write(1, 0x07);
+        timer.write(0, 0x01);
+        timer.write(1, 0x02);
 
         assertEquals(1, timer.advance(0, 259));
         assertEquals(0x07, read(1));
@@ -94,15 +94,15 @@ public class Pit8253Test {
 
     @Test
     public void latchKeepsBothBytesAcrossABorrowAndIgnoresAnotherLatchUntilConsumed() {
-        timer.writeData(CONTROL, 0x30); // Channel 0, mode 0, low byte then high byte.
-        timer.writeData(0, 0x00);
-        timer.writeData(0, 0x01);
-        timer.writeData(CONTROL, 0x00); // Latch 0x0100.
+        timer.write(CONTROL, 0x30); // Channel 0, mode 0, low byte then high byte.
+        timer.write(0, 0x00);
+        timer.write(0, 0x01);
+        timer.write(CONTROL, 0x00); // Latch 0x0100.
 
         timer.advance(0, 1);
         assertEquals("Live count borrowed", 0x00ff, timer.snapshot().get(0).registerValue);
         assertEquals(0x00, read(0));
-        timer.writeData(CONTROL, 0x00); // Ignored: the latched high byte is still pending.
+        timer.write(CONTROL, 0x00); // Ignored: the latched high byte is still pending.
         assertEquals(0x01, read(0));
         assertEquals(0xff, read(0));
         assertEquals(0x00, read(0));
@@ -111,7 +111,7 @@ public class Pit8253Test {
     @Test
     public void lowByteOnlyReadConsumesTheLatchInOneRead() {
         load(1, 0, 5);
-        timer.writeData(CONTROL, 0x40); // Latch channel 1.
+        timer.write(CONTROL, 0x40); // Latch channel 1.
 
         timer.advance(1, 2);
 
@@ -121,16 +121,16 @@ public class Pit8253Test {
 
     @Test
     public void newControlWordDiscardsUnfinishedReadsAndWrites() {
-        timer.writeData(CONTROL, 0x30); // Channel 0, mode 0, low byte then high byte.
-        timer.writeData(0, 0x34);
-        timer.writeData(0, 0x12);
-        timer.writeData(CONTROL, 0x00);
+        timer.write(CONTROL, 0x30); // Channel 0, mode 0, low byte then high byte.
+        timer.write(0, 0x34);
+        timer.write(0, 0x12);
+        timer.write(CONTROL, 0x00);
         read(0); // Leave the latched high byte unread.
-        timer.writeData(0, 0xff); // Leave another count half-written.
+        timer.write(0, 0xff); // Leave another count half-written.
 
-        timer.writeData(CONTROL, 0x30);
-        timer.writeData(0, 0x78);
-        timer.writeData(0, 0x56);
+        timer.write(CONTROL, 0x30);
+        timer.write(0, 0x78);
+        timer.write(0, 0x56);
 
         assertEquals(0x78, read(0));
         assertEquals(0x56, read(0));
@@ -144,9 +144,9 @@ public class Pit8253Test {
 
     @Test
     public void packedDecimalCountBorrowsAcrossDecimalDigits() {
-        timer.writeData(CONTROL, 0x31); // Channel 0, mode 0, packed decimal.
-        timer.writeData(0, 0x00);
-        timer.writeData(0, 0x01);
+        timer.write(CONTROL, 0x31); // Channel 0, mode 0, packed decimal.
+        timer.write(0, 0x00);
+        timer.write(0, 0x01);
 
         assertEquals(0, timer.advance(0, 1));
         assertEquals(0x99, read(0));
@@ -156,11 +156,11 @@ public class Pit8253Test {
 
     @Test
     public void statusShowsEachChannelsModeAndCurrentCount() {
-        timer.writeData(CONTROL, 0x30); // Channel 0, mode 0, binary count 0x0100.
-        timer.writeData(0, 0x00);
-        timer.writeData(0, 0x01);
-        timer.writeData(CONTROL, 0x55); // Channel 1, mode 2, decimal count 20.
-        timer.writeData(1, 0x20);
+        timer.write(CONTROL, 0x30); // Channel 0, mode 0, binary count 0x0100.
+        timer.write(0, 0x00);
+        timer.write(0, 0x01);
+        timer.write(CONTROL, 0x55); // Channel 1, mode 2, decimal count 20.
+        timer.write(1, 0x20);
         load(2, 3, 6);
         timer.gate(2, true);
         for (int channel = 0; channel < 3; channel++) timer.advance(channel, 1);
@@ -393,22 +393,22 @@ public class Pit8253Test {
      * Selects binary counting with low-byte-only access.
      */
     private void configure(int channel, int mode) {
-        timer.writeData(CONTROL, channel << 6 | 0x10 | mode << 1);
+        timer.write(CONTROL, channel << 6 | 0x10 | mode << 1);
     }
 
     private void load(int channel, int mode, int count) {
         configure(channel, mode);
-        timer.writeData(channel, count);
+        timer.write(channel, count);
     }
 
     private int read(int port) {
-        return timer.readData(port);
+        return timer.read(port);
     }
 
     private void assertZeroCountLasts(int control, int clocks) {
-        timer.writeData(CONTROL, control);
-        timer.writeData(0, 0);
-        timer.writeData(0, 0);
+        timer.write(CONTROL, control);
+        timer.write(0, 0);
+        timer.write(0, 0);
         Pit8253.ChannelStatus loaded = timer.snapshot().get(0);
 
         assertEquals(clocks, loaded.count);

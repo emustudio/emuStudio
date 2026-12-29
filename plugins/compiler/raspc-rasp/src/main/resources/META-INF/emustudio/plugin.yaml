@@ -1,0 +1,10 @@
+type: compiler
+pluginClass: net.emustudio.plugins.compiler.rasp.CompilerRASP
+title: RASP Machine Assembler
+version: "@project.version@"
+description: Assembler of the abstract RASP (random access stored program) machine
+documentationUrl: https://www.emustudio.net/documentation/user/rasp/
+copyright: © Copyright 2016-2017, Michal Šipoš; © Copyright 2006-@today.year@, Peter Jakubčo
+
+provides:
+  - context: net.emustudio.emulib.plugin.compiler.CompilerContext

@@ -2,43 +2,61 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.ibmxt;
 
+import net.emustudio.emulib.plugin.memory.AbstractMemoryContext;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
+import net.emustudio.emulib.plugin.memory.MemoryListener;
 import net.emustudio.plugins.device.pcvideo.api.VideoContext;
 
 import java.util.Objects;
 
 /**
- * Conventional RAM plus display RAM, U18/U19 and the C8000 option ROM.
+ * Conventional RAM, display RAM, firmware at the top (U18/U19) and the option ROM at C8000h.
+ * <p>
+ * The CPU and the disks use it before the board is initialized. Then, and in all gaps, it reads as an open bus.
  */
-final class XtMemory implements MemoryContext<Byte> {
+final class XtMemory extends AbstractMemoryContext<Byte> {
     static final int SIZE = 1 << 20;
     static final int FIXED_ROM = 0xc8000;
-    static final int DEFAULT_RAM_KIB = 640;
+    static final int MAX_RAM_KIB = 640;
     static final int RAM_BANK_KIB = 64;
-    private volatile int ramEnd = DEFAULT_RAM_KIB * 1024;
+    static final int RAM_STEP_KIB = 16; // the BIOS looks for RAM in blocks of this size
+    private static final byte OPEN_BUS = (byte) 0xff;
+
+    private final MemoryListener backingListener = this::notifyMemoryChanged;
     private MemoryContext<Byte> backing;
-    private int videoStart, videoSize;
+    private VideoContext video;
+    private int ramEnd;
+    private int videoStart, videoEnd;
     private byte[] firmware = new byte[0], fixedRom = new byte[0];
 
-    @Override
-    public String getName() {
-        return "IBM PC/XT memory";
-    }
-
-    void attach(MemoryContext<Byte> backing, VideoContext video, byte[] firmware, byte[] fixedRom) {
-        this.backing = backing;
-        videoStart = video.memoryAddress();
-        videoSize = video.memorySize();
-        this.firmware = firmware;
+    void attach(MemoryContext<Byte> backing, int ramKiB, VideoContext video, byte[] firmware, byte[] fixedRom) {
+        this.backing = Objects.requireNonNull(backing);
+        this.video = video;
+        this.videoStart = video.memoryAddress();
+        this.videoEnd = videoStart + video.memorySize();
         this.fixedRom = fixedRom;
+        backing.addMemoryListener(backingListener);
+        configure(ramKiB, firmware);
     }
 
-    void setFirmware(byte[] image) {
-        firmware = image;
+    /**
+     * Changes the size of the conventional RAM and the BIOS.
+     */
+    void configure(int ramKiB, byte[] firmware) {
+        this.ramEnd = ramKiB * 1024;
+        this.firmware = firmware;
+        notifyMemoryChanged(0, SIZE - 1);
     }
 
-    void setConventionalRamKiB(int ramKiB) {
-        ramEnd = ramKiB * 1024;
+    /**
+     * Stops listening to the backing memory. Its content can be still read.
+     */
+    void detach() {
+        if (backing != null) backing.removeMemoryListener(backingListener);
+    }
+
+    byte[] firmware() {
+        return firmware;
     }
 
     int conventionalRamKiB() {
@@ -55,67 +73,57 @@ final class XtMemory implements MemoryContext<Byte> {
     @Override
     public Byte read(int address) {
         Objects.checkIndex(address, SIZE);
-        if (address < ramEnd) return backing.read(address);
-        if (address >= videoStart && address < videoStart + videoSize) return backing.read(address);
-        if (address >= SIZE - firmware.length) return firmware[address - (SIZE - firmware.length)];
-        if (address >= FIXED_ROM && address < FIXED_ROM + fixedRom.length) return fixedRom[address - FIXED_ROM];
-        return (byte) 0xff;
+        if (!isVideo(address)) return isWritable(address) ? backing.read(address) : readRom(address);
+        Byte value = backing.read(address);
+        video.memoryAccessed(value & 0xff);
+        return value;
     }
 
     @Override
     public Byte[] read(int address, int count) {
-        Objects.checkFromIndexSize(address, 0, SIZE);
-        Byte[] data = new Byte[Math.min(count, SIZE - address)];
-        for (int i = 0; i < data.length; i++) data[i] = read(address + i);
+        Objects.checkFromIndexSize(address, count, SIZE);
+        Byte[] data = new Byte[count];
+        for (int i = 0; i < count; i++) data[i] = read(address + i);
         return data;
+    }
+
+    @Override
+    public Byte peek(int address) {
+        Objects.checkIndex(address, SIZE);
+        return isWritable(address) ? backing.peek(address) : readRom(address);
     }
 
     @Override
     public void write(int address, Byte value) {
         Objects.checkIndex(address, SIZE);
-        if (address < ramEnd || address >= videoStart && address < videoStart + videoSize)
-            backing.write(address, value);
+        if (isWritable(address)) backing.write(address, value);
+        if (isVideo(address)) video.memoryAccessed(value & 0xff);
     }
 
     @Override
-    public void write(int address, Byte[] values, int count) {
-        Objects.checkFromIndexSize(address, count, SIZE);
-        Objects.checkFromIndexSize(0, count, values.length);
-        for (int i = 0; i < count; i++) write(address + i, values[i]);
+    public void write(int address, Byte[] values) {
+        Objects.checkFromIndexSize(address, values.length, SIZE);
+        for (int i = 0; i < values.length; i++) write(address + i, values[i]);
     }
 
     @Override
-    public void clear() {
-        backing.clear();
-    }
-
-    @Override
-    public Class<Byte> getCellTypeClass() {
+    public Class<Byte> getCellType() {
         return Byte.class;
     }
 
-    @Override
-    public int getSize() {
-        return SIZE;
+    private boolean isWritable(int address) {
+        return address < ramEnd || isVideo(address);
     }
 
-    @Override
-    public void addMemoryListener(MemoryListener listener) {
-        backing.addMemoryListener(listener);
+    boolean isVideo(int address) {
+        return address >= videoStart && address < videoEnd;
     }
 
-    @Override
-    public void removeMemoryListener(MemoryListener listener) {
-        backing.removeMemoryListener(listener);
-    }
-
-    @Override
-    public void setMemoryNotificationsEnabled(boolean enabled) {
-        backing.setMemoryNotificationsEnabled(enabled);
-    }
-
-    @Override
-    public boolean areMemoryNotificationsEnabled() {
-        return backing.areMemoryNotificationsEnabled();
+    private byte readRom(int address) {
+        byte[] firmware = this.firmware; // another thread can change it
+        int firmwareStart = SIZE - firmware.length;
+        if (address >= firmwareStart) return firmware[address - firmwareStart];
+        if (address >= FIXED_ROM && address < FIXED_ROM + fixedRom.length) return fixedRom[address - FIXED_ROM];
+        return OPEN_BUS;
     }
 }

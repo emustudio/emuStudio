@@ -1,4 +1,8 @@
 name = "Pentagon 128K (1991)"
+description = "Russian computer compatible with ZX Spectrum 128K, with a Beta 128 disk interface. It needs ROMs, which are not distributed with emuStudio."
+documentationUrl = "https://www.emustudio.net/documentation/user/zxspectrum/"
+
+# ROM files are not distributed with emuStudio. Copy your own files to media/pentagon-128k, or set absolute paths.
 
 [COMPILER]
 schemaPoint = "100,80"
@@ -14,7 +18,7 @@ path = "byte-mem.jar"
 name = "byte-mem"
 id = "1e13a25d-fb23-4061-853a-5fe996b03281"
 type = "MEMORY"
-settings = { memorySize = 131072 }
+settings = { banks = 2, common_boundary = 65536 }
 
 [CPU]
 schemaPoint = "300,400"
@@ -38,7 +42,7 @@ path = "zxspectrum-bus.jar"
 name = "zxspectrum-bus"
 id = "c16f6ea4-c26f-4dbf-972b-893c22a0d92c"
 type = "DEVICE"
-settings = { model = "PENTAGON_128K", rom0FileName = "pentagon-0.rom", rom1FileName = "pentagon-1.rom" }
+settings = { model = "PENTAGON_128K", roms = ["pentagon-128k/pentagon-0.rom", "pentagon-128k/pentagon-1.rom"] }
 
 [[DEVICE]]
 schemaPoint = "500,240"
@@ -54,7 +58,7 @@ path = "audio-ay3_8910-chip.jar"
 name = "audio-ay3_8910-chip"
 id = "060662e2-17d8-4dbc-9bde-98797ecd4e76"
 type = "DEVICE"
-settings = { ioPortAInput = 255 }
+settings = { io_port_a_input = 255 }
 
 [[DEVICE]]
 schemaPoint = "500,80"
@@ -62,7 +66,7 @@ path = "zxspectrum-beta128.jar"
 name = "zxspectrum-beta128"
 id = "8dc8f790-f6c8-4df4-990b-171995752feb"
 type = "DEVICE"
-settings = { romFileName = "trdos.rom", imageFileName = "" }
+settings = { rom_file = "pentagon-128k/trdos.rom" }
 
 [[connections]]
 bidirectional = false

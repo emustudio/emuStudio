@@ -1,18 +1,25 @@
 /* SPDX-FileCopyrightText: 2006-2026 Peter Jakubčo
    SPDX-License-Identifier: GPL-3.0-or-later */
-
+// The root build.gradle configures all bundled plugins
 plugins {
-  id 'net.emustudio.edigen-gradle-plugin' version '1.6.2-SNAPSHOT'
+  id 'net.emustudio.edigen-gradle-plugin'
 }
 
 dependencies {
-  cpuLib project(":plugins:cpu:8080-cpu")
+  // The Z80 offers the API of the 8080 to devices. 8080-cpu.jar is not bundled into the JAR, but loaded from the same
+  // directory (see Class-Path below), because a computer may use both plugins.
+  compileOnly project(':plugins:cpu:8080-cpu')
 
+  testImplementation project(':plugins:cpu:8080-cpu')
   testImplementation libs.cpuTestSuite
 }
 
-edigen {
-  decoderName = 'net.emustudio.plugins.cpu.zilogZ80.gui.DecoderImpl'
+jar {
+  manifest {
+    attributes('Class-Path': '8080-cpu.jar')
+  }
 }
 
-apply from: "$rootDir/gradle/conventions/java-conventions.gradle"
+edigen {
+  decoderName = 'net.emustudio.plugins.cpu.zilogZ80.DecoderImpl'
+}

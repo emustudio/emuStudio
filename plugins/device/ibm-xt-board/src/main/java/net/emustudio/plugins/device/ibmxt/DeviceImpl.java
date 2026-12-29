@@ -3,9 +3,8 @@
 package net.emustudio.plugins.device.ibmxt;
 
 import net.emustudio.emulib.application.ApplicationApi;
-import net.emustudio.emulib.application.ContextNotFoundException;
-import net.emustudio.emulib.application.ContextPool;
-import net.emustudio.emulib.application.settings.PluginSettings;
+import net.emustudio.emulib.application.PluginSettings;
+import net.emustudio.emulib.application.plugins.ContextPool;
 import net.emustudio.emulib.plugin.AbstractPlugin;
 import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.device.Device;
@@ -21,143 +20,189 @@ import net.emustudio.plugins.device.pcpit.api.PitContext;
 import net.emustudio.plugins.device.pcspeaker.api.SpeakerContext;
 import net.emustudio.plugins.device.pcvideo.api.VideoContext;
 import net.emustudio.plugins.device.pcvideo.api.XtKeyboardContext;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import javax.swing.*;
 import java.io.IOException;
 import java.nio.file.Files;
-import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 
 public final class DeviceImpl extends AbstractPlugin implements Device {
-    static final String FIRMWARE_FILE_NAME = "firmwareFileName";
-    static final String DEFAULT_FIRMWARE = "xt-bios.bin";
-    static final String CONVENTIONAL_RAM_KIB = "conventionalRamKiB";
-    static final String INPUT_FILE_NAME = "inputFileName";
-    static final String INPUT_DELAY_MILLIS = "inputDelayMillis";
-    static final int DEFAULT_INPUT_DELAY_MILLIS = 2500;
+    private static final Logger LOGGER = LoggerFactory.getLogger(DeviceImpl.class);
+
+    static final String FIRMWARE = "firmware";
+    static final String RAM_KB = "ram_kb";
+    static final String INPUT_FILE = "input_file";
+    static final String INPUT_DELAY_MS = "input_delay_ms";
+    private static final Path DEFAULT_FIRMWARE = Path.of("ibm-pc-xt", "xt-bios.bin");
+    private static final int DEFAULT_INPUT_DELAY_MS = 2500;
+    private static final int DEFAULT_CLOCK_KHZ = 4773;
+    private static final Set<Long> FIRMWARE_SIZES = Set.of(8192L, 16384L, 32768L, 40960L, 65536L);
 
     private final XtExpansionPorts expansionPorts = new XtExpansionPorts();
     private final XtMemory memory = new XtMemory();
     private final XtKeyboard keyboard = new XtKeyboard();
     private final BusSocket bus = new BusSocket();
-    private Context8086 cpu;
-    private XtBoard board;
-    private volatile Path loadedFirmware;
+    // Messages about files which cannot be read, by setting. Files are read at each reset, but it is enough to say it once.
+    private final Map<String, String> shownFailures = new HashMap<>();
+    private int clockKhz;
+    private XtBoard board; // null until the board is initialized
+    private StatusWindow window; // UI thread only
 
-    private SettingsDialog settingsDialog;
-
-    public DeviceImpl(long id, ApplicationApi api, PluginSettings settings) {
-        super(id, api, settings);
-        api.getContextPool().register(id, memory, MemoryContext.class);
-        api.getContextPool().register(id, expansionPorts, XtExpansionContext.class);
-        api.getContextPool().register(id, bus, Context8086.Bus.class);
-        api.getContextPool().register(id, keyboard, XtKeyboardContext.class);
-    }
-
-    static byte[] firmware(Path path) throws IOException {
-        if (path == null) throw new IOException("Set " + FIRMWARE_FILE_NAME + " to a PC/XT system BIOS ROM");
-        long length = Files.size(path);
-        if (length != 8192 && length != 16384 && length != 32768 && length != 40960 && length != 65536) {
-            throw new IOException(path + " must be an 8, 16, 32, 40 or 64 KiB system ROM");
-        }
-        return Files.readAllBytes(path);
+    public DeviceImpl(long pluginId, ApplicationApi applicationApi, PluginSettings settings) {
+        super(pluginId, applicationApi, settings);
+        ContextPool contexts = applicationApi.getContextPool();
+        contexts.register(MemoryContext.class, memory);
+        contexts.register(XtExpansionContext.class, expansionPorts);
+        contexts.register(Context8086.Bus.class, bus);
+        contexts.register(XtKeyboardContext.class, keyboard);
     }
 
     @Override
+    @SuppressWarnings("unchecked")
     public void initialize() throws PluginInitializationException {
+        int ramKiB = ramKiB();
+        int inputDelay = inputDelay();
+        byte[] firmware = loadFirmware(new byte[0]);
+        byte[] script = readScript();
+
+        ContextPool contexts = applicationApi.getContextPool();
+        MemoryContext<Byte> backing = (MemoryContext<Byte>) contexts.getOrThrow(MemoryContext.class);
+        requireAddressSpace(backing);
+        Context8086 cpu = contexts.getOrThrow(Context8086.class);
+        clockKhz = clockKhz(cpu);
+        PcDiskContext fixedDisk = contexts.getOrThrow(PcDiskContext.class);
+        VideoContext video = contexts.getOrThrow(VideoContext.class);
+        PicContext pic = contexts.getOrThrow(PicContext.class);
+        PitContext pit = contexts.getOrThrow(PitContext.class);
+        DmaContext dma = contexts.getOrThrow(DmaContext.class);
+        FloppyContext floppy = contexts.getOrThrow(FloppyContext.class);
+        SpeakerContext speaker = contexts.getOrThrow(SpeakerContext.class);
+
+        memory.attach(backing, ramKiB, video, firmware, fixedDisk.optionRom());
+        keyboard.setScript(script, (long) inputDelay * clockKhz);
+        board = new XtBoard(cpu, clockKhz, memory, keyboard, expansionPorts, pic, pit, dma, floppy, fixedDisk, video,
+                speaker, contexts.get(Coprocessor8087.class).orElse(null));
+        board.reset();
+        bus.connect(board);
+    }
+
+    private int ramKiB() throws PluginInitializationException {
+        int ramKiB = settings.getInt(RAM_KB).orElse(XtMemory.MAX_RAM_KIB);
+        if (ramKiB < XtMemory.RAM_BANK_KIB || ramKiB > XtMemory.MAX_RAM_KIB || ramKiB % XtMemory.RAM_STEP_KIB != 0) {
+            throw new PluginInitializationException(RAM_KB + ": must be 64 - 640 in steps of 16");
+        }
+        return ramKiB;
+    }
+
+    private int inputDelay() throws PluginInitializationException {
+        int inputDelay = settings.getInt(INPUT_DELAY_MS).orElse(DEFAULT_INPUT_DELAY_MS);
+        if (inputDelay < 0) {
+            throw new PluginInitializationException(INPUT_DELAY_MS + ": must not be negative");
+        }
+        return inputDelay;
+    }
+
+    private byte[] loadFirmware(byte[] previous) throws PluginInitializationException {
         try {
-            var pool = applicationApi.getContextPool();
-            MemoryContext<Byte> backing = pool.getMemory(pluginID, Byte.class);
-            if (backing.getSize() != XtMemory.SIZE) throw new IOException("IBM PC/XT requires a 1 MiB memory backing");
-            cpu = pool.get(pluginID, Context8086.class);
-            loadedFirmware = path(FIRMWARE_FILE_NAME, DEFAULT_FIRMWARE);
-            byte[] firmware = initialFirmware(loadedFirmware);
-            applySettings();
-            PcDiskContext fixedDisk = pool.get(pluginID, PcDiskContext.class);
-            VideoContext video = pool.get(pluginID, VideoContext.class);
-            memory.attach(backing, video, firmware, fixedDisk.optionRom());
-            board = new XtBoard(cpu, memory, keyboard, expansionPorts, pool.get(pluginID, PicContext.class),
-                    pool.get(pluginID, PitContext.class), pool.get(pluginID, DmaContext.class),
-                    pool.get(pluginID, FloppyContext.class), fixedDisk, video, pool.get(pluginID, SpeakerContext.class),
-                    findCoprocessor(pool));
-            board.reset();
-            bus.connect(board);
-        } catch (IOException | RuntimeException error) {
-            destroy();
-            throw new PluginInitializationException("IBM PC/XT: " + error.getMessage(), error);
+            byte[] firmware = readFirmware(inMedia(settings.getPath(FIRMWARE).orElse(DEFAULT_FIRMWARE)));
+            shownFailures.remove(FIRMWARE);
+            return firmware;
+        } catch (PluginInitializationException e) {
+            fileFailed(FIRMWARE, e);
+            return previous;
         }
     }
 
-    @Override
-    public void reset() {
+    static byte[] readFirmware(Path file) throws PluginInitializationException {
         try {
-            Path selected = path(FIRMWARE_FILE_NAME, DEFAULT_FIRMWARE);
-            // Keep the loaded BIOS while the selection is unchanged or not present yet.
-            boolean replace = selected != null && !selected.equals(loadedFirmware) && Files.exists(selected);
-            byte[] firmware = replace ? firmware(selected) : null;
-            applySettings();
-            if (replace) {
-                memory.setFirmware(firmware);
-                loadedFirmware = selected;
+            if (FIRMWARE_SIZES.contains(Files.size(file))) {
+                return Files.readAllBytes(file);
             }
-            board.reset();
-        } catch (IOException failure) {
-            throw new IllegalStateException("IBM PC/XT: " + failure.getMessage(), failure);
+        } catch (IOException e) {
+            throw new PluginInitializationException("Cannot read BIOS " + file + " (setting " + FIRMWARE + ")", e);
         }
+        throw new PluginInitializationException("BIOS " + file + " must have 8, 16, 32, 40 or 64 KiB");
+    }
+
+    private byte[] readScript() throws PluginInitializationException {
+        Optional<Path> file = settings.getPath(INPUT_FILE);
+        if (file.isEmpty()) {
+            return new byte[0];
+        }
+        try {
+            byte[] script = XtKeyboard.readScript(file.get());
+            shownFailures.remove(INPUT_FILE);
+            return script;
+        } catch (IOException e) {
+            fileFailed(INPUT_FILE, new PluginInitializationException("Cannot read keys from " + e.getMessage(), e));
+            return new byte[0];
+        }
+    }
+
+    // Without a file the plugin still works, but nobody would see the message in automation
+    private void fileFailed(String setting, PluginInitializationException e) throws PluginInitializationException {
+        if (applicationApi.getRunMode().isAutomation()) {
+            throw e;
+        }
+        if (!e.getMessage().equals(shownFailures.put(setting, e.getMessage()))) {
+            showError(e);
+        }
+    }
+
+    private void showError(PluginInitializationException e) {
+        LOGGER.warn(e.getMessage(), e);
+        applicationApi.getDialogs().showError(e.getMessage(), getDescriptor().getTitle());
+    }
+
+    private static void requireAddressSpace(MemoryContext<Byte> backing) throws PluginInitializationException {
+        try {
+            backing.peek(XtMemory.SIZE - 1);
+        } catch (IndexOutOfBoundsException e) {
+            throw new PluginInitializationException("The memory must have 1 MiB", e);
+        }
+    }
+
+    private static int clockKhz(Context8086 cpu) {
+        double frequency = cpu.getTargetFrequencyKHz();
+        // An unlimited CPU still needs a clock, because devices count time in its cycles
+        return frequency >= 1 && frequency <= Integer.MAX_VALUE ? (int) Math.round(frequency) : DEFAULT_CLOCK_KHZ;
+    }
+
+    // A relative path starts in directory "media" of the emuStudio installation
+    private static Path inMedia(Path path) {
+        return Path.of(System.getProperty("emustudio.home", ""), "media").resolve(path);
     }
 
     /**
-     * Validate all reset-time settings before applying any of them.
+     * Applies changed settings and resets the board. If a setting is wrong, the previous value stays.
      */
-    private void applySettings() throws IOException {
-        int ramKiB = settings.getInt(CONVENTIONAL_RAM_KIB).orElse(XtMemory.DEFAULT_RAM_KIB);
-        if (ramKiB < XtMemory.RAM_BANK_KIB || ramKiB > XtMemory.DEFAULT_RAM_KIB || ramKiB % XtMemory.RAM_BANK_KIB != 0) {
-            throw new IOException(CONVENTIONAL_RAM_KIB + " must be 64–640 KiB in 64 KiB steps");
+    @Override
+    public void reset() {
+        if (!applicationApi.getRunMode().isAutomation()) { // where settings cannot change
+            applySettings();
         }
-        int delay = settings.getInt(INPUT_DELAY_MILLIS).orElse(DEFAULT_INPUT_DELAY_MILLIS);
-        if (delay < 0) throw new IOException(INPUT_DELAY_MILLIS + " must be nonnegative");
-        Path script = path(INPUT_FILE_NAME, "");
-        byte[] codes = script == null ? new byte[0] : XtKeyboard.readScript(script);
-
-        memory.setConventionalRamKiB(ramKiB);
-        keyboard.setScript(codes, (long) delay * cpu.getCPUFrequency());
+        board.reset();
     }
 
-    private Coprocessor8087 findCoprocessor(ContextPool pool) {
+    private void applySettings() {
         try {
-            Coprocessor8087 coprocessor = pool.get(pluginID, Coprocessor8087.class);
-            return coprocessor.isInstalled() ? coprocessor : null;
-        } catch (ContextNotFoundException absent) {
-            return null;
+            int ramKiB = ramKiB();
+            int inputDelay = inputDelay();
+            memory.configure(ramKiB, loadFirmware(memory.firmware()));
+            keyboard.setScript(readScript(), (long) inputDelay * clockKhz);
+        } catch (PluginInitializationException e) {
+            showError(e);
         }
-    }
-
-    private byte[] initialFirmware(Path path) throws IOException {
-        try {
-            return firmware(path);
-        } catch (NoSuchFileException absent) {
-            if (!isGuiSupported()) throw absent;
-            // Leave a virtual computer without its ROM idle so its settings remain accessible.
-            loadedFirmware = null;
-            byte[] idle = new byte[8192];
-            idle[0x1ff0] = (byte) 0xf4;
-            return idle;
-        }
-    }
-
-    private Path path(String key, String defaultValue) {
-        String value = settings.getString(key).orElse(defaultValue).trim();
-        return value.isEmpty() ? null : Path.of(value);
     }
 
     @Override
     public boolean isGuiSupported() {
-        return applicationApi.getGUI() != null;
-    }
-
-    @Override
-    public boolean isShowSettingsSupported() {
-        return isGuiSupported();
+        return applicationApi.getRunMode().isGui();
     }
 
     @Override
@@ -166,26 +211,21 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
     }
 
     @Override
-    public void showGUI(JFrame parent) {
-        if (parent == null || !isGuiSupported() || board == null) return;
-        new StatusDialog(parent, applicationApi.getGUI(), loadedFirmware, cpu.getCPUFrequency(), board).setVisible(true);
-    }
-
-    @Override
-    public void showSettings(JFrame parent) {
-        if (!isShowSettingsSupported()) return;
-        if (settingsDialog == null || !settingsDialog.isDisplayable()) {
-            settingsDialog = new SettingsDialog(parent, applicationApi.getGUI(), applicationApi.getDialogs(), settings);
+    public void showGUI() {
+        if (!isGuiSupported()) {
+            return;
         }
-        settingsDialog.setVisible(true);
+        if (window == null) {
+            window = new StatusWindow(getDescriptor().getTitle(), applicationApi.getGUI(), board);
+        }
+        window.show();
     }
 
     @Override
     public void destroy() {
-        if (settingsDialog != null) settingsDialog.dispose();
-        settingsDialog = null;
-        keyboard.connect(null, 0);
         bus.connect(null);
+        keyboard.connect(null, 0);
+        memory.detach();
     }
 
     /**
@@ -198,11 +238,6 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
 
         void connect(XtBoard board) {
             bus = board == null ? OPEN_BUS : board;
-        }
-
-        @Override
-        public String getName() {
-            return "IBM PC/XT bus";
         }
 
         @Override
@@ -228,6 +263,11 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
         @Override
         public int ioWaitStates() {
             return bus.ioWaitStates();
+        }
+
+        @Override
+        public int memoryWaitStates(int address) {
+            return bus.memoryWaitStates(address);
         }
 
         @Override

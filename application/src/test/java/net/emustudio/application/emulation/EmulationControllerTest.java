@@ -2,677 +2,358 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.emulation;
 
-import net.emustudio.emulib.application.ApplicationApi;
-import net.emustudio.emulib.application.settings.PluginSettings;
-import net.emustudio.emulib.plugin.compiler.CompiledProgram;
-import net.emustudio.emulib.plugin.compiler.payload.ByteCode;
-import net.emustudio.emulib.plugin.cpu.*;
+import net.emustudio.application.annotations.AnnotationStore;
+import net.emustudio.application.debugging.DebuggingImpl;
+import net.emustudio.application.virtualcomputer.VirtualComputer;
+import net.emustudio.emulib.application.RunMode;
+import net.emustudio.emulib.plugin.cpu.CPU;
+import net.emustudio.emulib.plugin.cpu.CPUContext;
+import net.emustudio.emulib.plugin.cpu.CPUListener;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.plugin.memory.Memory;
+import net.emustudio.emulib.plugin.memory.MemoryContext;
+import org.junit.After;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+import org.mockito.InOrder;
 
-import javax.swing.*;
-import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
-import java.util.OptionalInt;
-import java.util.concurrent.*;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
-import static net.emustudio.application.TestCpu.mockCpu;
+import static net.emustudio.application.virtualcomputer.TestPlugins.apiFactory;
+import static net.emustudio.application.virtualcomputer.TestPlugins.computer;
 import static net.emustudio.emulib.plugin.cpu.CPU.RunState.*;
 import static org.junit.Assert.*;
 import static org.mockito.Mockito.*;
 
 public class EmulationControllerTest {
+    private static final byte LOAD = 0x3E; // mvi a, n
+    private static final byte HALT = 0x76; // hlt
 
-    private static CompiledProgram<?> compiledProgramAt(int address) {
-        return new CompiledProgram<>(new ByteCode(address, new byte[]{0x76}), OptionalInt.of(address),
-                List.of(), Map.of(), List.of());
+    @Rule
+    public TemporaryFolder folder = new TemporaryFolder();
+
+    private final EmulationController controller = new EmulationController();
+    private final AnnotationStore annotations = new AnnotationStore();
+    private VirtualComputer computer;
+    private CPUContext cpuContext;
+
+    @After
+    public void tearDown() {
+        controller.close();
+        if (computer != null) {
+            computer.close();
+        }
     }
 
-    static EmulationController controller(CPU cpu) {
-        return new EmulationController(cpu, net.emustudio.application.TestCpu.context(cpu), null, List.of(), null);
+    /**
+     * Starts the test computer with a program at the address 0.
+     */
+    @SuppressWarnings("unchecked")
+    private void startComputer(byte... program) throws Exception {
+        computer = VirtualComputer.create(computer(folder.getRoot().toPath()), apiFactory(controller, annotations, new DebuggingImpl(annotations)), RunMode.GUI);
+        computer.initialize();
+        CPU cpu = computer.getCPU().orElseThrow();
+        cpuContext = computer.findContext(cpu, CPUContext.class).orElseThrow();
+        MemoryContext<Byte> memory = computer.findContext(computer.getMemory().orElseThrow(), MemoryContext.class)
+                .orElseThrow();
+        Byte[] cells = new Byte[program.length];
+        for (int i = 0; i < program.length; i++) {
+            cells[i] = program[i];
+        }
+        memory.write(0, cells);
+
+        controller.attach(cpu, computer.getMemory().orElseThrow(), computer.getDevices());
+        get(controller.reset());
     }
 
-    static CPUContext.CPUListener listener(java.util.function.Consumer<CPU.RunState> changed) {
-        return new CPUContext.CPUListener() {
+    /**
+     * @return program which never ends; it loads the register again and again
+     */
+    private static byte[] endlessProgram() {
+        byte[] program = new byte[0x10000];
+        Arrays.fill(program, LOAD);
+        return program;
+    }
+
+    private static void get(Future<?> future) throws Exception {
+        future.get(5, TimeUnit.SECONDS);
+    }
+
+    private static Throwable failureOf(Future<?> future) throws Exception {
+        try {
+            future.get(5, TimeUnit.SECONDS);
+        } catch (ExecutionException e) {
+            return e.getCause();
+        }
+        throw new AssertionError("The command did not fail");
+    }
+
+    private void awaitState(CPU.RunState expected) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (controller.getRunState() != expected) {
+            if (System.nanoTime() > deadline) {
+                fail("The state is " + controller.getRunState() + ", not " + expected);
+            }
+            Thread.sleep(1);
+        }
+    }
+
+    @Test
+    public void testCommandsFailBeforeComputerIsAttached() throws Exception {
+        assertTrue(failureOf(controller.start()) instanceof IllegalStateException);
+        assertTrue(failureOf(controller.reset()) instanceof IllegalStateException);
+    }
+
+    @Test
+    public void testRunsProgramUntilItHalts() throws Exception {
+        startComputer(LOAD, (byte) 42, HALT);
+
+        get(controller.start());
+
+        awaitState(STATE_STOPPED_NORMAL);
+        assertEquals(3, cpuContext.getInstructionLocation());
+    }
+
+    @Test
+    public void testBreakpointAddedWhileCpuRunsStopsIt() throws Exception {
+        startComputer(endlessProgram());
+        get(controller.start());
+        awaitState(STATE_RUNNING);
+
+        annotations.setUserBreakpoint(0x1234, true);
+
+        awaitState(STATE_STOPPED_BREAK);
+        assertEquals(0x1234, cpuContext.getInstructionLocation());
+    }
+
+    @Test
+    public void testPausesAndStopsRunningCpu() throws Exception {
+        startComputer(endlessProgram());
+
+        get(controller.start());
+        assertEquals(STATE_RUNNING, controller.getRunState());
+
+        get(controller.pause());
+        assertEquals(STATE_STOPPED_BREAK, controller.getRunState());
+
+        get(controller.stop());
+        assertEquals(STATE_STOPPED_NORMAL, controller.getRunState());
+    }
+
+    @Test
+    public void testPauseRightAfterStartIsNotLost() throws Exception {
+        startComputer(endlessProgram());
+
+        for (int i = 0; i < 50; i++) {
+            controller.start();
+            get(controller.pause());
+            assertEquals(STATE_STOPPED_BREAK, controller.getRunState());
+        }
+    }
+
+    @Test
+    public void testPauseEndsTimedRunDuringTheDelay() throws Exception {
+        startComputer(endlessProgram());
+
+        for (int run = 1; run <= 2; run++) {
+            get(controller.startTimed(1, TimeUnit.HOURS));
+            assertTrue(controller.isTimedRunning());
+
+            get(controller.pause());
+
+            assertFalse(controller.isTimedRunning());
+            assertEquals(STATE_STOPPED_BREAK, controller.getRunState());
+            assertEquals(2 * run, cpuContext.getInstructionLocation());
+        }
+    }
+
+    @Test
+    public void testStepExecutesOneInstruction() throws Exception {
+        startComputer(LOAD, (byte) 1, LOAD, (byte) 2, HALT);
+
+        get(controller.step());
+
+        assertEquals(STATE_STOPPED_BREAK, controller.getRunState());
+        assertEquals(2, cpuContext.getInstructionLocation());
+    }
+
+    @Test
+    public void testResetCpuMovesToTheAddress() throws Exception {
+        startComputer(LOAD, (byte) 1, LOAD, (byte) 2, HALT);
+        get(controller.step());
+
+        get(controller.resetCpu(4));
+        assertEquals(4, cpuContext.getInstructionLocation());
+
+        get(controller.reset());
+        assertEquals(0, cpuContext.getInstructionLocation());
+    }
+
+    @Test
+    public void testCannotJumpWhileRunning() throws Exception {
+        startComputer(endlessProgram());
+        get(controller.start());
+
+        assertTrue(failureOf(controller.setInstructionLocation(0)) instanceof IllegalStateException);
+
+        get(controller.pause());
+        get(controller.setInstructionLocation(4));
+        assertEquals(4, cpuContext.getInstructionLocation());
+    }
+
+    @Test
+    public void testCpuCannotStartUntilTheChangeIsDone() throws Exception {
+        startComputer(endlessProgram());
+        get(controller.start());
+        CountDownLatch changing = new CountDownLatch(1);
+        CountDownLatch finish = new CountDownLatch(1);
+
+        Future<Void> change = controller.changePaused(() -> {
+            changing.countDown();
+            finish.await();
+            return null;
+        });
+        assertTrue(changing.await(5, TimeUnit.SECONDS));
+        Future<Void> start = controller.start();
+
+        assertThrows(TimeoutException.class, () -> start.get(100, TimeUnit.MILLISECONDS));
+        assertEquals(STATE_STOPPED_BREAK, controller.getRunState());
+        finish.countDown();
+        get(change);
+        get(start);
+        assertEquals(STATE_RUNNING, controller.getRunState());
+    }
+
+    @Test
+    public void testCloseStopsRunningCpu() throws Exception {
+        startComputer(endlessProgram());
+        List<CPU.RunState> cpuStates = new CopyOnWriteArrayList<>();
+        cpuContext.addCPUListener(new CPUListener() {
             @Override
             public void runStateChanged(CPU.RunState state) {
-                changed.accept(state);
+                cpuStates.add(state);
             }
+        });
+        get(controller.start());
 
-            @Override
-            public void internalStateChanged() {
-            }
-        };
+        controller.close();
+
+        assertEquals(STATE_STOPPED_NORMAL, cpuStates.get(cpuStates.size() - 1));
+        assertTrue(failureOf(controller.start()) instanceof IllegalStateException);
     }
 
-    static <T> T await(CompletableFuture<T> future) throws Exception {
-        return future.get(2, TimeUnit.SECONDS);
+    @Test
+    public void testFailingCpuEndsTheRun() throws Exception {
+        CPU cpu = mock(CPU.class);
+        when(cpu.run()).thenThrow(new IllegalStateException("broken"));
+        controller.attach(cpu, null, List.of());
+
+        get(controller.start());
+        awaitState(STATE_STOPPED_NORMAL);
+
+        get(controller.reset());
+        assertEquals(STATE_STOPPED_BREAK, controller.getRunState());
     }
 
-    static void assertPending(CompletableFuture<?> future) {
-        assertThrows(TimeoutException.class, () -> future.get(100, TimeUnit.MILLISECONDS));
-        assertFalse(future.isDone());
+    @Test
+    public void testCommandsRunInTheOrderTheyWereGiven() throws Exception {
+        startComputer(LOAD, (byte) 1, LOAD, (byte) 2, LOAD, (byte) 3, LOAD, (byte) 4, HALT);
+
+        controller.step();
+        controller.resetCpu(4);
+        get(controller.step());
+
+        assertEquals(6, cpuContext.getInstructionLocation());
     }
 
-    static void assertRejected(CompletableFuture<?> future) throws Exception {
-        assertTrue(assertThrows(ExecutionException.class, () -> await(future)).getCause() instanceof IllegalStateException);
-    }
-
-    @Test(timeout = 5000)
-    public void executionListenersObservePublishedStateWithoutADebuggerAndCanUnsubscribe() throws Exception {
-        CPU cpu = mockCpu();
-        when(cpu.step()).thenReturn(STATE_STOPPED_BREAK);
-        try (EmulationController controller = controller(cpu)) {
-            List<CPU.RunState> observed = new CopyOnWriteArrayList<>();
-            java.util.function.Consumer<CPU.RunState> listener = state -> {
-                assertEquals(state, controller.getRunState());
-                if (state == STATE_STOPPED_BREAK) assertFalse(controller.isBusy());
-                observed.add(state);
-            };
-            controller.addExecutionListener(listener);
-
-            await(controller.step());
-
-            assertEquals(List.of(STATE_RUNNING, STATE_STOPPED_BREAK), observed);
-            controller.removeExecutionListener(listener);
-            await(controller.step());
-            assertEquals(List.of(STATE_RUNNING, STATE_STOPPED_BREAK), observed);
-        }
-    }
-
-    @Test(timeout = 5000)
-    public void startAcknowledgesRunningBeforeExecutionExits() throws Exception {
-        CPU cpu = mockCpu();
-        RunGate gate = new RunGate(STATE_STOPPED_NORMAL);
-        when(cpu.execute()).thenAnswer(call -> gate.run());
-        EmulationController controller = controller(cpu);
-
-        try {
-            assertEquals(STATE_RUNNING, await(controller.start()));
-            gate.awaitEntered();
-
-            assertFalse(controller.runCompletion().isDone());
-            assertEquals(STATE_RUNNING, controller.getRunState());
-            assertFalse(controller.isBusy());
-        } finally {
-            gate.release.countDown();
-            await(controller.closeAsync());
-        }
-    }
-
-    @Test(timeout = 5000)
-    public void pauseWaitsForActualExecutionExitBeforePublishingPaused() throws Exception {
-        CPU cpu = mockCpu();
-        RunGate gate = new RunGate(STATE_RUNNING);
-        when(cpu.execute()).thenAnswer(call -> gate.run());
-        EmulationController controller = controller(cpu);
-        AtomicBoolean prematureNotification = new AtomicBoolean();
-        controller.cpuContext().addCPUListener(listener(state -> {
-            if (state == STATE_STOPPED_BREAK && !gate.exited.get()) prematureNotification.set(true);
-        }));
-
-        try {
-            await(controller.start());
-            gate.awaitEntered();
-            CompletableFuture<CPU.RunState> paused = controller.pause();
-            gate.awaitInterrupted();
-
-            assertPending(paused);
-            assertEquals(STATE_RUNNING, controller.getRunState());
-            assertTrue(controller.isBusy());
-            gate.release.countDown();
-
-            assertEquals(STATE_STOPPED_BREAK, await(paused));
-            assertFalse(prematureNotification.get());
-            assertFalse(controller.isBusy());
-        } finally {
-            gate.release.countDown();
-            await(controller.closeAsync());
-        }
-    }
-
-    @Test(timeout = 5000)
-    public void resetRemainsPendingAndResetsMemoryDevicesThenCpuAfterExit() throws Exception {
-        CPU cpu = mockCpu();
+    @Test
+    public void testResetStartsTheCpuAtTheProgramStart() throws Exception {
+        CPU cpu = mock(CPU.class);
         Memory memory = mock(Memory.class);
         Device device = mock(Device.class);
-        RunGate gate = new RunGate(STATE_RUNNING);
-        List<String> order = new CopyOnWriteArrayList<>();
-        when(cpu.execute()).thenAnswer(call -> {
-            CPU.RunState result = gate.run();
-            order.add("exit");
-            return result;
+        controller.attach(cpu, memory, List.of(device));
+
+        controller.setProgramStart(0x100);
+        get(controller.reset());
+
+        InOrder order = inOrder(memory, cpu, device);
+        order.verify(memory).reset();
+        order.verify(cpu).reset(0x100);
+        order.verify(device).reset();
+    }
+
+    @Test
+    public void testCommandGivenFromTheEmulationThread() throws Exception {
+        CountDownLatch stopRequested = new CountDownLatch(1);
+        CompletableFuture<Future<Void>> reset = new CompletableFuture<>();
+        CPU cpu = mock(CPU.class);
+        doAnswer(invocation -> {
+            stopRequested.countDown();
+            return null;
+        }).when(cpu).stop();
+        when(cpu.run()).thenAnswer(invocation -> {
+            reset.complete(controller.reset());
+            return stopRequested.await(5, TimeUnit.SECONDS) ? STATE_STOPPED_NORMAL : STATE_STOPPED_BREAK;
         });
-        doAnswer(call -> {
-            order.add("memory");
+        controller.attach(cpu, null, List.of());
+
+        get(controller.start());
+        get(reset.get(5, TimeUnit.SECONDS));
+
+        verify(cpu).reset(0);
+        assertEquals(STATE_STOPPED_BREAK, controller.getRunState());
+    }
+
+    @Test
+    public void testFailingStepFailsTheCommand() throws Exception {
+        CPU cpu = mock(CPU.class);
+        when(cpu.step()).thenThrow(new IllegalStateException("broken"));
+        controller.attach(cpu, null, List.of());
+
+        assertEquals("broken", failureOf(controller.step()).getMessage());
+        assertEquals(STATE_STOPPED_NORMAL, controller.getRunState());
+    }
+
+    @Test
+    public void testStopReachesCpuWhileEarlierPauseWaits() throws Exception {
+        CountDownLatch stopRequested = new CountDownLatch(1);
+        CPU cpu = mock(CPU.class);
+        doAnswer(invocation -> {
+            stopRequested.countDown();
             return null;
-        }).when(memory).reset();
-        doAnswer(call -> {
-            order.add("device");
-            return null;
-        }).when(device).reset();
-        doAnswer(call -> {
-            order.add("cpu");
-            return null;
-        }).when(cpu).reset(123);
-        EmulationController controller = new EmulationController(cpu, net.emustudio.application.TestCpu.context(cpu), memory, List.of(device), null);
+        }).when(cpu).stop();
+        // the CPU ignores pause, e.g. in a long instruction
+        when(cpu.run()).thenAnswer(invocation ->
+                stopRequested.await(30, TimeUnit.SECONDS) ? STATE_STOPPED_NORMAL : STATE_STOPPED_BREAK
+        );
+        controller.attach(cpu, null, List.of());
+        get(controller.start());
 
-        try {
-            await(controller.start());
-            gate.awaitEntered();
-            CompletableFuture<CPU.RunState> reset = controller.reset(123);
-            gate.awaitInterrupted();
+        Future<Void> pause = controller.pause();
+        get(controller.stop());
 
-            assertPending(reset);
-            assertTrue(order.isEmpty());
-            gate.release.countDown();
-
-            assertEquals(STATE_STOPPED_BREAK, await(reset));
-            assertEquals(List.of("exit", "memory", "device", "cpu"), order);
-            assertFalse(controller.isBusy());
-        } finally {
-            gate.release.countDown();
-            await(controller.closeAsync());
-        }
+        assertTrue(pause.isDone());
+        assertEquals(STATE_STOPPED_NORMAL, controller.getRunState());
     }
 
-    @Test(timeout = 5000)
-    public void stoppingRejectsNewMutationsWithoutRunningThemLater() throws Exception {
-        CPU cpu = mockCpu();
-        RunGate gate = new RunGate(STATE_RUNNING);
-        when(cpu.execute()).thenAnswer(call -> gate.run());
-        AtomicBoolean edited = new AtomicBoolean();
-        EmulationController controller = controller(cpu);
-
-        try {
-            await(controller.start());
-            gate.awaitEntered();
-            CompletableFuture<CPU.RunState> paused = controller.pause();
-            gate.awaitInterrupted();
-
-            assertRejected(controller.start());
-            assertRejected(controller.step());
-            assertRejected(controller.reset());
-            assertRejected(controller.runWhilePaused(() -> edited.set(true)));
-            gate.release.countDown();
-            await(paused);
-
-            assertFalse(edited.get());
-            verify(cpu, never()).step();
-            verify(cpu, never()).reset();
-        } finally {
-            gate.release.countDown();
-            await(controller.closeAsync());
-        }
-    }
-
-    @Test(timeout = 5000)
-    public void cpuOnlyResetWaitsForExecutionExitAndPreservesMemoryAndIo() throws Exception {
-        CPU cpu = mockCpu();
-        Memory memory = mock(Memory.class);
-        Device device = mock(Device.class);
-        RunGate gate = new RunGate(STATE_RUNNING);
-        when(cpu.execute()).thenAnswer(call -> gate.run());
-        try (EmulationController controller = new EmulationController(
-                cpu, net.emustudio.application.TestCpu.context(cpu), memory, List.of(device))) {
-            try {
-                await(controller.start());
-                gate.awaitEntered();
-                CompletableFuture<CPU.RunState> reset = controller.resetCpu(0x1234);
-                gate.awaitInterrupted();
-                assertPending(reset);
-                verify(cpu, never()).reset(anyInt());
-                gate.release.countDown();
-                assertEquals(STATE_STOPPED_BREAK, await(reset));
-                verify(cpu).reset(0x1234);
-                verifyNoInteractions(memory, device);
-                await(controller.resetDevices());
-                verify(device).reset();
-                verifyNoInteractions(memory);
-            } finally {
-                gate.release.countDown();
-            }
-        }
-    }
-
-    @Test(timeout = 5000)
-    public void naturalHaltWinsRaceWithPause() throws Exception {
-        assertTerminalResultWins(STATE_STOPPED_NORMAL, false);
-    }
-
-    @Test(timeout = 5000)
-    public void instructionFailureWinsRaceWithStop() throws Exception {
-        assertTerminalResultWins(STATE_STOPPED_BAD_INSTR, true);
-    }
-
-    @Test(timeout = 5000)
-    public void addressFailureWinsRaceWithPause() throws Exception {
-        assertTerminalResultWins(STATE_STOPPED_ADDR_FALLOUT, false);
-    }
-
-    @Test(timeout = 5000)
-    public void naturalBreakpointWinsRaceWithStop() throws Exception {
-        assertTerminalResultWins(STATE_STOPPED_BREAK, true);
-    }
-
-    @Test(timeout = 5000)
-    public void resetDuringManualInstructionWaitsForExitEvenWhenCallerCancelsView() throws Exception {
-        CPU cpu = mockCpu();
-        RunGate gate = new RunGate(STATE_STOPPED_BREAK);
-        when(cpu.step()).thenAnswer(call -> gate.run());
-        EmulationController controller = controller(cpu);
-
-        try {
-            CompletableFuture<CPU.RunState> step = controller.step();
-            gate.awaitEntered();
-            assertTrue(controller.isBusy());
-            CompletableFuture<CPU.RunState> reset = controller.reset();
-            gate.awaitInterrupted();
-            reset.cancel(true);
-            CompletableFuture<Void> closed = controller.closeAsync();
-
-            assertPending(closed);
-            verify(cpu, never()).reset();
-            gate.release.countDown();
-            await(step);
-            await(closed);
-
-            verify(cpu).reset();
-        } finally {
-            gate.release.countDown();
-            await(controller.closeAsync());
-        }
-    }
-
-    @Test(timeout = 5000)
-    public void cancelledCloseViewCannotAcknowledgeExecutionExit() throws Exception {
-        CPU cpu = mockCpu();
-        RunGate gate = new RunGate(STATE_RUNNING);
-        when(cpu.execute()).thenAnswer(call -> gate.run());
-        EmulationController controller = controller(cpu);
-
-        try {
-            await(controller.start());
-            gate.awaitEntered();
-            CompletableFuture<Void> abandoned = controller.closeAsync();
-            gate.awaitInterrupted();
-            abandoned.cancel(true);
-            CompletableFuture<Void> actualClose = controller.closeAsync();
-
-            assertPending(actualClose);
-            assertFalse(gate.exited.get());
-            gate.release.countDown();
-            await(actualClose);
-
-            assertTrue(gate.exited.get());
-        } finally {
-            gate.release.countDown();
-            await(controller.closeAsync());
-        }
-    }
-
-    @Test(timeout = 5000)
-    public void thrownFailureCompletesRunExceptionallyAndStillAllowsReset() throws Exception {
-        CPU cpu = mockCpu();
-        IllegalStateException failure = new IllegalStateException("broken instruction");
-        when(cpu.execute()).thenThrow(failure);
-
-        try (EmulationController controller = controller(cpu)) {
-            await(controller.start());
-
-            assertSame(failure, assertThrows(ExecutionException.class,
-                    () -> await(controller.runCompletion())).getCause());
-            assertEquals(STATE_STOPPED_BAD_INSTR, controller.getRunState());
-            assertEquals(STATE_STOPPED_BREAK, await(controller.reset()));
-            verify(cpu).reset();
-        }
-    }
-
-    @Test(timeout = 5000)
-    public void cpuAndHostListenersSeeTheSameStepFailure() throws Exception {
-        assertStepFailure(new IndexOutOfBoundsException("instruction fetch outside memory"), STATE_STOPPED_ADDR_FALLOUT);
-        assertStepFailure(new Exception(new IndexOutOfBoundsException()), STATE_STOPPED_ADDR_FALLOUT);
-        assertStepFailure(new InvalidInstructionException("unknown opcode"), STATE_STOPPED_BAD_INSTR);
-    }
-
-    private void assertStepFailure(Exception failure, CPU.RunState expected) throws Exception {
-        FailingStepCpu cpu = new FailingStepCpu(failure);
-        List<CPU.RunState> cpuStates = new ArrayList<>();
-        List<CPU.RunState> hostStates = new ArrayList<>();
-        cpu.cpuContext().addCPUListener(listener(cpuStates::add));
-        try (EmulationController controller = new EmulationController(cpu, cpu.cpuContext(), null, List.of())) {
-            controller.addExecutionListener(hostStates::add);
-
-            assertSame(failure, assertThrows(ExecutionException.class, () -> await(controller.step())).getCause());
-            assertEquals(List.of(STATE_RUNNING, expected), cpuStates);
-            assertEquals(cpuStates, hostStates);
-        }
-    }
-
-    @Test(timeout = 5000)
-    public void immediatePauseAfterStartDoesNotLoseInterruption() throws Exception {
-        CPU cpu = mockCpu();
-        when(cpu.execute()).thenAnswer(call -> {
-            while (!Thread.currentThread().isInterrupted()) Thread.yield();
-            return STATE_RUNNING;
-        });
-
-        try (EmulationController controller = controller(cpu)) {
-            await(controller.start());
-
-            assertEquals(STATE_STOPPED_BREAK, await(controller.pause()));
-            assertEquals(STATE_STOPPED_BREAK, await(controller.runCompletion()));
-        }
-    }
-
-    @Test(timeout = 5000)
-    public void cancelledRunFutureDoesNotPretendExecutionExited() throws Exception {
-        CPU cpu = mockCpu();
-        RunGate gate = new RunGate(STATE_RUNNING);
-        when(cpu.execute()).thenAnswer(call -> gate.run());
-        EmulationController controller = controller(cpu);
-
-        try {
-            await(controller.start());
-            gate.awaitEntered();
-            assertTrue(controller.runCompletion().cancel(true));
-
-            CompletableFuture<CPU.RunState> paused = controller.pause();
-            gate.awaitInterrupted();
-            assertPending(paused);
-            assertFalse(gate.exited.get());
-            gate.release.countDown();
-
-            assertEquals(STATE_STOPPED_BREAK, await(paused));
-            assertFalse(controller.isBusy());
-        } finally {
-            gate.release.countDown();
-            await(controller.closeAsync());
-        }
-    }
-
-    @Test(timeout = 5000)
-    public void closeRemainsPendingUntilExecutionAndPendingResetFinish() throws Exception {
-        CPU cpu = mockCpu();
-        Memory memory = mock(Memory.class);
-        RunGate gate = new RunGate(STATE_RUNNING);
-        when(cpu.execute()).thenAnswer(call -> gate.run());
-        EmulationController controller = new EmulationController(cpu, net.emustudio.application.TestCpu.context(cpu), memory, List.of(), null);
-
-        try {
-            await(controller.start());
-            gate.awaitEntered();
-            CompletableFuture<CPU.RunState> reset = controller.reset();
-            gate.awaitInterrupted();
-            CompletableFuture<Void> closed = controller.closeAsync();
-
-            assertPending(closed);
-            assertRejected(controller.step());
-            verify(memory, never()).reset();
-            verify(cpu, never()).destroy();
-            gate.release.countDown();
-
-            assertEquals(STATE_STOPPED_BREAK, await(reset));
-            await(closed);
-            verify(memory).reset();
-            verify(cpu).reset();
-            verify(cpu, never()).destroy();
-        } finally {
-            gate.release.countDown();
-            await(controller.closeAsync());
-        }
-    }
-
-    @Test(timeout = 5000)
-    public void stepAndPausedEditRunOnSameCpuWorkerAndPublishBeforeCompletion() throws Exception {
-        CPU cpu = mockCpu();
-        AtomicReference<Thread> stepThread = new AtomicReference<>();
-        AtomicReference<Thread> editThread = new AtomicReference<>();
-        AtomicBoolean busyDuringEdit = new AtomicBoolean();
-        when(cpu.step()).thenAnswer(call -> {
-            stepThread.set(Thread.currentThread());
-            return STATE_RUNNING;
-        });
-
-        try (EmulationController controller = controller(cpu)) {
-            assertEquals(STATE_STOPPED_BREAK, await(controller.step()));
-            assertEquals(STATE_STOPPED_BREAK, controller.getRunState());
-            await(controller.runWhilePaused(() -> {
-                editThread.set(Thread.currentThread());
-                busyDuringEdit.set(controller.isBusy());
-            }));
-
-            assertSame(stepThread.get(), editThread.get());
-            assertEquals("machine-cpu", editThread.get().getName());
-            assertTrue(busyDuringEdit.get());
-            assertFalse(controller.isBusy());
-            assertEquals(0, controller.getInstructionLocation());
-        }
-    }
-
-    @Test(timeout = 5000)
-    public void throwingListenerCannotStrandCommandCompletion() throws Exception {
-        CPU cpu = mockCpu();
-        when(cpu.step()).thenReturn(STATE_STOPPED_BREAK);
-
-        try (EmulationController controller = controller(cpu)) {
-            controller.cpuContext().addCPUListener(listener(state -> {
-                throw new IllegalStateException("observer failed");
-            }));
-
-            assertEquals(STATE_STOPPED_BREAK, await(controller.step()));
-            assertEquals(STATE_STOPPED_BREAK, await(controller.reset()));
-        }
-    }
-
-    @Test(timeout = 5000)
-    public void failedPausedEditPreservesRunStateAndAllowsAnotherEdit() throws Exception {
-        CPU cpu = mockCpu();
-        IllegalArgumentException failure = new IllegalArgumentException("register value outside range");
-        AtomicBoolean edited = new AtomicBoolean();
-
-        try (EmulationController controller = controller(cpu)) {
-            CompletableFuture<Void> rejected = controller.runWhilePaused(() -> {
-                throw failure;
-            });
-
-            assertSame(failure, assertThrows(ExecutionException.class, () -> await(rejected)).getCause());
-            assertEquals(STATE_STOPPED_BREAK, controller.getRunState());
-            assertFalse(controller.isBusy());
-            await(controller.runWhilePaused(() -> edited.set(true)));
-            assertTrue(edited.get());
-        }
-    }
-
-    private void assertTerminalResultWins(CPU.RunState terminal, boolean stop) throws Exception {
-        CPU cpu = mockCpu();
-        RunGate gate = new RunGate(terminal);
-        when(cpu.execute()).thenAnswer(call -> gate.run());
-        EmulationController controller = controller(cpu);
-
-        try {
-            await(controller.start());
-            gate.awaitEntered();
-            CompletableFuture<CPU.RunState> stopped = stop ? controller.stop() : controller.pause();
-            gate.awaitInterrupted();
-            gate.release.countDown();
-
-            assertEquals(terminal, await(stopped));
-            assertEquals(terminal, await(controller.runCompletion()));
-            assertEquals(terminal, controller.getRunState());
-        } finally {
-            gate.release.countDown();
-            await(controller.closeAsync());
-        }
-    }
-
-    @Test(timeout = 5000)
-    public void loadWaitsForExecutionExitBeforeWritingMemory() throws Exception {
-        CPU cpu = mockCpu();
-        RunGate gate = new RunGate(STATE_RUNNING);
-        when(cpu.execute()).thenAnswer(call -> gate.run());
-        CompiledProgram<?> program = compiledProgramAt(0xc000);
-        Runnable loadProgram = mock(Runnable.class);
-
-        try (EmulationController controller = new EmulationController(
-                cpu, net.emustudio.application.TestCpu.context(cpu), null, List.of(), null)) {
-            try {
-                await(controller.start());
-                gate.awaitEntered();
-                CompletableFuture<Void> load = controller.loadProgram(program, loadProgram, null);
-                gate.awaitInterrupted();
-                assertPending(load);
-                verifyNoInteractions(loadProgram);
-
-                gate.release.countDown();
-                await(load);
-                var order = inOrder(loadProgram, cpu);
-                order.verify(loadProgram).run();
-                order.verify(cpu).reset(0xc000);
-            } finally {
-                gate.release.countDown();
-            }
-        }
-    }
-
-    @Test(timeout = 5000)
-    public void recoverableFailureInAQueuedLoadAllowsRetryForTheSameSnapshot() throws Exception {
-        CPU cpu = mockCpu();
-        CompiledProgram<?> firstProgram = compiledProgramAt(0x10);
-        CompiledProgram<?> retryProgram = compiledProgramAt(0x20);
-        CountDownLatch resetStarted = new CountDownLatch(1);
-        CountDownLatch finishReset = new CountDownLatch(1);
-        doAnswer(call -> {
-            resetStarted.countDown();
-            assertTrue(finishReset.await(2, TimeUnit.SECONDS));
-            return null;
-        }).when(cpu).reset(0x10);
-        LinkageError failure = new LinkageError("Memory plugin load failed");
-        Runnable loadProgram = mock(Runnable.class);
-        doThrow(failure).doNothing().when(loadProgram).run();
-
-        try (EmulationController controller = new EmulationController(
-                cpu, net.emustudio.application.TestCpu.context(cpu), null, List.of(), null)) {
-            CompletableFuture<Void> firstLoad = controller.loadProgram(firstProgram, () -> {
-            }, null);
-            try {
-                assertTrue(resetStarted.await(2, TimeUnit.SECONDS));
-                CompletableFuture<Void> queued = controller.loadProgram(retryProgram, loadProgram, null);
-
-                // This command executes after the second load request has reached the queue.
-                assertThrows(ExecutionException.class, () -> await(controller.start()));
-                finishReset.countDown();
-
-                await(firstLoad);
-                assertSame(failure, assertThrows(ExecutionException.class, () -> await(queued)).getCause());
-                verify(cpu, never()).reset(0x20);
-
-                await(controller.loadProgram(retryProgram, loadProgram, null));
-
-                verify(cpu).reset(0x20);
-            } finally {
-                finishReset.countDown();
-            }
-        }
-    }
-
-    private static final class FailingStepCpu extends AbstractCPU {
-        private final Exception failure;
-        private final AbstractCPUContext context = new AbstractCPUContext() {
-            @Override
-            public String getName() {
-                return "Test CPU";
-            }
-
-            @Override
-            public boolean isPassedCyclesSupported() {
-                return false;
-            }
-        };
-
-        FailingStepCpu(Exception failure) {
-            super(0, mock(ApplicationApi.class), PluginSettings.UNAVAILABLE);
-            this.failure = failure;
-        }
-
-        @Override
-        protected AbstractCPUContext cpuContext() {
-            return context;
-        }
-
-        @Override
-        protected RunState stepInternal() throws Exception {
-            throw failure;
-        }
-
-        @Override
-        protected RunState executeInternal() {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        protected void resetInternal(int location) {
-        }
-
-        @Override
-        protected boolean setInstructionLocationInternal(int location) {
-            return false;
-        }
-
-        @Override
-        protected void destroyInternal() {
-        }
-
-        @Override
-        public JPanel getStatusPanel() {
-            return null;
-        }
-
-        @Override
-        public int getAddressSpaceSize() {
-            return 1;
-        }
-
-        @Override
-        public Decoder getDecoder() {
-            return null;
-        }
-    }
-
-    static final class RunGate {
-        final CountDownLatch entered = new CountDownLatch(1);
-        final CountDownLatch interrupted = new CountDownLatch(1);
-        final CountDownLatch release = new CountDownLatch(1);
-        final AtomicBoolean exited = new AtomicBoolean();
-        private final CPU.RunState result;
-
-        RunGate(CPU.RunState result) {
-            this.result = result;
-        }
-
-        CPU.RunState run() {
-            entered.countDown();
-            while (true) {
-                try {
-                    release.await();
-                    exited.set(true);
-                    return result;
-                } catch (InterruptedException ignored) {
-                    interrupted.countDown();
-                }
-            }
-        }
-
-        void awaitEntered() throws InterruptedException {
-            assertTrue(entered.await(2, TimeUnit.SECONDS));
-        }
-
-        void awaitInterrupted() throws InterruptedException {
-            assertTrue(interrupted.await(2, TimeUnit.SECONDS));
-        }
+    @Test
+    public void testCloseStopsCpuStartedByQueuedCommands() throws Exception {
+        startComputer(endlessProgram());
+        get(controller.start());
+
+        controller.reset();
+        controller.start();
+        controller.close();
+
+        assertEquals(STATE_STOPPED_NORMAL, cpuContext.getRunState());
     }
 }

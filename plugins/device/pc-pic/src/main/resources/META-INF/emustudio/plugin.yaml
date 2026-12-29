@@ -1,0 +1,13 @@
+type: device
+pluginClass: net.emustudio.plugins.device.pcpic.DeviceImpl
+title: 8259A PIC
+version: "@project.version@"
+description: Programmable interrupt controller Intel 8259A for IBM PC compatible computers.
+documentationUrl: https://www.emustudio.net/documentation/user/ibmpcxt/pc-pic
+copyright: © Copyright 2006-@today.year@, Peter Jakubčo
+category: other
+
+provides:
+  - context: net.emustudio.plugins.device.pcpic.api.PicContext
+    label: Interrupt controller
+requires: []

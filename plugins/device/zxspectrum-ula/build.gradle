@@ -1,10 +1,12 @@
 /* SPDX-FileCopyrightText: 2006-2026 Peter Jakubčo
    SPDX-License-Identifier: GPL-3.0-or-later */
-
+// The root build.gradle configures all bundled plugins
 dependencies {
-  cpuLib project(":plugins:cpu:z80-cpu")
-  cpuLib project(":plugins:cpu:8080-cpu")
-  deviceLib project(":plugins:device:zxspectrum-bus")
-}
+  compileOnly project(':plugins:device:zxspectrum-bus')
+  compileOnly project(':plugins:cpu:z80-cpu')
+  compileOnly project(':plugins:cpu:8080-cpu')
 
-apply from: "$rootDir/gradle/conventions/java-conventions.gradle"
+  testImplementation project(':plugins:device:zxspectrum-bus')
+  testImplementation project(':plugins:cpu:z80-cpu')
+  testImplementation project(':plugins:cpu:8080-cpu')
+}

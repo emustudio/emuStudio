@@ -2,11 +2,12 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.simh.commands;
 
+import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import net.emustudio.plugins.device.mits88tap.api.PaperTapeContext;
 import net.emustudio.plugins.memory.bytemem.api.ByteMemoryContext;
 
-import java.io.PrintStream;
+import java.util.Optional;
 
 public interface Command {
 
@@ -62,11 +63,14 @@ public interface Command {
 
         Context8080 getCpu();
 
-        PaperTapeContext getPaperTape();
+        DeviceContext<Byte> getDevice();
 
-        default PrintStream consoleOutput() {
-            return System.out;
-        }
+        /**
+         * Returns the paper tape reader and punch.
+         *
+         * @return paper tape; empty if it is not connected
+         */
+        Optional<PaperTapeContext> getPaperTape();
     }
 
 

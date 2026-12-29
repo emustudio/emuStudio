@@ -2,109 +2,143 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.memory.ram;
 
-import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.memory.ram.api.RamInstruction;
-import org.junit.Before;
+import net.emustudio.plugins.memory.ram.api.RamLabel;
+import net.emustudio.plugins.memory.ram.api.RamMemoryContext;
+import net.emustudio.plugins.memory.ram.api.RamProgram;
+import net.emustudio.plugins.memory.ram.api.RamValue;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 
-import java.util.concurrent.atomic.AtomicInteger;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
 
-import static org.easymock.EasyMock.createNiceMock;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static net.emustudio.plugins.memory.ram.api.RamInstruction.Direction.CONSTANT;
+import static net.emustudio.plugins.memory.ram.api.RamInstruction.Opcode.LOAD;
+import static net.emustudio.plugins.memory.ram.api.RamInstruction.Opcode.WRITE;
+import static org.junit.Assert.*;
 
 public class MemoryContextImplTest {
+    private static final RamInstruction LOAD_1 = RamInstruction.of(LOAD, CONSTANT, RamValue.number(1));
+    private static final RamInstruction WRITE_X = RamInstruction.of(WRITE, CONSTANT, RamValue.string("x"));
 
-    private MemoryContextImpl memory;
+    @Rule
+    public TemporaryFolder folder = new TemporaryFolder();
 
-    @Before
-    public void setUp() {
-        this.memory = new MemoryContextImpl();
+    private final MemoryContextImpl memory = new MemoryContextImpl();
+
+    private RamProgram program() {
+        return new RamProgram(List.of(LOAD_1, WRITE_X, RamInstruction.halt()), List.of(new RamLabel(1, "out")),
+                List.of(RamValue.number(5)));
     }
 
     @Test
-    public void testMemoryNotificationsAreEnabledByDefault() {
-        assertTrue(memory.areMemoryNotificationsEnabled());
+    public void testCellsHoldInstructions() {
+        assertEquals(RamInstruction.class, memory.getCellType());
+        assertNull(memory.read(0));
+
+        memory.write(3, LOAD_1);
+
+        assertSame(LOAD_1, memory.read(3));
+        assertSame(LOAD_1, memory.peek(3));
+        assertArrayEquals(new RamInstruction[]{null, LOAD_1, null}, memory.read(2, 3));
+        assertEquals(4, memory.getUsedSize());
     }
 
     @Test
-    public void sizeReflectsLoadedCellsAcrossSparseLoadAndClear() {
-        assertEquals(0, memory.getSize());
-        RamInstruction instruction = createNiceMock(RamInstruction.class);
-        memory.write(Integer.MAX_VALUE - 1, instruction);
-        assertEquals(1, memory.getSize());
-        assertEquals(instruction, memory.read(Integer.MAX_VALUE - 1));
+    public void testWriteNotifiesTheChangedRange() {
+        List<String> changes = new ArrayList<>();
+        memory.addMemoryListener((from, to) -> changes.add(from + "-" + to));
+
+        memory.write(2, new RamInstruction[]{LOAD_1, WRITE_X});
+        memory.read(2);
+        memory.peek(3);
+
+        assertEquals(List.of("2-3"), changes);
+    }
+
+    @Test(expected = IndexOutOfBoundsException.class)
+    public void testReadOutOfMemoryFails() {
+        memory.read(RamMemoryContext.SIZE);
+    }
+
+    @Test(expected = IndexOutOfBoundsException.class)
+    public void testWriteOverTheEndFails() {
+        memory.write(RamMemoryContext.SIZE - 1, new RamInstruction[]{LOAD_1, LOAD_1});
+    }
+
+    @Test(expected = IndexOutOfBoundsException.class)
+    public void testNegativeAddressFails() {
+        memory.peek(-1);
+    }
+
+    @Test
+    public void testLoadReplacesTheContent() throws IOException {
+        memory.write(10, LOAD_1);
+        List<String> changes = new ArrayList<>();
+        memory.addMemoryListener((from, to) -> changes.add(from + "-" + to));
+
+        memory.load(program());
+
+        assertNull(memory.read(10));
+        assertSame(WRITE_X, memory.read(1));
+        assertEquals(3, memory.getUsedSize());
+        assertEquals(Optional.of(new RamLabel(1, "out")), memory.getLabel(1));
+        assertEquals(Optional.empty(), memory.getLabel(0));
+        assertEquals(List.of(RamValue.number(5)), memory.getInputs());
+        assertEquals(List.of("0-10"), changes);
+    }
+
+    @Test
+    public void testClearForgetsEverything() throws IOException {
+        memory.load(program());
+
         memory.clear();
-        assertEquals(0, memory.getSize());
+
+        assertNull(memory.read(0));
+        assertEquals(0, memory.getUsedSize());
+        assertTrue(memory.getInputs().isEmpty());
+        assertFalse(memory.getLabel(1).isPresent());
     }
 
     @Test
-    public void testNotifyMemoryChangesOnWrite() {
-        AtomicInteger memoryChanges = new AtomicInteger();
-        AtomicInteger memorySizeChanges = new AtomicInteger();
+    public void testUsedSizeShrinksWhenLastInstructionIsRemoved() {
+        memory.write(0, LOAD_1);
+        memory.write(5, LOAD_1);
 
-        memory.addMemoryListener(new MemoryContext.MemoryListener() {
-            @Override
-            public void memoryContentChanged(int from, int to) {
-                memoryChanges.incrementAndGet();
-            }
+        memory.write(5, (RamInstruction) null);
 
-            @Override
-            public void memorySizeChanged() {
-                memorySizeChanges.incrementAndGet();
-            }
-        });
-
-        memory.write(0, (RamInstruction) createNiceMock(RamInstruction.class));
-        memory.write(0, (RamInstruction) createNiceMock(RamInstruction.class));
-
-        assertEquals(1, memorySizeChanges.get());
-        assertEquals(2, memoryChanges.get());
+        assertEquals(1, memory.getUsedSize());
     }
 
     @Test
-    public void testNotifyMemoryChangesOnWrite2() {
-        AtomicInteger memoryChanges = new AtomicInteger();
-        AtomicInteger memorySizeChanges = new AtomicInteger();
+    public void testToProgramReturnsLoadedProgram() throws IOException {
+        memory.load(program());
 
-        memory.addMemoryListener(new MemoryContext.MemoryListener() {
-            @Override
-            public void memoryContentChanged(int from, int to) {
-                memoryChanges.incrementAndGet();
-            }
+        assertEquals(program(), memory.toProgram());
+    }
 
-            @Override
-            public void memorySizeChanged() {
-                memorySizeChanges.incrementAndGet();
-            }
-        });
+    @Test(expected = IOException.class)
+    public void testToProgramFailsWithGaps() throws IOException {
+        memory.write(0, LOAD_1);
+        memory.write(2, LOAD_1);
 
-        memory.write(0, new RamInstruction[]{createNiceMock(RamInstruction.class), createNiceMock(RamInstruction.class)}, 2);
-
-        assertEquals(1, memorySizeChanges.get());
-        assertEquals(2, memoryChanges.get());
+        memory.toProgram();
     }
 
     @Test
-    public void testMemoryChangesAreNotNotifiedOnRead() {
-        AtomicInteger memoryChanges = new AtomicInteger();
-        AtomicInteger memorySizeChanges = new AtomicInteger();
+    public void testDumpTextHasAddressesLabelsAndInstructions() throws IOException {
+        memory.load(program());
+        Path file = folder.getRoot().toPath().resolve("dump.txt");
 
-        memory.addMemoryListener(new MemoryContext.MemoryListener() {
-            @Override
-            public void memoryContentChanged(int from, int to) {
-                memoryChanges.incrementAndGet();
-            }
+        memory.dumpText(file);
 
-            @Override
-            public void memorySizeChanged() {
-                memorySizeChanges.incrementAndGet();
-            }
-        });
-
-        memory.read(0);
-
-        assertEquals(0, memorySizeChanges.get());
-        assertEquals(0, memoryChanges.get());
+        assertEquals(List.of("00000                  load =1", "00001  out:            write ='x'", "00002                  halt"),
+                Files.readAllLines(file));
     }
 }

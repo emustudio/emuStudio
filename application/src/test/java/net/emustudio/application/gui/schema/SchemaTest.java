@@ -2,535 +2,393 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.schema;
 
-import net.emustudio.application.gui.components.P;
-import net.emustudio.application.gui.schema.elements.ConnectionLine;
-import net.emustudio.application.gui.schema.elements.Element;
-import net.emustudio.application.settings.*;
-import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
+import com.electronwill.nightconfig.core.Config;
+import net.emustudio.application.settings.SchemaPoint;
+import net.emustudio.application.settings.AppSettings;
+import net.emustudio.application.settings.ComputerConfig;
+import net.emustudio.application.settings.PluginConfig;
+import net.emustudio.application.settings.PluginConnection;
+import net.emustudio.emulib.application.RunMode;
+import net.emustudio.emulib.plugin.PluginDescriptor;
+import net.emustudio.emulib.ui.Dialogs;
+import org.junit.After;
+import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
+import javax.swing.*;
 import java.awt.*;
-import java.awt.event.MouseEvent;
+import java.awt.image.BufferedImage;
 import java.nio.file.Path;
-import java.util.Arrays;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
-import static net.emustudio.application.gui.schema.SchemaTestSupport.mouseEvent;
+import static net.emustudio.application.settings.PluginSettingsImplTest.DESCRIPTOR;
 import static org.junit.Assert.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 public class SchemaTest {
     @Rule
-    public final TemporaryFolder temporaryFolder = new TemporaryFolder();
+    public TemporaryFolder folder = new TemporaryFolder();
+
+    private final AppSettings appSettings = new AppSettings(Config.inMemory(), RunMode.GUI);
+    private ComputerConfig config;
+
+    @Before
+    public void setUp() throws Exception {
+        config = ComputerConfig.create("Test", folder.getRoot().toPath().resolve("computer.toml"));
+    }
+
+    @After
+    public void tearDown() {
+        config.close();
+    }
 
     @Test
-    public void resizingAComponentSurvivesRepaintAndReopening() throws Exception {
-        AppSettings settings = SchemaTestSupport.createAppSettings(false, 10);
-        Rectangle resized;
-        Path path = temporaryFolder.getRoot().toPath().resolve("schema-resize.toml");
-        Graphics2D graphics = SchemaTestSupport.createGraphics();
-        try {
-            try (ComputerConfig config = ComputerConfig.create("Schema resize", path)) {
-                Schema schema = new Schema(config, settings);
-                schema.placePlugin(PLUGIN_TYPE.DEVICE, "ibm-xt-board.jar", new Point(200, 200));
-                DrawingPanel panel = new DrawingPanel(schema);
-                Element device = schema.getAllElements().get(0);
-                panel.paintComponent(graphics);
+    public void testPlacedPluginGetsTheDeclaredDefaults() {
+        Schema schema = new Schema(config, appSettings);
+        schema.addElement(PluginDescriptor.Type.CPU, new Point(100, 100), "cpu.jar", DESCRIPTOR);
+        schema.save();
 
-                Rectangle original = device.getRectangle();
-                int right = original.x + original.width;
-                int middle = device.getY();
-                panel.mousePressed(mouseEvent(panel, MouseEvent.MOUSE_PRESSED, MouseEvent.BUTTON1, right - 2, middle));
-                panel.mouseDragged(mouseEvent(panel, MouseEvent.MOUSE_DRAGGED, MouseEvent.NOBUTTON, right + 38, middle));
-                panel.paintComponent(graphics);
-                panel.mouseReleased(mouseEvent(panel, MouseEvent.MOUSE_RELEASED, MouseEvent.BUTTON1, right + 38, middle));
+        PluginConfig cpu = config.getCPU().orElseThrow();
+        assertEquals("Test", cpu.getPluginName());
+        assertEquals("hello", cpu.getPluginSettings().get("text"));
+        assertEquals(List.of("a.dsk", "b.dsk"), cpu.getPluginSettings().get("disks"));
+    }
 
-                resized = new Rectangle(original.x, original.y, original.width + 40, original.height);
-                assertEquals(resized, device.getRectangle());
-                schema.save();
+    @Test
+    public void testSettingsChangeWhenTheSchemaIsSaved() {
+        Config settings = Config.inMemory();
+        settings.set("text", "old");
+        config.setCPU(PluginConfig.create("cpu", PluginDescriptor.Type.CPU, "CPU", "cpu.jar", SchemaPoint.of(100, 100), settings));
+        Schema schema = new Schema(config, appSettings);
+        Element cpu = schema.getAllElements().get(0);
+
+        cpu.getPluginSettings().set("text", "new");
+        assertEquals("old", config.getCPU().orElseThrow().getPluginSettings().get("text"));
+
+        schema.save();
+        assertEquals("new", config.getCPU().orElseThrow().getPluginSettings().get("text"));
+    }
+
+    private static final String DEVICE = "net.emustudio.emulib.plugin.device.DeviceContext";
+    private static final PluginDescriptor CPU = PluginDescriptor.parse(
+            "type: cpu\npluginClass: test.Plugin\ntitle: CPU\nversion: 1.0.0\nrequires:\n"
+                    + "  - {context: " + DEVICE + ", id: input, label: Input tape}\n"
+                    + "  - {context: " + DEVICE + ", id: output, label: Output tape}\n",
+            "cpu"
+    );
+    private static final PluginDescriptor TAPE = PluginDescriptor.parse(
+            "type: device\npluginClass: test.Plugin\ntitle: Tape\nversion: 1.0.0\ncategory: storage\nprovides:\n"
+                    + "  - {context: " + DEVICE + "}\n",
+            "tape"
+    );
+
+    private void tapeComputer() {
+        config.setCPU(PluginConfig.create("cpu", PluginDescriptor.Type.CPU, "CPU", "cpu.jar", SchemaPoint.of(100, 100), Config.inMemory()));
+        config.setDevices(List.of(
+                PluginConfig.create("in", PluginDescriptor.Type.DEVICE, "In", "tape.jar", SchemaPoint.of(50, 200), Config.inMemory()),
+                PluginConfig.create("out", PluginDescriptor.Type.DEVICE, "Out", "tape.jar", SchemaPoint.of(150, 200), Config.inMemory())
+        ));
+    }
+
+    private Schema schema() {
+        return new Schema(config, appSettings, (type, file) -> {
+            if (file.equals("broken.jar")) {
+                throw new IllegalArgumentException("broken.jar: no descriptor");
             }
-            try (ComputerConfig config = ComputerConfig.load(path)) {
-                Schema reopened = new Schema(config, settings);
-                reopened.measure(graphics);
-                assertEquals(resized, reopened.getAllElements().get(0).getRectangle());
-            }
-        } finally {
-            graphics.dispose();
-        }
+            return file.equals("cpu.jar") ? CPU : TAPE;
+        });
     }
 
     @Test
-    public void resizingPushesBlockingChainAndSavesTheNewPositions() throws Exception {
-        AppSettings settings = SchemaTestSupport.createAppSettings(true, 10);
-        Path path = temporaryFolder.getRoot().toPath().resolve("schema-push.toml");
-        Graphics2D graphics = SchemaTestSupport.createGraphics();
-        try {
-            List<Rectangle> pushedLayout;
-            try (ComputerConfig config = ComputerConfig.create("Push chain", path)) {
-                Schema schema = new Schema(config, settings);
-                Element resized = schema.placePlugin(PLUGIN_TYPE.DEVICE, "resized.jar", new Point(200, 200));
-                Element last = schema.placePlugin(PLUGIN_TYPE.DEVICE, "last.jar", new Point(680, 280));
-                Element middle = schema.placePlugin(PLUGIN_TYPE.DEVICE, "middle.jar", new Point(520, 280));
-                Element first = schema.placePlugin(PLUGIN_TYPE.DEVICE, "first.jar", new Point(360, 240));
-                Element clear = schema.placePlugin(PLUGIN_TYPE.DEVICE, "clear.jar", new Point(360, 380));
-                schema.addConnectionLine(resized, first, List.of(), true);
-                DrawingPanel panel = new DrawingPanel(schema);
-                panel.paintComponent(graphics);
+    public void testAddedCpuReplacesTheOldOneAndKeepsItsConnections() {
+        tapeComputer();
+        config.setConnections(List.of(PluginConnection.create("cpu", "in", false, List.of(), "input", "default")));
+        Schema schema = schema();
 
-                Rectangle original = resized.getRectangle();
-                Rectangle clearBounds = clear.getRectangle();
-                int right = original.x + original.width;
-                int y = resized.getY();
-                panel.mousePressed(mouseEvent(panel, MouseEvent.MOUSE_PRESSED, MouseEvent.BUTTON1, right, y));
-                panel.mouseDragged(mouseEvent(panel, MouseEvent.MOUSE_DRAGGED, MouseEvent.NOBUTTON, right + 310, y));
-                panel.mouseReleased(mouseEvent(panel, MouseEvent.MOUSE_RELEASED, MouseEvent.BUTTON1, right + 310, y));
-                panel.paintComponent(graphics);
+        schema.addElement(PluginDescriptor.Type.CPU, new Point(100, 100), "new.jar", CPU);
+        schema.save();
 
-                assertEquals(new Rectangle(original.x, original.y, original.width + 310, original.height),
-                        resized.getRectangle());
-                assertTrue(first.getRectangle().x >= right + 310);
-                assertTrue(middle.getRectangle().x >= first.getRectangle().getMaxX());
-                assertTrue(last.getRectangle().x >= middle.getRectangle().getMaxX());
-                assertEquals(List.of(240, 280, 280), List.of(first.getY(), middle.getY(), last.getY()));
-                for (Element blocker : List.of(first, middle, last)) {
-                    assertEquals(0, blocker.getX() % 10);
-                }
-                assertEquals(clearBounds, clear.getRectangle());
-                pushedLayout = List.of(resized.getRectangle(), last.getRectangle(), middle.getRectangle(),
-                        first.getRectangle(), clear.getRectangle());
-                schema.save();
-            }
-            try (ComputerConfig config = ComputerConfig.load(path)) {
-                Schema reopened = new Schema(config, settings);
-                reopened.measure(graphics);
-                assertEquals(pushedLayout, reopened.getAllElements().stream().map(Element::getRectangle)
-                        .collect(Collectors.toList()));
-                assertEquals(1, reopened.getConnectionLines().size());
-            }
-        } finally {
-            graphics.dispose();
-        }
+        PluginConfig cpu = config.getCPU().orElseThrow();
+        assertEquals("new.jar", cpu.getPluginFile());
+        assertEquals(1, config.getConnections().size());
+        assertEquals(cpu.getPluginId(), config.getConnections().get(0).getFromPluginId());
+        assertEquals("in", config.getConnections().get(0).getToPluginId());
     }
 
     @Test
-    public void resizingKeepsFollowingTheDragWhenPushedNodesExpandTheTopOfTheCanvas() throws Exception {
-        try (ComputerConfig config = SchemaTestSupport.createComputerConfig(temporaryFolder, "push-up")) {
-            Schema schema = new Schema(config, SchemaTestSupport.createAppSettings(false, 10));
-            Element resized = schema.placePlugin(PLUGIN_TYPE.DEVICE, "resized.jar", new Point(200, 160));
-            Element first = schema.placePlugin(PLUGIN_TYPE.DEVICE, "first.jar", new Point(200, 90));
-            Element last = schema.placePlugin(PLUGIN_TYPE.DEVICE, "last.jar", new Point(200, 27));
-            DrawingPanel panel = new DrawingPanel(schema);
-            Graphics2D graphics = SchemaTestSupport.createGraphics();
-            try {
-                panel.paintComponent(graphics);
-                Rectangle original = resized.getRectangle();
-                int x = resized.getX();
-                int y = original.y;
-                panel.mousePressed(mouseEvent(panel, MouseEvent.MOUSE_PRESSED, MouseEvent.BUTTON1, x, y));
-                panel.mouseDragged(mouseEvent(panel, MouseEvent.MOUSE_DRAGGED, MouseEvent.NOBUTTON, x, y - 30));
-                assertTrue(last.getRectangle().y < 0);
+    public void testAddedDeviceKeepsTheOthers() {
+        tapeComputer();
+        Schema schema = schema();
 
-                panel.mouseDragged(mouseEvent(panel, MouseEvent.MOUSE_DRAGGED, MouseEvent.NOBUTTON, x, y - 40));
-                panel.mouseReleased(mouseEvent(panel, MouseEvent.MOUSE_RELEASED, MouseEvent.BUTTON1, x, y - 40));
+        schema.addElement(PluginDescriptor.Type.DEVICE, new Point(250, 200), "new.jar", TAPE);
+        schema.save();
 
-                assertEquals(new Rectangle(original.x, y - 40, original.width, original.height + 40),
-                        resized.getRectangle());
-                assertTrue(first.getRectangle().getMaxY() <= resized.getRectangle().y);
-                assertTrue(last.getRectangle().getMaxY() <= first.getRectangle().y);
-                assertTrue(panel.viewBounds(last.getRectangle()).y >= 0);
-            } finally {
-                graphics.dispose();
-            }
-        }
+        assertEquals(
+                List.of("tape.jar", "tape.jar", "new.jar"),
+                config.getDevices().stream().map(PluginConfig::getPluginFile).collect(Collectors.toList())
+        );
     }
 
     @Test
-    public void savePersistsElementsConnectionsAndGridSnapping() throws Exception {
-        try (ComputerConfig config = SchemaTestSupport.createComputerConfig(temporaryFolder, "schema-save")) {
-            AppSettings appSettings = SchemaTestSupport.createAppSettings(true, 10);
-            Schema schema = new Schema(config, appSettings);
+    public void testStraightSelectionSelectsTheLineItCrosses() {
+        config.setCPU(PluginConfig.create("cpu", PluginDescriptor.Type.CPU, "CPU", "cpu.jar", SchemaPoint.of(100, 100), Config.inMemory()));
+        config.setDevices(List.of(PluginConfig.create(
+                "in", PluginDescriptor.Type.DEVICE, "In", "tape.jar", SchemaPoint.of(500, 100), Config.inMemory()
+        )));
+        config.setConnections(List.of(PluginConnection.create("cpu", "in", false, List.of())));
+        Schema schema = schema();
+        ConnectionLine line = schema.getConnectionLines().get(0);
 
-            schema.placePlugin(PLUGIN_TYPE.COMPILER, "compiler.jar", new Point(13, 17));
-            schema.placePlugin(PLUGIN_TYPE.CPU, "cpu.jar", new Point(56, 14));
-            schema.placePlugin(PLUGIN_TYPE.MEMORY, "memory.jar", new Point(84, 39));
-            schema.placePlugin(PLUGIN_TYPE.DEVICE, "device.jar", new Point(117, 84));
-
-            Element compiler = findElement(schema.getAllElements(), PLUGIN_TYPE.COMPILER);
-            Element cpu = findElement(schema.getAllElements(), PLUGIN_TYPE.CPU);
-            schema.addConnectionLine(compiler, cpu, List.of(P.of(33, 44)), true);
-            schema.save();
-
-            PluginConfig compilerConfig = config.getCompiler().get();
-            PluginConfig cpuConfig = config.getCPU().get();
-            PluginConfig memoryConfig = config.getMemory().get();
-            PluginConfig deviceConfig = config.getDevices().get(0);
-            PluginConnection connection = config.getConnections().get(0);
-
-            assertEquals(SchemaPoint.of(10, 20), compilerConfig.getSchemaPoint());
-            assertEquals(SchemaPoint.of(60, 10), cpuConfig.getSchemaPoint());
-            assertEquals(SchemaPoint.of(80, 40), memoryConfig.getSchemaPoint());
-            assertEquals(SchemaPoint.of(120, 80), deviceConfig.getSchemaPoint());
-            assertEquals(List.of(SchemaPoint.of(30, 40)), connection.getSchemaPoints());
-        }
+        schema.select(300, 50, 0, 100);
+        assertTrue(line.isSelected());
+        schema.select(300, 50, 0, 40);
+        assertFalse(line.isSelected());
     }
 
     @Test
-    public void selectAllAndDeleteSelectedRemovesAllElementsAndConnections() throws Exception {
-        try (ComputerConfig config = SchemaTestSupport.createComputerConfig(temporaryFolder, "schema-delete")) {
-            Schema schema = new Schema(config, SchemaTestSupport.createAppSettings(true, 10));
+    public void testConnectionIdsSurviveOpeningAndSaving() {
+        tapeComputer();
+        config.setConnections(List.of(
+                PluginConnection.create("cpu", "in", false, List.of(), "input", "default"),
+                PluginConnection.create("out", "cpu", true, List.of(), "default", "output")
+        ));
 
-            schema.placePlugin(PLUGIN_TYPE.COMPILER, "compiler.jar", new Point(10, 10));
-            schema.placePlugin(PLUGIN_TYPE.CPU, "cpu.jar", new Point(100, 10));
-            Element compiler = findElement(schema.getAllElements(), PLUGIN_TYPE.COMPILER);
-            Element cpu = findElement(schema.getAllElements(), PLUGIN_TYPE.CPU);
-            schema.addConnectionLine(compiler, cpu, List.of(P.of(50, 10)), true);
+        Schema schema = schema();
+        ConnectionLine line = schema.getConnectionLines().get(0);
+        assertEquals("input", line.getFromPort());
+        assertEquals("output", schema.getConnectionLines().get(1).getToPort());
+        assertTrue(schema.getProblems().isEmpty());
 
-            schema.selectAll();
-            schema.deleteSelected();
+        line.setPorts("input", "data");
+        schema.save();
 
-            assertTrue(schema.getAllElements().isEmpty());
-            assertTrue(schema.getConnectionLines().isEmpty());
-        }
+        List<PluginConnection> saved = config.getConnections();
+        assertEquals(List.of("input", "default"), List.of(saved.get(0).getFromPort(), saved.get(1).getFromPort()));
+        assertEquals(List.of("data", "output"), List.of(saved.get(0).getToPort(), saved.get(1).getToPort()));
     }
 
     @Test
-    public void crossingLookupMovementAndLineLookupUseSchemaGeometry() throws Exception {
-        try (ComputerConfig config = SchemaTestSupport.createComputerConfig(temporaryFolder, "schema-geometry")) {
-            Schema schema = new Schema(config, SchemaTestSupport.createAppSettings(true, 10));
+    public void testProblemsAreShownOnPlugins() {
+        tapeComputer();
+        config.setCompiler(PluginConfig.create(
+                "compiler", PluginDescriptor.Type.COMPILER, "Compiler", "broken.jar", SchemaPoint.of(100, 10), Config.inMemory()
+        ));
+        config.setConnections(List.of(
+                PluginConnection.create("cpu", "in", false, List.of(), "input", "default"),
+                PluginConnection.create("cpu", "out", false, List.of())
+        ));
 
-            schema.placePlugin(PLUGIN_TYPE.DEVICE, "device.jar", new Point(82, 82));
-            Element device = findElement(schema.getAllElements(), PLUGIN_TYPE.DEVICE);
-            Graphics2D graphics = SchemaTestSupport.createGraphics();
-            try {
-                device.measure(graphics);
-            } finally {
-                graphics.dispose();
-            }
-            assertSame(device, schema.getCrossingElement(new Point(device.getX(), device.getY())));
+        Map<String, List<String>> problems = schema().getProblems().entrySet().stream()
+                .collect(Collectors.toMap(e -> e.getKey().getPluginName(), Map.Entry::getValue));
 
-            device.setSelected(true);
-            schema.moveSelection(8, 17);
-            assertEquals(90, device.getX());
-            assertEquals(100, device.getY());
-
-            schema.moveElement(device, new Point(0, 0));
-            assertPoint(device.getSchemaPoint(), 0, 0);
-
-            schema.placePlugin(PLUGIN_TYPE.COMPILER, "compiler.jar", new Point(100, 200));
-            schema.placePlugin(PLUGIN_TYPE.CPU, "cpu.jar", new Point(320, 200));
-            Element compiler = findElement(schema.getAllElements(), PLUGIN_TYPE.COMPILER);
-            Element cpu = findElement(schema.getAllElements(), PLUGIN_TYPE.CPU);
-            schema.addConnectionLine(compiler, cpu, List.of(P.of(210, 200)), false);
-
-            List<ConnectionLine> lines = schema.getConnectionLines();
-            assertTrue(schema.isConnected(compiler, cpu));
-            assertSame(lines.get(0), schema.findCrossingLine(new Point(210, 200)));
-        }
+        assertEquals(Map.of(
+                "CPU", List.of("Output tape is not connected"),
+                "Compiler", List.of("Cannot read the plugin: broken.jar: no descriptor")
+        ), problems);
     }
 
     @Test
-    public void hitTestingChoosesTheCloserOfNearbyRoutes() throws Exception {
-        try (ComputerConfig config = SchemaTestSupport.createComputerConfig(temporaryFolder, "nearby routes")) {
-            Schema schema = new Schema(config, SchemaTestSupport.createAppSettings(false, 10));
-            schema.placePlugin(PLUGIN_TYPE.CPU, "cpu.jar", new Point(100, 100));
-            schema.placePlugin(PLUGIN_TYPE.COMPILER, "compiler.jar", new Point(320, 100));
-            schema.placePlugin(PLUGIN_TYPE.DEVICE, "device.jar", new Point(320, 220));
-            List<Element> nodes = schema.getAllElements();
-            schema.addConnectionLine(nodes.get(0), nodes.get(1), List.of(), true);
-            schema.addConnectionLine(nodes.get(0), nodes.get(2),
-                    List.of(P.of(200, 105), P.of(230, 105), P.of(230, 220)), true);
+    public void testInvalidIdIsReplacedOnlyAtItsEnd() {
+        tapeComputer();
+        PluginConnection connection = PluginConnection.create("cpu", "in", false, List.of(), "input", "default");
+        connection.getConfig().set("to_port", "Tape");
+        config.setConnections(List.of(connection, PluginConnection.create("cpu", "out", false, List.of(), "output", "default")));
 
-            assertSame(schema.getConnectionLines().get(0), schema.findCrossingLine(new Point(215, 101)));
-            assertSame(schema.getConnectionLines().get(1), schema.findCrossingLine(new Point(215, 104)));
-        }
+        Schema schema = schema();
+        ConnectionLine line = schema.getConnectionLines().get(0);
+        assertEquals(List.of("input", "default"), List.of(line.getFromPort(), line.getToPort()));
+        assertEquals(
+                List.of("Connection to CPU: Invalid connection ID 'Tape'. Use up to 32 lowercase letters, digits or hyphens, "
+                        + "starting with a letter. Using 'default' until you set it; double-click the connection."),
+                schema.getProblems().get(line.getTo())
+        );
+
+        line.setPorts("input", "default");
+        assertTrue(schema.getProblems().isEmpty());
+        schema.save();
+        assertEquals("input", config.getConnections().get(0).getFromPort());
     }
 
     @Test
-    public void loadRestoresConfiguredElementsAndSkipsConnectionsToMissingPlugins() throws Exception {
-        try (ComputerConfig config = SchemaTestSupport.createComputerConfig(temporaryFolder, "schema-load")) {
-            config.setCompiler(SchemaTestSupport.pluginConfig("compiler-id", PLUGIN_TYPE.COMPILER, "compiler.jar", 13, 17));
-            config.setCPU(SchemaTestSupport.pluginConfig("cpu-id", PLUGIN_TYPE.CPU, "cpu.jar", 56, 14));
-            config.setMemory(SchemaTestSupport.pluginConfig("memory-id", PLUGIN_TYPE.MEMORY, "memory.jar", 84, 39));
-            config.setDevices(List.of(
-                    SchemaTestSupport.pluginConfig("device-id", PLUGIN_TYPE.DEVICE, "device.jar", 117, 84)
+    public void testRemovingTheCompilerKeepsTheCpu() {
+        tapeComputer();
+        config.setCompiler(PluginConfig.create(
+                "compiler", PluginDescriptor.Type.COMPILER, "Compiler", "broken.jar", SchemaPoint.of(100, 10), Config.inMemory()
+        ));
+        Schema schema = schema();
+        Element compiler = schema.getAllElements().stream()
+                .filter(e -> e.getPluginName().equals("Compiler")).findFirst().orElseThrow();
+
+        schema.removeElement(compiler);
+
+        assertEquals(List.of("CPU", "In", "Out"),
+                schema.getAllElements().stream().map(Element::getPluginName).sorted().collect(Collectors.toList()));
+        assertTrue(schema.getProblems().keySet().stream().noneMatch(e -> e == compiler));
+    }
+
+    @Test
+    public void testMovedNodePushesTheOthersAside() {
+        Schema schema = devices(new Point(100, 100), new Point(300, 100), new Point(480, 100), new Point(300, 300));
+        List<Element> nodes = schema.getAllElements();
+
+        schema.moveElement(nodes.get(0), new Point(220, 100));
+
+        assertEquals(new Point(220, 100), location(nodes.get(0)));
+        assertTrue(nodes.get(0).getRectangle().getMaxX() < nodes.get(1).getRectangle().x);
+        assertTrue(nodes.get(1).getRectangle().getMaxX() < nodes.get(2).getRectangle().x);
+        assertEquals(0, nodes.get(1).getX() % appSettings.getSchemaGridGap());
+        assertEquals(0, nodes.get(2).getX() % appSettings.getSchemaGridGap());
+        assertEquals("a node out of the way stays", new Point(300, 300), location(nodes.get(3)));
+    }
+
+    @Test
+    public void testDiagonalMovePushesOnlyNodesOnItsPath() {
+        Schema schema = devices(new Point(100, 100), new Point(400, 300), new Point(400, 120));
+        List<Element> nodes = schema.getAllElements();
+
+        schema.moveElement(nodes.get(0), new Point(700, 500));
+
+        assertEquals(new Point(700, 500), location(nodes.get(0)));
+        assertTrue(nodes.get(0).getRectangle().getMaxX() < nodes.get(1).getRectangle().x);
+        assertEquals(300, nodes.get(1).getY());
+        assertEquals(new Point(400, 120), location(nodes.get(2)));
+    }
+
+    @Test
+    public void testResizedNodePushesTheOthersAndKeepsItsSize() {
+        Schema schema = devices(new Point(100, 100), new Point(300, 100));
+        Element resized = schema.getAllElements().get(0);
+        Element pushed = schema.getAllElements().get(1);
+        Rectangle original = resized.getRectangle();
+
+        schema.resizeElement(resized, Element.Border.RIGHT, new Point(301, 100));
+        schema.save();
+
+        Rectangle expected = new Rectangle(original.x, original.y, 301 - original.x, original.height);
+        assertEquals(expected, resized.getRectangle());
+        assertTrue(expected.getMaxX() < pushed.getRectangle().x);
+        Schema reopened = schema();
+        measure(reopened);
+        assertEquals(expected, reopened.getAllElements().get(0).getRectangle());
+    }
+
+    @Test
+    public void testNarrowedNodeWithLongTitlePushesTheNodeBelow() {
+        config.setDevices(List.of(
+                PluginConfig.create("long", PluginDescriptor.Type.DEVICE, "Long", "long.jar", SchemaPoint.of(300, 100), Config.inMemory()),
+                PluginConfig.create("below", PluginDescriptor.Type.DEVICE, "Below", "tape.jar", SchemaPoint.of(140, 200), Config.inMemory())
+        ));
+        config.getDevices().get(0).setSchemaSize(500, 0);
+        PluginDescriptor longTitle = PluginDescriptor.parse(
+                "type: device\npluginClass: test.Plugin\ntitle: One two three four five six seven eight nine ten eleven\n"
+                        + "version: 1.0.0\ncategory: storage\n", "long"
+        );
+        Schema schema = new Schema(config, appSettings, (type, file) -> file.equals("long.jar") ? longTitle : TAPE);
+        measure(schema);
+        Element narrowed = schema.getAllElements().get(0);
+        Element below = schema.getAllElements().get(1);
+        Rectangle original = narrowed.getRectangle();
+        assertFalse(original.intersects(below.getRectangle()));
+
+        schema.resizeElement(narrowed, Element.Border.RIGHT, new Point(original.x, 100));
+
+        Rectangle resized = narrowed.getRectangle();
+        assertEquals(original.getLocation(), resized.getLocation());
+        assertTrue(resized + " does not reach the node below", resized.getMaxY() > 200 - below.getHeight() / 2.0);
+        assertEquals("pushed only down", 140, below.getX());
+        assertTrue(resized.getMaxY() < below.getRectangle().y);
+
+        measure(schema);
+        assertEquals("repaint does not change the size", resized, narrowed.getRectangle());
+    }
+
+    @Test
+    public void testLongTitlesOfSavedSchemaMakeRoomForThemselves() {
+        PluginDescriptor longTitle = PluginDescriptor.parse(
+                "type: device\npluginClass: test.Plugin\ntitle: One two three four five six seven eight nine ten eleven\n"
+                        + "version: 1.0.0\ncategory: storage\n", "long"
+        );
+        List<PluginConfig> devices = new ArrayList<>();
+        // boxes with one line are 54 pixels high
+        for (Point place : List.of(new Point(300, 200), new Point(300, 260), new Point(300, 320), new Point(600, 260))) {
+            devices.add(PluginConfig.create(
+                    "device" + devices.size(), PluginDescriptor.Type.DEVICE, "Device",
+                    place.y == 320 || place.x == 600 ? "tape.jar" : "long.jar", SchemaPoint.of(place.x, place.y), Config.inMemory()
             ));
-            config.setConnections(Arrays.asList(
-                    PluginConnection.create("compiler-id", "cpu-id", true, List.of(SchemaPoint.of(23, 27))),
-                    PluginConnection.create("compiler-id", "missing-id", false, List.of(SchemaPoint.of(99, 99)))
+        }
+        config.setDevices(devices);
+        Schema schema = new Schema(config, appSettings, (type, file) -> file.equals("long.jar") ? longTitle : TAPE);
+
+        measure(schema);
+
+        List<Element> nodes = schema.getAllElements();
+        assertTrue(nodes.get(0).getRectangle().getMaxY() < nodes.get(1).getRectangle().y);
+        assertTrue(nodes.get(1).getRectangle().getMaxY() < nodes.get(2).getRectangle().y);
+        assertEquals("a node out of the way stays", new Point(600, 260), location(nodes.get(3)));
+
+        List<Rectangle> places = nodes.stream().map(Element::getRectangle).collect(Collectors.toList());
+        measure(schema);
+        assertEquals("repaint moves nothing", places, nodes.stream().map(Element::getRectangle).collect(Collectors.toList()));
+    }
+
+    @Test
+    public void testWindowOptionsAreSavedWithTheSchema() {
+        Schema schema = devices(new Point(100, 100));
+
+        schema.getAllElements().get(0).getWindowOptions().setAlwaysOnTop(true);
+        schema.save();
+
+        assertTrue(schema().getAllElements().get(0).getWindowOptions().isAlwaysOnTop());
+    }
+
+    @Test
+    public void testLongTitleIsBrokenIntoLines() {
+        PluginDescriptor memory = PluginDescriptor.parse(
+                "type: device\npluginClass: test.Plugin\ntitle: SSEM memory (Williams\u2013Kilburn tube)\nversion: 1.0.0\n"
+                        + "category: storage\n", "memory"
+        );
+        tapeComputer();
+        Schema schema = new Schema(config, appSettings, (type, file) -> file.equals("cpu.jar") ? CPU : memory);
+
+        measure(schema);
+
+        Rectangle shortTitle = schema.getAllElements().get(0).getRectangle();
+        Rectangle longTitle = schema.getAllElements().get(1).getRectangle();
+        assertTrue(longTitle + " is not higher than " + shortTitle, longTitle.height > shortTitle.height);
+        assertTrue(longTitle + " is too wide", longTitle.width < shortTitle.width * 1.3);
+    }
+
+    private Schema devices(Point... places) {
+        appSettings.setUseSchemaGrid(true);
+        appSettings.setSchemaGridGap(20);
+        List<PluginConfig> devices = new ArrayList<>();
+        for (Point place : places) {
+            String id = "device" + devices.size();
+            devices.add(PluginConfig.create(
+                    id, PluginDescriptor.Type.DEVICE, id, "tape.jar", SchemaPoint.of(place.x, place.y), Config.inMemory()
             ));
-
-            Schema schema = new Schema(config, SchemaTestSupport.createAppSettings(true, 10));
-
-            Element compiler = findElement(schema.getAllElements(), PLUGIN_TYPE.COMPILER);
-            Element cpu = findElement(schema.getAllElements(), PLUGIN_TYPE.CPU);
-            Element memory = findElement(schema.getAllElements(), PLUGIN_TYPE.MEMORY);
-            Element device = findElement(schema.getAllElements(), PLUGIN_TYPE.DEVICE);
-
-            assertEquals(4, schema.getAllElements().size());
-            assertPoint(compiler.getSchemaPoint(), 13, 17);
-            assertPoint(cpu.getSchemaPoint(), 56, 14);
-            assertPoint(memory.getSchemaPoint(), 84, 39);
-            assertPoint(device.getSchemaPoint(), 117, 84);
-            assertEquals(1, schema.getConnectionLines().size());
-            assertTrue(schema.isConnected(compiler, cpu));
-            assertFalse(schema.isConnected(compiler, memory));
-            assertEquals(SchemaPoint.of(23, 27), schema.getConnectionLines().get(0).toPluginConnection().getSchemaPoints().get(0));
         }
+        config.setDevices(devices);
+        Schema schema = schema();
+        measure(schema);
+        return schema;
     }
 
-    @Test
-    public void selectionBorderLookupAndLineEditingUseMeasuredGeometryAndGrid() throws Exception {
-        try (ComputerConfig config = SchemaTestSupport.createComputerConfig(temporaryFolder, "schema-selection")) {
-            Schema schema = new Schema(config, SchemaTestSupport.createAppSettings(true, 10));
-
-            schema.placePlugin(PLUGIN_TYPE.COMPILER, "compiler.jar", new Point(100, 80));
-            schema.placePlugin(PLUGIN_TYPE.CPU, "cpu.jar", new Point(320, 80));
-            Element compiler = findElement(schema.getAllElements(), PLUGIN_TYPE.COMPILER);
-            Element cpu = findElement(schema.getAllElements(), PLUGIN_TYPE.CPU);
-            measureAllElements(schema);
-
-            schema.addConnectionLine(compiler, cpu, List.of(P.of(210, 80)), false);
-            ConnectionLine line = schema.getConnectionLines().get(0);
-
-            schema.select(0, 0, 80, 80);
-            assertTrue(compiler.isSelected());
-            assertFalse(cpu.isSelected());
-
-            schema.deselectAll();
-            schema.select(205, 75, 10, 10);
-            assertTrue(line.isSelected());
-            assertFalse(compiler.isSelected());
-
-            Rectangle bounds = compiler.getRectangle();
-            assertSame(compiler, schema.getElementByBorderPoint(new Point(bounds.x, compiler.getY())));
-            assertNull(schema.getElementByBorderPoint(new Point(250, 250)));
-            assertNull(schema.getCrossingElement(null));
-
-            P linePoint = line.getPoints().get(0);
-            schema.moveLinePoint(line, linePoint, new Point(215, 95));
-            assertPoint(linePoint, 220, 100);
-
-            schema.moveLinePoint(line, linePoint, new Point(cpu.getX(), cpu.getY()));
-            assertPoint(linePoint, 220, 100);
-
-            schema.moveLinePoint(line, linePoint, new Point(0, 0));
-            assertPoint(linePoint, 220, 100);
-
-            schema.addLinePoint(line, 0, new Point(187, 63));
-            assertEquals(2, line.getPoints().size());
-            assertPoint(line.getPoints().get(0), 190, 60);
-
-            schema.removeConnectionLine(line);
-            assertTrue(schema.getConnectionLines().isEmpty());
-        }
+    private static void measure(Schema schema) {
+        Graphics2D graphics = new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB).createGraphics();
+        schema.measure(graphics);
+        graphics.dispose();
     }
 
-    @Test
-    public void moveSelectionMovesSelectedLinePointsAndDeleteSelectedRemovesOnlySelectedLines() throws Exception {
-        try (ComputerConfig config = SchemaTestSupport.createComputerConfig(temporaryFolder, "schema-line-move")) {
-            Schema schema = new Schema(config, SchemaTestSupport.createAppSettings(true, 10));
-
-            schema.placePlugin(PLUGIN_TYPE.COMPILER, "compiler.jar", new Point(100, 80));
-            schema.placePlugin(PLUGIN_TYPE.CPU, "cpu.jar", new Point(320, 80));
-            Element compiler = findElement(schema.getAllElements(), PLUGIN_TYPE.COMPILER);
-            Element cpu = findElement(schema.getAllElements(), PLUGIN_TYPE.CPU);
-            schema.addConnectionLine(compiler, cpu, List.of(P.of(210, 80)), false);
-
-            ConnectionLine line = schema.getConnectionLines().get(0);
-            P point = line.getPoints().get(0);
-            line.setSelected(true);
-
-            schema.moveSelection(15, 15);
-
-            assertPoint(point, 230, 100);
-            assertEquals(2, schema.getAllElements().size());
-
-            schema.deleteSelected();
-
-            assertEquals(2, schema.getAllElements().size());
-            assertTrue(schema.getConnectionLines().isEmpty());
-        }
-    }
-
-    @Test
-    public void replacingAndRemovingElementsUpdatesIncidentLinesAndClearsSavedConfig() throws Exception {
-        try (ComputerConfig config = SchemaTestSupport.createComputerConfig(temporaryFolder, "schema-replace")) {
-            Schema schema = new Schema(config, SchemaTestSupport.createAppSettings(true, 10));
-
-            schema.placePlugin(PLUGIN_TYPE.COMPILER, "compiler.jar", new Point(20, 20));
-            schema.placePlugin(PLUGIN_TYPE.CPU, "cpu.jar", new Point(120, 20));
-            schema.placePlugin(PLUGIN_TYPE.MEMORY, "memory.jar", new Point(220, 20));
-            schema.placePlugin(PLUGIN_TYPE.DEVICE, "device.jar", new Point(320, 20));
-
-            Element compiler = findElement(schema.getAllElements(), PLUGIN_TYPE.COMPILER);
-            Element cpu = findElement(schema.getAllElements(), PLUGIN_TYPE.CPU);
-            Element memory = findElement(schema.getAllElements(), PLUGIN_TYPE.MEMORY);
-            Element device = findElement(schema.getAllElements(), PLUGIN_TYPE.DEVICE);
-
-            schema.addConnectionLine(compiler, cpu, List.of(P.of(70, 20)), true);
-            schema.addConnectionLine(cpu, memory, List.of(P.of(170, 20)), false);
-
-            schema.placePlugin(PLUGIN_TYPE.COMPILER, "compiler-v2.jar", new Point(30, 30));
-            Element newCompiler = findElement(schema.getAllElements(), PLUGIN_TYPE.COMPILER);
-            assertNotSame(compiler, newCompiler);
-            assertTrue(schema.isConnected(newCompiler, cpu));
-            assertFalse(schema.isConnected(compiler, cpu));
-
-            schema.placePlugin(PLUGIN_TYPE.CPU, "cpu-v2.jar", new Point(130, 30));
-            Element newCpu = findElement(schema.getAllElements(), PLUGIN_TYPE.CPU);
-            assertNotSame(cpu, newCpu);
-            assertTrue(schema.isConnected(newCompiler, newCpu));
-            assertTrue(schema.isConnected(newCpu, memory));
-            assertFalse(schema.isConnected(newCompiler, cpu));
-            assertFalse(schema.isConnected(cpu, memory));
-
-            schema.placePlugin(PLUGIN_TYPE.MEMORY, "memory-v2.jar", new Point(230, 30));
-            Element newMemory = findElement(schema.getAllElements(), PLUGIN_TYPE.MEMORY);
-            assertNotSame(memory, newMemory);
-            assertTrue(schema.isConnected(newCpu, newMemory));
-            assertFalse(schema.isConnected(newCpu, memory));
-
-            schema.removeElement(newCompiler);
-            assertEquals(3, schema.getAllElements().size());
-            assertEquals(1, schema.getConnectionLines().size());
-            assertFalse(schema.getAllElements().stream().anyMatch(element -> element.getPluginType() == PLUGIN_TYPE.COMPILER));
-
-            schema.removeElement(newCpu);
-            assertEquals(2, schema.getAllElements().size());
-            assertTrue(schema.getConnectionLines().isEmpty());
-            assertFalse(schema.getAllElements().stream().anyMatch(element -> element.getPluginType() == PLUGIN_TYPE.CPU));
-
-            schema.removeElement(newMemory);
-            schema.removeElement(device);
-            assertTrue(schema.getAllElements().isEmpty());
-
-            schema.save();
-
-            assertFalse(config.getCompiler().isPresent());
-            assertFalse(config.getCPU().isPresent());
-            assertFalse(config.getMemory().isPresent());
-            assertTrue(config.getDevices().isEmpty());
-            assertTrue(config.getConnections().isEmpty());
-        }
-    }
-
-    @Test
-    public void disablingGridLeavesNewElementCoordinatesUntouched() throws Exception {
-        try (ComputerConfig config = SchemaTestSupport.createComputerConfig(temporaryFolder, "schema-grid")) {
-            Schema schema = new Schema(config, SchemaTestSupport.createAppSettings(true, 10));
-
-            schema.setUseSchemaGrid(false);
-            schema.placePlugin(PLUGIN_TYPE.DEVICE, "device.jar", new Point(117, 84));
-
-            assertFalse(schema.useSchemaGrid());
-            assertPoint(findElement(schema.getAllElements(), PLUGIN_TYPE.DEVICE).getSchemaPoint(), 117, 84);
-        }
-    }
-
-    @Test
-    public void moveElementHonorsGridGapAndMovesAcrossLinePoints() throws Exception {
-        try (ComputerConfig config = SchemaTestSupport.createComputerConfig(temporaryFolder, "schema-move-element")) {
-            Schema schema = new Schema(config, SchemaTestSupport.createAppSettings(true, 10));
-
-            assertSame(config, schema.getComputerConfig());
-            schema.setSchemaGridGap(5);
-            assertEquals(5, schema.getSchemaGridGap());
-
-            schema.placePlugin(PLUGIN_TYPE.COMPILER, "compiler.jar", new Point(30, 30));
-            schema.placePlugin(PLUGIN_TYPE.CPU, "cpu.jar", new Point(150, 30));
-            schema.placePlugin(PLUGIN_TYPE.DEVICE, "device.jar", new Point(90, 100));
-
-            Element compiler = findElement(schema.getAllElements(), PLUGIN_TYPE.COMPILER);
-            Element cpu = findElement(schema.getAllElements(), PLUGIN_TYPE.CPU);
-            Element device = findElement(schema.getAllElements(), PLUGIN_TYPE.DEVICE);
-            measureAllElements(schema);
-
-            schema.addConnectionLine(compiler, cpu, List.of(P.of(90, 30)), false);
-
-            schema.moveElement(device, new Point(90, 30));
-            assertPoint(device.getSchemaPoint(), 90, 30);
-            assertPoint(schema.getConnectionLines().get(0).getPoints().get(0), 90, 30);
-
-            schema.moveElement(device, new Point(242, 93));
-            assertPoint(device.getSchemaPoint(), 240, 95);
-        }
-    }
-
-    @Test
-    public void draggingSelectionPushesBlockersAndKeepsFollowingThePointer() throws Exception {
-        try (ComputerConfig config = SchemaTestSupport.createComputerConfig(temporaryFolder, "drag-chain")) {
-            Schema schema = new Schema(config, SchemaTestSupport.createAppSettings(true, 10));
-            Element dragged = schema.placePlugin(PLUGIN_TYPE.DEVICE, "dragged.jar", new Point(200, 300));
-            Element selected = schema.placePlugin(PLUGIN_TYPE.DEVICE, "selected.jar", new Point(400, 300));
-            Element last = schema.placePlugin(PLUGIN_TYPE.DEVICE, "last.jar", new Point(200, 50));
-            Element first = schema.placePlugin(PLUGIN_TYPE.DEVICE, "first.jar", new Point(200, 180));
-            Element clear = schema.placePlugin(PLUGIN_TYPE.DEVICE, "clear.jar", new Point(600, 180));
-            schema.addConnectionLine(dragged, first, List.of(), true);
-            dragged.setSelected(true);
-            selected.setSelected(true);
-            DrawingPanel panel = new DrawingPanel(schema);
-            measureAllElements(schema);
-
-            panel.mousePressed(mouseEvent(panel, MouseEvent.MOUSE_PRESSED, MouseEvent.BUTTON1, 200, 300));
-            panel.mouseDragged(mouseEvent(panel, MouseEvent.MOUSE_DRAGGED, MouseEvent.NOBUTTON, 200, 100));
-            assertTrue(last.getRectangle().y < 0);
-            panel.mouseDragged(mouseEvent(panel, MouseEvent.MOUSE_DRAGGED, MouseEvent.NOBUTTON, 200, -10));
-            panel.mouseReleased(mouseEvent(panel, MouseEvent.MOUSE_RELEASED, MouseEvent.BUTTON1, 200, -10));
-
-            assertPoint(dragged.getSchemaPoint(), 200, -10);
-            assertPoint(selected.getSchemaPoint(), 400, -10);
-            assertTrue(first.getRectangle().getMaxY() <= dragged.getRectangle().y);
-            assertTrue(last.getRectangle().getMaxY() <= first.getRectangle().y);
-            assertTrue(panel.viewBounds(last.getRectangle()).y >= 0);
-            assertEquals(0, first.getY() % 10);
-            assertEquals(0, last.getY() % 10);
-            assertPoint(clear.getSchemaPoint(), 600, 180);
-            assertTrue(schema.isConnected(dragged, first));
-        }
-    }
-
-    @Test
-    public void diagonalMovePushesNodesAlongItsPath() throws Exception {
-        try (ComputerConfig config = SchemaTestSupport.createComputerConfig(temporaryFolder, "drag-diagonal")) {
-            Schema schema = new Schema(config, SchemaTestSupport.createAppSettings(false, 10));
-            Element dragged = schema.placePlugin(PLUGIN_TYPE.DEVICE, "dragged.jar", new Point(100, 100));
-            Element crossed = schema.placePlugin(PLUGIN_TYPE.DEVICE, "crossed.jar", new Point(400, 300));
-            Element clear = schema.placePlugin(PLUGIN_TYPE.DEVICE, "clear.jar", new Point(400, 130));
-            measureAllElements(schema);
-
-            schema.moveElement(dragged, new Point(700, 500));
-
-            assertPoint(dragged.getSchemaPoint(), 700, 500);
-            assertTrue(crossed.getRectangle().x >= dragged.getRectangle().getMaxX());
-            assertEquals(300, crossed.getY());
-            assertPoint(clear.getSchemaPoint(), 400, 130);
-        }
-    }
-
-    private Element findElement(List<Element> elements, PLUGIN_TYPE type) {
-        for (Element element : elements) {
-            if (element.getPluginType() == type) {
-                return element;
-            }
-        }
-        throw new AssertionError("Missing element of type " + type);
-    }
-
-    private void measureAllElements(Schema schema) {
-        Graphics2D graphics = SchemaTestSupport.createGraphics();
-        try {
-            for (Element element : schema.getAllElements()) {
-                element.measure(graphics);
-            }
-        } finally {
-            graphics.dispose();
-        }
-    }
-
-    private void assertPoint(P point, int x, int y) {
-        assertEquals(x, point.ix());
-        assertEquals(y, point.iy());
+    private static Point location(Element element) {
+        return new Point(element.getX(), element.getY());
     }
 }

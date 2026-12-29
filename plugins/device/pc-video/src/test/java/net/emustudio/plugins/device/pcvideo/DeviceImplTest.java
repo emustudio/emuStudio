@@ -3,23 +3,21 @@
 package net.emustudio.plugins.device.pcvideo;
 
 import net.emustudio.emulib.application.ApplicationApi;
-import net.emustudio.emulib.application.ContextNotFoundException;
-import net.emustudio.emulib.application.ContextPool;
-import net.emustudio.emulib.application.settings.PluginSettings;
-import net.emustudio.emulib.plugin.Context;
+import net.emustudio.emulib.application.PluginSettings;
+import net.emustudio.emulib.application.RunMode;
+import net.emustudio.emulib.application.plugins.ContextPool;
 import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.device.pcvideo.api.VideoContext;
+import net.emustudio.plugins.device.pcvideo.api.XtKeyboardContext;
 import org.easymock.Capture;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 import java.nio.file.Files;
-import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.Optional;
-import java.util.concurrent.CompletionException;
 
 import static net.emustudio.plugins.device.pcvideo.VideoTestMemory.videoMemory;
 import static org.easymock.EasyMock.*;
@@ -27,86 +25,56 @@ import static org.junit.Assert.*;
 
 public class DeviceImplTest {
     @Rule
-    public final TemporaryFolder output = new TemporaryFolder();
+    public final TemporaryFolder temporary = new TemporaryFolder();
+    private final Capture<VideoContext> video = newCapture();
 
     @Test
-    public void automationExportsTheDefaultCgaDisplayText() throws Exception {
-        Path textDump = output.getRoot().toPath().resolve("screen.txt");
-        byte[] vram = new byte[16_384];
-        vram[0] = 'A';
-        vram[1] = 0x0f;
-        DeviceFixture fixture = new DeviceFixture(null, textDump, videoMemory(0xb8000, vram));
-
-        // The guest enables text through the registered adapter before automation stops.
-        fixture.device.initialize();
-        fixture.video.writeData(0x3d8, 0x08);
-        fixture.device.stopAutomation().join();
-
-        assertEquals("A\n" + "\n".repeat(24), Files.readString(textDump));
+    public void automationSavesTheTextOfTheScreen() throws Exception {
+        assertEquals("A\n" + "\n".repeat(24), textAfterDestroy("CGA", 0xb8000, 0x3d8, 0));
+        assertEquals(" ".repeat(79) + "A\n" + "\n".repeat(24), textAfterDestroy("MDA", 0xb0000, 0x3b8, 158));
     }
 
     @Test
-    public void automationExportsMdaText() throws Exception {
-        Path textDump = output.getRoot().toPath().resolve("screen.txt");
-        byte[] vram = new byte[4_096];
-        vram[158] = 'Z';
-        DeviceFixture fixture = new DeviceFixture("MDA", textDump, videoMemory(0xb0000, vram));
-        fixture.device.initialize();
-        fixture.video.writeData(0x3b8, 0x08);
-
-        fixture.device.stopAutomation().join();
-
-        assertEquals(" ".repeat(79) + "Z\n" + "\n".repeat(24), Files.readString(textDump));
+    public void textIsNotSavedWithoutAutomation() throws Exception {
+        Path output = temporary.getRoot().toPath().resolve("screen.txt");
+        DeviceImpl device = device("CGA", output, RunMode.GUI, new byte[16384], 0xb8000);
+        device.initialize();
+        device.destroy();
+        assertFalse(Files.exists(output));
     }
 
     @Test
-    public void automationReportsTextWriteFailureThroughTheFuture() throws Exception {
-        Path textDump = output.getRoot().toPath().resolve("missing/screen.txt");
-        byte[] vram = new byte[16_384];
-        DeviceFixture fixture = new DeviceFixture("CGA", textDump, videoMemory(0xb8000, vram));
-        fixture.device.initialize();
-        fixture.video.writeData(0x3d8, 0x08);
-
-        CompletionException failure = assertThrows(CompletionException.class,
-                () -> fixture.device.stopAutomation().join());
-
-        assertTrue("Expected a missing parent directory", failure.getCause() instanceof NoSuchFileException);
-        assertFalse(Files.exists(textDump));
+    public void unknownAdapterIsRejected() throws Exception {
+        DeviceImpl device = device("VGA", null, RunMode.CLI_AUTO, new byte[0], 0);
+        var error = assertThrows(PluginInitializationException.class, device::initialize);
+        assertTrue(error.getMessage(), error.getMessage().contains("display"));
     }
 
-    @Test
-    public void initializationRejectsAnUnrecognizedAdapter() throws Exception {
-        DeviceFixture fixture = new DeviceFixture("VGA", null, null);
-
-        PluginInitializationException failure = assertThrows(PluginInitializationException.class,
-                fixture.device::initialize);
-
-        assertEquals("display must be CGA or MDA", failure.getMessage());
+    private String textAfterDestroy(String adapter, int address, int modePort, int position) throws Exception {
+        Path output = temporary.getRoot().toPath().resolve(adapter + ".txt");
+        byte[] vram = new byte[16384];
+        vram[position] = 'A';
+        DeviceImpl device = device(adapter, output, RunMode.CLI_AUTO, vram, address);
+        device.initialize();
+        video.getValue().write(modePort, 0x09);
+        device.destroy();
+        return Files.readString(output);
     }
 
-    private static final class DeviceFixture {
-        private final DeviceImpl device;
-        private final VideoContext video;
-
-        private DeviceFixture(String adapter, Path textDump, MemoryContext<Byte> memory)
-                throws ContextNotFoundException {
-            long pluginId = 42;
-            Capture<Context> registered = newCapture();
-            ContextPool contexts = mock(ContextPool.class);
-            contexts.register(eq(pluginId), capture(registered), eq(VideoContext.class));
-            if (memory != null) {
-                expect(contexts.getMemory(pluginId, Byte.class)).andReturn(memory);
-            }
-            ApplicationApi api = mock(ApplicationApi.class);
-            expect(api.getContextPool()).andReturn(contexts).anyTimes();
-            expect(api.getGUI()).andStubReturn(null);
-            PluginSettings settings = mock(PluginSettings.class);
-            expect(settings.getString("display")).andReturn(Optional.ofNullable(adapter));
-            expect(settings.getString("outputFileName")).andStubReturn(Optional.ofNullable(textDump).map(Path::toString));
-            replay(contexts, api, settings);
-
-            device = new DeviceImpl(pluginId, api, settings);
-            video = (VideoContext) registered.getValue();
-        }
+    private DeviceImpl device(String adapter, Path output, RunMode runMode, byte[] vram, int address) throws Exception {
+        video.reset();
+        ContextPool contexts = createMock(ContextPool.class);
+        contexts.register(eq(VideoContext.class), capture(video));
+        expect(contexts.getOrThrow(MemoryContext.class)).andStubReturn(videoMemory(address, vram));
+        expect(contexts.get(XtKeyboardContext.class)).andStubReturn(Optional.empty());
+        ApplicationApi api = createMock(ApplicationApi.class);
+        expect(api.getContextPool()).andStubReturn(contexts);
+        expect(api.getRunMode()).andStubReturn(runMode);
+        PluginSettings settings = createMock(PluginSettings.class);
+        expect(settings.getString("display")).andStubReturn(Optional.of(adapter));
+        expect(settings.getBoolean("cga_flicker")).andStubReturn(Optional.empty());
+        expect(settings.getPath("output_file")).andStubReturn(Optional.ofNullable(output));
+        replay(contexts, api, settings);
+        return new DeviceImpl(0, api, settings);
     }
 }

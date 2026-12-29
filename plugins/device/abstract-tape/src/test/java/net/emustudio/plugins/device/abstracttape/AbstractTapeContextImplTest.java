@@ -3,583 +3,142 @@
 package net.emustudio.plugins.device.abstracttape;
 
 import net.emustudio.plugins.device.abstracttape.api.TapeSymbol;
-import org.junit.Before;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
-import java.util.UUID;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.Assert.*;
 
 public class AbstractTapeContextImplTest {
-    private final AtomicReference<String> lastTitle = new AtomicReference<>();
-    private AbstractTapeContextImpl context;
+    private final AbstractTapeContextImpl tape = new AbstractTapeContextImpl("Tape");
 
-    @Before
-    public void setUp() {
-        lastTitle.set(null);
-        context = new AbstractTapeContextImpl(lastTitle::set);
+    @Rule
+    public TemporaryFolder folder = new TemporaryFolder();
+
+    @Test
+    public void testReadAndWriteUseTheHead() {
+        tape.write(0, TapeSymbol.fromInt(1));
+        tape.moveRight();
+        tape.write(100, TapeSymbol.fromString("a"));
+
+        assertEquals(TapeSymbol.fromString("a"), tape.read(0));
+        assertEquals(Optional.of(TapeSymbol.fromInt(1)), tape.getSymbolAt(0));
+        tape.moveRight();
+        assertEquals(TapeSymbol.EMPTY, tape.read(0));
+        assertEquals(2, tape.getSize());
     }
 
     @Test
-    public void testInitiallyEmpty() {
-        assertTrue(context.isEmpty());
-        assertEquals(0, context.getSize());
-        assertEquals(0, context.getHeadPosition());
-    }
-
-    @Test
-    public void testInitialReadDataReturnsEmpty() {
-        assertEquals(TapeSymbol.EMPTY, context.readHead());
-    }
-
-    @Test
-    public void testGetName() {
-        assertEquals("Abstract tape", context.getName());
-    }
-
-    @Test
-    public void testDefaultAcceptedTypes() {
-        assertTrue(context.getAcceptedTypes().contains(TapeSymbol.Type.NUMBER));
-        assertTrue(context.getAcceptedTypes().contains(TapeSymbol.Type.STRING));
-    }
-
-    @Test
-    public void testDefaultEditable() {
-        assertTrue(context.getEditable());
-    }
-
-    @Test
-    public void testDefaultHighlightCurrentPosition() {
-        assertTrue(context.highlightCurrentPosition());
-    }
-
-    @Test
-    public void testDefaultLeftBounded() {
-        assertFalse(context.isLeftBounded());
-    }
-
-    @Test
-    public void testDefaultShowPositions() {
-        assertFalse(context.getShowPositions());
-    }
-
-    @Test
-    public void testSetAcceptTypes() {
-        context.setAcceptTypes(TapeSymbol.Type.NUMBER);
-        assertTrue(context.getAcceptedTypes().contains(TapeSymbol.Type.NUMBER));
-        assertFalse(context.getAcceptedTypes().contains(TapeSymbol.Type.STRING));
+    public void testWritingAnEmptySymbolEmptiesTheCell() {
+        tape.write(0, TapeSymbol.fromInt(1));
+        tape.write(0, TapeSymbol.EMPTY);
+        assertTrue(tape.isEmpty());
     }
 
     @Test(expected = IllegalArgumentException.class)
-    public void testWriteUnacceptedTypeThrows() {
-        context.setAcceptTypes(TapeSymbol.Type.NUMBER);
-        context.writeHead(new TapeSymbol("text"));
-    }
-
-    @Test(expected = IllegalArgumentException.class)
-    public void testSetSymbolAtUnacceptedTypeThrows() {
-        context.setAcceptTypes(TapeSymbol.Type.STRING);
-        context.writeData(0, new TapeSymbol(42));
+    public void testWriteRejectsTypesWhichAreNotAccepted() {
+        tape.setAcceptTypes(TapeSymbol.Type.NUMBER);
+        tape.write(0, TapeSymbol.fromString("a"));
     }
 
     @Test
-    public void testSetTitle() {
-        context.setTitle("My Tape");
-        assertEquals("My Tape", lastTitle.get());
+    public void testMoveLeftOfBoundedTapeStopsAtZero() {
+        tape.setLeftBounded(true);
+        tape.write(0, TapeSymbol.fromInt(1));
+        assertFalse(tape.moveLeft());
+        assertEquals(0, tape.getHeadPosition());
+        assertEquals(TapeSymbol.fromInt(1), tape.read(0));
     }
 
     @Test
-    public void testSymbolLogIncludesContentsBeforeLoggingStarts() throws IOException {
-        String title = "tape-test-" + UUID.randomUUID();
-        context.setTitle(title);
-        Path log = Path.of(title + ".out");
-        context.writeData(0, new TapeSymbol(8));
+    public void testMoveLeftOfUnboundedTapeAddsCellZero() {
+        tape.write(0, TapeSymbol.fromInt(1));
+        assertTrue(tape.moveLeft());
+        assertEquals(0, tape.getHeadPosition());
+        assertEquals(TapeSymbol.EMPTY, tape.read(0));
+        assertEquals(Optional.of(TapeSymbol.fromInt(1)), tape.getSymbolAt(1));
+    }
 
+    @Test
+    public void testInsertAndDeleteMoveTheNextSymbolsAndTheHead() {
+        tape.append(TapeSymbol.fromInt(1));
+        tape.append(TapeSymbol.fromInt(3));
+        tape.moveRight();
+
+        tape.insertAt(1, TapeSymbol.fromInt(2));
+        assertEquals(List.of("1", "2", "3"), tape.toLines());
+        assertEquals(2, tape.getHeadPosition());
+
+        tape.deleteAt(0);
+        assertEquals(List.of("2", "3"), tape.toLines());
+        assertEquals(1, tape.getHeadPosition());
+        assertEquals(TapeSymbol.fromInt(3), tape.read(0));
+    }
+
+    @Test
+    public void testResetClearsOrRewinds() {
+        tape.append(TapeSymbol.fromInt(1));
+        tape.moveRight();
+
+        tape.setClearAtReset(false);
+        tape.reset();
+        assertEquals(0, tape.getHeadPosition());
+        assertFalse(tape.isEmpty());
+
+        tape.moveRight();
+        tape.setClearAtReset(true);
+        tape.reset();
+        assertEquals(0, tape.getHeadPosition());
+        assertTrue(tape.isEmpty());
+    }
+
+    @Test
+    public void testChangesAreReported() {
+        AtomicInteger changes = new AtomicInteger();
+        tape.addChangeListener(changes::incrementAndGet);
+        tape.write(0, TapeSymbol.fromInt(1));
+        tape.moveRight();
+        tape.setTitle("Input");
+        assertEquals(3, changes.get());
+    }
+
+    @Test
+    public void testSaveAndLoadKeepEmptyCellsAndTypes() throws IOException {
+        tape.setSymbolAt(0, TapeSymbol.fromInt(5));
+        tape.setSymbolAt(2, TapeSymbol.fromString("7"));
+        tape.setSymbolAt(3, TapeSymbol.fromString("x"));
+        Path file = folder.getRoot().toPath().resolve("tape.txt");
+        tape.save(file);
+        assertEquals(List.of("5", "", "'7'", "x"), Files.readAllLines(file, StandardCharsets.UTF_8));
+
+        AbstractTapeContextImpl loaded = new AbstractTapeContextImpl("Loaded");
+        loaded.moveRight();
+        loaded.load(file);
+        assertEquals(tape.toLines(), loaded.toLines());
+        assertEquals(0, loaded.getHeadPosition());
+        assertEquals(Optional.empty(), loaded.getSymbolAt(1));
+    }
+
+    @Test
+    public void testLoadRejectsSymbolsWhichAreNotAccepted() throws IOException {
+        Path file = folder.getRoot().toPath().resolve("tape.txt");
+        Files.write(file, List.of("1", "abc"), StandardCharsets.UTF_8);
+        tape.setAcceptTypes(TapeSymbol.Type.NUMBER);
+        tape.append(TapeSymbol.fromInt(9));
         try {
-            context.startLoggingSymbols();
-            context.writeData(1, new TapeSymbol(42));
-            assertEquals(List.of("0 8", "1 42"), Files.readAllLines(log));
-        } finally {
-            context.stopLoggingSymbols();
-            Files.deleteIfExists(log);
+            tape.load(file);
+            fail("The string should be rejected");
+        } catch (IOException e) {
+            assertTrue(e.getMessage(), e.getMessage().contains("line 2"));
         }
-    }
-
-    @Test
-    public void testSetLeftBounded() {
-        context.setLeftBounded(true);
-        assertTrue(context.isLeftBounded());
-    }
-
-    @Test
-    public void testSetEditable() {
-        context.setEditable(false);
-        assertFalse(context.getEditable());
-    }
-
-    @Test
-    public void testSetHighlightHeadPosition() {
-        context.setHighlightHeadPosition(false);
-        assertFalse(context.highlightCurrentPosition());
-    }
-
-    @Test
-    public void testSetShowPositions() {
-        context.setShowPositions(true);
-        assertTrue(context.getShowPositions());
-    }
-
-    @Test
-    public void testMoveRight() {
-        context.moveRight();
-        assertEquals(1, context.getHeadPosition());
-    }
-
-    @Test
-    public void testMoveRightMultipleTimes() {
-        context.moveRight();
-        context.moveRight();
-        context.moveRight();
-        assertEquals(3, context.getHeadPosition());
-    }
-
-    @Test
-    public void testMoveLeftUnboundedFromZeroKeepsAtZero() {
-        assertTrue(context.moveLeft());
-        assertEquals(0, context.getHeadPosition());
-    }
-
-    @Test
-    public void testMoveLeftFromPositivePosition() {
-        context.moveRight();
-        context.moveRight();
-        assertTrue(context.moveLeft());
-        assertEquals(1, context.getHeadPosition());
-    }
-
-    @Test
-    public void testMoveLeftLeftBoundedFromZeroDoesNotMove() {
-        context.setLeftBounded(true);
-        assertFalse(context.moveLeft());
-        assertEquals(0, context.getHeadPosition());
-    }
-
-    @Test
-    public void testMoveLeftLeftBoundedFromPositivePosition() {
-        context.setLeftBounded(true);
-        context.moveRight();
-        assertTrue(context.moveLeft());
-        assertEquals(0, context.getHeadPosition());
-    }
-
-    @Test
-    public void testMoveLeftUnboundedShiftsContent() {
-        // place symbol at position 0
-        context.writeData(0, new TapeSymbol(10));
-        // move left from position 0 (unbounded) shifts content right
-        context.moveLeft();
-        // symbol formerly at 0 should now be at 1
-        assertEquals(Optional.of(new TapeSymbol(10)), context.readData(1));
-        assertEquals(0, context.getHeadPosition());
-    }
-
-    @Test
-    public void testWriteAndReadData() {
-        TapeSymbol symbol = new TapeSymbol(42);
-        context.writeHead(symbol);
-        assertEquals(symbol, context.readHead());
-    }
-
-    @Test
-    public void testWriteDataAtDifferentPositions() {
-        context.writeHead(new TapeSymbol(1));
-        context.moveRight();
-        context.writeHead(new TapeSymbol(2));
-
-        assertEquals(new TapeSymbol(2), context.readHead());
-
-        context.moveLeft();
-        assertEquals(new TapeSymbol(1), context.readHead());
-    }
-
-    @Test
-    public void testSetAndGetSymbolAt() {
-        TapeSymbol symbol = new TapeSymbol("hello");
-        context.writeData(0, symbol);
-        assertEquals(Optional.of(symbol), context.readData(0));
-    }
-
-    @Test
-    public void testGetSymbolAtEmptyPosition() {
-        assertEquals(Optional.empty(), context.readData(5));
-    }
-
-    @Test(expected = IllegalArgumentException.class)
-    public void testSetSymbolAtNegativePositionThrows() {
-        context.writeData(-1, new TapeSymbol(1));
-    }
-
-    @Test
-    public void testSetSymbolAtOverwritesPrevious() {
-        context.writeData(0, new TapeSymbol(1));
-        context.writeData(0, new TapeSymbol(2));
-        assertEquals(Optional.of(new TapeSymbol(2)), context.readData(0));
-        assertEquals(1, context.getSize());
-    }
-
-    @Test
-    public void testRemoveSymbolAt() {
-        context.writeData(0, new TapeSymbol(1));
-        context.removeSymbolAt(0);
-        assertEquals(Optional.empty(), context.readData(0));
-        assertTrue(context.isEmpty());
-    }
-
-    @Test(expected = IllegalArgumentException.class)
-    public void testRemoveSymbolAtNegativePositionThrows() {
-        context.removeSymbolAt(-1);
-    }
-
-    @Test
-    public void testRemoveSymbolAtNonexistentPositionDoesNotThrow() {
-        context.removeSymbolAt(10); // no-op, should not throw
-        assertTrue(context.isEmpty());
-    }
-
-    @Test
-    public void testGetSymbolAtIndex() {
-        context.writeData(0, new TapeSymbol(10));
-        context.writeData(5, new TapeSymbol(50));
-        context.writeData(2, new TapeSymbol(20));
-
-        // Index 0 -> position 0 (sorted)
-        Map.Entry<Integer, TapeSymbol> entry0 = context.getSymbolAtIndex(0);
-        assertEquals(Integer.valueOf(0), entry0.getKey());
-        assertEquals(new TapeSymbol(10), entry0.getValue());
-
-        // Index 1 -> position 2 (sorted)
-        Map.Entry<Integer, TapeSymbol> entry1 = context.getSymbolAtIndex(1);
-        assertEquals(Integer.valueOf(2), entry1.getKey());
-        assertEquals(new TapeSymbol(20), entry1.getValue());
-
-        // Index 2 -> position 5 (sorted)
-        Map.Entry<Integer, TapeSymbol> entry2 = context.getSymbolAtIndex(2);
-        assertEquals(Integer.valueOf(5), entry2.getKey());
-        assertEquals(new TapeSymbol(50), entry2.getValue());
-    }
-
-    @Test
-    public void testGetSymbolAtIndexOnEmptyTapeReturnsEmptyEntry() {
-        Map.Entry<Integer, TapeSymbol> entry = context.getSymbolAtIndex(0);
-        assertEquals(Integer.valueOf(0), entry.getKey());
-        assertEquals(TapeSymbol.EMPTY, entry.getValue());
-    }
-
-    @Test
-    public void testAddFirstOnUnboundedTape() {
-        context.writeData(0, new TapeSymbol(1));
-        context.addFirst(new TapeSymbol(0));
-        // original symbol at 0 should be shifted to 1
-        assertEquals(Optional.of(new TapeSymbol(0)), context.readData(0));
-        assertEquals(Optional.of(new TapeSymbol(1)), context.readData(1));
-        // head should move to 1 (was at 0, shifted)
-        assertEquals(1, context.getHeadPosition());
-    }
-
-    @Test
-    public void testAddFirstOnLeftBoundedTapeDoesNothing() {
-        context.setLeftBounded(true);
-        context.writeData(0, new TapeSymbol(1));
-        context.addFirst(new TapeSymbol(0));
-        // should not change since left-bounded
-        assertEquals(Optional.of(new TapeSymbol(1)), context.readData(0));
-        assertEquals(1, context.getSize());
-    }
-
-    @Test(expected = IllegalArgumentException.class)
-    public void testAddFirstUnacceptedTypeThrows() {
-        context.setAcceptTypes(TapeSymbol.Type.NUMBER);
-        context.addFirst(new TapeSymbol("text"));
-    }
-
-    @Test
-    public void testAddLastOnEmptyTape() {
-        context.addLast(new TapeSymbol(99));
-        // adds at position = current position (0)
-        assertEquals(Optional.of(new TapeSymbol(99)), context.readData(0));
-        assertEquals(1, context.getSize());
-    }
-
-    @Test
-    public void testAddLastOnNonEmptyTape() {
-        context.writeData(0, new TapeSymbol(1));
-        context.writeData(3, new TapeSymbol(3));
-        context.addLast(new TapeSymbol(4));
-        // should add at position 4 (lastKey + 1 = 3 + 1)
-        assertEquals(Optional.of(new TapeSymbol(4)), context.readData(4));
-    }
-
-    @Test(expected = IllegalArgumentException.class)
-    public void testAddLastUnacceptedTypeThrows() {
-        context.setAcceptTypes(TapeSymbol.Type.STRING);
-        context.addLast(new TapeSymbol(42));
-    }
-
-    @Test
-    public void testClearResetsContentAndPosition() {
-        context.writeData(0, new TapeSymbol(1));
-        context.writeData(1, new TapeSymbol(2));
-        context.moveRight();
-        context.clear();
-
-        assertTrue(context.isEmpty());
-        assertEquals(0, context.getSize());
-        assertEquals(0, context.getHeadPosition());
-    }
-
-    @Test
-    public void testResetWithClearAtResetTrue() {
-        context.setClearAtReset(true);
-        context.writeData(0, new TapeSymbol(1));
-        context.moveRight();
-        context.reset();
-
-        assertTrue(context.isEmpty());
-        assertEquals(0, context.getHeadPosition());
-    }
-
-    @Test
-    public void testResetWithClearAtResetFalsePreservesContent() {
-        context.setClearAtReset(false);
-        context.writeData(0, new TapeSymbol(1));
-        context.moveRight();
-        context.reset();
-
-        assertFalse(context.isEmpty());
-        assertEquals(Optional.of(new TapeSymbol(1)), context.readData(0));
-        assertEquals(0, context.getHeadPosition());
-    }
-
-    @Test
-    public void testGetSizeAfterAddingSymbols() {
-        context.writeData(0, new TapeSymbol(1));
-        context.writeData(1, new TapeSymbol(2));
-        assertEquals(2, context.getSize());
-    }
-
-    @Test
-    public void testGetSizeAfterRemovingSymbol() {
-        context.writeData(0, new TapeSymbol(1));
-        context.writeData(1, new TapeSymbol(2));
-        context.removeSymbolAt(0);
-        assertEquals(1, context.getSize());
-    }
-
-    @Test
-    public void testListenerNotifiedOnWriteData() {
-        AtomicBoolean changed = new AtomicBoolean(false);
-        context.setListener((() -> changed.set(true)));
-        context.writeHead(new TapeSymbol(1));
-        assertTrue(changed.get());
-    }
-
-    @Test
-    public void testListenerNotifiedOnMoveRight() {
-        AtomicBoolean changed = new AtomicBoolean(false);
-        context.setListener((() -> changed.set(true)));
-        context.moveRight();
-        assertTrue(changed.get());
-    }
-
-    @Test
-    public void testListenerNotifiedOnMoveLeft() {
-        AtomicBoolean changed = new AtomicBoolean(false);
-        context.moveRight();
-        context.setListener((() -> changed.set(true)));
-        context.moveLeft();
-        assertTrue(changed.get());
-    }
-
-    @Test
-    public void testListenerNotifiedOnClear() {
-        AtomicBoolean changed = new AtomicBoolean(false);
-        context.setListener((() -> changed.set(true)));
-        context.clear();
-        assertTrue(changed.get());
-    }
-
-    @Test
-    public void testListenerNotifiedOnSetSymbolAt() {
-        AtomicBoolean changed = new AtomicBoolean(false);
-        context.setListener((() -> changed.set(true)));
-        context.writeData(0, new TapeSymbol(1));
-        assertTrue(changed.get());
-    }
-
-    @Test
-    public void testListenerNotifiedOnRemoveSymbolAt() {
-        AtomicBoolean changed = new AtomicBoolean(false);
-        context.writeData(0, new TapeSymbol(1));
-        context.setListener((() -> changed.set(true)));
-        context.removeSymbolAt(0);
-        assertTrue(changed.get());
-    }
-
-    @Test
-    public void testListenerNotifiedOnSetShowPositions() {
-        AtomicBoolean changed = new AtomicBoolean(false);
-        context.setListener((() -> changed.set(true)));
-        context.setShowPositions(true);
-        assertTrue(changed.get());
-    }
-
-    @Test
-    public void testListenerNotifiedOnReset() {
-        AtomicBoolean changed = new AtomicBoolean(false);
-        context.setListener((() -> changed.set(true)));
-        context.reset();
-        assertTrue(changed.get());
-    }
-
-    @Test
-    public void testListenerNotifiedOnAddFirst() {
-        AtomicBoolean changed = new AtomicBoolean(false);
-        context.setListener((() -> changed.set(true)));
-        context.addFirst(new TapeSymbol(1));
-        assertTrue(changed.get());
-    }
-
-    @Test
-    public void testListenerNotifiedOnAddLast() {
-        AtomicBoolean changed = new AtomicBoolean(false);
-        context.setListener((() -> changed.set(true)));
-        context.addLast(new TapeSymbol(1));
-        assertTrue(changed.get());
-    }
-
-    @Test
-    public void testNullListenerDoesNotThrow() {
-        context.setListener(null);
-        context.writeHead(new TapeSymbol(1)); // should not throw
-    }
-
-    @Test
-    public void testMultipleMovesAndWrites() {
-        context.writeHead(new TapeSymbol(0));
-        context.moveRight();
-        context.writeHead(new TapeSymbol(1));
-        context.moveRight();
-        context.writeHead(new TapeSymbol(2));
-
-        assertEquals(2, context.getHeadPosition());
-        assertEquals(new TapeSymbol(2), context.readHead());
-
-        context.moveLeft();
-        assertEquals(new TapeSymbol(1), context.readHead());
-
-        context.moveLeft();
-        assertEquals(new TapeSymbol(0), context.readHead());
-    }
-
-    @Test
-    public void testMoveLeftUnboundedAtZeroWithContentShiftsPositions() {
-        context.writeData(0, new TapeSymbol("a"));
-        context.writeData(1, new TapeSymbol("b"));
-        context.moveLeft(); // at position 0, unbounded: shift content right
-
-        assertEquals(0, context.getHeadPosition());
-        assertEquals(Optional.of(new TapeSymbol("a")), context.readData(1));
-        assertEquals(Optional.of(new TapeSymbol("b")), context.readData(2));
-        assertEquals(Optional.empty(), context.readData(0));
-    }
-
-    @Test
-    public void testClearAfterMultipleOperations() {
-        context.writeHead(new TapeSymbol(1));
-        context.moveRight();
-        context.writeHead(new TapeSymbol(2));
-        context.moveRight();
-        context.moveRight();
-
-        context.clear();
-        assertTrue(context.isEmpty());
-        assertEquals(0, context.getHeadPosition());
-        assertEquals(TapeSymbol.EMPTY, context.readHead());
-    }
-
-    @Test
-    public void testSetSymbolAtSparsePositions() {
-        context.writeData(0, new TapeSymbol(0));
-        context.writeData(100, new TapeSymbol(100));
-        assertEquals(2, context.getSize());
-        assertEquals(Optional.of(new TapeSymbol(0)), context.readData(0));
-        assertEquals(Optional.of(new TapeSymbol(100)), context.readData(100));
-        assertEquals(Optional.empty(), context.readData(50));
-    }
-
-    @Test
-    public void testWriteDataUsesCurrentPosition() {
-        context.moveRight();
-        context.moveRight();
-        context.writeHead(new TapeSymbol(5));
-        assertEquals(Optional.of(new TapeSymbol(5)), context.readData(2));
-    }
-
-    @Test
-    public void testReadDataAtPositionWithNoSymbolReturnsEmpty() {
-        context.moveRight();
-        context.moveRight();
-        assertEquals(TapeSymbol.EMPTY, context.readHead());
-    }
-
-    @Test
-    public void testAddFirstMultipleTimes() {
-        context.addFirst(new TapeSymbol(1));
-        context.addFirst(new TapeSymbol(2));
-        context.addFirst(new TapeSymbol(3));
-        // each addFirst shifts content right and adds at 0
-        assertEquals(Optional.of(new TapeSymbol(3)), context.readData(0));
-        assertEquals(Optional.of(new TapeSymbol(2)), context.readData(1));
-        assertEquals(Optional.of(new TapeSymbol(1)), context.readData(2));
-    }
-
-    @Test
-    public void testSetClearAtReset() {
-        context.setClearAtReset(false);
-        context.writeData(0, new TapeSymbol(42));
-        context.moveRight();
-        context.moveRight();
-        context.reset();
-        // content preserved, position reset to 0
-        assertEquals(0, context.getHeadPosition());
-        assertEquals(Optional.of(new TapeSymbol(42)), context.readData(0));
-    }
-
-    @Test
-    public void testSymbolTypeStringOnly() {
-        context.setAcceptTypes(TapeSymbol.Type.STRING);
-        context.writeHead(new TapeSymbol("ok"));
-        assertEquals(new TapeSymbol("ok"), context.readHead());
-    }
-
-    @Test(expected = IllegalArgumentException.class)
-    public void testAddFirstRejectsUnacceptedType() {
-        context.setAcceptTypes(TapeSymbol.Type.NUMBER);
-        context.addFirst(new TapeSymbol("nope"));
-    }
-
-    @Test(expected = IllegalArgumentException.class)
-    public void testAddLastRejectsUnacceptedType() {
-        context.setAcceptTypes(TapeSymbol.Type.NUMBER);
-        context.addLast(new TapeSymbol("nope"));
+        assertEquals(List.of("9"), tape.toLines());
     }
 }
-

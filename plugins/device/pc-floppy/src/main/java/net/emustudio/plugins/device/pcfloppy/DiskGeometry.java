@@ -24,8 +24,8 @@ enum DiskGeometry {
         sectors = CYLINDERS * heads * sectorsPerTrack;
     }
 
-    static Optional<DiskGeometry> find(int sectors) {
-        return Arrays.stream(values()).filter(geometry -> geometry.sectors == sectors).findFirst();
+    static Optional<DiskGeometry> findByCapacity(long bytes) {
+        return Arrays.stream(values()).filter(geometry -> (long) geometry.sectors * DiskDrive.SECTOR_BYTES == bytes).findFirst();
     }
 
     @Override

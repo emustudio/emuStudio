@@ -31,4 +31,9 @@
 *.zip binary
 *.hex binary
 *.ro binary
-
+*.rom binary
+*.dsk binary
+*.trd binary
+*.tap binary
+*.com binary
+*.bin binary

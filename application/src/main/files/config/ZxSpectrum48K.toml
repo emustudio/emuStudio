@@ -1,4 +1,9 @@
 name = "ZX Spectrum 48K + AY"
+description = "ZX Spectrum with 48 kB of RAM, extended with an AY sound chip and a Kempston joystick."
+documentationUrl = "https://www.emustudio.net/documentation/user/zxspectrum/"
+
+# License of the ROMs: media/zx-spectrum/ROMS-LICENSE.txt. OpenSE BASIC can replace them:
+# media/zx-spectrum/opense-basic/README.md.
 
 [MEMORY]
 schemaPoint = "100,240"
@@ -7,7 +12,7 @@ name = "byte-mem"
 id = "1e13a25d-fb23-4061-853a-5fe996b03281"
 type = "MEMORY"
 
-settings = { memorySize = 49152 }
+settings = { }
 
 [COMPILER]
 schemaPoint = "100,80"
@@ -27,8 +32,6 @@ type = "CPU"
 [CPU.settings]
 frequency_khz = 3500
 
-# Uncomment the following for specific settings (and remove settings = {} above)
-#    [CPU.settings]
 [[DEVICE]]
 schemaPoint = "300,80"
 path = "zxspectrum-ula.jar"
@@ -46,9 +49,8 @@ type = "DEVICE"
 
 [DEVICE.settings]
 model = "ZX_SPECTRUM_48K"
-rom0FileName = "48.rom"
-# Uncomment the following for specific settings (and remove settings = {} above)
-#    [CPU.settings]
+roms = ["zx-spectrum/48.rom"]
+
 [[DEVICE]]
 schemaPoint = "500,240"
 path = "audiotape-player.jar"
@@ -56,8 +58,7 @@ settings = { }
 name = "audiotape-player"
 id = "ac744afb-409c-4e4d-92e2-338f197b7b52"
 type = "DEVICE"
-# Uncomment the following for specific settings (and remove settings = {} above)
-#    [CPU.settings]
+
 [[DEVICE]]
 schemaPoint = "500,400"
 path = "audio-ay3_8910-chip.jar"
@@ -70,16 +71,9 @@ type = "DEVICE"
 schemaPoint = "720,80"
 path = "kempston-joystick.jar"
 name = "kempston-joystick"
+settings = { }
 id = "50d3d9b8-dbd2-4c43-86bc-c5033a55153e"
 type = "DEVICE"
-
-[DEVICE.settings]
-# Java KeyEvent codes. You can also change these in the Kempston Joystick device settings.
-rightKey = 39
-leftKey = 37
-downKey = 40
-upKey = 38
-fireKey = 32
 
 [[connections]]
 bidirectional = false

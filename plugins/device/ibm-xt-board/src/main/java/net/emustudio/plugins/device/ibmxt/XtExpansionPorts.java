@@ -12,11 +12,6 @@ final class XtExpansionPorts implements XtExpansionContext {
     private volatile List<Range> ranges = List.of();
 
     @Override
-    public String getName() {
-        return "PC/XT expansion I/O ports";
-    }
-
-    @Override
     public synchronized Attachment attach(int base, int count, PortDevice device) {
         if (base < 0x100 || base > 0xffff || count < 1 || count > 0x10000 - base) {
             throw new IllegalArgumentException("Invalid expansion I/O port range");

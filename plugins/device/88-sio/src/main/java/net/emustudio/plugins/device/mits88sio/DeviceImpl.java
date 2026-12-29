@@ -3,40 +3,99 @@
 package net.emustudio.plugins.device.mits88sio;
 
 import net.emustudio.emulib.application.ApplicationApi;
-import net.emustudio.emulib.application.ContextNotFoundException;
-import net.emustudio.emulib.application.settings.PluginSettings;
+import net.emustudio.emulib.application.PluginSettings;
+import net.emustudio.emulib.number.Numbers;
 import net.emustudio.emulib.plugin.AbstractPlugin;
+import net.emustudio.emulib.plugin.PluginDescriptor;
 import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
-import net.emustudio.plugins.device.mits88sio.gui.SettingsDialog;
-import net.emustudio.plugins.device.mits88sio.gui.SioGui;
+import net.emustudio.plugins.device.mits88sio.gui.SioWindow;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import javax.swing.*;
+import java.net.URISyntaxException;
+import java.nio.file.FileSystemNotFoundException;
+import java.nio.file.Path;
+import java.security.CodeSource;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
 
-@SuppressWarnings("unused")
+/**
+ * MITS 88-SIO serial board. It connects one terminal to the CPU. The status (control) channel and the data channel are
+ * attached to several CPU ports each.
+ */
 public class DeviceImpl extends AbstractPlugin implements Device {
     private static final Logger LOGGER = LoggerFactory.getLogger(DeviceImpl.class);
 
-    private final SioUnitSettings sioSettings;
-    private final UART.DeviceChannel deviceChannel;
-    private final boolean guiSupported;
-    private SioUnit sioUnit;
+    private final List<Integer> attachedPorts = new ArrayList<>();
+    private Context8080 cpu;
+    private SioSettings sioSettings;
     private UART uart;
-    private SioGui gui;
+    private String connectedDevice = "none";
+    private SioWindow window; // UI thread only
 
-    private SettingsDialog settingsDialog;
+    public DeviceImpl(long pluginId, ApplicationApi applicationApi, PluginSettings settings) {
+        super(pluginId, applicationApi, settings);
+    }
 
-    public DeviceImpl(long pluginID, ApplicationApi applicationApi, PluginSettings settings) {
-        super(pluginID, applicationApi, settings);
+    @Override
+    @SuppressWarnings("unchecked")
+    public void initialize() throws PluginInitializationException {
+        sioSettings = new SioSettings(settings);
+        cpu = applicationApi.getContextPool().getOrThrow(Context8080.class);
 
-        this.sioSettings = new SioUnitSettings(settings);
-        this.deviceChannel = new UART.DeviceChannel();
-        this.guiSupported = !settings.getBoolean(PluginSettings.EMUSTUDIO_NO_GUI).orElse(false);
-        applicationApi.getContextPool().register(pluginID, deviceChannel, DeviceContext.class);
+        DeviceContext<Byte> terminal = null;
+        Optional<DeviceContext> device = applicationApi.getContextPool().get(DeviceContext.class);
+        if (device.isPresent()) {
+            if (device.get().getDataType() != Byte.class) {
+                throw new PluginInitializationException("The device connected to 88-SIO must work with bytes, but it uses "
+                        + device.get().getDataType().getName());
+            }
+            terminal = device.get();
+            connectedDevice = findPluginTitle(terminal.getClass()).orElse("unknown");
+        } else {
+            LOGGER.warn("No terminal is connected to 88-SIO");
+        }
+
+        uart = new UART(cpu, terminal, sioSettings);
+        attach(sioSettings.getStatusPorts(), new ControlChannel(uart));
+        attach(sioSettings.getDataPorts(), new DataChannel(uart, sioSettings));
+        if (cpu.isPassedCyclesSupported()) {
+            cpu.addPassedCyclesListener(uart);
+        } else {
+            LOGGER.warn("The CPU does not count cycles; 88-SIO receives input only when the CPU reads it");
+        }
+    }
+
+    private void attach(List<Integer> ports, DeviceContext<Byte> channel) throws PluginInitializationException {
+        for (int port : ports) {
+            if (!cpu.attachDevice(port, channel)) {
+                throw new PluginInitializationException("88-SIO cannot use the port " + Numbers.formatHex(port, 8)
+                        + ", another device uses it");
+            }
+            attachedPorts.add(port);
+        }
+    }
+
+    @Override
+    public void reset() {
+        if (uart != null) {
+            uart.reset();
+        }
+    }
+
+    @Override
+    public void destroy() {
+        if (cpu != null) {
+            for (int port : attachedPorts) {
+                cpu.detachDevice(port);
+            }
+            attachedPorts.clear();
+            cpu.removePassedCyclesListener(uart);
+        }
     }
 
     @Override
@@ -45,74 +104,34 @@ public class DeviceImpl extends AbstractPlugin implements Device {
     }
 
     @Override
-    public void reset() {
-        sioUnit.reset(guiSupported);
-    }
-
-    @Override
-    public void initialize() throws PluginInitializationException {
-        Context8080 cpu = applicationApi.getContextPool().get(pluginID, Context8080.class);
-        this.sioUnit = new SioUnit(sioSettings, cpu);
-        this.uart = sioUnit.getUART();
-        deviceChannel.setUART(uart);
-
-        // get a device attached to this board
-        try {
-            uart.setDevice(applicationApi.getContextPool().getDevice(pluginID, Byte.class, Byte.class));
-        } catch (ContextNotFoundException e) {
-            LOGGER.warn("No device is connected into the 88-SIO.");
-        }
-        if (!sioUnit.attach()) {
-            throw new PluginInitializationException("88-SIO could not attach all configured I/O ports");
-        }
-        sioSettings.addObserver(sioUnit::attach);
-    }
-
-    @Override
-    public void showGUI(JFrame parent) {
-        if (guiSupported) {
-            if (gui == null) {
-                gui = new SioGui(parent, uart, applicationApi.getGUI());
-            }
-            gui.setVisible(true);
-        }
-    }
-
-    @Override
     public boolean isGuiSupported() {
-        return guiSupported;
+        return true;
     }
 
     @Override
-    public void destroy() {
-        if (settingsDialog != null) settingsDialog.dispose();
-        settingsDialog = null;
-        sioSettings.clearObservers();
-        if (sioUnit != null) {
-            sioUnit.close();
+    public void showGUI() {
+        if (window == null) {
+            window = new SioWindow(applicationApi.getGUI(), getDescriptor().getTitle(), connectedDevice, uart, sioSettings);
         }
-        if (uart != null) {
-            uart.setDevice(null);
-        }
-        if (gui != null) {
-            gui.dispose();
-            gui = null;
-        }
+        window.show();
     }
 
-    @Override
-    public void showSettings(JFrame parent) {
-        if (!guiSupported) return;
-        if (settingsDialog == null || !settingsDialog.isDisplayable()) {
-            settingsDialog = new SettingsDialog(parent, sioSettings, applicationApi.getDialogs(),
-                    applicationApi.getGUI());
+    /**
+     * Finds the title of the plugin which has a class. A context does not know its plugin, but both are in the same JAR.
+     *
+     * @param contextClass class of a context
+     * @return title of the plugin, or empty if the class is not in a plugin JAR
+     */
+    static Optional<String> findPluginTitle(Class<?> contextClass) {
+        CodeSource source = contextClass.getProtectionDomain().getCodeSource();
+        if (source == null || source.getLocation() == null) {
+            return Optional.empty();
         }
-        settingsDialog.setVisible(true);
+        try {
+            return Optional.of(PluginDescriptor.fromJar(Path.of(source.getLocation().toURI())).getTitle());
+        } catch (URISyntaxException | IllegalArgumentException | FileSystemNotFoundException e) {
+            LOGGER.debug("Cannot find the plugin of {}", contextClass.getName(), e);
+            return Optional.empty();
+        }
     }
-
-    @Override
-    public boolean isShowSettingsSupported() {
-        return guiSupported;
-    }
-
 }

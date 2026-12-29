@@ -2,263 +2,147 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.cmdline;
 
-import com.electronwill.nightconfig.toml.TomlParser;
-import net.emustudio.application.ApplicationApiImpl;
-import net.emustudio.application.compilation.CompilerSession;
-import net.emustudio.application.emulation.Automation;
+import net.emustudio.application.annotations.AnnotationStore;
+import net.emustudio.application.compilation.ProgramLoaders;
+import net.emustudio.application.debugging.DebuggingImpl;
+import net.emustudio.application.automation.Automation;
+import net.emustudio.application.automation.AutomationException;
 import net.emustudio.application.emulation.EmulationController;
-import net.emustudio.application.gui.dialogs.AutoDialog;
+import net.emustudio.application.ui.ExtendedDialogs;
+import net.emustudio.application.ui.swing.GuiDialogsImpl;
+import net.emustudio.application.ui.NoGuiDialogsImpl;
 import net.emustudio.application.gui.dialogs.LoadingDialog;
-import net.emustudio.application.gui.framework.DialogsGui;
-import net.emustudio.application.gui.framework.DialogsNoGui;
-import net.emustudio.application.gui.framework.EmuStudioGui;
-import net.emustudio.application.gui.framework.SwingEdt;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
-import net.emustudio.application.settings.PluginConfig;
-import net.emustudio.application.settings.PluginSettingsImpl;
-import net.emustudio.application.virtualcomputer.ContextPoolImpl;
+import net.emustudio.application.ui.Display;
+import net.emustudio.application.ui.PluginWindows;
+import net.emustudio.application.ui.swing.SwingDisplay;
+import net.emustudio.application.virtualcomputer.InvalidPluginException;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
-import net.emustudio.emulib.Numbers;
-import net.emustudio.emulib.application.ui.Dialogs;
-import net.emustudio.emulib.io.FileType;
-import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
-import net.emustudio.emulib.plugin.compiler.Compiler;
+import net.emustudio.emulib.application.RunMode;
+import net.emustudio.emulib.plugin.PluginInitializationException;
+import net.emustudio.emulib.number.Numbers;
+import net.emustudio.emulib.ui.GUI;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import picocli.CommandLine;
 
-import javax.swing.*;
-import java.awt.*;
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
-import java.util.concurrent.Callable;
-import java.util.stream.Collectors;
+import java.util.OptionalInt;
 
 import static net.emustudio.application.cmdline.Utils.*;
+import static net.emustudio.application.gui.GuiUtils.setupLookAndFeel;
+import static net.emustudio.application.gui.GuiUtils.windowIcon;
 
 @SuppressWarnings("unused")
-@CommandLine.Command(name = "automation", aliases = {"auto"}, mixinStandardHelpOptions = true,
-        description = "run emulation automation")
-public class AutomationCommand implements Callable<Integer> {
+@CommandLine.Command(name = "automation", aliases = {"auto"}, description = "run emulation automation")
+public class AutomationCommand implements Runnable {
     private static final Logger LOGGER = LoggerFactory.getLogger("automation");
 
     @CommandLine.ParentCommand
     private Runner runner;
 
-    @CommandLine.Option(names = {"-w", "--waitmax"}, paramLabel = "MILLIS", description = "wait at most MILLIS for the running CPU to stop")
+    @CommandLine.Option(names = {"-w", "--waitmax"}, paramLabel = "MILLIS", description = "limit emulation time to max MILLIS (force kill afterwards)")
     private int waitForFinishMillis = Automation.DONT_WAIT;
 
-    @CommandLine.Option(names = "--gui", negatable = true, defaultValue = "true", fallbackValue = "true",
-            description = "show/don't show GUI during automation")
-    private boolean gui;
-
-    @CommandLine.Option(names = {"-p", "--program-location"}, description = "program start location", paramLabel = "LOCATION")
-    private String programLocation = "-1";
+    @CommandLine.Option(names = {"-p", "--program-location"}, description = "address where the CPU starts", paramLabel = "ADDRESS")
+    private String programLocation;
 
     @CommandLine.Option(names = "--format", paramLabel = "FORMAT",
-            description = "select compiler output for this run (hex, bin, tap, tzx, prl)")
+            description = "output file format of the compiler, given by its extension, e.g. hex or bin")
     private String outputFormat;
 
     @CommandLine.Option(names = "--set", paramLabel = "TARGET.KEY=VALUE",
-            description = "override a plugin setting for this run (repeatable, VALUE is a TOML literal)")
-    private List<String> overrides = List.of();
-
-    private static PluginConfig findPlugin(ComputerConfig config, String target) {
-        Optional<PluginConfig> matched;
-        switch (target) {
-            case "compiler":
-                matched = config.getCompiler();
-                break;
-            case "cpu":
-                matched = config.getCPU();
-                break;
-            case "memory":
-                matched = config.getMemory();
-                break;
-            default:
-                matched = Optional.empty();
-                if (target.startsWith("device:")) {
-                    String selector = target.substring("device:".length());
-                    List<PluginConfig> devices = config.getDevices();
-                    if (selector.matches("[0-9]+")) {
-                        int index = Integer.parseInt(selector);
-                        if (index < devices.size()) return devices.get(index);
-                    } else {
-                        List<PluginConfig> matches = devices.stream()
-                                .filter(device -> selector.equals(device.getPluginName()) || selector.equals(device.getPluginId()))
-                                .collect(Collectors.toList());
-                        if (matches.size() == 1) return matches.get(0);
-                        if (matches.size() > 1) throw new IllegalArgumentException("Ambiguous --set target " + target);
-                    }
-                }
-        }
-        return matched.orElseThrow(() -> new IllegalArgumentException("Unknown --set target " + target));
-    }
-
-    private static void runHeadless(Automation automation) {
-        Runtime runtime = Runtime.getRuntime();
-        Thread shutdown = new Thread(() -> {
-            automation.cancel();
-            automation.result();
-        }, "automation-shutdown");
-        runtime.addShutdownHook(shutdown);
-        try {
-            automation.run();
-        } finally {
-            try {
-                runtime.removeShutdownHook(shutdown);
-            } catch (IllegalStateException shuttingDown) {
-                LOGGER.debug("Automation shutdown hook remains active during JVM shutdown");
-            }
-        }
-    }
-
-    boolean opensGui() {
-        return gui;
-    }
+            description = "plugin setting for this run only (repeatable). TARGET is compiler, cpu, memory or "
+                    + "device:<index, name or ID>; VALUE is a TOML literal")
+    private List<String> settings = List.of();
 
     @Override
-    public Integer call() {
-        if (!gui) {
-            // AWT caches headless mode when first used, including during plugin construction.
-            System.setProperty("java.awt.headless", "true");
-        }
-        runner.configureDirectories();
-        Dialogs dialogs = new DialogsNoGui();
-        DialogsGui guiDialogs = null;
+    public void run() {
+        moveLogToStandardError();
+        RunMode runMode = runner.noGui ? RunMode.CLI_AUTO : RunMode.GUI_AUTO;
+        ExtendedDialogs dialogs = new NoGuiDialogsImpl();
         try {
-            AppSettings appConfig = AppSettings.load(this.gui);
-            EmuStudioGui gui = null;
-            if (this.gui) {
-                gui = Utils.initializeGui(appConfig);
-                guiDialogs = new DialogsGui(gui);
-                dialogs = guiDialogs;
+            OptionalInt programLocation = parseProgramLocation();
+            AppSettings appConfig = loadAppSettings(runMode);
+            Display display = Display.NONE;
+            if (runMode.isGui()) {
+                setupLookAndFeel(appConfig);
+                dialogs = new GuiDialogsImpl();
+                SwingDisplay swingDisplay = new SwingDisplay();
+                swingDisplay.setWindowIcon(windowIcon());
+                display = swingDisplay;
             }
+            GUI gui = new PluginWindows(display); // apart from windows of plugins
 
-            if (waitForFinishMillis < Automation.DONT_WAIT) {
-                throw new IllegalArgumentException("--waitmax must be -1 or a nonnegative millisecond count");
-            }
-            if (outputFormat != null && runner.inputFile == null) {
-                throw new IllegalArgumentException("--format requires --input-file");
-            }
-            if (runner.inputFile != null && (!Files.isRegularFile(runner.inputFile) || !Files.isReadable(runner.inputFile))) {
-                throw new IOException("Cannot read --input-file " + runner.inputFile);
-            }
-            if (runner.configFile != null && (!Files.isRegularFile(runner.configFile) || !Files.isReadable(runner.configFile))) {
-                throw new IOException("Cannot read --computer-file " + runner.configFile);
-            }
-            Optional<ComputerConfig> computerConfigOpt = runner.hasComputerSelection() ?
-                    runner.loadConfiguration() :
-                    (this.gui ? loadComputerConfigFromGui(appConfig, guiDialogs, gui) : Optional.empty());
+            Optional<ComputerConfig> computerConfigOpt = (runner.exclusive != null) ?
+                    runner.exclusive.loadConfiguration() :
+                    (runMode.isGui() ? loadComputerConfigFromGui(gui, appConfig, dialogs) : Optional.empty());
 
             if (computerConfigOpt.isEmpty()) {
                 dialogs.showError("Virtual computer must be selected!", "Error");
                 LOGGER.error("Virtual computer must be selected!");
-                return 1;
+                System.exit(1);
             }
 
-            Optional<LoadingDialog> splash = this.gui ? Optional.of(showSplashScreen(gui)) : Optional.empty();
+            ComputerConfig computerConfig = SettingOverrides.apply(computerConfigOpt.get(), settings);
 
-            ContextPoolImpl contextPool = new ContextPoolImpl(EMUSTUDIO_ID);
-            ApplicationApiImpl api = new ApplicationApiImpl(contextPool, dialogs, gui);
-            try (ComputerConfig computerConfig = configure(computerConfigOpt.get(), appConfig);
-                 VirtualComputer computer = loadComputer(appConfig, computerConfig, api, contextPool);
-                 EmulationController emulation = startEmulation(computer, contextPool, api);
-                 CompilerSession compilation = CompilerSession.create(computer, contextPool)) {
-                Integer programLocation = this.programLocation.equals("-1")
-                        ? null : Numbers.parseRadix(this.programLocation);
-                Automation automation = new Automation(
-                        computer, emulation, compilation, runner.inputFile,
-                        appConfig,
-                        dialogs,
-                        waitForFinishMillis,
-                        programLocation,
-                        outputPath(computer)
+            Optional<LoadingDialog> splash = runMode.isGui() ? Optional.of(showSplashScreen(gui)) : Optional.empty();
+
+            EmulationController controller = new EmulationController();
+            AnnotationStore annotations = new AnnotationStore();
+            ProgramLoaders programLoaders = new ProgramLoaders(controller);
+            PluginWindows windows = new PluginWindows(display, true);
+            VirtualComputer computer;
+            try {
+                computer = loadComputer(
+                        appConfig, computerConfig, dialogs, controller, annotations, new DebuggingImpl(annotations),
+                        programLoaders, windows
                 );
-                splash.ifPresent(Window::dispose);
-                if (this.gui) {
-                    EmuStudioGui framework = gui;
-                    AutoDialog progress = SwingEdt.call(() -> new AutoDialog(automation::cancel, framework));
-                    automation.setProgressListener((action, enableStop) ->
-                            EventQueue.invokeLater(() -> progress.setAction(action, enableStop)));
-                    try {
-                        SwingEdt.run(() -> progress.setVisible(true));
-                        automation.run();
-                    } finally {
-                        SwingEdt.run(progress::dispose);
-                    }
-                } else {
-                    runHeadless(automation);
-                }
-                if (!automation.result().isSuccessful()) return 1;
+            } catch (Exception e) {
+                controller.close();
+                throw e;
             } finally {
-                splash.ifPresent(Window::dispose);
-                if (this.gui) {
-                    // All automation dialogs use Swing's shared owner when opened without a parent.
-                    SwingEdt.run(() -> JOptionPane.getRootFrame().dispose());
-                }
+                splash.ifPresent(LoadingDialog::close);
             }
-            return 0;
+            boolean successful;
+            try {
+                Automation automation = new Automation(
+                        computer, controller, programLoaders, runner.inputFile, runMode, gui, dialogs, waitForFinishMillis,
+                        programLocation, outputFormat
+                );
+                automation.run();
+                successful = automation.isSuccessful();
+                // The user closes plugin windows after looking at the result
+                windows.awaitClosed();
+            } finally {
+                controller.close();
+                computer.close();
+            }
+            System.exit(successful ? 0 : 1);
+        } catch (InvalidPluginException | PluginInitializationException | AutomationException e) {
+            LOGGER.error(e.getMessage());
+            LOGGER.debug("Automation failed", e);
+            if (runMode.isGui()) {
+                dialogs.showError(e.getMessage(), "Automation");
+            }
+            System.exit(1);
         } catch (Exception e) {
             LOGGER.error("Unexpected error during automation", e);
-            dialogs.showError(e.getMessage(), "Automation failed");
-            return 1;
+            dialogs.showError("Unexpected error during automation. Please see log file for details.", "Error");
+            System.exit(1);
         }
     }
 
-    private Path outputPath(VirtualComputer computer) {
-        if (outputFormat == null) {
-            return null;
+    private OptionalInt parseProgramLocation() throws AutomationException {
+        if (programLocation == null) {
+            return OptionalInt.empty();
         }
-        Compiler compiler = computer.getCompiler().orElseThrow();
-        FileType type = compiler.getOutputFileTypes().stream()
-                .filter(candidate -> candidate.getExtensions().stream().anyMatch(outputFormat::equalsIgnoreCase))
-                .findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("Compiler does not support output format " + outputFormat));
-        return compiler.outputPath(runner.inputFile, type);
-    }
-
-    private ComputerConfig configure(ComputerConfig selected, AppSettings appSettings) throws IOException {
-        if (runner.inputFile != null && selected.getCompiler().isEmpty()) {
-            selected.close();
-            throw new IllegalArgumentException("--input-file requires a compiler in the selected computer");
-        }
-        if (gui && overrides.isEmpty()) return selected;
-        try (ComputerConfig original = selected) {
-            ComputerConfig run = ComputerConfig.loadForAutomation(original.getPath());
-            try {
-                for (String override : overrides) {
-                    int equals = override.indexOf('=');
-                    int dot = override.lastIndexOf('.', equals - 1);
-                    if (dot < 1 || equals <= dot + 1) {
-                        throw new IllegalArgumentException("Expected --set TARGET.KEY=VALUE");
-                    }
-                    String target = override.substring(0, dot);
-                    String key = override.substring(dot + 1, equals);
-                    PluginConfig plugin = findPlugin(run, target);
-                    if (plugin.getPluginType() == PLUGIN_TYPE.CPU && key.equals("frequency_khz")) {
-                        throw new IllegalArgumentException("Set CPU frequency in the computer configuration file");
-                    }
-                    try {
-                        var literal = new TomlParser().parse("value = " + override.substring(equals + 1));
-                        if (literal.size() != 1 || !literal.contains("value")) throw new IllegalArgumentException();
-                        new PluginSettingsImpl(plugin.getPluginSettings(), appSettings, () -> {
-                        })
-                                .set(key, literal.get("value"));
-                        run.recordOverriddenSetting(plugin, key);
-                    } catch (RuntimeException e) {
-                        throw new IllegalArgumentException("Invalid --set value for " + target + "." + key, e);
-                    }
-                }
-                return run;
-            } catch (RuntimeException e) {
-                run.close();
-                throw e;
-            }
+        try {
+            return OptionalInt.of(Numbers.parseInt(programLocation));
+        } catch (NumberFormatException e) {
+            throw new AutomationException("Invalid program location: " + programLocation);
         }
     }
 }

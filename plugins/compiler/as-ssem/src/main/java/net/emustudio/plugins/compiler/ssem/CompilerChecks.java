@@ -4,49 +4,36 @@ package net.emustudio.plugins.compiler.ssem;
 
 import net.emustudio.emulib.plugin.compiler.CompileException;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
-import org.antlr.v4.runtime.Token;
-
-import java.util.function.Function;
 
 public class CompilerChecks {
 
-    public static void checkStartLineDefined(boolean defined, SourceCodePosition position, int startLine) {
+    public static void checkStartLineDefined(boolean defined, SourceCodePosition pos, int startLine) {
         if (defined) {
-            throw new CompileException(position, "Start line is already defined (at line " + startLine + ")!");
+            throw new CompileException("Start line is already defined (at line " + startLine + ")!", pos);
         }
     }
 
-    public static void checkLineOutOfBounds(SourceCodePosition position, int line) {
+    public static void checkLineOutOfBounds(SourceCodePosition pos, long line) {
         if (line < 0 || line > 31) {
-            throw new CompileException(position, "Line number is out of bounds <0;31>: " + line);
+            throw new CompileException("Line number is out of bounds <0;31>: " + line, pos);
         }
     }
 
-    public static void checkDuplicateLineDefinition(boolean duplicate, SourceCodePosition position, int line) {
+    public static void checkDuplicateLineDefinition(boolean duplicate, SourceCodePosition pos, int line) {
         if (duplicate) {
-            throw new CompileException(position, "Duplicate line definition: " + line);
+            throw new CompileException("Duplicate line definition: " + line, pos);
         }
     }
 
-    public static void checkUnknownInstruction(boolean unknown, SourceCodePosition position) {
+    public static void checkUnknownInstruction(boolean unknown, SourceCodePosition pos) {
         if (unknown) {
-            throw new CompileException(position, "Unrecognized instruction");
+            throw new CompileException("Unrecognized instruction", pos);
         }
     }
 
-    public static void checkOperandOutOfBounds(SourceCodePosition position, int tokenType, long operand) {
+    public static void checkOperandOutOfBounds(SourceCodePosition pos, int tokenType, long operand) {
         if (tokenType != SSEMLexer.BNUM && tokenType != SSEMLexer.NUM && (operand < 0 || operand > 31)) {
-            throw new CompileException(
-                    position, "Operand must be between <0, 31>; it was " + operand
-            );
-        }
-    }
-
-    public static <T extends Number> T checkedParseNumber(String fileName, Token token, Function<Token, T> parser) {
-        try {
-            return parser.apply(token);
-        } catch (NumberFormatException e) {
-            throw new CompileException(Position.of(fileName, token), "Could not parse number: " + token.getText());
+            throw new CompileException("Operand must be between <0, 31>; it was " + operand, pos);
         }
     }
 }

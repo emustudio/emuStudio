@@ -15,11 +15,6 @@ final class Pic8259 implements PicContext {
         reset();
     }
 
-    @Override
-    public String getName() {
-        return "Intel 8259A PIC";
-    }
-
     synchronized void reset() {
         request = service = mask = phase = priority = 0;
         base = 8;
@@ -68,7 +63,7 @@ final class Pic8259 implements PicContext {
     }
 
     @Override
-    public synchronized Integer readData(int port) {
+    public synchronized Integer read(int port) {
         if ((port & 1) != 0) return mask;
         if (poll) {
             poll = false;
@@ -79,7 +74,7 @@ final class Pic8259 implements PicContext {
     }
 
     @Override
-    public synchronized void writeData(int port, Integer value) {
+    public synchronized void write(int port, Integer value) {
         if ((port & 1) != 0) {
             switch (phase) {
                 case 2:

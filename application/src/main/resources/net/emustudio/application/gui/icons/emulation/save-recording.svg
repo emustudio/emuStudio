@@ -1,0 +1,8 @@
+<!-- SPDX-FileCopyrightText: 2006-2026 Peter Jakubčo -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M9 3.25H4.25A1 1 0 0 0 3.25 4.25V15.75A1 1 0 0 0 4.25 16.75H15.75A1 1 0 0 0 16.75 15.75V9" stroke="#6E6E6E"/>
+  <path d="M6.25 16.5V11.25H13.75V16.5" stroke="#389FD6"/>
+  <path d="M6.75 3.5V7.25H9.5" stroke="#6E6E6E"/>
+  <circle cx="14.25" cy="4.5" r="1.75" stroke="#DB5860" fill="#DB5860"/>
+</svg>

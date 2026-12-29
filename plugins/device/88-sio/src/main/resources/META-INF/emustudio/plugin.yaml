@@ -1,0 +1,88 @@
+type: device
+pluginClass: net.emustudio.plugins.device.mits88sio.DeviceImpl
+title: MITS 88-SIO
+version: "@project.version@"
+description: Serial board MITS 88-SIO. It connects one terminal to the CPU, through several CPU ports.
+documentationUrl: https://www.emustudio.net/documentation/user/altair8800/88-sio
+copyright: © Copyright 2006-@today.year@, Peter Jakubčo
+category: communication
+
+provides: []
+requires:
+  - context: net.emustudio.plugins.cpu.intel8080.api.Context8080
+    label: CPU
+  - context: net.emustudio.emulib.plugin.device.DeviceContext
+    cellType: java.lang.Byte
+    label: Terminal
+    optional: true
+
+settings:
+  - name: use_2sio_control_register
+    label: Decode control writes as the 88-2SIO
+    description: Bit 7 enables input interrupts, bits 6-5 = 01 enable output interrupts
+    type: boolean
+    default: false
+  - name: clear_input_bit8
+    label: Clear bit 8 of input
+    description: TTY mode
+    type: boolean
+    default: false
+  - name: clear_output_bit8
+    label: Clear bit 8 of output
+    description: ANSI mode
+    type: boolean
+    default: false
+  - name: input_to_upper_case
+    label: Convert input letters to upper case
+    type: boolean
+    default: false
+  - name: map_delete_char
+    label: Map DEL (0x7F) to
+    type: string
+    choices: [unchanged, backspace, delete, underscore]
+    default: unchanged
+  - name: map_backspace_char
+    label: Map BS (0x08) to
+    type: string
+    choices: [unchanged, backspace, delete, underscore]
+    default: unchanged
+  - name: status_ports
+    label: CPU ports of the status channel
+    description: Reading tells if data are ready, writing controls the board. The channel can have more ports.
+    type: list
+    itemType: integer
+    min: 0
+    max: 0xFF
+    format: hex
+    section: Connection with CPU
+    default: [0x10, 0x14, 0x16, 0x18]
+  - name: data_ports
+    label: CPU ports of the data channel
+    description: Data of the device. A port cannot be in both lists, and no other device can use it.
+    type: list
+    itemType: integer
+    min: 0
+    max: 0xFF
+    format: hex
+    section: Connection with CPU
+    default: [0x11, 0x15, 0x17, 0x19]
+  - name: interrupts_supported
+    label: Interrupts supported
+    description: The program must also enable them in the control register
+    type: boolean
+    section: Interrupts
+    default: true
+  - name: input_interrupt_vector
+    label: Input interrupt vector
+    description: RST 0 - 7, when the board receives data from the device
+    type: integer
+    choices: [0, 1, 2, 3, 4, 5, 6, 7]
+    section: Interrupts
+    default: 7
+  - name: output_interrupt_vector
+    label: Output interrupt vector
+    description: RST 0 - 7, when the board receives data from the CPU
+    type: integer
+    choices: [0, 1, 2, 3, 4, 5, 6, 7]
+    section: Interrupts
+    default: 7

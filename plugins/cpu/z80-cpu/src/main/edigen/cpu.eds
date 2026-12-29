@@ -174,7 +174,7 @@ ddInstruction =
   "ld %s, %s":    01 0 r_bcde(2) 0 r_bcde2(2)      |  # x=1, y=0 r_bcde, z=0 r_bcde2
   "ld %s, %s":    01 0 r_bcde(2) 10 r_ixhl(1)      |  # x=1, y=0 r_bcde, z=10 r_ixhl
   "ld %s, a":     01 0 r_bcde(2) 111               |  # x=1, y=0 r_bcde, z=7
-  "ld %s, (ix+%Xh)": 01 0 r_bcde(2) 110 disp2       |  # x=1, y=0 r_bcde, z=6
+  "ld %s, (ix+%Xh)": 01 0 r_bcde(2) 110 disp2      |  # x=1, y=0 r_bcde, z=6
   "ld %s, %s":    01 10 r_ixhl(1) 0 r_bcde2(2)     |  # x=1, y=10 r_ixhl(1), z=0 r_bcde2
   "ld %s, %s":    01 10 r_ixhl(1) 10 r_ixhl2(1)    |  # x=1, y=10 r_ixhl(1), z=10 r_ixhl2
   "ld %s, a":     01 10 r_ixhl(1) 111              |  # x=1, y=10 r_ixhl(1), z=7
@@ -265,7 +265,7 @@ fdInstruction =
   "ld %s, %s":    01 0 r_bcde(2) 0 r_bcde2(2)      |  # x=1, y=0 r_bcde, z=0 r_bcde2
   "ld %s, %s":    01 0 r_bcde(2) 10 r_iyhl(1)      |  # x=1, y=0 r_bcde, z=10 r_iyhl
   "ld %s, a":     01 0 r_bcde(2) 111               |  # x=1, y=0 r_bcde, z=7
-  "ld %s, (iy+%Xh)": 01 0 r_bcde(2) 110 disp2       |  # x=1, y=0 r_bcde, z=6
+  "ld %s, (iy+%Xh)": 01 0 r_bcde(2) 110 disp2      |  # x=1, y=0 r_bcde, z=6
   "ld %s, %s":    01 10 r_iyhl(1) 0 r_bcde2(2)     |  # x=1, y=10 r_iyhl(1), z=0 r_bcde2
   "ld %s, %s":    01 10 r_iyhl(1) 10 r_iyhl2(1)    |  # x=1, y=10 r_iyhl(1), z=10 r_iyhl2
   "ld %s, a":     01 10 r_iyhl(1) 111              |  # x=1, y=10 r_iyhl(1), z=7

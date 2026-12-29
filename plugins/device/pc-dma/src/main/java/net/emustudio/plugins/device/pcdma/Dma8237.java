@@ -33,11 +33,6 @@ final class Dma8237 implements DmaContext {
         return (bits & (1 << channel)) != 0;
     }
 
-    @Override
-    public String getName() {
-        return "Intel 8237A DMA";
-    }
-
     synchronized void reset() {
         Arrays.fill(current, 0);
         Arrays.fill(base, 0);
@@ -59,7 +54,7 @@ final class Dma8237 implements DmaContext {
     }
 
     @Override
-    public synchronized Integer readData(int port) {
+    public synchronized Integer read(int port) {
         if (port < 8) {
             int value = (current[port] >>> (highByte ? 8 : 0)) & 0xff;
             highByte = !highByte;
@@ -72,7 +67,7 @@ final class Dma8237 implements DmaContext {
     }
 
     @Override
-    public synchronized void writeData(int port, Integer value) {
+    public synchronized void write(int port, Integer value) {
         if (port < 8) {
             int shift = highByte ? 8 : 0;
             base[port] = (base[port] & ~(0xff << shift)) | (value << shift);

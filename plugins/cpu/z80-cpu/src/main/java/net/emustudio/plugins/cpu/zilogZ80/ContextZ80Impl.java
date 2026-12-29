@@ -3,177 +3,112 @@
 package net.emustudio.plugins.cpu.zilogZ80;
 
 import net.emustudio.emulib.plugin.cpu.AbstractCPUContext;
-import net.emustudio.emulib.plugin.cpu.FrequencyCalculator;
+import net.emustudio.emulib.plugin.cpu.Decoder;
 import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.plugins.cpu.zilogZ80.api.ContextZ80;
+import net.jcip.annotations.ThreadSafe;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import javax.annotation.concurrent.ThreadSafe;
-import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
-import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.function.IntConsumer;
-import java.util.stream.Collectors;
+import java.util.Objects;
+import java.util.concurrent.atomic.AtomicReferenceArray;
 
 @ThreadSafe
-public final class ContextZ80Impl extends AbstractCPUContext implements ContextZ80 {
+final class ContextZ80Impl extends AbstractCPUContext implements ContextZ80 {
+    private static final Logger LOGGER = LoggerFactory.getLogger(ContextZ80Impl.class);
+    private static final int PORTS = 256;
 
-    public final static int DEFAULT_FREQUENCY_KHZ = 4000;
-    private final static Logger LOGGER = LoggerFactory.getLogger(ContextZ80Impl.class);
-    final FrequencyCalculator frequencyCalculator = new FrequencyCalculator();
-    private final ConcurrentMap<Integer, DeviceContext<Integer, Integer>> ports = new ConcurrentHashMap<>();
-    private final CopyOnWriteArrayList<IntConsumer> m1FetchListeners = new CopyOnWriteArrayList<>();
-    private volatile EmulatorEngine engine;
-    private volatile int clockFrequencyKHz;
-    private boolean startupLogged;
-    public ContextZ80Impl() {
-        this(DEFAULT_FREQUENCY_KHZ);
-    }
-    ContextZ80Impl(int frequency) {
-        setCPUFrequency(frequency);
+    private final CpuImpl cpu;
+    private final AtomicReferenceArray<Port> ports = new AtomicReferenceArray<>(PORTS);
+
+    ContextZ80Impl(CpuImpl cpu) {
+        super(cpu);
+        this.cpu = cpu;
     }
 
-    private static String describePorts(List<Integer> addresses) {
-        int first = addresses.get(0);
-        int last = addresses.get(addresses.size() - 1);
-        if (first != last && addresses.size() == last - first + 1) {
-            return String.format("0x%02X–0x%02X", first, last);
+    @Override
+    public Decoder getDecoder() {
+        return cpu.getDecoder();
+    }
+
+    @Override
+    public boolean attachDevice(int port, DeviceContext<Byte> device) {
+        checkPort(port);
+        Port attached = new Port(Objects.requireNonNull(device));
+        if (ports.compareAndSet(port, null, attached)) {
+            LOGGER.debug("Device {} is attached to port {}", device, port);
+            return true;
         }
-        return addresses.stream().map(port -> String.format("0x%02X", port)).collect(Collectors.joining("/"));
-    }
-
-    @Override
-    public int getInstructionLocation() {
-        return engine == null ? -1 : engine.PC;
-    }
-
-    @Override
-    public float getCpuFrequencyKhz() {
-        return frequencyCalculator.sample();
-    }
-
-    @Override
-    public String getName() {
-        return "Z80";
-    }
-
-    public void setEngine(EmulatorEngine engine) {
-        this.engine = engine;
-    }
-
-    @Override
-    public void addM1FetchListener(IntConsumer listener) {
-        m1FetchListeners.addIfAbsent(Objects.requireNonNull(listener));
-    }
-
-    @Override
-    public void removeM1FetchListener(IntConsumer listener) {
-        m1FetchListeners.remove(listener);
-    }
-
-    void notifyM1Fetch(int address) {
-        if (!m1FetchListeners.isEmpty()) {
-            m1FetchListeners.forEach(listener -> listener.accept(address));
-        }
-    }
-
-    @Override
-    public boolean attachDevice(int port, DeviceContext<Integer, Integer> device) {
-        DeviceContext<Integer, Integer> owner = ports.putIfAbsent(port, device);
-        if (owner != null) {
-            LOGGER.warn("Z80 I/O port {} rejected {}. Current owner is {}.",
-                    String.format("0x%02X", port), device.getName(), owner.getName());
-            return false;
-        }
-        LOGGER.debug("[port={},device={}] Device was attached to CPU", port, device.getName());
-        return true;
+        LOGGER.debug("Device {} cannot be attached to port {}, it is taken by {}", device, port, ports.get(port).device);
+        return false;
     }
 
     @Override
     public void detachDevice(int port) {
-        if (ports.remove(port) != null) {
-            LOGGER.debug("Detached device from port {}", port);
+        checkPort(port);
+        if (ports.getAndSet(port, null) != null) {
+            LOGGER.debug("Device is detached from port {}", port);
         }
-    }
-
-    @Override
-    public void detachDevice(int port, DeviceContext<Integer, Integer> device) {
-        ports.computeIfPresent(port, (key, owner) -> owner == device ? null : owner);
-    }
-
-    void detachAllDevices() {
-        ports.clear();
-    }
-
-    byte readIO(int port) {
-        DeviceContext<Integer, Integer> device = ports.get(port & 0xFF);
-        return device != null && device.canRead(port) ? device.readData(port).byteValue() : (byte) 0xFF;
-    }
-
-    void writeIO(int port, byte data) {
-        DeviceContext<Integer, Integer> device = ports.get(port & 0xFF);
-        if (device != null && device.canWrite(port)) device.writeData(port, data & 0xFF);
-    }
-
-    synchronized void logStartupPorts() {
-        if (startupLogged) return;
-        startupLogged = true;
-        if (!LOGGER.isInfoEnabled()) return;
-        Map<String, List<Integer>> byDevice = new LinkedHashMap<>();
-        new TreeMap<>(ports).forEach((port, device) -> byDevice
-                .computeIfAbsent(device.getName(), name -> new ArrayList<>()).add(port));
-        StringJoiner assignments = new StringJoiner(System.lineSeparator() + "  ").setEmptyValue("none");
-        byDevice.forEach((name, addresses) -> assignments.add(describePorts(addresses) + " -> " + name));
-        LOGGER.info("Z80 I/O ports{}  {}", System.lineSeparator(), assignments);
-    }
-
-    @Override
-    public boolean isInterruptSupported() {
-        return true;
     }
 
     @Override
     public void signalInterrupt(byte[] data) {
-        engine.requestMaskableInterrupt(data);
+        cpu.signalInterrupt(data);
     }
 
     @Override
-    public int getCPUFrequency() {
-        return clockFrequencyKHz;
-    }
-
-    @Override
-    public void setCPUFrequency(int frequency) {
-        if (frequency <= 0) {
-            throw new IllegalArgumentException("Invalid CPU frequency (expected > 0): " + frequency);
-        }
-        clockFrequencyKHz = frequency;
+    public void cancelInterrupt() {
+        cpu.cancelInterrupt();
     }
 
     @Override
     public void signalNonMaskableInterrupt() {
-        engine.requestNonMaskableInterrupt();
+        cpu.signalNonMaskableInterrupt();
     }
 
     @Override
-    public void addCycles(long tStates) {
-        engine.addExecutedCyclesPerTimeSlice(tStates);
+    public void addWaitStates(int cycles) {
+        cpu.addWaitStates(cycles);
     }
 
     @Override
-    public void setInterruptDuration(int tStates) {
-        engine.setInterruptDuration(tStates);
+    public void setInternalCyclesListener(InternalCyclesListener listener) {
+        cpu.setInternalCyclesListener(listener);
     }
 
-    @Override
-    public void clearInterrupt() {
-        engine.clearMaskableInterrupt();
+    void detachAll() {
+        for (int port = 0; port < PORTS; port++) {
+            ports.set(port, null);
+        }
     }
 
-    @Override
-    public boolean isPassedCyclesSupported() {
-        return true;
+    byte read(int address) {
+        Port attached = ports.get(address & 0xFF);
+        return (attached == null || !attached.readable) ? (byte) 0xFF : attached.device.read(address);
+    }
+
+    void write(int address, byte value) {
+        Port attached = ports.get(address & 0xFF);
+        if (attached != null && attached.writable) {
+            attached.device.write(address, value);
+        }
+    }
+
+    private static void checkPort(int port) {
+        if (port < 0 || port >= PORTS) {
+            throw new IllegalArgumentException("Port must be 0 - 255: " + port);
+        }
+    }
+
+    private static final class Port {
+        final DeviceContext<Byte> device;
+        final boolean readable;
+        final boolean writable;
+
+        Port(DeviceContext<Byte> device) {
+            this.device = device;
+            this.readable = device.canRead();
+            this.writable = device.canWrite();
+        }
     }
 }

@@ -5,17 +5,23 @@ pluginManagement {
         includeBuild(providers.gradleProperty('edigenPluginPath').get())
     }
     repositories {
+        mavenLocal()
+        mavenCentral()
+        gradlePluginPortal()
         maven {
             name = 'Central Portal Snapshots'
             url = 'https://central.sonatype.com/repository/maven-snapshots/'
         }
-        mavenCentral()
-        gradlePluginPortal()
+    }
+    plugins {
+        // Generates instruction decoders of CPU plugins
+        id 'net.emustudio.edigen-gradle-plugin' version '2.0.0-SNAPSHOT'
     }
 }
 
 rootProject.name = 'emuStudio'
 
+// Use local checkouts of emuLib, edigen and cpu-testsuite instead of published artifacts.
 if (providers.gradleProperty('edigenPath').isPresent()) {
     includeBuild(providers.gradleProperty('edigenPath').get()) {
         dependencySubstitution {
@@ -24,7 +30,6 @@ if (providers.gradleProperty('edigenPath').isPresent()) {
     }
 }
 
-// Develop shared APIs against a local emuLib checkout without publishing a snapshot.
 if (providers.gradleProperty('emuLibPath').isPresent()) {
     includeBuild(providers.gradleProperty('emuLibPath').get()) {
         dependencySubstitution {
@@ -33,67 +38,61 @@ if (providers.gradleProperty('emuLibPath').isPresent()) {
     }
 }
 
-// Use the matching test-builder API when developing CPU consumers locally or in CI.
 if (providers.gradleProperty('cpuTestSuitePath').isPresent()) {
     includeBuild(providers.gradleProperty('cpuTestSuitePath').get()) {
         dependencySubstitution {
-            substitute module('net.emustudio:cpu-testsuite_12') using project(':')
+            substitute module('net.emustudio:cpu-testsuite_13') using project(':')
         }
     }
 }
 
 include ':application'
 
-include ':plugins:compiler:as-8080'
-include ':plugins:compiler:as-8086'
+// Plugins return here one by one as they move to the new emuLib (#747 - #753).
 include ':plugins:compiler:as-ssem'
-include ':plugins:compiler:as-z80'
-include ':plugins:compiler:brainc-brainduck'
-include ':plugins:compiler:ramc-ram'
-include ':plugins:compiler:raspc-rasp'
-
-include ':plugins:cpu:8080-cpu'
-include ':plugins:cpu:8086-cpu'
-include ':plugins:cpu:brainduck-cpu'
-include ':plugins:cpu:ram-cpu'
-include ':plugins:cpu:rasp-cpu'
 include ':plugins:cpu:ssem-cpu'
-include ':plugins:cpu:z80-cpu'
-
-include ':plugins:device:88-dcdd'
-include ':plugins:device:88-mds'
-include ':plugins:device:88-hdsk'
-include ':plugins:device:88-sio'
-include ':plugins:device:altair8800-frontpanel'
-include ':plugins:device:88-pio'
-include ':plugins:device:88-ptr-ptp'
-include ':plugins:device:abstract-tape'
-include ':plugins:device:adm3A-terminal'
-include ':plugins:device:vt100-terminal'
-include ':plugins:device:simh-pseudo'
+include ':plugins:memory:ssem-mem'
 include ':plugins:device:ssem-display'
-include ':plugins:device:spaceinvaders-display'
-include ':plugins:device:ibm-xt-board'
-include ':plugins:device:i8087-coprocessor'
-include ':plugins:device:intel-8255a'
-include ':plugins:device:pc-pic'
-include ':plugins:device:pc-pit'
-include ':plugins:device:pc-dma'
-include ':plugins:device:pc-floppy'
-include ':plugins:device:pc-disk'
-include ':plugins:device:pc-video'
-include ':plugins:device:pc-speaker'
-include ':plugins:device:pc-serial'
-include ':plugins:device:pc-parallel'
-include ':plugins:device:zxspectrum-beta128'
-include ':plugins:device:zxspectrum-bus'
-include ':plugins:device:zxspectrum-plus3-disk'
-include ':plugins:device:zxspectrum-ula'
-include ':plugins:device:kempston-joystick'
-include ':plugins:device:audiotape-player'
-include ':plugins:device:audio-ay3_8910-chip'
-
+include ':plugins:memory:byte-mem'
+include ':plugins:compiler:as-8080-z80'
+include ':plugins:device:abstract-tape'
 include ':plugins:memory:ram-mem'
 include ':plugins:memory:rasp-mem'
-include ':plugins:memory:ssem-mem'
-include ':plugins:memory:byte-mem'
+include ':plugins:cpu:ram-cpu'
+include ':plugins:cpu:rasp-cpu'
+include ':plugins:compiler:ramc-ram'
+include ':plugins:compiler:raspc-rasp'
+include ':plugins:compiler:brainc-brainduck'
+include ':plugins:cpu:brainduck-cpu'
+include ':plugins:device:vt100-terminal'
+include ':plugins:cpu:8080-cpu'
+include ':plugins:cpu:z80-cpu'
+include ':plugins:device:zxspectrum-bus'
+include ':plugins:device:zxspectrum-ula'
+include ':plugins:device:88-floppy'
+include ':plugins:device:88-sio'
+include ':plugins:device:88-hdsk'
+include ':plugins:device:88-pio'
+include ':plugins:device:88-ptr-ptp'
+include ':plugins:device:adm3A-terminal'
+include ':plugins:device:altair8800-frontpanel'
+include ':plugins:device:simh-pseudo'
+include ':plugins:device:zxspectrum-beta128'
+include ':plugins:device:zxspectrum-plus3-disk'
+include ':plugins:device:kempston-joystick'
+include ':plugins:device:audio-ay3_8910-chip'
+include ':plugins:device:audiotape-player'
+include ':plugins:device:spaceinvaders-display'
+include ':plugins:cpu:8086-cpu'
+include ':plugins:device:i8087-coprocessor'
+include ':plugins:device:ibm-xt-board'
+include ':plugins:device:pc-disk'
+include ':plugins:device:pc-dma'
+include ':plugins:device:pc-floppy'
+include ':plugins:device:pc-parallel'
+include ':plugins:device:pc-pic'
+include ':plugins:device:pc-pit'
+include ':plugins:device:pc-serial'
+include ':plugins:device:pc-speaker'
+include ':plugins:device:pc-video'
+include ':plugins:compiler:as-8086'

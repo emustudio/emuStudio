@@ -23,12 +23,12 @@ options { caseInsensitive = true; }
     }
 }
 
-program: (topLevel? EOL)* topLevel? EOF;
+program: topLevel? (EOL topLevel?)* EOF;
 topLevel: macroDefinition | line;
 line: label+ (statement | macroCall | includeDirective)? | statement | macroCall | includeDirective;
 label: ID COLON;
 includeDirective
-    : INCLUDE (filename=(STRING | INCLUDE_FILENAME) | {notifyErrorListeners($start, "Expected include filename", null);})
+    : INCLUDE (filename=INCLUDE_FILENAME | {notifyErrorListeners($start, "Expected include filename", null);})
     ;
 
 macroDefinition: ID MACRO macroNames? EOL (macroLocal? EOL)* (macroBodyLine? EOL)* ENDM;
@@ -60,10 +60,11 @@ statement
 
 dataWidth: DB | DW | DD;
 initializer: expression DUP LPAREN initializer (COMMA initializer)* RPAREN | QUESTION | expression;
-instruction: PREFIX? mnemonic (operand (COMMA operand)*)?;
+instruction: prefix* mnemonic (operand (COMMA operand)*)?;
+prefix: PREFIX | SEGREG COLON;
 mnemonic: MNEMONIC | AND | OR | XOR | NOT | SHL | SHR;
 
-operand: (size PTR)? (distance PTR?)? (SEGREG COLON)? (register | memory | expression (COLON expression)?);
+operand: ((size PTR)? (distance PTR?)? | distance size PTR) (SEGREG COLON)? (register | memory | expression (COLON expression)?);
 size: BYTE | WORD | DWORD;
 distance: SHORT | NEAR | FAR;
 register: REG8 | REG16 | SEGREG;
@@ -80,7 +81,7 @@ product: unary ((STAR | SLASH | MOD | SHL | SHR) unary)*;
 unary: (PLUS | MINUS | OFFSET | HIGH | LOW) unary | atom;
 atom: NUMBER | STRING | ID | DOLLAR | LPAREN expression RPAREN;
 
-INCLUDE_FILENAME: {expectingIncludeFilename}? ~[ \t\f\r\n;"']+;
+INCLUDE_FILENAME: {expectingIncludeFilename}? (QUOTED | ~[ \t\f\r\n;"']+);
 INCLUDE: 'include';
 ORG: 'org';
 EQU: 'equ';
@@ -133,13 +134,14 @@ MNEMONIC
     | 'lds' | 'lea' | 'les' | 'lodsb' | 'lodsw' | 'loop' | 'loope' | 'loopne'
     | 'loopnz' | 'loopz' | 'mov' | 'movsb' | 'movsw' | 'mul' | 'neg' | 'nop'
     | 'out' | 'pop' | 'popf' | 'push' | 'pushf' | 'rcl' | 'rcr' | 'ret' | 'retf'
-    | 'retn' | 'rol' | 'ror' | 'sahf' | 'sal' | 'sar' | 'sbb' | 'scasb' | 'scasw'
-    | 'stc' | 'std' | 'sti' | 'stosb' | 'stosw' | 'sub' | 'test' | 'wait'
+    | 'retn' | 'rol' | 'ror' | 'sahf' | 'sal' | 'salc' | 'sar' | 'sbb' | 'scasb' | 'scasw'
+    | 'setmo' | 'setmoc' | 'stc' | 'std' | 'sti' | 'stosb' | 'stosw' | 'sub' | 'test' | 'wait'
     | 'xchg' | 'xlat' | 'xlatb'
     ;
 
 NUMBER: [0-9][0-9a-f]* 'h' | [01]+ 'b' | [0-7]+ [oq] | [0-9]+ 'd'?;
-STRING: '\'' (~['\r\n] | '\'\'')* '\'' | '"' (~["\r\n] | '""')* '"';
+STRING: QUOTED;
+fragment QUOTED: '\'' (~['\r\n] | '\'\'')* '\'' | '"' (~["\r\n] | '""')* '"';
 QUESTION: '?';
 ID: [a-z_@?] [a-z_@?0-9$]*;
 DOLLAR: '$';

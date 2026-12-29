@@ -1,0 +1,13 @@
+type: device
+pluginClass: net.emustudio.plugins.device.pcdma.DeviceImpl
+title: 8237A DMA
+version: "@project.version@"
+description: DMA controller Intel 8237A with four 8-bit channels and external page registers.
+documentationUrl: https://www.emustudio.net/documentation/user/ibmpcxt/pc-dma
+copyright: © Copyright 2006-@today.year@, Peter Jakubčo
+category: other
+
+provides:
+  - context: net.emustudio.plugins.device.pcdma.api.DmaContext
+    label: DMA controller
+requires: []

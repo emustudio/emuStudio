@@ -1,21 +1,29 @@
 /* SPDX-FileCopyrightText: 2006-2026 Peter Jakubčo
    SPDX-License-Identifier: GPL-3.0-or-later */
-
 plugins {
-  id 'idea'
   id 'antlr'
 }
 
-ext {
-  moduleMainClass = 'net.emustudio.plugins.compiler.ssem.Runner'
-  examplesDirectory = 'ssem'
-  antlrPackage = 'net.emustudio.plugins.compiler.ssem'
-}
+ext.examplesDirectory = 'ssem'
 
+// The root build.gradle configures all bundled plugins
 dependencies {
   antlr libs.antlr
-  implementation libs.antlrRuntime
-
+  compileOnly libs.antlrRuntime
+  testImplementation libs.antlrRuntime
 }
 
-apply from: "$rootDir/gradle/conventions/antlr-compiler-conventions.gradle"
+// The ANTLR plugin puts the tool on the compile classpath; emuStudio provides only the runtime
+configurations.api.setExtendsFrom([])
+
+generateGrammarSource {
+  maxHeapSize = "128m"
+  arguments += ['-package', 'net.emustudio.plugins.compiler.ssem', '-visitor', '-no-listener']
+  outputDirectory = file("${buildDir}/generated-src/antlr/main/net/emustudio/plugins/compiler/ssem")
+}
+
+jar {
+  manifest {
+    attributes('Main-Class': 'net.emustudio.plugins.compiler.ssem.Runner')
+  }
+}

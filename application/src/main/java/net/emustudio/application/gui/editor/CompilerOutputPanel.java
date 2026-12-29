@@ -2,241 +2,251 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.editor;
 
-import net.emustudio.application.compilation.ProgramLoadTarget;
-import net.emustudio.application.gui.framework.EmuStudioGui;
-import net.emustudio.emulib.plugin.compiler.CompiledProgram;
+import net.emustudio.application.DaemonThreads;
+import net.emustudio.application.compilation.ProgramLoaders;
 import net.emustudio.emulib.plugin.compiler.CompilerMessage;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
-import net.emustudio.emulib.plugin.compiler.payload.Artifact;
-import net.miginfocom.swing.MigLayout;
+import net.emustudio.emulib.ui.Button;
+import net.emustudio.emulib.ui.GUI;
+import net.emustudio.emulib.ui.Label;
+import net.emustudio.emulib.ui.ListBox;
+import net.emustudio.emulib.ui.Panel;
+import net.emustudio.emulib.ui.Style;
+import net.jcip.annotations.NotThreadSafe;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import javax.swing.*;
-import javax.swing.text.DefaultCaret;
-import java.awt.event.ActionEvent;
-import java.awt.event.KeyEvent;
-import java.awt.event.MouseAdapter;
-import java.awt.event.MouseEvent;
+import javax.swing.SwingUtilities;
+import java.io.IOException;
 import java.nio.file.Path;
-import java.util.*;
-import java.util.concurrent.CancellationException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.function.Consumer;
 
-import static net.emustudio.application.gui.framework.EmuStudioGui.FONT_MONOSPACED;
+/**
+ * Output of the compiler: a status line, messages, and a button for each plugin which can load the compiled program.
+ * Clicking a message with a position, or pressing Enter on it, shows the position in the source code.
+ * <p>
+ * Programs are loaded in the background, one at a time. Use it only on the UI thread.
+ */
+@NotThreadSafe
+public final class CompilerOutputPanel {
+    private static final Logger LOGGER = LoggerFactory.getLogger(CompilerOutputPanel.class);
 
-public final class CompilerOutputPanel extends JPanel {
-    private final JLabel status;
-    private final JLabel details;
-    private final JTextArea log;
-    private final JButton goToSource;
-    private final EmuStudioGui gui;
-    private final JPanel loadButtons;
-    private final Map<ProgramLoadTarget<?>, JButton> buttons = new HashMap<>();
-    private final NavigableMap<Integer, Diagnostic> diagnostics = new TreeMap<>();
-    private boolean compiling;
-    private int firstIssue;
-    private int firstError;
+    private final Panel panel;
+    private final Label status;
+    private final Panel targets;
+    private final ListBox<Entry> list;
+    private final List<Entry> entries = new ArrayList<>();
+    private final ExecutorService loader = Executors.newSingleThreadExecutor(DaemonThreads.named("Program loader"));
+    private int compilation;
 
-    public CompilerOutputPanel(EmuStudioGui gui, Consumer<SourceCodePosition> navigateToSource) {
-        super(new MigLayout("insets 0, fill, hidemode 3", "[grow]", ""));
-        this.gui = gui;
+    /**
+     * @param gui      creates widgets
+     * @param navigate shows a position in the source code
+     */
+    public CompilerOutputPanel(GUI gui, Consumer<SourceCodePosition> navigate) {
+        Objects.requireNonNull(navigate);
+        this.panel = gui.panel();
 
-        JLabel title = gui.label("Compiler output");
-        status = gui.labelBold("");
-        details = gui.label("");
-        details.setFont(FONT_MONOSPACED);
-        goToSource = gui.button("Go to source");
-        loadButtons = gui.panel("insets 0", "", "");
+        Panel header = panel.row();
+        this.status = header.label("").grow();
+        this.targets = header.row();
+        setStatus("Not compiled yet", Style.MUTED);
 
-        log = gui.textAreaReadOnly(3, 20);
-        log.setFont(FONT_MONOSPACED);
-        log.setLineWrap(true);
-        log.setWrapStyleWord(true);
-        title.setLabelFor(log);
-        ((DefaultCaret) log.getCaret()).setUpdatePolicy(DefaultCaret.NEVER_UPDATE);
-
-        Action openDiagnostic = new AbstractAction() {
-            @Override
-            public void actionPerformed(ActionEvent event) {
-                Diagnostic diagnostic = diagnosticAt(log.getCaretPosition());
-                if (diagnostic != null) navigateToSource.accept(diagnostic.position);
-            }
-        };
-        goToSource.addActionListener(openDiagnostic);
-        log.getInputMap().put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), "openDiagnostic");
-        log.getActionMap().put("openDiagnostic", openDiagnostic);
-        log.addCaretListener(event -> updateGoToSource());
-        log.addMouseListener(new MouseAdapter() {
-            @Override
-            public void mouseClicked(MouseEvent event) {
-                if (SwingUtilities.isLeftMouseButton(event) && event.getClickCount() == 2) {
-                    Diagnostic diagnostic = diagnosticAt(log.viewToModel2D(event.getPoint()));
-                    if (diagnostic != null) navigateToSource.accept(diagnostic.position);
-                }
-            }
-        });
-
-        JPanel header = new JPanel(new MigLayout("insets 4 8, hidemode 3", "[][grow,fill][right][right]", ""));
-        header.add(title);
-        header.add(status, "gapleft 6");
-        header.add(goToSource);
-        header.add(loadButtons, "right");
-        header.add(details, "cell 0 1, span, growx, wmin 0");
-        add(header, "growx, wrap");
-        add(gui.scrollPane(log), "grow, push");
-        clear();
+        this.list = panel.listBox(entries)
+                .format(Entry::toString)
+                .itemStyle(Entry::getStyle)
+                .itemTooltip(entry -> entry.getPosition().map(position -> "Click to go to " + position).orElse(""))
+                .onOpen(entry -> entry.getPosition().ifPresent(navigate))
+                .openOnClick()
+                .style(Style.MONOSPACE)
+                .grow();
     }
 
-    private static String artifactText(Artifact artifact) {
-        return artifact.getPath() + " (" + artifact.getFormat().getDescription() + ")";
+    /**
+     * Returns the panel with the output.
+     *
+     * @return panel
+     */
+    public Panel getPanel() {
+        return panel;
     }
 
-    private static String basename(String path) {
-        return path.substring(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1);
-    }
-
-    public void clear() {
-        if (compiling) return;
-        buttons.clear();
-        loadButtons.removeAll();
-        diagnostics.clear();
-        log.setText("");
-        log.setToolTipText(null);
-        log.getAccessibleContext().setAccessibleDescription(null);
-        goToSource.setVisible(false);
-        goToSource.setEnabled(false);
-        status.setText("No compilation yet");
-        details.setText("");
-        details.setVisible(false);
-        details.setToolTipText(null);
-        firstIssue = -1;
-        firstError = -1;
-        revalidate();
-        repaint();
-    }
-
+    /**
+     * Clears the output before a compilation, including the load buttons.
+     *
+     * @param source compiled file
+     */
     public void begin(Path source) {
-        clear();
-        compiling = true;
-        status.setText("Compiling…");
-        details.setText(source.getFileName().toString());
-        details.setToolTipText(source.toString());
-        details.setVisible(true);
+        compilation++;
+        entries.clear();
+        list.items(entries);
+        targets.clear();
+        setStatus("Compiling " + source.getFileName() + "…");
     }
 
-    public void append(CompilerMessage message) {
-        int start = log.getDocument().getLength();
-        if (message.getType() != CompilerMessage.Type.INFO && firstIssue == -1) firstIssue = start;
-        if (message.getType() == CompilerMessage.Type.ERROR && firstError == -1) firstError = start;
+    /**
+     * Adds a message of the compiler.
+     *
+     * @return index of the message, for {@link #select(int)}
+     */
+    public int add(CompilerMessage message) {
+        addEntry(new Entry(message.getType(), message.toString(), message.getPosition().orElse(null)));
+        return entries.size() - 1;
+    }
 
-        SourceCodePosition position = message.getPosition().orElse(null);
-        String text = message.getMessage();
-        if (position != null) {
-            String location = basename(position.fileName);
-            if (position.line > 0) {
-                location += ":" + position.line;
-                if (position.column >= 0) location += ":" + (position.column + 1L);
-            }
-            text = location + "  " + text;
+    /**
+     * Adds an error which the compiler did not report.
+     */
+    public void addError(String text) {
+        addEntry(new Entry(CompilerMessage.Type.ERROR, text, null));
+    }
+
+    private void addEntry(Entry entry) {
+        entries.add(entry);
+        list.items(entries);
+    }
+
+    /**
+     * Selects a message and scrolls to it.
+     */
+    public void select(int index) {
+        list.select(entries.get(index));
+    }
+
+    /**
+     * Shows the result of the compilation, and a button for each target.
+     *
+     * @param output  compiled file, or null if the compilation failed
+     * @param targets where the program can be loaded
+     */
+    public void finish(Path output, List<ProgramLoaders.Target> targets) {
+        if (output == null) {
+            long errors = countErrors();
+            setStatus(errors == 0 ? "Compilation failed"
+                    : "Compilation failed: " + errors + (errors == 1 ? " error" : " errors"), Style.ERROR);
+            return;
         }
-        if (message.getType() != CompilerMessage.Type.INFO || position != null) text = message.getType() + "  " + text;
-        log.append(text + "\n");
-        if (position != null) {
-            diagnostics.put(start, new Diagnostic(log.getDocument().getLength(), position));
-            if (!goToSource.isVisible()) {
-                String hint = "Select a diagnostic and press Enter, or double-click it to open the source";
-                log.setToolTipText(hint);
-                log.getAccessibleContext().setAccessibleDescription(hint);
-                goToSource.setVisible(true);
-            }
-            updateGoToSource();
+        setStatus("Compiled to " + output.getFileName());
+        if (targets.isEmpty()) {
+            this.targets.label("No plugin can load the program").style(Style.MUTED);
+        }
+        for (ProgramLoaders.Target target : targets) {
+            Button[] button = new Button[1];
+            button[0] = this.targets.button("Load to " + target.getLabel(), () -> load(target, button[0]))
+                    .tooltip(target.isMemory()
+                            ? "Pauses the computer and loads the program to the memory, without reset. "
+                            + "The next reset starts the program."
+                            : "Loads the program, without reset");
         }
     }
 
-    public void appendFailure(String reason) {
-        if (firstError < 0) append(new CompilerMessage(CompilerMessage.Type.ERROR, reason, null));
+    /**
+     * Stops the loading thread; a program being loaded is loaded to the end.
+     */
+    public void dispose() {
+        loader.shutdown();
     }
 
-    public void finish(boolean successful, Optional<CompiledProgram<?>> program, List<ProgramLoadTarget<?>> targets,
-                       Consumer<ProgramLoadTarget<?>> load) {
-        compiling = false;
-        status.setText(successful ? "Compiled" : "Compilation failed");
-        program.ifPresent(this::showProgram);
-        if (successful) targets.forEach(target -> addLoadTarget(target, load));
-        revalidate();
-        repaint();
-        int offset = firstError >= 0 ? firstError : firstIssue;
-        if (offset >= 0 && !log.hasFocus()) log.setCaretPosition(offset);
+    private void load(ProgramLoaders.Target target, Button button) {
+        int loadedCompilation = compilation;
+        button.enabled(false);
+        try {
+            loader.execute(() -> {
+                IOException failure = null;
+                try {
+                    target.load();
+                } catch (IOException e) {
+                    failure = e;
+                } catch (Throwable e) {
+                    LOGGER.error("Program loader \"{}\" failed", target.getLabel(), e);
+                    failure = new IOException("Unexpected error: " + e, e);
+                }
+                IOException result = failure;
+                SwingUtilities.invokeLater(() -> loaded(loadedCompilation, target, button, result));
+            });
+        } catch (RejectedExecutionException e) {
+            button.enabled(true);
+        }
     }
 
-    private void addLoadTarget(ProgramLoadTarget<?> target, Consumer<ProgramLoadTarget<?>> load) {
-        JButton button = gui.button("Load to " + target.name);
-        buttons.put(target, button);
-        loadButtons.add(button);
-        button.setEnabled(target.enabled);
-        button.addActionListener(event -> load.accept(target));
-    }
-
-    private void showProgram(CompiledProgram<?> program) {
-        var artifacts = program.getArtifacts();
-        String entry = program.getEntryPoint().isPresent()
-                ? String.format("Entry point 0x%04X", program.getEntryPoint().getAsInt()) : "No entry point";
-        if (!artifacts.isEmpty()) {
-            Artifact primary = artifacts.get(0);
-            details.setText(primary.getPath().getFileName() + "   ·   " + entry);
-            details.setToolTipText(primary.getPath().toString());
-            log.append("Output  " + artifactText(primary) + "\n");
+    private void loaded(int loadedCompilation, ProgramLoaders.Target target, Button button, IOException failure) {
+        if (loadedCompilation != compilation) {
+            if (failure != null) {
+                LOGGER.error("Could not load the previous program to {}: {}", target.getLabel(), failure.getMessage());
+            }
+            return;
+        }
+        button.enabled(true);
+        Entry entry;
+        if (failure != null) {
+            entry = new Entry(CompilerMessage.Type.ERROR,
+                    "Could not load to " + target.getLabel() + ": " + failure.getMessage(), null);
         } else {
-            details.setText(entry);
-            details.setToolTipText(null);
+            OptionalInt start = target.getProgram().getEntryPoint();
+            entry = new Entry(CompilerMessage.Type.INFO, target.isMemory() && start.isPresent()
+                    ? String.format("Loaded to %s. The next reset starts the program at 0x%04X.",
+                    target.getLabel(), start.getAsInt())
+                    : "Loaded to " + target.getLabel() + ".", null);
         }
-        for (int i = 1; i < artifacts.size(); i++) {
-            log.append("Export  " + artifactText(artifacts.get(i)) + "\n");
-        }
+        addEntry(entry);
+        list.select(entry);
     }
 
-    public void loading(ProgramLoadTarget<?> target) {
-        buttons.get(target).setEnabled(false);
-        status.setText("Loading…");
+    private long countErrors() {
+        return entries.stream().filter(entry -> entry.type == CompilerMessage.Type.ERROR).count();
     }
 
-    public void loadFinished(ProgramLoadTarget<?> target, boolean sourceUnavailable, Throwable failure) {
-        JButton button = buttons.get(target);
-        if (button == null) return;
-        button.setEnabled(true);
-        if (failure instanceof CancellationException) {
-            status.setText("Load canceled");
-        } else if (failure != null) {
-            status.setText("Load failed");
-            String message = Objects.toString(failure.getMessage(), failure.getClass().getSimpleName());
-            log.append("Could not load to " + target.name + ". " + message + "\n");
-        } else {
-            status.setText("Loaded to " + target.name);
-            if (sourceUnavailable) {
-                log.append("Source stepping is unavailable. You can still step by instruction.\n");
-            }
-        }
-        log.setCaretPosition(log.getDocument().getLength());
+    private void setStatus(String text, Style... styles) {
+        List<Style> all = new ArrayList<>(List.of(styles));
+        all.add(Style.BOLD);
+        status.text(text).style(all.toArray(new Style[0]));
     }
 
-    private Diagnostic diagnosticAt(int offset) {
-        Map.Entry<Integer, Diagnostic> entry = diagnostics.floorEntry(offset);
-        return entry != null && offset < entry.getValue().end ? entry.getValue() : null;
-    }
-
-    private void updateGoToSource() {
-        Diagnostic diagnostic = diagnosticAt(log.getCaretPosition());
-        goToSource.setEnabled(diagnostic != null);
-        goToSource.setToolTipText(diagnostic == null ? "Select a diagnostic with a source location"
-                : "Open " + diagnostic.position.fileName + " (Enter)");
-    }
-
-    private static final class Diagnostic {
-        private final int end;
+    private static final class Entry {
+        private final CompilerMessage.Type type;
+        private final String text;
         private final SourceCodePosition position;
 
-        private Diagnostic(int end, SourceCodePosition position) {
-            this.end = end;
+        private Entry(CompilerMessage.Type type, String text, SourceCodePosition position) {
+            this.type = type;
+            this.text = text;
             this.position = position;
+        }
+
+        private Optional<SourceCodePosition> getPosition() {
+            return Optional.ofNullable(position);
+        }
+
+        private Set<Style> getStyle() {
+            switch (type) {
+                case ERROR:
+                    return Set.of(Style.ERROR);
+                case WARNING:
+                    return Set.of(Style.WARNING);
+                default:
+                    return Set.of();
+            }
+        }
+
+        @Override
+        public String toString() {
+            switch (type) {
+                case ERROR:
+                    return "error: " + text;
+                case WARNING:
+                    return "warning: " + text;
+                default:
+                    return text;
+            }
         }
     }
 }

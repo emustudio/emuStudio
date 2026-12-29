@@ -2,259 +2,241 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.dialogs;
 
-import net.emustudio.application.gui.framework.EmuStudioGui;
 import net.emustudio.application.gui.schema.Schema;
 import net.emustudio.application.gui.schema.SchemaPreviewPanel;
+import net.emustudio.application.naming.PluginNames;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.PluginConfig;
+import net.emustudio.application.ui.swing.SwingContent;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
-import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.plugin.Plugin;
 import net.emustudio.emulib.plugin.PluginDescriptor;
-import net.emustudio.emulib.plugin.device.Device;
-import net.emustudio.emulib.ui.components.DialogBase;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import net.emustudio.emulib.ui.Dialogs;
+import net.emustudio.emulib.ui.GUI;
+import net.emustudio.emulib.ui.Window;
 
 import javax.swing.*;
 import java.awt.*;
-import java.util.List;
+import java.awt.event.HierarchyEvent;
+import java.net.URI;
 import java.util.Objects;
 import java.util.Optional;
 
-
-public class ViewComputerDialog extends DialogBase {
-    private static final Logger LOGGER = LoggerFactory.getLogger(ViewComputerDialog.class);
+/**
+ * Shows plugins of the computer and its schema.
+ */
+public final class ViewComputerDialog {
+    private static final Dimension SIZE = new Dimension(800, 600);
+    private static final String NOT_AVAILABLE = "Plug-in is not available. Please select another one.";
 
     private final VirtualComputer computer;
-    private final List<Device> devices;
-    private final SchemaPreviewPanel panelSchema;
-    private final ButtonGroup pluginButtonGroup = new ButtonGroup();
-    private final EmuStudioGui gui;
+    private final Dialogs dialogs;
+    private final Window window;
 
-    private JComboBox<String> cmbDevice;
-    private JLabel lblComputerName;
-    private JLabel lblCategory;
-    private JLabel lblCopyright;
-    private JLabel lblFileName;
-    private JLabel lblName;
-    private JLabel lblSelectDevice;
-    private JLabel lblVersion;
-    private JTextArea txtDescription;
-    private JPanel descriptionPanel, metadataPanel;
-    private JButton btnDocumentation;
-    private String documentationUrl;
+    private final ButtonGroup pluginToggles = new ButtonGroup();
+    private final JLabel category = createTitle();
+    private final JPanel devicePanel = new JPanel(new BorderLayout(6, 0));
+    private final JComboBox<String> device;
+    private final JLabel name = createTitle();
+    private final JPanel metadata = new JPanel(new GridBagLayout());
+    private final JLabel version = new JLabel();
+    private final JLabel fileName = new JLabel();
+    private final JLabel copyright = new JLabel();
+    private final JPanel descriptionPanel = new JPanel();
+    private final JTextArea description = DialogParts.wrappedText("");
+    private final JButton documentation = new JButton("User documentation");
+    private URI documentationUrl;
 
-    public ViewComputerDialog(JFrame parent, VirtualComputer computer, AppSettings appSettings, Dialogs dialogs, EmuStudioGui gui) {
-        super(parent, "Computer information preview", true);
+    /**
+     * Creates the dialog. It must run in the event dispatch thread.
+     *
+     * @param gui         makes the window
+     * @param computer    computer
+     * @param appSettings application settings
+     * @param dialogs     asks where to save the schema
+     */
+    public ViewComputerDialog(GUI gui, VirtualComputer computer, AppSettings appSettings, Dialogs dialogs) {
         this.computer = Objects.requireNonNull(computer);
-        this.devices = computer.getDevices();
-        this.gui = Objects.requireNonNull(gui);
-        Schema schema = new Schema(computer.getComputerConfig(), appSettings);
-        for (var element : schema.getAllElements()) {
-            computer.getPluginDescriptorByConfigId(element.getPluginId())
-                    .ifPresent(descriptor -> element.setDescriptorTitle(descriptor.title(), false));
-        }
-        this.panelSchema = new SchemaPreviewPanel(schema, dialogs);
+        this.dialogs = Objects.requireNonNull(dialogs);
+        this.device = new JComboBox<>(PluginNames.ofDevices(computer).toArray(new String[0]));
 
-        buildContent();
-        setMinimumSize(new Dimension(600, 450));
-        setSize(new Dimension(800, 600));
-        lblComputerName.setText(computer.getComputerConfig().getName());
-        devices.forEach(device -> cmbDevice.addItem(
-                computer.getPluginDescriptor(device).map(PluginDescriptor::title).orElse("")));
+        JLabel title = DialogParts.heading(computer.getComputerConfig().getName());
+        title.setHorizontalAlignment(SwingConstants.CENTER);
+        JTabbedPane tabs = new JTabbedPane();
+        tabs.addTab("Computer info", createInfoTab());
+        tabs.addTab("Abstract schema", createSchemaTab(
+                new SchemaPreviewPanel(new Schema(computer.getComputerConfig(), appSettings), dialogs)
+        ));
+        JPanel content = new JPanel(new BorderLayout(0, 8));
+        content.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+        content.setPreferredSize(SIZE);
+        content.add(title, BorderLayout.NORTH);
+        content.add(tabs, BorderLayout.CENTER);
 
-        // Select default info (CPU)
-        lblSelectDevice.setVisible(false);
-        cmbDevice.setVisible(false);
-        showOptionalPluginInfo(computer.getCPU(), computer.getComputerConfig().getCPU());
+        this.window = gui.dialog("Computer information preview");
+        SwingContent.add(window, content).grow();
+        showCPU();
     }
 
-    private void showOptionalPluginInfo(Optional<? extends Plugin> plugin, Optional<PluginConfig> config) {
-        showPluginInfo(plugin.orElse(null), config.orElse(null));
+    /**
+     * Shows the dialog and waits until the user closes it.
+     */
+    public void show() {
+        window.show();
     }
 
-    private void showPluginInfo(Plugin plugin, PluginConfig config) {
-        PluginDescriptor descriptor = plugin == null || config == null
-                ? null : computer.getPluginDescriptor(plugin).orElse(null);
-        boolean available = descriptor != null;
-        descriptionPanel.setVisible(available);
-        metadataPanel.setVisible(available);
-        txtDescription.setText(available ? descriptor.description() : "");
-        txtDescription.setCaretPosition(0);
-        String url = available ? descriptor.documentationUrl() : "";
-        documentationUrl = url.isBlank() ? null : url;
-        btnDocumentation.setToolTipText(documentationUrl);
-        btnDocumentation.setVisible(documentationUrl != null);
-        if (available) {
-            lblName.setText(descriptor.title());
-            lblVersion.setText(descriptor.version());
-            lblFileName.setText(config.getPluginFile());
-            lblCopyright.setText(descriptor.copyright());
-            lblCopyright.setVisible(true);
-            lblVersion.setVisible(true);
-            lblFileName.setVisible(true);
-            txtDescription.setVisible(true);
-        } else {
-            lblName.setText("Plug-in is not available. Please select another one.");
-            lblCopyright.setVisible(false);
-            lblVersion.setVisible(false);
-            lblFileName.setVisible(false);
-            txtDescription.setVisible(false);
-        }
-    }
-
-    @Override
-    protected JComponent initializeComponents() {
-        lblComputerName = gui.labelTitle("computer_name");
-        lblComputerName.setHorizontalAlignment(SwingConstants.CENTER);
-
-        lblSelectDevice = gui.label("Select device:");
-        cmbDevice = new JComboBox<>();
-        lblSelectDevice.setLabelFor(cmbDevice);
-        lblName = gui.labelBold("");
-        lblFileName = gui.label("");
-        lblVersion = gui.label("");
-        lblCopyright = gui.label("");
-
-        txtDescription = gui.textAreaReadOnly(0, 20);
-        txtDescription.setLineWrap(true);
-        txtDescription.setWrapStyleWord(true);
-        txtDescription.setFont(UIManager.getFont("Label.font"));
-        txtDescription.getAccessibleContext().setAccessibleName("Plugin description");
-        btnDocumentation = new JButton("User documentation");
-        btnDocumentation.addActionListener(e -> {
-            if (documentationUrl != null) {
-                gui.openWebPage(this, btnDocumentation.getText(), documentationUrl);
+    private JComponent createInfoTab() {
+        JToolBar toolbar = DialogParts.toolbar(SwingConstants.VERTICAL);
+        toolbar.add(createToggle(
+                "compiler", "Compiler information", computer.getCompiler().isPresent(), this::showCompiler
+        ));
+        JToggleButton cpu = createToggle("cpu", "CPU information", computer.getCPU().isPresent(), this::showCPU);
+        cpu.setSelected(true);
+        cpu.addHierarchyListener(e -> {
+            if ((e.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0 && cpu.isShowing()) {
+                cpu.requestFocusInWindow();
             }
         });
-        lblCategory = gui.labelBold("CPU information");
+        toolbar.add(cpu);
+        toolbar.add(createToggle(
+                "memory", "Memory information", computer.getMemory().isPresent(), this::showMemory
+        ));
+        toolbar.add(createToggle(
+                "device", "Devices information", !computer.getDevices().isEmpty(), this::showDevice
+        ));
 
-        cmbDevice.addActionListener(e -> {
-            int index = cmbDevice.getSelectedIndex();
-            if (index >= 0 && index < devices.size()) {
-                try {
-                    showPluginInfo(devices.get(index),
-                            computer.getComputerConfig().getDevices().get(index));
-                } catch (Exception ex) {
-                    showPluginInfo(null, null);
-                    LOGGER.error("Could not setup plugin information", ex);
-                }
-            } else {
-                showPluginInfo(null, null);
+        JLabel deviceLabel = new JLabel("Select device:");
+        deviceLabel.setLabelFor(device);
+        device.addActionListener(e -> showDevice());
+        devicePanel.add(deviceLabel, BorderLayout.LINE_START);
+        devicePanel.add(device, BorderLayout.CENTER);
+
+        addMetadata("Version", version);
+        addMetadata("Plugin file", fileName);
+        GridBagConstraints wide = row(6);
+        wide.gridwidth = 2;
+        metadata.add(copyright, wide);
+
+        description.setFocusable(true);
+        description.getAccessibleContext().setAccessibleName("Plugin description");
+        documentation.addActionListener(e -> DialogParts.openDocumentation(documentationUrl, dialogs));
+        JPanel documentationPanel = new JPanel(new FlowLayout(FlowLayout.LEADING, 0, 0));
+        documentationPanel.add(documentation);
+        descriptionPanel.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createTitledBorder("Description"), BorderFactory.createEmptyBorder(6, 8, 8, 8)
+        ));
+        JScrollPane descriptionScroll = new JScrollPane(description) {
+            @Override
+            public Dimension getMaximumSize() {
+                return new Dimension(Integer.MAX_VALUE, getPreferredSize().height);
             }
+        };
+        descriptionScroll.setBorder(BorderFactory.createEmptyBorder());
+        descriptionPanel.setLayout(new BoxLayout(descriptionPanel, BoxLayout.PAGE_AXIS));
+        descriptionPanel.add(descriptionScroll);
+        descriptionPanel.add(Box.createVerticalStrut(8));
+        descriptionPanel.add(documentationPanel);
+
+        JPanel info = new JPanel(new GridBagLayout());
+        info.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+        info.add(category, row(0));
+        info.add(devicePanel, row(10));
+        info.add(name, row(10));
+        info.add(metadata, row(0));
+        GridBagConstraints rest = row(10);
+        rest.fill = GridBagConstraints.BOTH;
+        rest.weighty = 1;
+        info.add(descriptionPanel, rest);
+        return createTab(toolbar, info);
+    }
+
+    private static JComponent createSchemaTab(SchemaPreviewPanel schema) {
+        JButton save = DialogParts.iconButton("save", "Save schema image");
+        save.addActionListener(e -> schema.saveSchemaImage());
+        JToolBar toolbar = DialogParts.toolbar(SwingConstants.VERTICAL);
+        toolbar.add(save);
+        return createTab(toolbar, DialogParts.schemaView(schema));
+    }
+
+    private static JComponent createTab(JToolBar toolbar, JComponent content) {
+        JPanel tab = new JPanel(new BorderLayout(8, 0));
+        tab.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+        tab.add(toolbar, BorderLayout.LINE_START);
+        tab.add(content, BorderLayout.CENTER);
+        return tab;
+    }
+
+    private JToggleButton createToggle(String icon, String text, boolean enabled, Runnable show) {
+        JToggleButton toggle = DialogParts.iconToggle(icon, text);
+        toggle.setEnabled(enabled);
+        toggle.addActionListener(e -> show.run());
+        pluginToggles.add(toggle);
+        return toggle;
+    }
+
+    private static JLabel createTitle() {
+        JLabel label = new JLabel();
+        label.setFont(label.getFont().deriveFont(Font.BOLD));
+        return label;
+    }
+
+    private void addMetadata(String text, JLabel value) {
+        GridBagConstraints left = row(6);
+        left.gridwidth = 1;
+        left.weightx = 0;
+        left.insets.right = 12;
+        metadata.add(new JLabel(text), left);
+        GridBagConstraints right = row(6);
+        right.gridx = 1;
+        metadata.add(value, right);
+    }
+
+    private static GridBagConstraints row(int gap) {
+        GridBagConstraints row = new GridBagConstraints();
+        row.gridx = 0;
+        row.weightx = 1;
+        row.fill = GridBagConstraints.HORIZONTAL;
+        row.insets = new Insets(gap, 0, 0, 0);
+        return row;
+    }
+
+    private void showCompiler() {
+        show("Compiler information", computer.getCompiler(), computer.getComputerConfig().getCompiler());
+    }
+
+    private void showCPU() {
+        show("CPU information", computer.getCPU(), computer.getComputerConfig().getCPU());
+    }
+
+    private void showMemory() {
+        show("Memory information", computer.getMemory(), computer.getComputerConfig().getMemory());
+    }
+
+    private void showDevice() {
+        int index = device.getSelectedIndex();
+        show(
+                "Device information", Optional.of(computer.getDevices().get(index)),
+                Optional.of(computer.getComputerConfig().getDevices().get(index))
+        );
+        devicePanel.setVisible(true);
+    }
+
+    private void show(String title, Optional<? extends Plugin> plugin, Optional<PluginConfig> config) {
+        category.setText(title);
+        devicePanel.setVisible(false);
+        Optional<PluginDescriptor> found = plugin.map(Plugin::getDescriptor);
+        metadata.setVisible(found.isPresent());
+        descriptionPanel.setVisible(found.isPresent());
+        name.setText(found.map(PluginDescriptor::getTitle).orElse(NOT_AVAILABLE));
+        found.ifPresent(descriptor -> {
+            version.setText(descriptor.getVersion());
+            fileName.setText(config.map(PluginConfig::getPluginFile).orElse(""));
+            copyright.setText(descriptor.getCopyright().orElse(""));
+            description.setText(descriptor.getDescription().orElse(""));
+            description.setCaretPosition(0);
+            documentationUrl = descriptor.getDocumentationUrl().orElse(null);
+            documentation.setVisible(documentationUrl != null);
+            documentation.setToolTipText(documentationUrl == null ? null : documentationUrl.toString());
         });
-
-        JToolBar infoToolbar = createPluginToolbar();
-        descriptionPanel = gui.section("Description", "insets dialog, hidemode 3", "[grow]", "");
-        descriptionPanel.add(gui.scrollPane(txtDescription), "growx, h 20:pref:240, wrap");
-        descriptionPanel.add(btnDocumentation, "gap top 6");
-
-        JPanel infoPanel = gui.panel("insets dialog, hidemode 3", "[grow]", "");
-        infoPanel.add(lblCategory, "wrap, gapbottom 6");
-        infoPanel.add(lblSelectDevice, "split 2");
-        infoPanel.add(cmbDevice, "grow, wrap");
-        infoPanel.add(lblName, "wrap");
-        metadataPanel = gui.panel("insets 0, hidemode 3", "[][grow]", "[][][]");
-        metadataPanel.add(gui.label("Version"));
-        metadataPanel.add(lblVersion, "growx, wrap");
-        metadataPanel.add(gui.label("Plugin file"));
-        metadataPanel.add(lblFileName, "growx, wrap");
-        metadataPanel.add(lblCopyright, "span, growx");
-        infoPanel.add(metadataPanel, "growx, wrap");
-        infoPanel.add(descriptionPanel, "grow, pushy, wrap");
-
-        JPanel infoTab = gui.panel("insets dialog", "[][grow]", "[grow]");
-        infoTab.add(infoToolbar, "grow");
-        infoTab.add(infoPanel, "grow");
-
-        JPanel schemaTab = createSchemaTab();
-
-        // Main panel
-        JTabbedPane tabbedPane = new JTabbedPane();
-        tabbedPane.addTab("Computer info", infoTab);
-        tabbedPane.addTab("Abstract schema", schemaTab);
-
-        JPanel mainPanel = gui.panel("insets dialog", "[grow]", "[][grow]");
-        mainPanel.add(lblComputerName, "growx, wrap");
-        mainPanel.add(tabbedPane, "grow");
-        return mainPanel;
-    }
-
-    private JToolBar createPluginToolbar() {
-        JToolBar infoToolbar = gui.toolBar();
-        infoToolbar.setOrientation(SwingConstants.VERTICAL);
-
-        JToggleButton btnCompiler = gui.toolbarToggleButton(e -> {
-            lblCategory.setText("Compiler information");
-            lblSelectDevice.setVisible(false);
-            cmbDevice.setVisible(false);
-            showOptionalPluginInfo(computer.getCompiler(), computer.getComputerConfig().getCompiler());
-        }, "/net/emustudio/application/gui/icons/compiler.png", "Compiler information");
-        btnCompiler.setEnabled(computer.getCompiler().isPresent());
-        btnCompiler.setSelected(false);
-
-        pluginButtonGroup.add(btnCompiler);
-        infoToolbar.add(btnCompiler);
-
-        JToggleButton btnCPU = gui.toolbarToggleButton(e -> {
-            lblCategory.setText("CPU information");
-            lblSelectDevice.setVisible(false);
-            cmbDevice.setVisible(false);
-            showOptionalPluginInfo(computer.getCPU(), computer.getComputerConfig().getCPU());
-        }, "/net/emustudio/application/gui/icons/cpu.png", "CPU information");
-        btnCPU.setEnabled(computer.getCPU().isPresent());
-        btnCPU.setSelected(true);
-
-        pluginButtonGroup.add(btnCPU);
-        infoToolbar.add(btnCPU);
-
-        JToggleButton btnMemory = gui.toolbarToggleButton(e -> {
-            lblCategory.setText("Memory information");
-            lblSelectDevice.setVisible(false);
-            cmbDevice.setVisible(false);
-            showOptionalPluginInfo(computer.getMemory(), computer.getComputerConfig().getMemory());
-        }, "/net/emustudio/application/gui/icons/memory.png", "Memory information");
-        btnMemory.setEnabled(computer.getMemory().isPresent());
-        btnMemory.setSelected(false);
-
-        pluginButtonGroup.add(btnMemory);
-        infoToolbar.add(btnMemory);
-
-        JToggleButton btnDevice = gui.toolbarToggleButton(e -> {
-            lblCategory.setText("Device information");
-            lblSelectDevice.setVisible(true);
-            cmbDevice.setVisible(true);
-            if (cmbDevice.getItemCount() > 0) {
-                cmbDevice.setSelectedIndex(0);
-            } else {
-                cmbDevice.setEnabled(false);
-                showPluginInfo(null, null);
-            }
-        }, "/net/emustudio/application/gui/icons/device.png", "Devices information");
-        btnDevice.setEnabled(!devices.isEmpty());
-        btnDevice.setSelected(false);
-
-        pluginButtonGroup.add(btnDevice);
-        infoToolbar.add(btnDevice);
-
-        for (java.awt.Component component : infoToolbar.getComponents()) component.setFocusable(true);
-        return infoToolbar;
-    }
-
-    private JPanel createSchemaTab() {
-        JToolBar schemaToolbar = gui.toolBar();
-        schemaToolbar.setOrientation(SwingConstants.VERTICAL);
-
-        JButton btnSave = gui.toolbarButton(event -> panelSchema.saveSchemaImage(), "/net/emustudio/application/gui/icons/save.png", "Save schema image");
-        btnSave.setFocusable(true);
-        schemaToolbar.add(btnSave);
-
-        JScrollPane scrollPane = gui.scrollPane(panelSchema);
-
-        JPanel schemaTab = gui.panel("insets dialog", "[][grow]", "[grow]");
-        schemaTab.add(schemaToolbar, "grow");
-        schemaTab.add(scrollPane, "grow");
-        return schemaTab;
     }
 }

@@ -1,4 +1,6 @@
 name = "SSEM (Baby)"
+description = "Small-Scale Experimental Machine from Manchester. In 1948 it was the first computer to run a program stored in its electronic memory, which had 32 words of 32 bits."
+documentationUrl = "https://www.emustudio.net/documentation/user/ssem/"
 
 [MEMORY]
 schemaPoint = "100,240"

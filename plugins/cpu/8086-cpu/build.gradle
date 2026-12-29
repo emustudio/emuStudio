@@ -1,5 +1,6 @@
 /* SPDX-FileCopyrightText: 2006-2026 Peter Jakubčo
    SPDX-License-Identifier: GPL-3.0-or-later */
+// The root build.gradle configures all bundled plugins
 import groovy.json.JsonSlurper
 
 import java.nio.file.Files
@@ -8,7 +9,7 @@ import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 
 plugins {
-  id 'net.emustudio.edigen-gradle-plugin' version '1.6.2-SNAPSHOT'
+  id 'net.emustudio.edigen-gradle-plugin'
 }
 
 dependencies {
@@ -16,10 +17,8 @@ dependencies {
 }
 
 edigen {
-  decoderName = 'net.emustudio.plugins.cpu.intel8086.gui.DecoderImpl'
+  decoderName = 'net.emustudio.plugins.cpu.intel8086.DecoderImpl'
 }
-
-apply from: "$rootDir/gradle/conventions/java-conventions.gradle"
 
 def corpora = [
         '8086': '26c3a7815e8837db75e066fb5ada4da5a003d625',
@@ -30,7 +29,7 @@ def corpusDirs = corpora.collectEntries { model, revision ->
 }
 // Each manifest lists upstream paths and byte lengths for its pinned revision.
 def manifests = corpora.collectEntries { model, revision ->
-  [(model): file("single-step-fixtures/${model}-${revision}.txt")]
+  [(model): file("src/test/resources/single-step-fixtures/${model}-${revision}.txt")]
 }
 
 def prepareSingleStepFixtures = tasks.register('prepareSingleStepFixtures') {

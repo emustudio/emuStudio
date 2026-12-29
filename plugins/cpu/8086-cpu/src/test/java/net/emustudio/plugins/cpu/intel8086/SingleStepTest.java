@@ -357,13 +357,9 @@ public class SingleStepTest {
         private final Map<Integer, Byte> data;
         private EmulatorEngine trace;
         private List<MemoryAccess> accesses;
+
         Memory(Map<Integer, Byte> data) {
             this.data = data;
-        }
-
-        @Override
-        public String getName() {
-            return "Test memory";
         }
 
         @Override
@@ -385,29 +381,24 @@ public class SingleStepTest {
             data.put(address, value);
         }
 
+        @Override
+        public Byte peek(int address) {
+            return data.getOrDefault(address, (byte) 0);
+        }
+
         private void record(int address, boolean write) {
             if (trace == null) return;
             accesses.add(new MemoryAccess(address, trace.elapsed(), write));
         }
 
         @Override
-        public void write(int address, Byte[] values, int count) {
-            for (int i = 0; i < count; i++) write(address + i, values[i]);
+        public void write(int address, Byte[] values) {
+            for (int i = 0; i < values.length; i++) write(address + i, values[i]);
         }
 
         @Override
-        public Class<Byte> getCellTypeClass() {
+        public Class<Byte> getCellType() {
             return Byte.class;
-        }
-
-        @Override
-        public int getSize() {
-            return 1 << 20;
-        }
-
-        @Override
-        public void clear() {
-            data.clear();
         }
     }
 }

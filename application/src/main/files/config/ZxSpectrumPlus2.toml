@@ -1,4 +1,9 @@
 name = "Amstrad ZX Spectrum +2"
+description = "ZX Spectrum 128K by Amstrad from 1986, with Sinclair joystick ports."
+documentationUrl = "https://www.emustudio.net/documentation/user/zxspectrum/"
+
+# License of the ROMs: media/zx-spectrum/ROMS-LICENSE.txt. OpenSE BASIC can replace them:
+# media/zx-spectrum/opense-basic/README.md.
 
 [COMPILER]
 schemaPoint = "100,80"
@@ -14,7 +19,7 @@ path = "byte-mem.jar"
 name = "byte-mem"
 id = "1e13a25d-fb23-4061-853a-5fe996b03281"
 type = "MEMORY"
-settings = { memorySize = 131072 }
+settings = { banks = 2, common_boundary = 65536 }
 
 [CPU]
 schemaPoint = "300,400"
@@ -22,7 +27,7 @@ path = "z80-cpu.jar"
 name = "z80-cpu"
 id = "b86d4bc2-632c-46e3-bba1-c088c9177983"
 type = "CPU"
-settings = { frequency_khz = 3547 }
+settings = { frequency_khz = 3546.9 }
 
 [[DEVICE]]
 schemaPoint = "300,80"
@@ -38,7 +43,7 @@ path = "zxspectrum-bus.jar"
 name = "zxspectrum-bus"
 id = "c16f6ea4-c26f-4dbf-972b-893c22a0d92c"
 type = "DEVICE"
-settings = { model = "ZX_SPECTRUM_PLUS_2", rom0FileName = "plus2-0.rom", rom1FileName = "plus2-1.rom" }
+settings = { model = "ZX_SPECTRUM_PLUS_2", roms = ["zx-spectrum/plus2-0.rom", "zx-spectrum/plus2-1.rom"] }
 
 [[DEVICE]]
 schemaPoint = "500,240"
@@ -54,7 +59,7 @@ path = "audio-ay3_8910-chip.jar"
 name = "audio-ay3_8910-chip"
 id = "060662e2-17d8-4dbc-9bde-98797ecd4e76"
 type = "DEVICE"
-settings = { ioPortAInput = 191 }
+settings = { io_port_a_input = 191 }
 
 [[connections]]
 bidirectional = false

@@ -3,198 +3,166 @@
 package net.emustudio.plugins.device.abstracttape.api;
 
 import net.emustudio.emulib.plugin.device.DeviceContext;
+import net.jcip.annotations.ThreadSafe;
 
-import javax.annotation.concurrent.ThreadSafe;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
 /**
  * Public API of the abstract tape.
  * <p>
- * The tape head can move to the left, or to the right. If a tape is left-bounded, it cannot move to the left
- * beyond the first symbol.
+ * The tape is a sequence of cells, indexed from 0. A cell is either empty, or it holds a symbol. The head points at
+ * one cell. If a tape is left-bounded, the head cannot move to the left of cell 0.
  * <p>
- * Symbols are indexed from 0.
- * A CPU must set up the tape (set the title, etc.).
+ * The tape does not know its role. A CPU looks the tape up by the ID of the connection (e.g. {@code input}) and sets
+ * it up (title, accepted symbols, etc.) in its {@code initialize()}.
  */
-@SuppressWarnings("unused")
 @ThreadSafe
-public interface AbstractTapeContext extends DeviceContext<Optional<TapeSymbol>, TapeSymbol> {
-    @Override
-    default Class<? super Optional<TapeSymbol>> getReadType() {
-        return Optional.class;
-    }
-
-    @Override
-    default Class<TapeSymbol> getWriteType() {
-        return TapeSymbol.class;
-    }
-
+public interface AbstractTapeContext extends DeviceContext<TapeSymbol> {
 
     /**
-     * Clear content of the tape.
+     * Reads the symbol under the head.
+     *
+     * @param address ignored
+     * @return the symbol, or {@link TapeSymbol#EMPTY} if the cell is empty
+     */
+    @Override
+    TapeSymbol read(int address);
+
+    /**
+     * Writes a symbol under the head. The head does not move.
+     *
+     * @param address ignored
+     * @param value   the symbol
+     * @throws IllegalArgumentException if the tape does not accept the type of the symbol
+     */
+    @Override
+    void write(int address, TapeSymbol value);
+
+    /**
+     * Removes all symbols and moves the head to cell 0.
      */
     void clear();
 
     /**
-     * Accept only specific tape symbol types.
-     * <p>
-     * If the tape encounters symbol of unsupported type, it will throw on reading. Unsupported inputs provided by user
-     * will be disallowed.
+     * Moves the head to cell 0. The symbols stay.
+     */
+    void rewind();
+
+    /**
+     * Accepts only symbols of the given types. Both types are accepted at the beginning.
      *
      * @param types accepted types
      */
     void setAcceptTypes(TapeSymbol.Type... types);
 
-    /**
-     * Gets accepted tape symbol types.
-     *
-     * @return accepted tape symbol types
-     */
     Set<TapeSymbol.Type> getAcceptedTypes();
 
-    /**
-     * Determine if the tape is left-bounded.
-     *
-     * @return true - left-bounded, false - unbounded.
-     */
     boolean isLeftBounded();
 
     /**
-     * Set this tape to left-bounded or unbounded.
+     * Sets whether the tape is left-bounded. A tape is not left-bounded at the beginning.
      *
-     * @param bounded true if the tape should be left-bounded,
-     *                false if unbounded.
+     * @param bounded true if the head cannot move to the left of cell 0
      */
     void setLeftBounded(boolean bounded);
 
     /**
-     * Move the tape one symbol to the left.
+     * Moves the head one cell to the left.
      * <p>
-     * If the tape is left-bounded and the old position is 0, tape won't move. Otherwise the tape
-     * will expand to the left - add new empty symbol to position 0 and shift the rest of the content to the right.
+     * If the head is at cell 0 and the tape is not left-bounded, the tape gets a new empty cell 0 and all symbols
+     * move one cell to the right.
      *
-     * @return true if the tape has been moved; false otherwise (if it is left-bounded and the position is 0).
+     * @return false if the head is at cell 0 of a left-bounded tape and did not move; true otherwise
      */
     boolean moveLeft();
 
     /**
-     * Move tape to the right. If the tape is too short, it is expanded to the right (added new empty symbol).
+     * Moves the head one cell to the right.
      */
     void moveRight();
 
     /**
-     * Allow or disallow to edit the tape.
-     * <p>
-     * If the tape is editable, the user (in GUI) can add, modify or remove symbols from the tape.
-     * Otherwise, it is driven only by the CPU.
+     * Sets whether the user can change the symbols in the tape window. The tape is editable at the beginning.
      *
-     * @param editable true if yes, false if not.
+     * @param editable true if the user can change the tape
      */
     void setEditable(boolean editable);
 
-    /**
-     * Get symbol at index.
-     *
-     * @param index 0-based index; max value = Math.max(0, getSize() - 1)
-     * @return symbol at index
-     */
-    Map.Entry<Integer, TapeSymbol> getSymbolAtIndex(int index);
+    boolean isEditable();
 
     /**
-     * Get symbol at the specified position.
+     * Returns the symbol at the given cell.
      *
-     * @param position position in the tape, starting from 0
-     * @return symbol at given position; or Optional.empty() if the position is out of bounds
+     * @param position the cell
+     * @return the symbol, or empty if the cell is empty
      */
-    @Override
-    Optional<TapeSymbol> readData(int position);
+    Optional<TapeSymbol> getSymbolAt(int position);
 
     /**
-     * Set symbol at the specified position.
+     * Writes a symbol to the given cell. The head does not move.
      *
-     * @param position position in the tape, starting from 0
-     * @param symbol   symbol value
-     * @throws IllegalArgumentException if the symbol type is not among accepted ones, or position is < 0
+     * @param position the cell
+     * @param symbol   the symbol; {@link TapeSymbol#EMPTY} empties the cell
+     * @throws IllegalArgumentException if the position is negative or the tape does not accept the type of the symbol
      */
-    @Override
-    void writeData(int position, TapeSymbol symbol);
+    void setSymbolAt(int position, TapeSymbol symbol);
 
     /**
-     * Remove symbol at given position
-     * Head position is preserved.
+     * Empties the given cell. Other symbols do not move.
      *
-     * @param position symbol position in the tape
-     * @throws IllegalArgumentException if position < 0
+     * @param position the cell
+     * @throws IllegalArgumentException if the position is negative
      */
     void removeSymbolAt(int position);
 
     /**
-     * Sets whether the symbol at which the head is pointing should be "highlighted" in GUI.
+     * Sets whether the tape window highlights the cell under the head. It does at the beginning.
      *
-     * @param highlight true if yes; false otherwise.
+     * @param highlight true to highlight the cell under the head
      */
     void setHighlightHeadPosition(boolean highlight);
 
     /**
-     * Seths whether the tape should be cleared at emulation reset.
+     * Sets whether a reset of the emulation clears the tape. Otherwise, the reset only moves the head to cell 0.
+     * The tape is cleared at reset at the beginning.
      *
-     * @param clear true if yes; false otherwise.
+     * @param clear true to clear the tape at reset
      */
     void setClearAtReset(boolean clear);
 
     /**
-     * Set title (purpose) of the tape.
+     * Sets the title of the tape. The tape window and the outputs of the tape use it.
      *
-     * @param title title of the tape
+     * @param title the title, e.g. "Input tape"
      */
     void setTitle(String title);
 
-    /**
-     * Determines if the symbol positions should be displayed in GUI.
-     *
-     * @return true if yes; false otherwise
-     */
-    boolean getShowPositions();
+    String getTitle();
 
-    /**
-     * Set whether the symbol positions should be displayed in GUI.
-     *
-     * @param showPositions true if yes; false otherwise.
-     */
-    void setShowPositions(boolean showPositions);
-
-    /**
-     * Get the tape head position.
-     *
-     * @return current position in the tape; starts from 0
-     */
     int getHeadPosition();
 
     /**
-     * Get the size of the tape
+     * Returns the number of cells up to the last symbol.
      *
-     * @return tape size
+     * @return the position of the last symbol plus one; 0 if the tape is empty
      */
     int getSize();
 
-    /**
-     * Determine if the tape is empty.
-     *
-     * @return true if the tape is empty; false otherwise.
-     */
     boolean isEmpty();
 
-    /**
-     * Writes at the current head position.
-     *
-     * @throws IllegalArgumentException if the symbol type is not among accepted ones
-     */
-    void writeHead(TapeSymbol value);
+    @Override
+    default Class<TapeSymbol> getDataType() {
+        return TapeSymbol.class;
+    }
 
-    /**
-     * Reads the symbol at the current head, or {@link TapeSymbol#EMPTY} at a blank position.
-     */
-    TapeSymbol readHead();
+    @Override
+    default boolean canRead() {
+        return true;
+    }
+
+    @Override
+    default boolean canWrite() {
+        return true;
+    }
 }

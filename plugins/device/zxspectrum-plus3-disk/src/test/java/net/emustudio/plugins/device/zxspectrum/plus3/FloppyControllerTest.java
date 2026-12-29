@@ -12,7 +12,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 
-import static org.junit.Assert.*;
+import static org.junit.Assert.assertArrayEquals;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
 
 public class FloppyControllerTest {
     private static final int MOTOR = 0x1FFD;
@@ -48,13 +54,13 @@ public class FloppyControllerTest {
     }
 
     @Test
-    public void readsStandardDiskBySectorIdInNonDmaMode() throws IOException {
+    public void testReadsStandardDiskBySectorIdInNonDmaMode() throws IOException {
         byte[] imageBytes = imageBytes(false);
         Path path = writeImage(imageBytes);
         controller.mount(DskImage.open(path));
 
         assertEquals(0x80, status());
-        controller.writeData(0x1001, 0x08);
+        out(0x1001, 0x08);
         command(3, 0xDF, 1);
         command(4, 0);
         assertEquals(0x70, read());
@@ -63,7 +69,7 @@ public class FloppyControllerTest {
         command(0x4A, 0);
         assertArrayEquals(new int[]{0, 0, 0, 0, 0, 1, 0}, result(7));
 
-        controller.writeData(DATA, 0x46);
+        out(DATA, 0x46);
         assertEquals(0x90, status());
         command(0, 0, 0, 1, 0, 2, 0x2A, 0x80);
         assertEquals(0xF0, status());
@@ -76,14 +82,14 @@ public class FloppyControllerTest {
     }
 
     @Test
-    public void readsExtendedDiskAndPreservesWeakSectorBoundaries() throws IOException {
+    public void testReadsExtendedDiskAndPreservesWeakSectorBoundaries() throws IOException {
         DskImage image = DskImage.open(writeImage(imageBytes(true)));
         assertTrue(image.extended);
         assertEquals(2, image.cylinders);
         assertEquals(1, image.sides);
         assertTrue(image.track(1, 0).isEmpty());
         controller.mount(image);
-        controller.writeData(MOTOR, 0x08);
+        out(MOTOR, 0x08);
         command(0x06, 0, 0, 0, 1, 0, 1, 0, 0x80);
         assertData(128, 0xB2);
         assertArrayEquals(new int[]{0x40, 0x80, 0, 0, 0, 1, 0}, result(7));
@@ -96,11 +102,11 @@ public class FloppyControllerTest {
     }
 
     @Test
-    public void protectsMountedFileAndAbortsReadOnEject() throws IOException {
+    public void testProtectsMountedFileAndAbortsReadOnEject() throws IOException {
         byte[] imageBytes = imageBytes(false);
         Path path = writeImage(imageBytes);
         controller.mount(DskImage.open(path));
-        controller.writeData(MOTOR, 0x08);
+        out(MOTOR, 0x08);
         command(0x45, 0, 0, 0, 1, 0, 1, 0x2A, 0x80);
         assertArrayEquals(new int[]{0x40, 2, 0, 0, 0, 1, 0}, result(7));
         command(0x4D, 0, 0, 2, 0x2A, 0xE5);
@@ -112,25 +118,25 @@ public class FloppyControllerTest {
         controller.mount(null);
         assertEquals(0xD0, status());
         assertEquals(0x48, result(7)[0]);
-        assertNull(controller.status().image);
+        assertNull(controller.getImage());
     }
 
     @Test
-    public void resetKeepsMountedDiskAndClearsMotorAndCommandPhases() throws IOException {
+    public void testResetKeepsMountedDiskAndClearsMotorAndCommandPhases() throws IOException {
         DskImage image = DskImage.open(writeImage(imageBytes(false)));
         controller.mount(image);
-        controller.writeData(MOTOR, 0x08);
+        out(MOTOR, 0x08);
         command(0x0F, 0, 1);
-        controller.writeData(DATA, 0x46);
+        out(DATA, 0x46);
         controller.reset();
-        assertSame(image, controller.status().image);
-        assertFalse(controller.status().motor);
-        assertEquals(0, controller.status().cylinder);
+        assertSame(image, controller.getImage());
+        assertFalse(controller.isMotorOn());
+        assertEquals(0, controller.getCylinder());
         assertEquals(0x80, status());
     }
 
     @Test
-    public void rejectsTruncatedAndUnrecognizedImages() throws IOException {
+    public void testRejectsTruncatedAndUnrecognizedImages() throws IOException {
         Path truncated = writeImage(Arrays.copyOf(imageBytes(true), 0x210));
         assertThrows(IOException.class, () -> DskImage.open(truncated));
         Path wrongFormat = writeImage(new byte[0x100]);
@@ -138,14 +144,14 @@ public class FloppyControllerTest {
     }
 
     @Test
-    public void rejectsNonRegularDiskImagePath() {
+    public void testRejectsNonRegularDiskImagePath() {
         Path directory = temporaryFolder.getRoot().toPath();
         IOException error = assertThrows(IOException.class, () -> DskImage.open(directory));
         assertTrue(error.getMessage(), error.getMessage().contains("DSK image is missing or is not a regular file"));
     }
 
     @Test
-    public void decodesFdcAndMotorAliasesWithoutClaimingOtherPorts() {
+    public void testDecodesFdcAndMotorAliasesWithoutClaimingOtherPorts() {
         assertTrue(controller.canRead(0x2001));
         assertTrue(controller.canRead(DATA));
         assertTrue(controller.canWrite(DATA));
@@ -167,7 +173,7 @@ public class FloppyControllerTest {
 
     private void command(int... bytes) {
         for (int value : bytes) {
-            controller.writeData(DATA, value);
+            out(DATA, value);
         }
     }
 
@@ -185,11 +191,15 @@ public class FloppyControllerTest {
         }
     }
 
+    private void out(int port, int value) {
+        controller.write(port, (byte) value);
+    }
+
     private int read() {
-        return controller.readData(DATA);
+        return Byte.toUnsignedInt(controller.read(DATA));
     }
 
     private int status() {
-        return controller.readData(STATUS);
+        return Byte.toUnsignedInt(controller.read(STATUS));
     }
 }

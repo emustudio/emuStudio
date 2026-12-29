@@ -3,12 +3,19 @@
 package net.emustudio.plugins.compiler.as8086;
 
 import net.emustudio.emulib.application.ApplicationApi;
-import net.emustudio.emulib.application.ContextPool;
-import net.emustudio.emulib.application.settings.PluginSettings;
+import net.emustudio.emulib.application.annotations.Annotation;
+import net.emustudio.emulib.application.annotations.Annotations;
+import net.emustudio.emulib.application.plugins.ContextPool;
 import net.emustudio.emulib.io.IntelHEX;
-import net.emustudio.emulib.plugin.compiler.*;
-import net.emustudio.emulib.plugin.compiler.Compiler.IncludeReference;
-import net.emustudio.emulib.plugin.compiler.payload.ByteCode;
+import net.emustudio.emulib.plugin.compiler.ByteCode;
+import net.emustudio.emulib.plugin.compiler.CompiledProgram;
+import net.emustudio.emulib.plugin.compiler.CompilerContext;
+import net.emustudio.emulib.plugin.compiler.CompilerListener;
+import net.emustudio.emulib.plugin.compiler.CompilerMessage;
+import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
+import net.emustudio.emulib.plugin.compiler.Token;
+import net.emustudio.emulib.plugin.compiler.TokenType;
 import org.easymock.Capture;
 import org.junit.Rule;
 import org.junit.Test;
@@ -32,19 +39,20 @@ public class Assembler8086Test {
 
     private static SourceCodePosition assertError(TestCompilation compilation, String problem, int line) {
         CompilerMessage error = compilation.errors.get(0);
-        assertTrue(error.getFormattedMessage(), error.getFormattedMessage().contains(problem));
+        assertTrue(error.toString(), error.getText().contains(problem));
         SourceCodePosition position = error.getPosition().orElseThrow();
-        assertEquals(line, position.line);
+        assertEquals(line, position.getLine());
         assertFalse(Files.exists(compilation.output));
-        assertNotNull(compilation.failure);
+        assertFalse(compilation.success);
         assertTrue(compilation.program.isEmpty());
         return position;
     }
 
-    private static void assertSourceAt(CompiledProgram<ByteCode> program, int address, SourceCodePosition expected) {
-        List<SourceCodePosition> sources = program.getSourceMappings().stream()
-                .filter(entry -> entry.start <= address && address < entry.end && entry.kind.equals("source"))
-                .map(entry -> entry.source).collect(Collectors.toList());
+    private static void assertSourceAt(TestCompilation compilation, int address, SourceCodePosition expected) {
+        List<SourceCodePosition> sources = compilation.annotations.stream()
+                .filter(annotation -> annotation.getStart() <= address && address < annotation.getEnd())
+                .filter(annotation -> annotation.getKind() == Annotations.Kind.SOURCE)
+                .map(annotation -> annotation.getSource().orElseThrow()).collect(Collectors.toList());
         assertEquals(Integer.toHexString(address), List.of(expected), sources);
     }
 
@@ -95,13 +103,13 @@ public class Assembler8086Test {
         NavigableMap<Integer, Byte> code = compilation.code();
         assertBytes(code, 0x100, 0x11, 0, 0x22, 0, 0x90, 0x90, 0x33, 0xb8, 0x04, 0x01,
                 0x55, 0x55, 0x01, 0x01, 0xf4);
-        assertSourceAt(compilation.program.orElseThrow(), 0x101, SourceCodePosition.of(2, 0, outer.toString()));
-        assertSourceAt(compilation.program.orElseThrow(), 0x103, SourceCodePosition.of(1, 0, nested.toString()));
-        assertSourceAt(compilation.program.orElseThrow(), 0x104, SourceCodePosition.of(3, 14, nested.toString()));
-        assertSourceAt(compilation.program.orElseThrow(), 0x105, SourceCodePosition.of(5, 0, outer.toString()));
-        assertSourceAt(compilation.program.orElseThrow(), 0x107, SourceCodePosition.of(4, 0, input.toString()));
-        assertSourceAt(compilation.program.orElseThrow(), 0x10a, SourceCodePosition.of(1, 0, tail.toString()));
-        assertSourceAt(compilation.program.orElseThrow(), 0x10b, SourceCodePosition.of(1, 0, tail.toString()));
+        assertSourceAt(compilation, 0x101, new SourceCodePosition(outer, 2, 0));
+        assertSourceAt(compilation, 0x103, new SourceCodePosition(nested, 1, 0));
+        assertSourceAt(compilation, 0x104, new SourceCodePosition(nested, 3, 14));
+        assertSourceAt(compilation, 0x105, new SourceCodePosition(outer, 5, 0));
+        assertSourceAt(compilation, 0x107, new SourceCodePosition(input, 4, 0));
+        assertSourceAt(compilation, 0x10a, new SourceCodePosition(tail, 1, 0));
+        assertSourceAt(compilation, 0x10b, new SourceCodePosition(tail, 1, 0));
     }
 
     @Test
@@ -114,7 +122,7 @@ public class Assembler8086Test {
         TestCompilation compilation = compile(input);
 
         assertBytes(compilation.code(), 0, 0x12, 0xf4);
-        assertSourceAt(compilation.program.orElseThrow(), 0, SourceCodePosition.of(2, 0, caller.toString()));
+        assertSourceAt(compilation, 0, new SourceCodePosition(caller, 2, 0));
     }
 
     @Test
@@ -125,7 +133,7 @@ public class Assembler8086Test {
 
         TestCompilation compilation = compile(input);
 
-        assertEquals(SourceCodePosition.of(2, 2, outer.toString()),
+        assertEquals(new SourceCodePosition(outer, 2, 2),
                 assertError(compilation, "Could not read include file Missing.inc", 2));
     }
 
@@ -138,7 +146,7 @@ public class Assembler8086Test {
 
         TestCompilation compilation = compile(input);
 
-        assertEquals(SourceCodePosition.of(2, 0, outer.toString()),
+        assertEquals(new SourceCodePosition(outer, 2, 0),
                 assertError(compilation, "Include cycle involving ../program.asm", 2));
     }
 
@@ -151,7 +159,7 @@ public class Assembler8086Test {
         TestCompilation compilation = compile(input);
 
         SourceCodePosition error = assertError(compilation, "", 2);
-        assertEquals(included.toString(), error.fileName);
+        assertEquals(included, error.getFile());
     }
 
     @Test
@@ -208,7 +216,7 @@ public class Assembler8086Test {
 
         TestCompilation compilation = compile(input);
 
-        assertEquals(SourceCodePosition.of(2, 3, included.toString()),
+        assertEquals(new SourceCodePosition(included, 2, 3),
                 assertError(compilation, ".ERRNZ expression evaluated to -511", 2));
     }
 
@@ -256,6 +264,59 @@ public class Assembler8086Test {
     }
 
     @Test
+    public void encodesUndocumentedInstructions() throws IOException {
+        TestCompilation compilation = compile(
+                "pop cs\nmov cs, ax\nmov cs, [bx]\nsalc\n"
+                        + "setmo al, 1\nsetmo word ptr [bx], cl\nsetmoc al, cl\n"
+                        + "aam\naam 16\naad\naad 7\n");
+        assertBytes(compilation.code(), 0,
+                0x0f, 0x8e, 0xc8, 0x8e, 0x0f, 0xd6,
+                0xd0, 0xf0, 0xd3, 0x37, 0xd2, 0xf0,
+                0xd4, 10, 0xd4, 16, 0xd5, 10, 0xd5, 7);
+        assertEquals(List.of(), compilation.warnings);
+    }
+
+    @Test
+    public void warnsAboutUndefinedForms() throws IOException {
+        TestCompilation compilation = compile(
+                "lea ax, bx\nles cx, dx\nlds si, di\ncall far ax\njmp far bx\n"
+                        + "push al\npush byte ptr [bx]\ncall byte ptr [bx]\ncall far byte ptr [bx]\njmp cl\njmp far cl\n");
+        assertBytes(compilation.code(), 0,
+                0x8d, 0xc3, 0xc4, 0xca, 0xc5, 0xf7, 0xff, 0xd8, 0xff, 0xeb,
+                0xfe, 0xf0, 0xfe, 0x37, 0xfe, 0x17, 0xfe, 0x1f, 0xfe, 0xe1, 0xfe, 0xe9);
+        assertEquals(11, compilation.warnings.size());
+        assertEquals("Undefined form of LEA, the emulated CPU stops on it", compilation.warnings.get(0).getText());
+        assertEquals(11, compilation.warnings.get(10).getPosition().orElseThrow().getLine());
+    }
+
+    @Test
+    public void acceptsAnyPrefixesOnAnyInstruction() throws IOException {
+        TestCompilation compilation = compile(
+                "start: es: movsb\nrep cs: lodsw\ncs: lock repne mov ax, ss:[bx]\nrepne movsb\n"
+                        + "rep imul bx\nlock nop\nds: xlat\n");
+        assertBytes(compilation.code(), 0,
+                0x26, 0xa4, 0xf3, 0x2e, 0xad, 0x2e, 0xf0, 0xf2, 0x36, 0x8b, 0x07, 0xf2, 0xa4,
+                0xf3, 0xf7, 0xeb, 0xf0, 0x90, 0x3e, 0xd7);
+    }
+
+    @Test
+    public void shortensLiteralWordImmediatesWhichSignExtendFromByte() throws IOException {
+        TestCompilation compilation = compile(
+                "add bx, 7fh\nadd bx, 80h\ncmp word ptr [bx], -128\nand cx, 0ff80h\nsub bx, small\n"
+                        + "add ax, 1\nadd bl, 1\nsmall equ 1\n");
+        assertBytes(compilation.code(), 0,
+                0x83, 0xc3, 0x7f, 0x81, 0xc3, 0x80, 0, 0x83, 0x3f, 0x80, 0x83, 0xe1, 0x80, 0x81, 0xeb, 1, 0,
+                0x05, 1, 0, 0x80, 0xc3, 1);
+    }
+
+    @Test
+    public void wrapsRelativeBranchesAroundTheSegment() throws IOException {
+        TestCompilation compilation = compile("jmp short $-1\ncall $-10h\norg 0fff0h\njmp $+20h\n");
+        assertBytes(compilation.code(), 0, 0xeb, 0xfd, 0xe8, 0xed, 0xff);
+        assertBytes(compilation.code(), 0xfff0, 0xe9, 0x1d, 0);
+    }
+
+    @Test
     public void evaluatesExpressionsAndKeepsOriginGaps() throws IOException {
         TestCompilation compilation = compile(
                 "ORG Base\n"
@@ -283,7 +344,10 @@ public class Assembler8086Test {
         assertError("org 100h\nmov ax, [bx+]", "", 2);
         assertError("org 100h\nshl ax, 2", "Invalid operands", 2);
         assertError("org 100h\npush 1", "Invalid operands", 2);
-        assertError("org 100h\nmov cs, ax", "Invalid operands", 2);
+        assertError("org 100h\npop al", "Invalid operands", 2);
+        assertError("org 100h\nsetmoc al, 1", "Invalid operands", 2);
+        assertError("org 100h\nlea ax, bl", "Invalid operands", 2);
+        assertError("org 100h\njmp 10000h", "Branch target outside", 2);
         assertError("org 100h\njz remote\norg 200h\nremote: hlt", "Short branch out of range", 2);
         assertError("org 100h\ncall Missing", "Undefined symbol Missing", 2);
         assertError("org 100h\nlabel: db 0\nLABEL: hlt", "Duplicate symbol LABEL", 3);
@@ -375,74 +439,79 @@ public class Assembler8086Test {
         assertError("duplicate macro value, VALUE\nendm", "Duplicate macro parameter or local name", 1);
         assertError("reserved_name macro\nendm\nreserved_name: nop", "Duplicate symbol reserved_name", 3);
         assertError("bad macro source\n  mov ax, source\nendm\nbad < >", "", 4);
-        assertError("bad macro source\n  push source\nendm\nbad al", "Invalid operands", 4);
+        assertError("bad macro source\n  pop source\nendm\nbad al", "Invalid operands", 4);
         assertError("incomplete macro\n  nop", "", 2);
         assertError("endm\n", "", 1);
     }
 
     @Test
-    public void editorTokensIdentifyDeclarationsAtUtf16Offsets() {
-        String source = "; \uD83D\uDCBE\nstart: cli\nitem db 1\nconstant equ 2\n";
-        Assembler8086 compiler = new Assembler8086(1, ApplicationApi.UNAVAILABLE, PluginSettings.UNAVAILABLE);
-        List<Token> tokens = compiler.createLexer().analyze(source);
-        List<Token> declarations = tokens.stream().filter(token -> token.getType() == Token.LABEL)
-                .collect(Collectors.toList());
-        assertEquals(List.of(source.indexOf("start:"), source.indexOf("item"), source.indexOf("constant")),
-                declarations.stream().map(Token::getOffset).collect(Collectors.toList()));
-        assertEquals("start:", declarations.get(0).getText());
-        assertTrue(tokens.stream().anyMatch(token -> token.getType() == Token.COMMENT));
+    public void reportsAllSyntaxErrorsOfAFile() throws IOException {
+        TestCompilation compilation = compile("mov ax,\nnop\nmov bx,\n");
+
+        assertEquals(List.of(1, 3), compilation.errors.stream()
+                .map(error -> error.getPosition().orElseThrow().getLine()).collect(Collectors.toList()));
     }
 
     @Test
-    public void editorLinksBareAndQuotedIncludesAtUtf16Offsets() throws IOException {
-        Path directory = temp.newFolder().toPath();
-        Path sourceFile = directory.resolve("code/program.asm");
-        String source = "; \uD83D\uDCBE\r\n"
-                + "start: INCLUDE ..\\Parts\\Boot.inc ; bare path\r\n"
+    public void annotatesLabelsSourceLinesAndComments() throws IOException {
+        TestCompilation compilation = compile("org 100h\n"
+                + "; \uD83D\uDCBE alone\n"
+                + "limit equ 5\n"
+                + "start: mov ax, limit ;; \uD83D\uDCBE load\n"
+                + "text db ';', 1 ; data\n"
+                + "clear macro\n  xor ax, ax\n  cwd\nendm\n"
+                + "clear\n");
+
+        assertEquals(List.of(
+                "100-101 LABEL start", "103-104 LABEL text",
+                "100-103 SOURCE start: mov ax, limit", "100-101 COMMENT \uD83D\uDCBE load",
+                "103-105 SOURCE text db ';', 1", "103-104 COMMENT data",
+                "105-108 SOURCE clear"
+        ).stream().sorted().collect(Collectors.toList()), compilation.annotations.stream()
+                .map(a -> String.format("%x-%x %s %s", a.getStart(), a.getEnd(), a.getKind(), a.getText()))
+                .sorted().collect(Collectors.toList()));
+    }
+
+    @Test
+    public void editorRecognizesLabelsOnlyAtTheBeginningOfALine() {
+        String source = "; \uD83D\uDCBE\nfirst: second : jmp segment:start\nitem db 1\n es:\n";
+        List<Token> labels = lex(source).stream().filter(token -> token.getType() == TokenType.LABEL)
+                .collect(Collectors.toList());
+
+        assertEquals(List.of("first", "second"), labels.stream().map(Token::getText).collect(Collectors.toList()));
+        assertEquals(List.of(source.indexOf("first"), source.indexOf("second")),
+                labels.stream().map(Token::getOffset).collect(Collectors.toList()));
+    }
+
+    @Test
+    public void editorRecognizesBareAndQuotedIncludePaths() {
+        String source = "start: INCLUDE ..\\Parts\\Boot.inc ; bare path\r\n"
                 + "include \"Parts/Double Space.inc\"\r\n"
                 + "include 'Parts/It''s Here.inc'\r\n"
                 + "db 'plain literal'\r\n";
-        Assembler8086 compiler = new Assembler8086(1, ApplicationApi.UNAVAILABLE, PluginSettings.UNAVAILABLE);
 
-        List<IncludeReference> links = compiler.findIncludes(sourceFile, source);
-        assertEquals(List.of(directory.resolve("Parts/Boot.inc"),
-                        sourceFile.resolveSibling("Parts/Double Space.inc"),
-                        sourceFile.resolveSibling("Parts/It's Here.inc")),
-                links.stream().map(link -> link.target).collect(Collectors.toList()));
-        assertEquals(List.of("..\\Parts\\Boot.inc", "Parts/Double Space.inc", "Parts/It''s Here.inc"),
-                links.stream().map(link -> source.substring(link.startOffset, link.endOffset))
-                        .collect(Collectors.toList()));
+        List<Token> tokens = lex(source);
 
-        List<Token> tokens = compiler.createLexer().analyze(source);
-        assertEquals(List.of("..\\Parts\\Boot.inc", "\"Parts/Double Space.inc\"",
-                        "'Parts/It''s Here.inc'", "'plain literal'"),
-                tokens.stream().filter(token -> token.getType() == Token.LITERAL)
-                        .map(Token::getText).collect(Collectors.toList()));
+        assertEquals(List.of("..\\Parts\\Boot.inc", "\"Parts/Double Space.inc\"", "'Parts/It''s Here.inc'"),
+                texts(tokens, TokenType.INCLUDE_PATH));
+        assertEquals(List.of("'plain literal'"), texts(tokens, TokenType.LITERAL));
+        assertEquals(List.of("; bare path"), texts(tokens, TokenType.COMMENT));
+        assertEquals(source, tokens.stream().map(Token::getText).collect(Collectors.joining()));
     }
 
-    @Test
-    public void editorSkipsInvalidIncludeLinks() throws IOException {
-        Path sourceFile = temp.newFolder().toPath().resolve("program.asm");
-        String source = "include \ninclude ''\ninclude bad\0path\ninclude Working.inc\n";
-        Assembler8086 compiler = new Assembler8086(1, ApplicationApi.UNAVAILABLE, PluginSettings.UNAVAILABLE);
-
-        List<IncludeReference> links = compiler.findIncludes(sourceFile, source);
-
-        assertEquals(1, links.size());
-        assertEquals(sourceFile.resolveSibling("Working.inc"), links.get(0).target);
-    }
-
-    @Test
-    public void editorHighlightsMacroBlocksAndIdentifiesDeclarations() {
-        String source = "; \uD83D\uDCBE\nload_value macro destination, value\n  mov destination, value\nendm\nload_value ax, 1\n";
-        Assembler8086 compiler = new Assembler8086(1, ApplicationApi.UNAVAILABLE, PluginSettings.UNAVAILABLE);
-        List<Token> tokens = compiler.createLexer().analyze(source);
-        List<Token> declarations = tokens.stream().filter(token -> token.getType() == Token.LABEL)
+    private static List<String> texts(List<Token> tokens, TokenType type) {
+        return tokens.stream().filter(token -> token.getType() == type).map(Token::getText)
                 .collect(Collectors.toList());
-        assertEquals(List.of(source.indexOf("load_value"), source.indexOf("destination"), source.indexOf(", value") + 2),
-                declarations.stream().map(Token::getOffset).collect(Collectors.toList()));
-        assertTrue(tokens.stream().anyMatch(token -> token.getType() == Token.BLOCK_START && token.getText().equals("macro")));
-        assertTrue(tokens.stream().anyMatch(token -> token.getType() == Token.BLOCK_END && token.getText().equals("endm")));
+    }
+
+    private static List<Token> lex(String source) {
+        LexicalAnalyzer lexer = new EditorLexer();
+        lexer.reset(source);
+        List<Token> tokens = new ArrayList<>();
+        for (Token token = lexer.next(); token.getType() != TokenType.EOF; token = lexer.next()) {
+            tokens.add(token);
+        }
+        return tokens;
     }
 
     private void assertError(String source, String problem, int line) throws IOException {
@@ -458,43 +527,61 @@ public class Assembler8086Test {
     private TestCompilation compile(Path input) {
         Capture<CompilerContext<ByteCode>> registered = newCapture();
         ContextPool contexts = createMock(ContextPool.class);
-        contexts.register(eq(1L), capture(registered), eq(CompilerContext.class));
-        replay(contexts);
+        contexts.register(eq(CompilerContext.class), capture(registered));
+        List<Annotation> added = new ArrayList<>();
+        Annotations annotations = createNiceMock(Annotations.class);
+        expect(annotations.add(anyInt(), anyInt(), anyObject(), anyString(), anyObject())).andAnswer(() -> {
+            Object[] arguments = getCurrentArguments();
+            Annotation annotation = Annotation.ofPlugin(0, (int) arguments[0], (int) arguments[1],
+                    (Annotations.Kind) arguments[2], (String) arguments[3], (SourceCodePosition) arguments[4]);
+            added.add(annotation);
+            return annotation;
+        }).anyTimes();
         ApplicationApi api = createMock(ApplicationApi.class);
         expect(api.getContextPool()).andReturn(contexts).anyTimes();
-        replay(api);
-        Assembler8086 compiler = new Assembler8086(1, api, PluginSettings.UNAVAILABLE);
+        expect(api.getAnnotations()).andReturn(annotations).anyTimes();
+        replay(contexts, annotations, api);
+
+        Assembler8086 compiler = new Assembler8086(1, api, CommandLineApplication.NO_SETTINGS);
         List<CompilerMessage> errors = new ArrayList<>();
-        compiler.addCompilerListener(message -> {
-            if (message.getType() == CompilerMessage.Type.ERROR) errors.add(message);
+        List<CompilerMessage> warnings = new ArrayList<>();
+        compiler.addCompilerListener(new CompilerListener() {
+            @Override
+            public void onMessage(CompilerMessage message) {
+                if (message.getType() == CompilerMessage.Type.ERROR) {
+                    errors.add(message);
+                } else if (message.getType() == CompilerMessage.Type.WARNING) {
+                    warnings.add(message);
+                }
+            }
         });
 
         Path output = input.resolveSibling("program.hex");
-        CompilerContext<ByteCode> context = registered.getValue();
-        try {
-            compiler.compile(input, Optional.empty());
-            return new TestCompilation(null, context.getCompiledProgram(), output, errors);
-        } catch (CompileException failure) {
-            return new TestCompilation(failure, context.getCompiledProgram(), output, errors);
-        }
+        boolean success = compiler.compile(input, output);
+        return new TestCompilation(success, registered.getValue().getCompiledProgram(), output, errors, warnings, added);
     }
 
     private static final class TestCompilation {
-        final CompileException failure;
+        final boolean success;
         final Optional<CompiledProgram<ByteCode>> program;
         final Path output;
         final List<CompilerMessage> errors;
+        final List<CompilerMessage> warnings;
+        final List<Annotation> annotations;
 
-        TestCompilation(CompileException failure, Optional<CompiledProgram<ByteCode>> program, Path output,
-                        List<CompilerMessage> errors) {
-            this.failure = failure;
+        TestCompilation(boolean success, Optional<CompiledProgram<ByteCode>> program, Path output,
+                        List<CompilerMessage> errors, List<CompilerMessage> warnings,
+                        List<Annotation> annotations) {
+            this.success = success;
             this.program = program;
             this.output = output;
             this.errors = errors;
+            this.warnings = warnings;
+            this.annotations = annotations;
         }
 
         NavigableMap<Integer, Byte> code() throws IOException {
-            assertNull(errors.toString(), failure);
+            assertTrue(errors.toString(), success);
             return IntelHEX.parse(output).getCode();
         }
     }

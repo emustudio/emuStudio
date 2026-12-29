@@ -2,18 +2,23 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.zxspectrum.plus3;
 
-import net.emustudio.emulib.plugin.device.DeviceContext;
+import net.emustudio.plugins.device.zxspectrum.bus.api.PortDevice;
+import net.jcip.annotations.GuardedBy;
+import net.jcip.annotations.ThreadSafe;
 
 import java.io.ByteArrayOutputStream;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.BooleanSupplier;
 
 /**
- * Polled uPD765A interface for the Spectrum +3 internal drive.
+ * Disk controller uPD765A with the built-in drive of ZX Spectrum +3. The computer does not connect its interrupt and DMA, so
+ * programs poll the status. Reading does not take time: data are ready at once.
  */
-final class FloppyController implements DeviceContext<Integer, Integer> {
+@ThreadSafe
+public class FloppyController implements PortDevice {
     private static final int CYCLE_READY = 0x80;
     private static final int CONTROLLER_TO_CPU = 0x40;
     private static final int EXECUTION = 0x20;
@@ -26,21 +31,41 @@ final class FloppyController implements DeviceContext<Integer, Integer> {
     private static final int[] COMMAND_LENGTH = {1, 1, 9, 3, 2, 9, 9, 2, 1, 9, 2, 1, 9, 6, 1, 3,
             1, 9, 1, 1, 1, 1, 1, 1, 1, 9, 1, 1, 1, 9, 1, 1};
 
+    @GuardedBy("this")
     private final int[] command = new int[9];
+    @GuardedBy("this")
     private final Deque<Integer> result = new ArrayDeque<>();
     private final BooleanSupplier pagingLocked;
+    @GuardedBy("this")
     private int commandBytes;
-    private DskImage image;
-    private boolean motor;
-    private int cylinder;
+    private volatile DskImage image;
+    private volatile boolean motor;
+    private volatile int cylinder;
+    @GuardedBy("this")
     private int head;
+    @GuardedBy("this")
     private int nextId;
+    @GuardedBy("this")
     private int seekStatus = -1;
+    @GuardedBy("this")
     private byte[] transfer;
+    @GuardedBy("this")
     private int position;
+    private volatile Runnable changeListener = () -> {
+    };
 
     FloppyController(BooleanSupplier pagingLocked) {
         this.pagingLocked = pagingLocked;
+    }
+
+    /**
+     * Tells whether the controller can answer at a port. The computer uses only the bit 1 of the low byte.
+     *
+     * @param port low byte of the port address
+     * @return true if it can, for some high bytes
+     */
+    static boolean isLowByteDecoded(int port) {
+        return (port & 2) == 0;
     }
 
     private static int decodedPort(int port) {
@@ -64,22 +89,11 @@ final class FloppyController implements DeviceContext<Integer, Integer> {
     }
 
     @Override
-    public Class<Integer> getReadType() {
-        return Integer.class;
+    public synchronized Byte read(int port) {
+        return (byte) readRegister(port);
     }
 
-    @Override
-    public Class<Integer> getWriteType() {
-        return Integer.class;
-    }
-
-    @Override
-    public String getName() {
-        return "ZX Spectrum +3 disk controller";
-    }
-
-    @Override
-    public synchronized Integer readData(int port) {
+    private int readRegister(int port) {
         int decoded = decodedPort(port);
         if (decoded == 0x2000) {
             int seek = seekStatus < 0 ? 0 : 1 << (seekStatus & 3);
@@ -106,7 +120,16 @@ final class FloppyController implements DeviceContext<Integer, Integer> {
     }
 
     @Override
-    public synchronized void writeData(int port, Integer data) {
+    public void write(int port, Byte data) {
+        boolean oldMotor = motor;
+        int oldCylinder = cylinder;
+        writeRegister(port, data);
+        if (motor != oldMotor || cylinder != oldCylinder) {
+            changeListener.run();
+        }
+    }
+
+    private synchronized void writeRegister(int port, byte data) {
         int decoded = decodedPort(port);
         if (decoded == 0x1000) {
             motor = (data & 0x08) != 0;
@@ -123,18 +146,58 @@ final class FloppyController implements DeviceContext<Integer, Integer> {
         }
     }
 
-    synchronized void reset() {
-        motor = false;
-        cylinder = head = nextId = commandBytes = 0;
-        seekStatus = -1;
-        transfer = null;
-        result.clear();
+    void reset() {
+        synchronized (this) {
+            motor = false;
+            cylinder = 0;
+            head = 0;
+            nextId = 0;
+            commandBytes = 0;
+            seekStatus = -1;
+            transfer = null;
+            result.clear();
+        }
+        changeListener.run();
     }
 
-    synchronized void mount(DskImage image) {
-        this.image = image;
-        nextId = 0;
-        abortRead();
+    /**
+     * Mounts a disk image instead of the current one.
+     *
+     * @param image disk image, or null to leave the drive empty
+     */
+    public void mount(DskImage image) {
+        synchronized (this) {
+            this.image = image;
+            nextId = 0;
+            abortRead();
+        }
+        changeListener.run();
+    }
+
+    /**
+     * Returns the mounted disk image.
+     *
+     * @return disk image, or null if there is none
+     */
+    public DskImage getImage() {
+        return image;
+    }
+
+    public boolean isMotorOn() {
+        return motor;
+    }
+
+    public int getCylinder() {
+        return cylinder;
+    }
+
+    /**
+     * Sets the listener, which is called from any thread after the image, the motor or the cylinder changes.
+     *
+     * @param listener listener
+     */
+    public void setChangeListener(Runnable listener) {
+        changeListener = Objects.requireNonNull(listener);
     }
 
     private void abortRead() {
@@ -143,10 +206,6 @@ final class FloppyController implements DeviceContext<Integer, Integer> {
             result.clear();
             readFailure((command[1] & 7) | 0x08, 0, 0);
         }
-    }
-
-    synchronized DriveStatus status() {
-        return new DriveStatus(image, motor, cylinder);
     }
 
     private void execute(int operation) {
@@ -315,17 +374,5 @@ final class FloppyController implements DeviceContext<Integer, Integer> {
 
     private void complete(int status0, int status1, int status2, int c, int h, int r, int n) {
         result.addAll(List.of(status0, status1, status2, c, h, r, n));
-    }
-
-    static final class DriveStatus {
-        final DskImage image;
-        final boolean motor;
-        final int cylinder;
-
-        private DriveStatus(DskImage image, boolean motor, int cylinder) {
-            this.image = image;
-            this.motor = motor;
-            this.cylinder = cylinder;
-        }
     }
 }

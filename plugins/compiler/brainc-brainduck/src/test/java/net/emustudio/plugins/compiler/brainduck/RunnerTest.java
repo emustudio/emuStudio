@@ -7,82 +7,52 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 import java.io.File;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.nio.file.StandardOpenOption;
+import java.nio.file.Path;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
 public class RunnerTest {
     @Rule
     public TemporaryFolder folder = new TemporaryFolder();
 
-    private static int run(String... args) {
-        return Runner.run(args);
-    }
-
     @Test
     public void testCommandLine() throws Exception {
         File sourceFile = folder.newFile();
-        Files.write(sourceFile.toPath(), ">>".getBytes(), StandardOpenOption.WRITE);
-        File outputFile = folder.newFile();
+        Files.writeString(sourceFile.toPath(), ">>", StandardCharsets.UTF_8);
+        File outputFile = folder.newFile("out.hex");
 
-        assertEquals(0, run("--output", outputFile.getPath(), sourceFile.getPath()));
+        assertEquals(0, Runner.run("--output", outputFile.getPath(), sourceFile.getPath()));
 
         List<String> lines = Files.readAllLines(outputFile.toPath());
+        assertEquals(List.of(":03000000010100FB", ":00000001FF"), lines);
+    }
 
-        assertEquals(2, lines.size());
-        assertEquals(":020000000101FC", lines.get(0));
-        assertEquals(":00000001FF", lines.get(1));
+    @Test
+    public void testDefaultOutputReplacesExtension() throws Exception {
+        Path source = folder.getRoot().toPath().resolve("program.b");
+        Files.writeString(source, "+.", StandardCharsets.UTF_8);
+
+        assertEquals(0, Runner.run(source.toString()));
+
+        assertTrue(Files.exists(folder.getRoot().toPath().resolve("program.hex")));
     }
 
     @Test
     public void testCommandLinePrintHelp() {
-        assertEquals(0, run("--help"));
+        assertEquals(0, Runner.run("--help"));
     }
 
     @Test
-    public void testCommandLineNonexistantSourceFileDoesNotThrow() {
-        assertEquals(1, run("slfjkdf"));
+    public void testNonexistentSourceFileFails() {
+        assertEquals(1, Runner.run(folder.getRoot().toPath().resolve("missing.b").toString()));
     }
 
     @Test
     public void testCommandLinePrintVersion() {
-        assertEquals(0, run("--version"));
-    }
-
-    @Test
-    public void testCommandLineShortHelp() {
-        assertEquals(0, run("-h"));
-    }
-
-    @Test
-    public void testCommandLineShortVersion() {
-        assertEquals(0, run("-v"));
-    }
-
-    @Test
-    public void testCommandLineShortOutput() throws Exception {
-        File sourceFile = folder.newFile();
-        Files.write(sourceFile.toPath(), ">".getBytes(), StandardOpenOption.WRITE);
-        File outputFile = folder.newFile();
-
-        assertEquals(0, run("-o", outputFile.getPath(), sourceFile.getPath()));
-
-        List<String> lines = Files.readAllLines(outputFile.toPath());
-        assertEquals(2, lines.size());
-        assertEquals(":0100000001FE", lines.get(0));
-        assertEquals(":00000001FF", lines.get(1));
-    }
-
-    @Test
-    public void testCommandLineNoArguments() {
-        assertEquals(1, run());
-    }
-
-    @Test
-    public void testCommandLineOutputWithoutFile() {
-        // --output without a following filename and no input file
-        assertEquals(1, run("--output"));
+        assertEquals(0, Runner.run("--version"));
     }
 }

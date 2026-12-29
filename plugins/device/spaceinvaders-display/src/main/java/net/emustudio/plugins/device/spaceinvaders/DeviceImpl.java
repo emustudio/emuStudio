@@ -3,270 +3,307 @@
 package net.emustudio.plugins.device.spaceinvaders;
 
 import net.emustudio.emulib.application.ApplicationApi;
-import net.emustudio.emulib.application.settings.PluginSettings;
-import net.emustudio.emulib.io.audio.SamplePlayer;
+import net.emustudio.emulib.application.PluginSettings;
+import net.emustudio.emulib.emulation.PassedCyclesListener;
+import net.emustudio.emulib.io.audio.AudioSink;
+import net.emustudio.emulib.io.audio.WavRecorder;
+import net.emustudio.emulib.io.recording.RecordingSession;
 import net.emustudio.emulib.plugin.AbstractPlugin;
 import net.emustudio.emulib.plugin.PluginInitializationException;
+import net.emustudio.emulib.plugin.cpu.CPU;
+import net.emustudio.emulib.plugin.cpu.CPUListener;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
+import net.emustudio.emulib.plugin.memory.MemoryListener;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
+import net.emustudio.plugins.device.spaceinvaders.gui.CabinetWindow;
+import net.jcip.annotations.ThreadSafe;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import javax.imageio.ImageIO;
 import javax.sound.sampled.LineUnavailableException;
-import javax.sound.sampled.UnsupportedAudioFileException;
-import javax.swing.*;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.concurrent.CompletableFuture;
+import java.util.EnumSet;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
-@SuppressWarnings("unused")
-public final class DeviceImpl extends AbstractPlugin implements Device, SoundOutput {
-    static final int SOUND_SAMPLE_RATE = 48_000;
-    static final String DEFAULT_SOUND_SAMPLES_DIRECTORY = "media/space-invaders/sounds";
-    private static final System.Logger LOGGER = System.getLogger(DeviceImpl.class.getName());
-    private final SamplePlayer<Sample> sound = new SamplePlayer<>(SOUND_SAMPLE_RATE);
-    private final SpaceInvadersHardware hardware = new SpaceInvadersHardware(this);
-    private final boolean guiSupported;
-    private int scale;
-    private boolean colorOverlay;
-    private boolean soundEnabled;
-    private Path soundSamplesDirectory;
-    private Context8080 cpu;
-    private int attachedPorts;
-    private MemoryContext<Byte> memory;
-    private FrameClock frameClock;
-    private Path screenOutput;
-    private AudioCapture audioCapture;
-    private volatile DisplayWindow window;
+/**
+ * Cabinet of Space Invaders without its CPU and memory: monitor, controls, shift register and sounds. The monitor follows
+ * the cycles of the CPU and interrupts it twice in a frame.
+ */
+@ThreadSafe
+public class DeviceImpl extends AbstractPlugin implements Device {
+    private static final Logger LOGGER = LoggerFactory.getLogger(DeviceImpl.class);
 
-    private SettingsDialog settingsDialog;
+    static final String COLOR_OVERLAY = "color_overlay";
+    static final String SOUND_ENABLED = "sound_enabled";
+    static final String SOUND_SAMPLES_DIRECTORY = "sound_samples_directory";
+    static final String INPUT_FILE = "input_file";
+    static final String AUDIO_FILE = "audio_file";
+    static final String SCREEN_FILE = "screen_file";
+    private static final Path DEFAULT_SOUND_SAMPLES_DIRECTORY = Path.of("space-invaders", "sounds");
+    private static final double DEFAULT_FREQUENCY_KHZ = 1996.8;
+    private static final long REDRAW_DELAY_MILLIS = 10;
 
-    public DeviceImpl(long pluginID, ApplicationApi applicationApi, PluginSettings settings) {
-        super(pluginID, applicationApi, settings);
-        guiSupported = !settings.getBoolean(PluginSettings.EMUSTUDIO_NO_GUI).orElse(false);
-        sound.setVolumePercent(25);
-        readSettings();
-    }
+    private final AtomicBoolean redrawPending = new AtomicBoolean();
+    private final PassedCyclesListener cyclesListener = this::passedCycles;
+    private final MemoryListener memoryListener = this::memoryChanged;
+    private final CPUListener cpuListener = new CPUListener() {
+        @Override
+        public void runStateChanged(CPU.RunState state) {
+            if (state != CPU.RunState.STATE_RUNNING) {
+                requestRedraw();
+            }
+        }
+    };
 
-    private void readSettings() {
-        scale = settings.getInt("scale").orElse(2);
-        colorOverlay = settings.getBoolean("colorOverlay").orElse(true);
-        soundEnabled = settings.getBoolean("soundEnabled").orElse(guiSupported);
-        soundSamplesDirectory = Path.of(settings.getString("soundSamplesDirectory")
-                .orElse(DEFAULT_SOUND_SAMPLES_DIRECTORY));
+    private volatile Context8080 cpu; // null if the device is not initialized
+    private volatile MemoryContext<Byte> memory;
+    private volatile Screen screen;
+    private volatile Mixer mixer;
+    private volatile VideoRecorder recorder;
+    private volatile CabinetPorts ports;
+    private volatile FrameClock clock;
+    private volatile ScheduledExecutorService scheduler;
+
+    private CabinetWindow window; // UI thread only
+
+    public DeviceImpl(long pluginId, ApplicationApi applicationApi, PluginSettings settings) {
+        super(pluginId, applicationApi, settings);
     }
 
     @Override
     public void initialize() throws PluginInitializationException {
-        cpu = applicationApi.getContextPool().get(pluginID, Context8080.class);
-        memory = applicationApi.getContextPool().getMemory(pluginID, Byte.class);
-        if (memory.getSize() <= 0x3FFF) {
-            throw new PluginInitializationException("Space Invaders requires byte memory through address 3FFFh");
+        Context8080 newCpu = applicationApi.getContextPool().getOrThrow(Context8080.class);
+        MemoryContext<Byte> newMemory = findMemory();
+        Set<Control> controls = readControls();
+
+        screen = new Screen(newMemory, settings.getBoolean(COLOR_OVERLAY).orElse(true));
+        mixer = createMixer(newCpu);
+        mixer.setSoundOn(settings.getBoolean(SOUND_ENABLED).orElse(true));
+        recorder = new VideoRecorder(screen, mixer);
+        ports = new CabinetPorts(mixer);
+        controls.forEach(control -> ports.setPressed(control, true));
+        clock = new FrameClock(newCpu::signalInterrupt, screen::nextFrame);
+        try {
+            attachPorts(newCpu);
+        } catch (PluginInitializationException e) {
+            mixer.close();
+            throw e;
         }
-        for (int port = SpaceInvadersHardware.INPUT_1_PORT; port <= SpaceInvadersHardware.SOUND_2_PORT; port++) {
-            if (!cpu.attachDevice(port, hardware)) {
-                for (int cleanup = SpaceInvadersHardware.INPUT_1_PORT; cleanup < port; cleanup++) {
-                    cpu.detachDevice(cleanup);
+        scheduler = Executors.newSingleThreadScheduledExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "spaceinvaders-display");
+            thread.setDaemon(true);
+            return thread;
+        });
+        memory = newMemory;
+        cpu = newCpu;
+
+        newCpu.addCPUListener(cpuListener);
+        newMemory.addMemoryListener(memoryListener);
+        newCpu.addPassedCyclesListener(cyclesListener);
+    }
+
+    @SuppressWarnings("unchecked")
+    private MemoryContext<Byte> findMemory() throws PluginInitializationException {
+        MemoryContext<?> found = applicationApi.getContextPool().getOrThrow(MemoryContext.class);
+        if (found.getCellType() != Byte.class) {
+            throw new PluginInitializationException("The display needs a memory with byte cells");
+        }
+        try {
+            found.peek(Screen.MEMORY_END);
+        } catch (IndexOutOfBoundsException e) {
+            throw new PluginInitializationException("The display needs a memory of at least 4000h cells", e);
+        }
+        return (MemoryContext<Byte>) found;
+    }
+
+    private Set<Control> readControls() throws PluginInitializationException {
+        Set<Control> controls = EnumSet.noneOf(Control.class);
+        Optional<Path> file = settings.getPath(INPUT_FILE);
+        if (file.isEmpty() || !applicationApi.getRunMode().isAutomation()) {
+            return controls;
+        }
+        try {
+            for (String line : Files.readAllLines(file.get())) {
+                if (!line.isBlank()) {
+                    controls.add(Control.valueOf(line.strip()));
                 }
-                attachedPorts = 0;
-                throw new PluginInitializationException(
-                        String.format("Space Invaders cannot attach to CPU port %02Xh", port));
             }
-            attachedPorts++;
+        } catch (IOException e) {
+            throw new PluginInitializationException(INPUT_FILE + ": cannot read " + file.get(), e);
+        } catch (IllegalArgumentException e) {
+            throw new PluginInitializationException(
+                    INPUT_FILE + ": each line of " + file.get() + " must be one of " + EnumSet.allOf(Control.class), e);
         }
-        if (soundEnabled) {
-            openSoundSamples();
-        }
-        frameClock = new FrameClock(cpu, this::frameReady);
-        frameClock.start();
+        return controls;
     }
 
-    private void frameReady() {
-        DisplayWindow current = window;
-        if (current != null) {
-            current.frameReady();
-        }
+    private Mixer createMixer(Context8080 cpu) throws PluginInitializationException {
+        AudioSink output = openAudio();
+        Map<Sound, short[]> samples = output == AudioSink.NULL && !isGuiSupported()
+                ? Map.of()
+                : SoundSamples.load(inMedia(
+                        settings.getPath(SOUND_SAMPLES_DIRECTORY).orElse(DEFAULT_SOUND_SAMPLES_DIRECTORY)));
+        return new Mixer(output, samples, () -> getFrequencyHz(cpu));
     }
 
-    private void openSoundSamples() {
-        sound.close();
-        if (!Files.isDirectory(soundSamplesDirectory)) {
-            LOGGER.log(System.Logger.Level.WARNING, "Space Invaders sound samples not found at {0}",
-                    soundSamplesDirectory);
-            return;
-        }
-        for (Sample sample : Sample.values()) {
-            Path path = soundSamplesDirectory.resolve(sample.ordinal() + ".wav");
-            if (!Files.isRegularFile(path)) {
-                path = soundSamplesDirectory.resolve(sample.ordinal() + ".WAV");
+    // A relative path starts in directory "media" of the emuStudio installation
+    private static Path inMedia(Path path) {
+        return Path.of(System.getProperty("emustudio.home", ""), "media").resolve(path);
+    }
+
+    private AudioSink openAudio() throws PluginInitializationException {
+        Optional<Path> file = settings.getPath(AUDIO_FILE);
+        try {
+            if (file.isPresent()) {
+                return new WavRecorder(file.get(), Mixer.SAMPLE_RATE, Mixer.CHANNELS);
             }
-            try {
-                sound.load(sample, path);
-            } catch (IOException | UnsupportedAudioFileException | LineUnavailableException |
-                     IllegalArgumentException e) {
-                LOGGER.log(System.Logger.Level.WARNING, "Could not load Space Invaders sound {0}: {1}", path, e.toString());
+            return isGuiSupported() ? AudioSink.open(Mixer.SAMPLE_RATE, Mixer.CHANNELS) : AudioSink.NULL;
+        } catch (IOException e) {
+            fileFailed(new PluginInitializationException("Cannot write audio file " + file.get(), e));
+            return AudioSink.NULL;
+        } catch (LineUnavailableException e) {
+            LOGGER.warn("There is no sound, because no audio device can be opened", e);
+            return AudioSink.NULL;
+        }
+    }
+
+    // Without a file the plugin still works, but nobody would see the message in automation
+    private void fileFailed(PluginInitializationException e) throws PluginInitializationException {
+        if (applicationApi.getRunMode().isAutomation()) {
+            throw e;
+        }
+        LOGGER.warn(e.getMessage(), e);
+        applicationApi.getDialogs().showError(e.getMessage(), getDescriptor().getTitle());
+    }
+
+    private static double getFrequencyHz(Context8080 cpu) {
+        double frequencyKHz = cpu.getTargetFrequencyKHz();
+        return 1000 * (Double.isFinite(frequencyKHz) && frequencyKHz > 0 ? frequencyKHz : DEFAULT_FREQUENCY_KHZ);
+    }
+
+    private void attachPorts(Context8080 cpu) throws PluginInitializationException {
+        for (int port = CabinetPorts.FIRST_PORT; port <= CabinetPorts.LAST_PORT; port++) {
+            if (!cpu.attachDevice(port, ports)) {
+                detachPorts(cpu, port - 1);
+                throw new PluginInitializationException("The display cannot be attached to CPU port " + port
+                        + ", because another device uses it");
             }
         }
     }
 
-    @Override
-    public void play(Sample sample, boolean loop) {
-        sound.play(sample, loop);
-        if (audioCapture != null) audioCapture.play(sample, loop);
-    }
-
-    @Override
-    public void stop(Sample sample) {
-        sound.stop(sample);
-        if (audioCapture != null) audioCapture.stop(sample);
-    }
-
-    @Override
-    public void stopAll() {
-        sound.stopAll();
-        if (audioCapture != null) audioCapture.stopAll();
+    private static void detachPorts(Context8080 cpu, int last) {
+        for (int port = CabinetPorts.FIRST_PORT; port <= last; port++) {
+            cpu.detachDevice(port);
+        }
     }
 
     @Override
     public void reset() {
-        hardware.reset();
-    }
-
-    @Override
-    public CompletableFuture<Void> startAutomation() {
-        try {
-            var input = settings.getString("inputFileName").map(Path::of);
-            if (input.isPresent()) {
-                for (String line : Files.readAllLines(input.get())) {
-                    switch (line.strip()) {
-                        case "COIN":
-                            hardware.setInput1(SpaceInvadersHardware.COIN, true);
-                            break;
-                        case "START_1":
-                            hardware.setInput1(SpaceInvadersHardware.START_1, true);
-                            break;
-                        case "START_2":
-                            hardware.setInput1(SpaceInvadersHardware.START_2, true);
-                            break;
-                        case "FIRE":
-                            hardware.setInput1(SpaceInvadersHardware.FIRE, true);
-                            break;
-                        case "LEFT":
-                            hardware.setInput1(SpaceInvadersHardware.LEFT, true);
-                            break;
-                        case "RIGHT":
-                            hardware.setInput1(SpaceInvadersHardware.RIGHT, true);
-                            break;
-                        case "TILT":
-                            hardware.setInput2(SpaceInvadersHardware.TILT, true);
-                            break;
-                        case "":
-                            break;
-                        default:
-                            throw new IOException("Unknown cabinet control '" + line + "' in " + input.get());
-                    }
-                }
-            }
-            var audioOutput = settings.getString("audioOutputFileName").map(Path::of);
-            if (audioOutput.isPresent()) {
-                audioCapture = new AudioCapture(audioOutput.get(), soundSamplesDirectory, cpu::getCPUFrequency,
-                        sound.getVolumePercent(), SOUND_SAMPLE_RATE);
-                cpu.addPassedCyclesListener(audioCapture);
-            }
-            screenOutput = settings.getString("screenOutputFileName").map(Path::of).orElse(null);
-            return CompletableFuture.completedFuture(null);
-        } catch (IOException | RuntimeException e) {
-            return CompletableFuture.failedFuture(e);
+        if (cpu != null) {
+            ports.reset();
+            clock.reset();
+            requestRedraw();
         }
     }
 
     @Override
     public void destroy() {
-        if (settingsDialog != null) settingsDialog.dispose();
-        settingsDialog = null;
-        if (frameClock != null) {
-            frameClock.close();
-            frameClock = null;
+        Context8080 current = cpu;
+        if (current == null) {
+            return;
         }
-        if (cpu != null) {
-            for (int port = SpaceInvadersHardware.INPUT_1_PORT; port < SpaceInvadersHardware.INPUT_1_PORT + attachedPorts; port++) {
-                cpu.detachDevice(port);
-            }
-            attachedPorts = 0;
-        }
-        sound.close();
-        if (audioCapture != null) {
-            cpu.removePassedCyclesListener(audioCapture);
-            audioCapture.close();
-        }
-        if (window != null) {
-            window.dispose();
-            window = null;
-        }
-        if (screenOutput != null) {
-            BufferedImage image = new BufferedImage(DisplayPanel.WIDTH, DisplayPanel.HEIGHT, BufferedImage.TYPE_INT_RGB);
-            DisplayPanel.renderPixels(memory, colorOverlay, image);
-            try (var output = Files.newOutputStream(screenOutput)) {
-                if (!ImageIO.write(image, "png", output)) throw new IOException("PNG encoder unavailable");
+        cpu = null;
+        current.removePassedCyclesListener(cyclesListener);
+        memory.removeMemoryListener(memoryListener);
+        current.removeCPUListener(cpuListener);
+        detachPorts(current, CabinetPorts.LAST_PORT);
+        scheduler.shutdownNow();
+        screen.attach(null);
+        discardRecording();
+        mixer.close();
+        settings.getPath(SCREEN_FILE).ifPresent(this::saveScreen);
+    }
+
+    private void discardRecording() {
+        RecordingSession session = recorder.stop();
+        if (session != null) {
+            try {
+                session.close();
             } catch (IOException e) {
-                throw new UncheckedIOException("Cannot write display capture " + screenOutput, e);
+                LOGGER.error("Cannot discard the recorded video", e);
             }
         }
     }
 
-    @Override
-    public void showGUI(JFrame parent) {
-        if (guiSupported) {
-            if (window == null) {
-                window = new DisplayWindow(parent, memory, hardware, scale, colorOverlay, sound,
-                        applicationApi.getGUI(), applicationApi.getDialogs());
-            }
-            window.setVisible(true);
+    private void saveScreen(Path file) {
+        BufferedImage image = new BufferedImage(Screen.WIDTH, Screen.HEIGHT, BufferedImage.TYPE_INT_RGB);
+        image.setRGB(0, 0, Screen.WIDTH, Screen.HEIGHT, screen.render(), 0, Screen.WIDTH);
+        try {
+            ImageIO.write(image, "png", file.toFile());
+        } catch (IOException e) {
+            LOGGER.error("Cannot write screen file {}", file, e);
         }
-    }
-
-    @Override
-    public boolean isGuiSupported() {
-        return guiSupported;
-    }
-
-    @Override
-    public void showSettings(JFrame parent) {
-        if (!guiSupported) return;
-        if (settingsDialog == null || !settingsDialog.isDisplayable()) {
-            settingsDialog = new SettingsDialog(parent, settings, applicationApi.getDialogs(),
-                    applicationApi.getGUI(), this::applySettings);
-        }
-        settingsDialog.setVisible(true);
-    }
-
-    private void applySettings() {
-        boolean previousSoundEnabled = soundEnabled;
-        Path previousDirectory = soundSamplesDirectory;
-        readSettings();
-        if (frameClock != null && (soundEnabled != previousSoundEnabled
-                || !soundSamplesDirectory.equals(previousDirectory))) {
-            if (soundEnabled) {
-                openSoundSamples();
-            } else {
-                sound.close();
-            }
-        }
-        if (window != null) {
-            window.applySettings(scale, colorOverlay);
-        }
-    }
-
-    @Override
-    public boolean isShowSettingsSupported() {
-        return guiSupported;
     }
 
     @Override
     public boolean isAutomationSupported() {
         return true;
+    }
+
+    @Override
+    public boolean isGuiSupported() {
+        return applicationApi.getRunMode().isGui();
+    }
+
+    @Override
+    public void showGUI() {
+        if (cpu == null || !isGuiSupported()) {
+            return;
+        }
+        if (window == null) {
+            window = new CabinetWindow(
+                    getDescriptor().getTitle(), applicationApi, screen, ports, mixer, recorder,
+                    soundOn -> settings.set(SOUND_ENABLED, soundOn));
+        }
+        window.show();
+    }
+
+    private void passedCycles(long cycles) {
+        mixer.passedCycles(cycles);
+        clock.passedCycles(cycles);
+    }
+
+    private void memoryChanged(int from, int to) {
+        Context8080 current = cpu;
+        if (current != null && to >= Screen.MEMORY_START && from <= Screen.MEMORY_END
+                && current.getRunState() != CPU.RunState.STATE_RUNNING) {
+            requestRedraw();
+        }
+    }
+
+    private void requestRedraw() {
+        if (cpu == null || !screen.isAttached() || !redrawPending.compareAndSet(false, true)) {
+            return;
+        }
+        try {
+            scheduler.schedule(() -> {
+                redrawPending.set(false);
+                screen.redraw();
+            }, REDRAW_DELAY_MILLIS, TimeUnit.MILLISECONDS);
+        } catch (RejectedExecutionException e) {
+            redrawPending.set(false);
+        }
     }
 }

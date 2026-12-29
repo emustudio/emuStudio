@@ -628,6 +628,16 @@ public class Vt100StateMachineTest {
     // ========== parseParams edge cases ==========
 
     @Test
+    public void testHugeParameterIsLimited() {
+        sm.accept(0x9B);
+        for (int i = 0; i < 20; i++) {
+            sm.accept('9');
+        }
+        sm.accept('A');
+        assertEquals(List.of(16383), dispatcher.csiDispatches.get(0).params);
+    }
+
+    @Test
     public void testCsiWithLeadingSemicolon() {
         // CSI ; 5 H → params should be [0, 5]
         sm.accept(0x1B);

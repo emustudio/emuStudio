@@ -4,7 +4,6 @@ package net.emustudio.plugins.device.ibmxt;
 
 import net.emustudio.plugins.cpu.intel8086.api.Context8086;
 import net.emustudio.plugins.device.i8087.api.Coprocessor8087;
-import net.emustudio.plugins.device.intel8255a.Ppi8255A;
 import net.emustudio.plugins.device.pcdisk.api.PcDiskContext;
 import net.emustudio.plugins.device.pcdma.api.DmaContext;
 import net.emustudio.plugins.device.pcfloppy.api.FloppyContext;
@@ -13,7 +12,7 @@ import net.emustudio.plugins.device.pcpit.api.PitContext;
 import net.emustudio.plugins.device.pcspeaker.api.SpeakerContext;
 import net.emustudio.plugins.device.pcvideo.api.VideoContext;
 
-import static net.emustudio.plugins.device.intel8255a.Ppi8255A.*;
+import static net.emustudio.plugins.device.ibmxt.Ppi8255A.*;
 
 /**
  * I/O decoding and wiring of the 5160 motherboard and its expansion slots.
@@ -54,12 +53,14 @@ final class XtBoard implements Context8086.Bus {
     private volatile int pitPhase;
 
     /**
+     * @param clockKhz    frequency of the CPU, which also clocks the devices
      * @param coprocessor installed 8087, or {@code null}
      */
-    XtBoard(Context8086 cpu, XtMemory memory, XtKeyboard keyboard, XtExpansionPorts expansionPorts, PicContext pic,
+    XtBoard(Context8086 cpu, int clockKhz, XtMemory memory, XtKeyboard keyboard, XtExpansionPorts expansionPorts, PicContext pic,
             PitContext pit, DmaContext dma, FloppyContext floppy, PcDiskContext fixedDisk, VideoContext video,
             SpeakerContext speaker, Coprocessor8087 coprocessor) {
         this.cpu = cpu;
+        this.clockKhz = clockKhz;
         this.memory = memory;
         this.keyboard = keyboard;
         this.expansionPorts = expansionPorts;
@@ -71,7 +72,6 @@ final class XtBoard implements Context8086.Bus {
         this.video = video;
         this.speaker = speaker;
         this.coprocessor = coprocessor;
-        clockKhz = cpu.getCPUFrequency();
         monochrome = video.isMonochrome();
         adapterInstalled = memory.hasOptionRom();
         keyboard.connect(pic, clockKhz);
@@ -79,9 +79,12 @@ final class XtBoard implements Context8086.Bus {
         speaker.setClockKhz(clockKhz);
     }
 
+    /**
+     * RAM on the motherboard, which has only whole banks. The rest is on expansion cards.
+     */
     static int planarRamKiB(int conventionalRamKiB) {
-        if (conventionalRamKiB >= 512) return conventionalRamKiB;
-        return Math.min(conventionalRamKiB, 256);
+        int banksKiB = conventionalRamKiB - conventionalRamKiB % XtMemory.RAM_BANK_KIB;
+        return banksKiB >= 512 ? banksKiB : Math.min(banksKiB, 256);
     }
 
     void reset() {
@@ -149,13 +152,18 @@ final class XtBoard implements Context8086.Bus {
     }
 
     @Override
+    public int memoryWaitStates(int address) {
+        return memory.isVideo(address) ? video.memoryWaitStates() : 0;
+    }
+
+    @Override
     public int readPort(int port) {
-        if (port < 0x10) return dma.readData(port);
-        if (port >= 0x20 && port <= 0x21) return pic.readData(port - 0x20);
-        if (port >= 0x40 && port <= 0x43) return pit.readData(port - 0x40);
-        if (video.canRead(port)) return video.readData(port);
-        if (port >= 0x3f0 && port <= 0x3f7) return floppy.readData(port);
-        if (adapterInstalled && port >= 0x320 && port <= 0x323) return fixedDisk.readData(port);
+        if (port < 0x10) return dma.read(port);
+        if (port >= 0x20 && port <= 0x21) return pic.read(port - 0x20);
+        if (port >= 0x40 && port <= 0x43) return pit.read(port - 0x40);
+        if (video.decodesPort(port)) return video.read(port);
+        if (port >= 0x3f0 && port <= 0x3f7) return floppy.read(port);
+        if (adapterInstalled && port >= 0x320 && port <= 0x323) return fixedDisk.read(port);
         if (port >= PPI_BASE && port <= PPI_BASE + CONTROL) return readPpi(port - PPI_BASE);
         return expansionPorts.read(port);
     }
@@ -177,16 +185,16 @@ final class XtBoard implements Context8086.Bus {
 
     @Override
     public void writePort(int port, int value) {
-        if (port < 0x10) dma.writeData(port, value);
+        if (port < 0x10) dma.write(port, value);
         else if (port >= 0x80 && port <= 0x87) {
             int channel = DMA_PAGES[port & 7];
             if (channel >= 0) dma.setPage(channel, value);
         } else if (port >= 0xa0 && port <= 0xaf) setNmi((value & 0x80) != 0, coprocessorInterrupt);
-        else if (port >= 0x20 && port <= 0x21) pic.writeData(port - 0x20, value);
-        else if (port >= 0x40 && port <= 0x43) pit.writeData(port - 0x40, value);
-        else if (video.canWrite(port)) video.writeData(port, value);
-        else if (port >= 0x3f0 && port <= 0x3f7) floppy.writeData(port, value);
-        else if (adapterInstalled && port >= 0x320 && port <= 0x323) fixedDisk.writeData(port, value);
+        else if (port >= 0x20 && port <= 0x21) pic.write(port - 0x20, value);
+        else if (port >= 0x40 && port <= 0x43) pit.write(port - 0x40, value);
+        else if (video.decodesPort(port)) video.write(port, value);
+        else if (port >= 0x3f0 && port <= 0x3f7) floppy.write(port, value);
+        else if (adapterInstalled && port >= 0x320 && port <= 0x323) fixedDisk.write(port, value);
         else if (port >= PPI_BASE && port <= PPI_BASE + CONTROL) writePpi(port - PPI_BASE, value);
         else expansionPorts.write(port, value);
     }

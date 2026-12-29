@@ -17,7 +17,11 @@ public final class InstructionEncoder {
             Map.entry("INT3", 0xcc), Map.entry("INTO", 0xce), Map.entry("IRET", 0xcf), Map.entry("XLAT", 0xd7),
             Map.entry("XLATB", 0xd7), Map.entry("HLT", 0xf4), Map.entry("CMC", 0xf5), Map.entry("CLC", 0xf8),
             Map.entry("STC", 0xf9), Map.entry("CLI", 0xfa), Map.entry("STI", 0xfb), Map.entry("CLD", 0xfc),
-            Map.entry("STD", 0xfd)
+            Map.entry("STD", 0xfd), Map.entry("SALC", 0xd6)
+    );
+    private static final Map<String, Integer> PREFIXES = Map.of(
+            "LOCK", 0xf0, "REPNE", 0xf2, "REPNZ", 0xf2, "REP", 0xf3, "REPE", 0xf3, "REPZ", 0xf3,
+            "ES", 0x26, "CS", 0x2e, "SS", 0x36, "DS", 0x3e
     );
     private static final Map<String, Integer> STRING = Map.of(
             "MOVSB", 0xa4, "MOVSW", 0xa5, "CMPSB", 0xa6, "CMPSW", 0xa7, "STOSB", 0xaa,
@@ -30,7 +34,7 @@ public final class InstructionEncoder {
             "NOT", 2, "NEG", 3, "MUL", 4, "IMUL", 5, "DIV", 6, "IDIV", 7
     );
     private static final Map<String, Integer> SHIFT = Map.of(
-            "ROL", 0, "ROR", 1, "RCL", 2, "RCR", 3, "SHL", 4, "SAL", 4, "SHR", 5, "SAR", 7
+            "ROL", 0, "ROR", 1, "RCL", 2, "RCR", 3, "SHL", 4, "SAL", 4, "SHR", 5, "SETMO", 6, "SETMOC", 6, "SAR", 7
     );
     private static final Map<String, Integer> SHORT_BRANCH = Map.ofEntries(
             Map.entry("JO", 0x70), Map.entry("JNO", 0x71),
@@ -48,9 +52,20 @@ public final class InstructionEncoder {
     private final ByteArrayOutputStream code = new ByteArrayOutputStream();
     private final int address;
     private final boolean emit;
+    private boolean undefined;
+
     public InstructionEncoder(int address, boolean emit) {
         this.address = address;
         this.emit = emit;
+    }
+
+    /**
+     * Indicates whether the CPU has no defined behavior for the last encoded instruction.
+     *
+     * @return whether the instruction is an undefined form of a documented one
+     */
+    public boolean isUndefined() {
+        return undefined;
     }
 
     private static boolean direct(Operand operand) {
@@ -78,10 +93,12 @@ public final class InstructionEncoder {
     }
 
     private static void require(boolean valid, String message) {
-        if (!valid) throw new IllegalArgumentException(message);
+        if (!valid) {
+            throw new IllegalArgumentException(message);
+        }
     }
 
-    public byte[] encode(String mnemonic, String prefix, List<Operand> operands) {
+    public byte[] encode(String mnemonic, List<String> prefixes, List<Operand> operands) {
         Operand left = operands.isEmpty() ? Operand.NONE : operands.get(0);
         Operand right = operands.size() < 2 ? Operand.NONE : operands.get(1);
         for (Operand operand : operands) {
@@ -89,7 +106,13 @@ public final class InstructionEncoder {
                 require(mnemonic.equals("JMP") || mnemonic.equals("CALL") || SHORT_BRANCH.containsKey(mnemonic));
             }
         }
-        prefixes(mnemonic, prefix, left, right);
+        for (String prefix : prefixes) {
+            code.write(PREFIXES.get(prefix));
+        }
+        Register segment = left.segment != null ? left.segment : right.segment;
+        if (segment != null) {
+            code.write(PREFIXES.get(segment.name()));
+        }
         Integer implicit = IMPLICIT.getOrDefault(mnemonic, STRING.get(mnemonic));
         if (implicit != null) {
             require(operands.isEmpty());
@@ -100,7 +123,7 @@ public final class InstructionEncoder {
         } else if (SHIFT.containsKey(mnemonic)) {
             require(operands.size() == 2 && left.rm());
             boolean byCl = right.register == Register.CL;
-            require(byCl || (right.immediate() && (!emit || right.value == 1)));
+            require(byCl || (!mnemonic.equals("SETMOC") && right.immediate() && (!emit || right.value == 1)));
             int width = width(left, Operand.NONE);
             rm(0xd0 + (byCl ? 2 : 0) + width - 1, SHIFT.get(mnemonic), left);
         } else if (UNARY.containsKey(mnemonic)) {
@@ -109,7 +132,7 @@ public final class InstructionEncoder {
         } else if (SHORT_BRANCH.containsKey(mnemonic)) {
             require(operands.size() == 1 && left.immediate()
                     && (left.distance == Distance.DEFAULT || left.distance == Distance.SHORT));
-            relative(SHORT_BRANCH.get(mnemonic), left.value, 1);
+            relative(SHORT_BRANCH.get(mnemonic), left, 1);
         } else {
             encodeOther(mnemonic, operands.size(), left, right);
         }
@@ -135,8 +158,11 @@ public final class InstructionEncoder {
                 require(count == 1 && left.rm());
                 int group = mnemonic.equals("INC") ? 0 : 1;
                 int width = width(left, Operand.NONE);
-                if (left.general() && width == 2) code.write(0x40 + group * 8 + left.rm);
-                else rm(0xfe + width - 1, group, left);
+                if (left.general() && width == 2) {
+                    code.write(0x40 + group * 8 + left.rm);
+                } else {
+                    rm(0xfe + width - 1, group, left);
+                }
                 break;
             case "PUSH":
             case "POP":
@@ -146,8 +172,9 @@ public final class InstructionEncoder {
             case "LEA":
             case "LDS":
             case "LES":
-                require(count == 2 && left.general() && left.width == 2 && right.memory());
-                require(!mnemonic.equals("LDS") && !mnemonic.equals("LES") || right.accepts(4));
+                require(count == 2 && left.general() && left.width == 2 && right.rm());
+                undefined = right.general();
+                require(undefined ? right.width == 2 : mnemonic.equals("LEA") || right.accepts(4));
                 rm(mnemonic.equals("LEA") ? 0x8d : mnemonic.equals("LES") ? 0xc4 : 0xc5, left.rm, right);
                 break;
             case "JMP":
@@ -160,7 +187,9 @@ public final class InstructionEncoder {
             case "RETF":
                 require(count == 0 || (count == 1 && left.immediate()));
                 code.write((mnemonic.equals("RETF") ? 0xca : 0xc2) + (count == 0 ? 1 : 0));
-                if (count != 0) unsigned(left.value, 2);
+                if (count != 0) {
+                    unsigned(left.value, 2);
+                }
                 break;
             case "INT":
                 require(count == 1 && left.immediate());
@@ -170,14 +199,17 @@ public final class InstructionEncoder {
             case "IN":
             case "OUT":
                 require(count == 2);
-                if (mnemonic.equals("IN")) port(left, right, false);
-                else port(right, left, true);
+                if (mnemonic.equals("IN")) {
+                    port(left, right, false);
+                } else {
+                    port(right, left, true);
+                }
                 break;
             case "AAD":
             case "AAM":
-                require(count == 0);
+                require(count == 0 || (count == 1 && left.immediate()));
                 code.write(mnemonic.equals("AAM") ? 0xd4 : 0xd5);
-                code.write(10);
+                unsigned(count == 0 ? 10 : left.value, 1);
                 break;
             case "ESC":
                 require(count == 2 && left.immediate() && right.rm());
@@ -189,35 +221,9 @@ public final class InstructionEncoder {
         }
     }
 
-    private void prefixes(String mnemonic, String prefix, Operand left, Operand right) {
-        switch (prefix) {
-            case "LOCK":
-                require(left.memory() && (ALU.containsKey(mnemonic) && !mnemonic.equals("CMP")
-                        || List.of("INC", "DEC", "NOT", "NEG", "XCHG").contains(mnemonic))
-                        || right.memory() && mnemonic.equals("XCHG"));
-                code.write(0xf0);
-                break;
-            case "REP":
-            case "REPE":
-            case "REPZ":
-                require(STRING.containsKey(mnemonic));
-                code.write(0xf3);
-                break;
-            case "REPNE":
-            case "REPNZ":
-                require(mnemonic.startsWith("CMPS") || mnemonic.startsWith("SCAS"));
-                code.write(0xf2);
-                break;
-            default:
-                break;
-        }
-        Register segment = left.segment != null ? left.segment : right.segment;
-        if (segment != null) code.write(0x26 + segment.code * 8);
-    }
-
     private void mov(Operand left, Operand right) {
         if (left.register != null && left.register.segment()) {
-            require(left.register != Register.CS && right.rm() && right.accepts(2));
+            require(right.rm() && right.accepts(2));
             rm(0x8e, left.rm, right);
         } else if (right.register != null && right.register.segment()) {
             require(left.rm() && left.accepts(2));
@@ -225,8 +231,11 @@ public final class InstructionEncoder {
         } else if (right.immediate()) {
             require(left.rm());
             int width = width(left, right);
-            if (left.general()) code.write(0xb0 + (width - 1) * 8 + left.rm);
-            else rm(0xc6 + width - 1, 0, left);
+            if (left.general()) {
+                code.write(0xb0 + (width - 1) * 8 + left.rm);
+            } else {
+                rm(0xc6 + width - 1, 0, left);
+            }
             integer(right.value, width);
         } else if (accumulator(left) && direct(right)) {
             code.write(0xa0 + width(left, right) - 1);
@@ -244,8 +253,15 @@ public final class InstructionEncoder {
         if (right.immediate()) {
             require(left.rm());
             int width = width(left, right);
-            if (accumulator(left)) code.write(group * 8 + 4 + width - 1);
-            else rm(0x80 + width - 1, group, left);
+            if (accumulator(left)) {
+                code.write(group * 8 + 4 + width - 1);
+            } else if (width == 2 && right.signExtendsFromByte()) {
+                rm(0x83, group, left);
+                write(right.value, 1);
+                return;
+            } else {
+                rm(0x80 + width - 1, group, left);
+            }
             integer(right.value, width);
         } else {
             int opcode = group * 8 + width(left, right) - 1;
@@ -254,8 +270,9 @@ public final class InstructionEncoder {
     }
 
     private void registerPair(int toRm, int toRegister, Operand left, Operand right) {
-        if (left.rm() && right.general()) rm(toRm, right.rm, left);
-        else {
+        if (left.rm() && right.general()) {
+            rm(toRm, right.rm, left);
+        } else {
             require(left.general() && right.rm());
             rm(toRegister, left.rm, right);
         }
@@ -265,8 +282,11 @@ public final class InstructionEncoder {
         int width = width(left, right);
         if (right.immediate()) {
             require(left.rm());
-            if (accumulator(left)) code.write(0xa8 + width - 1);
-            else rm(0xf6 + width - 1, 0, left);
+            if (accumulator(left)) {
+                code.write(0xa8 + width - 1);
+            } else {
+                rm(0xf6 + width - 1, 0, left);
+            }
             integer(right.value, width);
         } else {
             int opcode = 0x84 + width - 1;
@@ -285,10 +305,15 @@ public final class InstructionEncoder {
     }
 
     private void stack(Operand operand, boolean pop) {
+        if (!pop && operand.rm() && operand.width == 1) {
+            undefined = true;
+            rm(0xfe, 6, operand);
+            return;
+        }
         require(operand.accepts(2));
-        if (operand.general()) code.write((pop ? 0x58 : 0x50) + operand.rm);
-        else if (operand.register != null) {
-            require(!pop || operand.register != Register.CS);
+        if (operand.general()) {
+            code.write((pop ? 0x58 : 0x50) + operand.rm);
+        } else if (operand.register != null) {
             code.write((pop ? 0x07 : 0x06) + operand.rm * 8);
         } else {
             require(operand.memory());
@@ -304,16 +329,18 @@ public final class InstructionEncoder {
             unsigned(operand.farSegment, 2);
         } else if (operand.rm()) {
             boolean far = operand.distance == Distance.FAR || (operand.distance == Distance.DEFAULT && operand.width == 4);
-            require(operand.distance != Distance.SHORT && operand.accepts(far ? 4 : 2)
-                    && (!far || operand.memory()));
-            rm(0xff, (call ? 2 : 4) + (far ? 1 : 0), operand);
+            boolean byteWide = operand.width == 1;
+            require(operand.distance != Distance.SHORT
+                    && (operand.general() || byteWide || operand.accepts(far ? 4 : 2)));
+            undefined = byteWide || far && operand.general();
+            rm(byteWide ? 0xfe : 0xff, (call ? 2 : 4) + (far ? 1 : 0), operand);
         } else {
             require(operand.immediate() && operand.distance != Distance.FAR);
             if (operand.distance == Distance.SHORT) {
                 require(!call);
-                relative(0xeb, operand.value, 1);
+                relative(0xeb, operand, 1);
             } else {
-                relative(call ? 0xe8 : 0xe9, operand.value, 2);
+                relative(call ? 0xe8 : 0xe9, operand, 2);
             }
         }
     }
@@ -323,11 +350,16 @@ public final class InstructionEncoder {
         boolean byDx = port.register == Register.DX;
         require(byDx || port.immediate());
         code.write((byDx ? 0xec : 0xe4) + (out ? 2 : 0) + accumulator.width - 1);
-        if (!byDx) unsigned(port.value, 1);
+        if (!byDx) {
+            unsigned(port.value, 1);
+        }
     }
 
-    private void relative(int opcode, long target, int width) {
-        require(!emit || target >= 0 && target <= 0xffff, "Branch target outside the 16-bit address space");
+    private void relative(int opcode, Operand operand, int width) {
+        long target = operand.value;
+        // A target relative to a label or $ wraps around the segment like IP does.
+        require(!emit || (operand.literal ? target >= 0 && target <= 0xffff : target >= -0x10000 && target <= 0x1ffff),
+                "Branch target outside the 16-bit address space");
         code.write(opcode);
         int displacement = (short) (target - (address + code.size() + width));
         require(!emit || width == 2 || displacement >= -128 && displacement <= 127, "Short branch out of range");
@@ -337,8 +369,11 @@ public final class InstructionEncoder {
     private void rm(int opcode, int reg, Operand operand) {
         code.write(opcode);
         code.write(operand.mode << 6 | reg << 3 | operand.rm);
-        if (operand.mode == 1) integer(operand.value, 1);
-        else if (operand.mode == 2 || direct(operand)) integer(operand.value, 2);
+        if (operand.mode == 1) {
+            integer(operand.value, 1);
+        } else {
+            if (operand.mode == 2 || direct(operand)) integer(operand.value, 2);
+        }
     }
 
     private void unsigned(long value, int width) {
@@ -352,11 +387,13 @@ public final class InstructionEncoder {
     }
 
     private void write(long value, int width) {
-        for (int i = 0; i < width; i++) code.write((int) (value >> (i * 8)));
+        for (int i = 0; i < width; i++) {
+            code.write((int) (value >> (i * 8)));
+        }
     }
 
     public static final class Operand {
-        static final Operand NONE = immediate(0, null, Distance.DEFAULT);
+        static final Operand NONE = immediate(0, null, false, Distance.DEFAULT);
 
         final Register register;
         final Register segment;
@@ -365,10 +402,11 @@ public final class InstructionEncoder {
         final int rm;
         final long value;
         final Long farSegment;
+        final boolean literal;
         final Distance distance;
 
         private Operand(Register register, Register segment, int width, int mode, int rm, long value,
-                        Long farSegment, Distance distance) {
+                        Long farSegment, boolean literal, Distance distance) {
             this.register = register;
             this.segment = segment;
             this.width = width;
@@ -376,19 +414,20 @@ public final class InstructionEncoder {
             this.rm = rm;
             this.value = value;
             this.farSegment = farSegment;
+            this.literal = literal;
             this.distance = distance;
         }
 
         public static Operand register(Register register, Distance distance) {
-            return new Operand(register, null, register.width, 3, register.code, 0, null, distance);
+            return new Operand(register, null, register.width, 3, register.code, 0, null, false, distance);
         }
 
         public static Operand memory(Register segment, int width, int mode, int rm, long displacement, Distance distance) {
-            return new Operand(null, segment, width, mode, rm, displacement, null, distance);
+            return new Operand(null, segment, width, mode, rm, displacement, null, false, distance);
         }
 
-        public static Operand immediate(long value, Long farSegment, Distance distance) {
-            return new Operand(null, null, 0, -1, 0, value, farSegment, distance);
+        public static Operand immediate(long value, Long farSegment, boolean literal, Distance distance) {
+            return new Operand(null, null, 0, -1, 0, value, farSegment, literal, distance);
         }
 
         boolean memory() {
@@ -405,6 +444,10 @@ public final class InstructionEncoder {
 
         boolean immediate() {
             return mode < 0 && farSegment == null;
+        }
+
+        boolean signExtendsFromByte() {
+            return literal && fits(value, 2) && (byte) value == (short) value;
         }
 
         boolean accepts(int size) {

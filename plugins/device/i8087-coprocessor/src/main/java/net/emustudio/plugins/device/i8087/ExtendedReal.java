@@ -25,6 +25,9 @@ final class ExtendedReal {
     static final BigDecimal HALF = new BigDecimal("0.5");
     static final BigDecimal QUARTER_PI = new BigDecimal("0.7853981633974483096156608458198757210492923498437764552");
     static final BigDecimal LOG_PLUS_ONE_LIMIT = new BigDecimal("0.2928932188134524755991556378951509607151640623115259634");
+    // A 64-bit significand has a bit more than 19 decimal digits
+    private static final MathContext SHOWN = new MathContext(19, RoundingMode.HALF_EVEN);
+    private static final int MAX_LEADING_ZEROS = 4;
     private static final BigDecimal TWO = BigDecimal.valueOf(2);
     private static final BigDecimal LOG_TWO = new BigDecimal("0.6931471805599453094172321214581765680755001343602552541");
 
@@ -246,6 +249,20 @@ final class ExtendedReal {
 
     BigDecimal decimal() {
         return new BigDecimal(signedSignificand()).multiply(TWO.pow(scale(), DECIMAL), DECIMAL);
+    }
+
+    /**
+     * Formats the value for people, with 19 significant digits. Very large and small values have an exponent.
+     */
+    String format() {
+        String sign = negative() ? "-" : "";
+        if (isNaN()) return "NaN";
+        if (isInfinity()) return sign + "Infinity";
+        if (significand == 0) return sign + "0";
+        BigDecimal value = decimal().round(SHOWN).stripTrailingZeros();
+        int exponent = value.precision() - value.scale() - 1;
+        if (exponent >= -MAX_LEADING_ZEROS && exponent < SHOWN.getPrecision()) return value.toPlainString();
+        return value.movePointLeft(exponent).toPlainString() + "E" + exponent;
     }
 
     BigDecimal log2() {

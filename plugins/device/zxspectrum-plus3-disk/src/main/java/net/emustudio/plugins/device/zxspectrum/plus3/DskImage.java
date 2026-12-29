@@ -12,13 +12,13 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * CPCEMU disk image, with the on-disk order and CHRN IDs of each sector.
+ * Disk image in the format of the emulator CPCEMU. It keeps the order of sectors on the disk and their IDs. It is immutable.
  */
-final class DskImage {
+public final class DskImage {
     private static final int HEADER_BYTES = 0x100;
     private static final int MAX_IMAGE_BYTES = 32 * 1024 * 1024;
-    final Path path;
-    final boolean extended;
+    public final Path path;
+    public final boolean extended;
     final int cylinders;
     final int sides;
     private final List<List<Sector>> tracks;
@@ -52,7 +52,14 @@ final class DskImage {
         }
     }
 
-    static DskImage open(Path path) throws IOException {
+    /**
+     * Reads a disk image.
+     *
+     * @param path file
+     * @return image
+     * @throws IOException if the file cannot be read, or it is not a valid image
+     */
+    public static DskImage open(Path path) throws IOException {
         if (!Files.isRegularFile(path)) {
             throw new IOException("DSK image is missing or is not a regular file: " + path);
         }

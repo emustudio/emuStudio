@@ -2,8 +2,8 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.editor;
 
-import net.emustudio.application.gui.framework.EmuStudioGui;
-import net.miginfocom.swing.MigLayout;
+import net.emustudio.application.gui.GuiUtils;
+import net.emustudio.application.ui.swing.SwingIcons;
 import org.fife.ui.rsyntaxtextarea.TextEditorPane;
 
 import javax.swing.*;
@@ -12,17 +12,17 @@ import javax.swing.text.BadLocationException;
 import javax.swing.text.Document;
 import javax.swing.text.Position;
 import java.awt.*;
+import java.awt.event.KeyEvent;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.Supplier;
 
 
 /**
- * Inline search scoped to the active source view's selection or document.
+ * Find and replace in the active editor: in the selected text, or in the whole file if nothing is selected.
  */
 public final class InlineSearchBar extends JPanel {
-    private static final String ICONS = "/net/emustudio/application/gui/icons/";
-    private static final String TEXT_ICONS = ICONS + "text/";
     private static final Object SEARCH_SCOPE = new Object();
 
     final JTextField find, replace;
@@ -38,61 +38,77 @@ public final class InlineSearchBar extends JPanel {
         super(new BorderLayout());
         this.active = active;
         count.setFont(count.getFont().deriveFont(count.getFont().getSize2D() * 0.85f));
-        EmuStudioGui gui = new EmuStudioGui();
-        JToolBar toolbar = gui.toolBar();
-        toolbar.setLayout(new MigLayout("insets 2 4, gapx 0, hidemode 3, novisualpadding",
-                "[pref!][80:360:520,growprio 110,grow,fill][pref!][pref!][pref!][grow,right]", "[]2[]2[]"));
-        toolbar.getAccessibleContext().setAccessibleName("Find and replace");
-        add(toolbar, BorderLayout.CENTER);
 
         find = searchField("Find", "Find text", 18);
         replace = searchField("Replace with", "Replacement text", 14);
-        matchCase = gui.toolbarToggleButton(e -> refresh(), TEXT_ICONS + "match-case.png", "Match case");
-        word = gui.toolbarToggleButton(e -> refresh(), TEXT_ICONS + "match-whole-word.png", "Whole word");
-        regex = gui.toolbarToggleButton(e -> refresh(), TEXT_ICONS + "match-regex.png", "Regex");
-        preserve = gui.toolbarToggleButton(e -> refresh(), TEXT_ICONS + "preserve-case.png", "Preserve case");
-        replacementToggle = gui.toolbarToggleButton(e -> {
-            setReplacementVisible(((JToggleButton) e.getSource()).isSelected());
-            refresh();
-        }, TEXT_ICONS + "show-replacement.png", "Show replacement controls");
-        JButton previous = button(gui, ICONS + "move-up.png", "Previous match", () -> next(false));
-        JButton next = button(gui, ICONS + "move-down.png", "Next match", () -> next(true));
-        JButton close = button(gui, TEXT_ICONS + "close-search.png", "Close search", this::hideSearch);
-        close.setFocusable(false);
+        matchCase = toggle("match-case.svg", "Match case");
+        word = toggle("whole-word.svg", "Whole word");
+        regex = toggle("regex.svg", "Regex");
+        preserve = toggle("preserve-case.svg", "Preserve case");
+        replacementToggle = toggle("show-replacement.svg", "Show replacement controls");
+        replacementToggle.addActionListener(e -> setReplacementVisible(replacementToggle.isSelected()));
+        JButton replaceOne = button("replace.svg", "Replace", this::replaceCurrent);
+        JButton replaceAll = button("replace-all.svg", "Replace All", this::replaceAll);
 
-        toolbar.add(replacementToggle);
-        toolbar.add(find, "gapleft rel, gapright rel");
-        toolbar.add(matchCase, "split 3, gapright 0");
-        toolbar.add(word, "gapright 0");
-        toolbar.add(regex);
-        toolbar.add(new JToolBar.Separator(), "growy");
-        toolbar.add(previous, "split 2, gapright 0");
-        toolbar.add(next);
-        toolbar.add(close, "wrap");
-        toolbar.add(count, "skip 1, span, wmin 0, wrap");
-
-        JPanel replacements = new JPanel(new FlowLayout(FlowLayout.LEADING, 0, 0));
-        replacements.setOpaque(false);
-        replacements.add(button(gui, ICONS + "replace.png", "Replace", this::replaceCurrent));
-        replacements.add(button(gui, TEXT_ICONS + "replace-all.png", "Replace All", this::replaceAll));
-        toolbar.add(replace, "skip 1, gapleft rel, gapright rel");
-        toolbar.add(preserve, "span, split 2, gapright 0");
-        toolbar.add(replacements);
-        replacementControls = List.of(replace, preserve, replacements);
+        JToolBar toolbar = new JToolBar();
+        toolbar.setFloatable(false);
+        toolbar.setLayout(new GridBagLayout());
+        toolbar.getAccessibleContext().setAccessibleName("Find and replace");
+        add(toolbar, BorderLayout.CENTER);
+        addRow(toolbar, 0, replacementToggle, find, matchCase, word, regex,
+                button("move-up.svg", "Previous match", () -> next(false)),
+                button("move-down.svg", "Next match", () -> next(true)));
+        GridBagConstraints last = constraints(8, 0);
+        last.weightx = 0.5; // the text fields do not need the whole width
+        last.anchor = GridBagConstraints.LINE_END;
+        toolbar.add(button("close.svg", "Close search", this::hideSearch), last);
+        GridBagConstraints status = constraints(1, 1);
+        status.gridwidth = GridBagConstraints.REMAINDER;
+        status.fill = GridBagConstraints.HORIZONTAL;
+        toolbar.add(count, status);
+        addRow(toolbar, 2, null, replace, preserve, replaceOne, replaceAll);
+        replacementControls = List.of(replace, preserve, replaceOne, replaceAll);
         setReplacementVisible(false);
-        find.addActionListener(e -> next(true));
-        replace.addActionListener(e -> replaceCurrent());
+        registerKeyboardAction(e -> hideSearch(), KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), WHEN_IN_FOCUSED_WINDOW);
+        find.addActionListener(e -> run(() -> next(true)));
+        replace.addActionListener(e -> run(this::replaceCurrent));
         DocumentListener listener = REditor.onChange(this::refresh);
         find.getDocument().addDocumentListener(listener);
         replace.getDocument().addDocumentListener(listener);
         setVisible(false);
     }
 
+    /**
+     * @param first component in the first column; can be null
+     * @param field component which takes the free space
+     */
+    private static void addRow(JToolBar toolbar, int row, Component first, Component field, Component... others) {
+        if (first != null) {
+            toolbar.add(first, constraints(0, row));
+        }
+        GridBagConstraints growing = constraints(1, row);
+        growing.weightx = 1;
+        growing.fill = GridBagConstraints.HORIZONTAL;
+        growing.insets.right = 4;
+        toolbar.add(field, growing);
+        for (int i = 0; i < others.length; i++) {
+            toolbar.add(others[i], constraints(i + 2, row));
+        }
+    }
+
+    private static GridBagConstraints constraints(int column, int row) {
+        GridBagConstraints constraints = new GridBagConstraints();
+        constraints.gridx = column;
+        constraints.gridy = row;
+        constraints.insets = new Insets(1, column == 1 ? 4 : 0, 1, 0);
+        return constraints;
+    }
+
     private static JTextField searchField(String prompt, String accessibleName, int columns) {
         JTextField field = new JTextField(columns);
         field.putClientProperty("JTextField.placeholderText", prompt);
-        field.putClientProperty("FlatLaf.style", "placeholderForeground: $TextField.foreground");
         field.getAccessibleContext().setAccessibleName(accessibleName);
+        field.setMinimumSize(new Dimension(80, field.getPreferredSize().height));
         return field;
     }
 
@@ -118,21 +134,42 @@ public final class InlineSearchBar extends JPanel {
         return match.start == pane.getSelectionStart() && match.end == pane.getSelectionEnd();
     }
 
-    private JButton button(EmuStudioGui gui, String icon, String tooltip, Runnable runnable) {
-        return gui.toolbarButton(e -> {
-            try {
-                runnable.run();
-            } catch (IllegalArgumentException ex) {
-                count.setText(ex.getMessage());
-            }
-        }, icon, tooltip);
+    private JButton button(String icon, String tooltip, Runnable action) {
+        JButton button = new JButton();
+        button.addActionListener(e -> run(action));
+        return setup(button, icon, tooltip);
+    }
+
+    private JToggleButton toggle(String icon, String tooltip) {
+        JToggleButton toggle = new JToggleButton();
+        toggle.addActionListener(e -> refresh());
+        return setup(toggle, icon, tooltip);
+    }
+
+    private static <T extends AbstractButton> T setup(T button, String icon, String tooltip) {
+        button.setIcon(SwingIcons.load(GuiUtils.icon(icon)));
+        button.setToolTipText(tooltip);
+        button.getAccessibleContext().setAccessibleName(tooltip);
+        button.setFocusable(false);
+        return button;
+    }
+
+    private void run(Runnable action) {
+        try {
+            action.run();
+        } catch (IllegalArgumentException e) {
+            showInvalid(e);
+        }
+    }
+
+    private void showInvalid(IllegalArgumentException e) {
+        count.setText("Invalid search: " + e.getMessage());
     }
 
     private void setReplacementVisible(boolean visible) {
         replacementToggle.setSelected(visible);
-        EmuStudioGui.toolbarIcon(replacementToggle, TEXT_ICONS + (visible ? "hide-replacement.png" : "show-replacement.png"));
-        replacementToggle.setToolTipText(visible ? "Hide replacement controls" : "Show replacement controls");
-        replacementToggle.getAccessibleContext().setAccessibleName(replacementToggle.getToolTipText());
+        setup(replacementToggle, visible ? "hide-replacement.svg" : "show-replacement.svg",
+                visible ? "Hide replacement controls" : "Show replacement controls");
         for (Component control : replacementControls) control.setVisible(visible);
         revalidate();
         repaint();
@@ -217,7 +254,18 @@ public final class InlineSearchBar extends JPanel {
             List<EditorSearch.Match> matches = matches();
             count.setText(matches.size() + (matches.size() == 1 ? " result" : " results"));
         } catch (IllegalArgumentException e) {
-            count.setText("Invalid search: " + e.getMessage());
+            showInvalid(e);
+        }
+    }
+
+    /**
+     * @return true if the text was found; empty if there is nothing valid to search for
+     */
+    Optional<Boolean> findNext(boolean forward) {
+        try {
+            return find.getText().isEmpty() ? Optional.empty() : Optional.of(next(forward));
+        } catch (IllegalArgumentException e) {
+            return Optional.empty();
         }
     }
 

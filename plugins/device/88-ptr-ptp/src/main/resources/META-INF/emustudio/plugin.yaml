@@ -1,0 +1,44 @@
+type: device
+pluginClass: net.emustudio.plugins.device.mits88tap.DeviceImpl
+title: Altair PTR/PTP
+version: "@project.version@"
+description: Paper tape reader and punch, compatible with the simh AltairZ80 emulator. The tapes are files of the host.
+documentationUrl: https://www.emustudio.net/documentation/user/altair8800/88-ptr-ptp
+copyright: © Copyright 2006-@today.year@, Peter Jakubčo
+category: storage
+
+provides:
+  - context: net.emustudio.plugins.device.mits88tap.api.PaperTapeContext
+requires:
+  - context: net.emustudio.plugins.cpu.intel8080.api.Context8080
+    label: CPU
+
+settings:
+  - name: input_file
+    label: Tape in the reader
+    description: Automation only
+    type: file
+  - name: output_file
+    label: Tape in the punch
+    description: Automation only. An existing file is overwritten.
+    type: file
+  - name: tape_directory
+    label: Directory with tapes
+    description: The window shows its files
+    type: directory
+  - name: status_port
+    label: CPU port of the status
+    type: integer
+    min: 0
+    max: 0xFF
+    format: hex
+    section: Connection with CPU
+    default: 0x12
+  - name: data_port
+    label: CPU port of the data
+    type: integer
+    min: 0
+    max: 0xFF
+    format: hex
+    section: Connection with CPU
+    default: 0x13

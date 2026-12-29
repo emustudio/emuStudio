@@ -1,0 +1,37 @@
+type: device
+pluginClass: net.emustudio.plugins.device.kempston.DeviceImpl
+title: Kempston Joystick
+version: "@project.version@"
+description: >-
+  Kempston joystick interface for ZX Spectrum. The joystick is controlled by keys of the host keyboard, or by a gamepad on
+  Linux. The joystick must be switched on in the window of the computer.
+documentationUrl: https://www.emustudio.net/documentation/user/zxspectrum/kempston-joystick
+copyright: © Copyright 2006-@today.year@, Peter Jakubčo
+category: input
+
+provides: []
+requires:
+  - context: net.emustudio.plugins.device.zxspectrum.bus.api.ZxSpectrumBus
+    label: ZX Spectrum bus
+
+settings:
+  - name: up_key
+    label: Key for up
+    type: key
+    default: Up
+  - name: down_key
+    label: Key for down
+    type: key
+    default: Down
+  - name: left_key
+    label: Key for left
+    type: key
+    default: Left
+  - name: right_key
+    label: Key for right
+    type: key
+    default: Right
+  - name: fire_key
+    label: Key for fire
+    type: key
+    default: Space

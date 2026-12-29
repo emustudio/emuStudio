@@ -2,7 +2,6 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.cpu.intel8086;
 
-import net.emustudio.emulib.plugin.debugger.DebuggingSupport;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.cpu.intel8086.api.Context8086;
 
@@ -39,7 +38,9 @@ final class EmulatorEngine {
     private final Runnable beforeImmediate = this::prepareImmediateOperand;
     int ip, flags;
     boolean halted;
-    DebuggingSupport debugger;
+    PortObserver portObserver;
+    MemoryContext<Byte> dataMemory; // the same memory, but it can report reads
+    private int interruptVector;
     private int cycles, executionClocks, addressingClocks, extraClocks, shadow, effectiveOffset, effectiveSegment;
     private int repeatExit;
     private int waitExit;
@@ -53,6 +54,7 @@ final class EmulatorEngine {
     EmulatorEngine(boolean narrowBus, MemoryContext<Byte> memory, Context8086.Bus bus) {
         this.narrowBus = narrowBus;
         this.memory = memory;
+        this.dataMemory = memory;
         this.bus = bus;
         prefetch = new PrefetchQueue(narrowBus, memory, this::advanceCycles, bus::isReady, this::grantBusCycle);
         timing = new InstructionTiming(instruction, prefetch, narrowBus);
@@ -150,6 +152,10 @@ final class EmulatorEngine {
         return true;
     }
 
+    int interruptVector() {
+        return interruptVector;
+    }
+
     int elapsed() {
         return cycles;
     }
@@ -234,14 +240,23 @@ final class EmulatorEngine {
     }
 
     private void beginDataTransfer() {
-        beginDataTransfer(0);
+        awaitBus();
+        sampleReady(0);
     }
 
-    private void beginDataTransfer(int waitStates) {
+    private void beginDataTransfer(int address, boolean io) {
+        awaitBus();
+        sampleReady(io ? bus.ioWaitStates() : bus.memoryWaitStates(address & ADDRESS_MASK));
+    }
+
+    private void awaitBus() {
         prefetch.finishTransfer();
         while (grantBusCycle()) {
             // External bus activity consumes clocks before this transfer can start.
         }
+    }
+
+    private void sampleReady(int waitStates) {
         advanceCycles(3 + waitStates);
         while (!bus.isReady()) advanceCycles(1);
     }
@@ -1556,16 +1571,11 @@ final class EmulatorEngine {
     }
 
     private int readByte(int address) {
-        int at = address & ADDRESS_MASK;
-        int value = memory.read(at) & 0xff;
-        if (debugger != null) debugger.access(at, value, false);
-        return value;
+        return dataMemory.read(address & ADDRESS_MASK) & 0xff;
     }
 
     private void writeByte(int address, int value) {
-        int at = address & ADDRESS_MASK;
-        memory.write(at, (byte) value);
-        if (debugger != null) debugger.access(at, value & 0xff, true);
+        memory.write(address & ADDRESS_MASK, (byte) value);
     }
 
     private boolean splitWord(int address) {
@@ -1582,10 +1592,9 @@ final class EmulatorEngine {
 
     private int readData(int lowAddress, int highAddress, boolean word, boolean io, boolean overlapT4) {
         boolean split = word && splitWord(lowAddress);
-        int waitStates = io ? bus.ioWaitStates() : 0;
-        beginDataTransfer(waitStates);
+        beginDataTransfer(lowAddress, io);
         int value = sampleByte(lowAddress, io);
-        if (split) beginSecondDataTransfer(waitStates);
+        if (split) beginSecondDataTransfer(highAddress, io);
         if (word) value |= sampleByte(highAddress, io) << 8;
         finishDataTransfer(split, overlapT4);
         return value;
@@ -1593,26 +1602,32 @@ final class EmulatorEngine {
 
     private void writeData(int lowAddress, int highAddress, boolean word, int value, boolean io, boolean overlapT4) {
         boolean split = word && splitWord(lowAddress);
-        int waitStates = io ? bus.ioWaitStates() : 0;
-        beginDataTransfer(waitStates);
+        beginDataTransfer(lowAddress, io);
         driveByte(lowAddress, value, io);
-        if (split) beginSecondDataTransfer(waitStates);
+        if (split) beginSecondDataTransfer(highAddress, io);
         if (word) driveByte(highAddress, value >>> 8, io);
         finishDataTransfer(split, overlapT4);
     }
 
-    private void beginSecondDataTransfer(int waitStates) {
+    private void beginSecondDataTransfer(int address, boolean io) {
         finishDataTransfer(false, false);
-        beginDataTransfer(waitStates);
+        beginDataTransfer(address, io);
     }
 
     private int sampleByte(int address, boolean io) {
-        return io ? bus.readPort(address) & 0xff : readByte(address);
+        if (!io) return readByte(address);
+        int value = bus.readPort(address) & 0xff;
+        if (portObserver != null) portObserver.read(address, value);
+        return value;
     }
 
     private void driveByte(int address, int value, boolean io) {
-        if (io) bus.writePort(address, value & 0xff);
-        else writeByte(address, value);
+        if (!io) {
+            writeByte(address, value);
+            return;
+        }
+        bus.writePort(address, value & 0xff);
+        if (portObserver != null) portObserver.written(address, value & 0xff);
     }
 
     private void push(int value) {
@@ -1667,6 +1682,7 @@ final class EmulatorEngine {
     }
 
     private void interrupt(int vector) {
+        interruptVector = vector;
         // The vector is read before the stack writes, even when the stack overlaps it.
         int target = read(0, vector << 2, true);
         int segment = read(0, (vector << 2) + 2, true);
@@ -1678,5 +1694,14 @@ final class EmulatorEngine {
         jump(segment, target);
         interrupted = true;
         trapPending = halted = false;
+    }
+
+    /**
+     * Learns about I/O of an instruction.
+     */
+    interface PortObserver {
+        void read(int port, int value);
+
+        void written(int port, int value);
     }
 }

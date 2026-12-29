@@ -3,51 +3,90 @@
 package net.emustudio.plugins.device.mits88tap;
 
 import net.emustudio.emulib.application.ApplicationApi;
-import net.emustudio.emulib.application.settings.PluginSettings;
+import net.emustudio.emulib.application.PluginSettings;
+import net.emustudio.emulib.number.Numbers;
 import net.emustudio.emulib.plugin.AbstractPlugin;
 import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import net.emustudio.plugins.device.mits88tap.api.PaperTapeContext;
+import net.emustudio.plugins.device.mits88tap.gui.TapeWindow;
 
-import javax.swing.*;
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.concurrent.CompletableFuture;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
 
-@SuppressWarnings("unused")
-public final class DeviceImpl extends AbstractPlugin implements Device {
-    private final TapePorts ports;
+/**
+ * Paper tape reader (PTR) and punch (PTP) of Altair 8800.
+ */
+public class DeviceImpl extends AbstractPlugin implements Device {
+    static final String STATUS_PORT = "status_port";
+    static final String DATA_PORT = "data_port";
+    static final String INPUT_FILE = "input_file";
+    static final String OUTPUT_FILE = "output_file";
+    public static final String TAPE_DIRECTORY = "tape_directory";
+
+    private final int statusPort;
+    private final int dataPort;
     private final PaperTapeUnit tape;
-    private final boolean guiSupported;
+    private final List<Integer> attachedPorts = new ArrayList<>();
     private Context8080 cpu;
-    private PaperTapeGui gui;
+    private TapeWindow window; // UI thread only
 
-    private SettingsDialog settingsDialog;
-
-    public DeviceImpl(long pluginID, ApplicationApi applicationApi, PluginSettings settings) {
-        super(pluginID, applicationApi, settings);
-        guiSupported = !settings.getBoolean(PluginSettings.EMUSTUDIO_NO_GUI).orElse(false);
-        ports = TapePorts.load(settings);
-        tape = new PaperTapeUnit(ports);
-        applicationApi.getContextPool().register(pluginID, tape, PaperTapeContext.class);
+    public DeviceImpl(long pluginId, ApplicationApi applicationApi, PluginSettings settings) {
+        super(pluginId, applicationApi, settings);
+        statusPort = settings.getInt(STATUS_PORT).orElse(0x12);
+        dataPort = settings.getInt(DATA_PORT).orElse(0x13);
+        tape = new PaperTapeUnit(statusPort, dataPort);
+        applicationApi.getContextPool().register(PaperTapeContext.class, tape);
     }
 
     @Override
     public void initialize() throws PluginInitializationException {
-        Context8080 context = applicationApi.getContextPool().get(pluginID, Context8080.class);
-        if (!context.attachDevice(ports.status, tape)) {
-            throw new PluginInitializationException(String.format("PTR/PTP cannot attach to CPU status port %02Xh", ports.status));
+        cpu = applicationApi.getContextPool().getOrThrow(Context8080.class);
+        attach(statusPort);
+        attach(dataPort);
+        if (applicationApi.getRunMode().isAutomation()) {
+            insertTapes();
         }
-        if (!context.attachDevice(ports.data, tape)) {
-            context.detachDevice(ports.status, tape);
-            throw new PluginInitializationException(String.format("PTR/PTP cannot attach to CPU data port %02Xh", ports.data));
+    }
+
+    private void attach(int port) throws PluginInitializationException {
+        if (port < 0 || port > 0xFF) {
+            throw new PluginInitializationException("Port must be 0 - 255, but it is " + port);
         }
-        cpu = context;
-        if (guiSupported && settings.getBoolean(SettingsDialog.SHOW_GUI_AT_STARTUP).orElse(false)) {
-            showGUI(null);
+        if (!cpu.attachDevice(port, tape)) {
+            throw new PluginInitializationException("PTR/PTP cannot use the port " + Numbers.formatHex(port, 8)
+                    + ", another device uses it");
         }
+        attachedPorts.add(port);
+    }
+
+    private void insertTapes() throws PluginInitializationException {
+        try {
+            Optional<Path> input = settings.getPath(INPUT_FILE);
+            if (input.isPresent()) {
+                tape.attachReader(input.get());
+            }
+            Optional<Path> output = settings.getPath(OUTPUT_FILE);
+            if (output.isPresent()) {
+                tape.attachPunch(output.get());
+            }
+        } catch (IOException e) {
+            throw new PluginInitializationException("Cannot open a paper tape: " + e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Finds a media file. A relative path starts in directory {@code media} of the emuStudio installation.
+     *
+     * @param path path from settings
+     * @return the same path if it is absolute, otherwise the path in {@code media}
+     */
+    public static Path inMedia(Path path) {
+        return Path.of(System.getProperty("emustudio.home", ""), "media").resolve(path);
     }
 
     @Override
@@ -56,70 +95,32 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
     }
 
     @Override
-    public CompletableFuture<Void> startAutomation() {
-        try {
-            var reader = settings.getString("inputFileName").map(Path::of);
-            var punch = settings.getString("outputFileName").map(Path::of);
-            if (reader.isPresent()) {
-                if (punch.isPresent() && Files.exists(punch.get()) && Files.isSameFile(reader.get(), punch.get())) {
-                    throw new IOException("Paper tape reader and punch require different files");
-                }
-                tape.attachReader(reader.get());
-            }
-            if (punch.isPresent()) tape.attachPunch(punch.get());
-            return CompletableFuture.completedFuture(null);
-        } catch (IOException | RuntimeException e) {
-            return CompletableFuture.failedFuture(e);
-        }
-    }
-
-    @Override
     public void destroy() {
-        if (settingsDialog != null) settingsDialog.dispose();
-        settingsDialog = null;
         if (cpu != null) {
-            cpu.detachDevice(ports.status, tape);
-            cpu.detachDevice(ports.data, tape);
-            cpu = null;
-        }
-        if (gui != null) {
-            gui.dispose();
-            gui = null;
-        }
-        tape.close();
-    }
-
-    @Override
-    public void showGUI(JFrame parent) {
-        if (guiSupported) {
-            if (gui == null) {
-                gui = new PaperTapeGui(parent, tape, applicationApi.getDialogs(), applicationApi.getGUI());
+            for (int port : attachedPorts) {
+                cpu.detachDevice(port);
             }
-            gui.setVisible(true);
+            attachedPorts.clear();
         }
-    }
-
-    @Override
-    public boolean isGuiSupported() {
-        return guiSupported;
-    }
-
-    @Override
-    public void showSettings(JFrame parent) {
-        if (!guiSupported) return;
-        if (settingsDialog == null || !settingsDialog.isDisplayable()) {
-            settingsDialog = new SettingsDialog(parent, settings, applicationApi.getDialogs(), applicationApi.getGUI());
-        }
-        settingsDialog.setVisible(true);
-    }
-
-    @Override
-    public boolean isShowSettingsSupported() {
-        return guiSupported;
+        tape.detachReader();
+        tape.detachPunch();
     }
 
     @Override
     public boolean isAutomationSupported() {
         return true;
+    }
+
+    @Override
+    public boolean isGuiSupported() {
+        return true;
+    }
+
+    @Override
+    public void showGUI() {
+        if (window == null) {
+            window = new TapeWindow(getDescriptor().getTitle(), applicationApi, settings, tape);
+        }
+        window.show();
     }
 }

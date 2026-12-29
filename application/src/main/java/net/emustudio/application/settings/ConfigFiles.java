@@ -2,9 +2,9 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.settings;
 
-import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
+import net.emustudio.emulib.plugin.PluginDescriptor;
+import net.jcip.annotations.NotThreadSafe;
 
-import javax.annotation.concurrent.NotThreadSafe;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -15,23 +15,38 @@ import java.util.stream.Stream;
 @NotThreadSafe
 public class ConfigFiles {
     private final static String DIR_CONFIG = "config";
+    private final static String DIR_DEBUGGER = "debugger";
     private final static String DIR_CPU = "cpu";
     private final static String DIR_COMPILER = "compiler";
     private final static String DIR_MEMORY = "memory";
     private final static String DIR_DEVICE = "device";
 
-    private final static Map<PLUGIN_TYPE, String> PLUGIN_SUBDIRS = Map.of(
-            PLUGIN_TYPE.COMPILER, DIR_COMPILER,
-            PLUGIN_TYPE.CPU, DIR_CPU,
-            PLUGIN_TYPE.MEMORY, DIR_MEMORY,
-            PLUGIN_TYPE.DEVICE, DIR_DEVICE
+    private final static Map<PluginDescriptor.Type, String> PLUGIN_SUBDIRS = Map.of(
+            PluginDescriptor.Type.COMPILER, DIR_COMPILER,
+            PluginDescriptor.Type.CPU, DIR_CPU,
+            PluginDescriptor.Type.MEMORY, DIR_MEMORY,
+            PluginDescriptor.Type.DEVICE, DIR_DEVICE
     );
-    private static volatile Path configBasePath = defaultBasePath();
-    private static volatile Path pluginsBasePath = defaultBasePath();
 
+    private static volatile Path configBasePath = getDefaultBasePath();
+    private static volatile Path pluginsBasePath = getDefaultBasePath();
+
+    /**
+     * Launchers set it to the installation; without them it is the working directory.
+     */
+    public static Path getDefaultBasePath() {
+        return Path.of(System.getProperty("emustudio.home", System.getProperty("user.dir"))).toAbsolutePath();
+    }
+
+    /**
+     * Sets where to find configurations and plugins.
+     *
+     * @param configBasePath  directory with emuStudio.toml and the directory "config"
+     * @param pluginsBasePath directory with directories of plugin types
+     */
     public static void setBasePaths(Path configBasePath, Path pluginsBasePath) {
-        ConfigFiles.configBasePath = normalize(configBasePath);
-        ConfigFiles.pluginsBasePath = normalize(pluginsBasePath);
+        ConfigFiles.configBasePath = configBasePath.toAbsolutePath();
+        ConfigFiles.pluginsBasePath = pluginsBasePath.toAbsolutePath();
     }
 
     public static Path getConfigBasePath() {
@@ -43,7 +58,10 @@ public class ConfigFiles {
     }
 
     public static Optional<ComputerConfig> loadConfiguration(int computerIndex) throws IOException {
-        return Optional.ofNullable(loadConfigurations().get(computerIndex));
+        List<ComputerConfig> configurations = loadConfigurations();
+        return (computerIndex >= 0 && computerIndex < configurations.size())
+                ? Optional.of(configurations.get(computerIndex))
+                : Optional.empty();
     }
 
     public static Optional<ComputerConfig> loadConfiguration(Path computerPath) {
@@ -65,10 +83,6 @@ public class ConfigFiles {
         try (Stream<Path> configFiles = Files.list(basePath.resolve(DIR_CONFIG))) {
             return configFiles
                     .filter(p -> !Files.isDirectory(p) && Files.isReadable(p))
-                    .filter(p -> {
-                        String name = p.getFileName().toString();
-                        return !name.endsWith(".new.tmp") && !name.contains(".new.tmp.");
-                    })
                     .flatMap(p -> {
                         try {
                             return Stream.of(ComputerConfig.load(p));
@@ -82,56 +96,76 @@ public class ConfigFiles {
         }
     }
 
-    public static Path getAbsolutePluginPath(String relativePluginPath, PLUGIN_TYPE pluginType) {
+    public static Path getAbsolutePluginPath(String relativePluginPath, PluginDescriptor.Type pluginType) {
         Path basicPath = Path.of(relativePluginPath);
         if (basicPath.isAbsolute()) {
             return basicPath;
         } else {
-            Path pluginBasePath = pluginsBasePath.resolve(PLUGIN_SUBDIRS.get(pluginType));
-            return pluginBasePath.resolve(relativePluginPath);
+            return getPluginDirectory(pluginType).resolve(relativePluginPath);
         }
     }
 
-    public static List<String> listPluginFiles(PLUGIN_TYPE pluginType) throws IOException {
-        Path pluginBasePath = pluginsBasePath.resolve(PLUGIN_SUBDIRS.get(pluginType));
-        try (Stream<Path> paths = Files.list(pluginBasePath)) {
-            return paths
-                    .filter(p -> !Files.isDirectory(p) && Files.isReadable(p))
-                    .map(p -> p.getFileName().toString())
-                    .sorted()
-                    .collect(Collectors.toList());
-        }
+    public static Path getPluginDirectory(PluginDescriptor.Type pluginType) {
+        return pluginsBasePath.resolve(PLUGIN_SUBDIRS.get(pluginType));
     }
 
+    /**
+     * Creates a configuration of a new computer. Different computer names can result in the same file name; a number is
+     * then added to the file name.
+     *
+     * @param computerName name of the computer
+     * @return the new configuration
+     * @throws IOException if the file could not be created
+     */
     public static ComputerConfig createConfiguration(String computerName) throws IOException {
-        Path configDirectory = configBasePath.resolve(DIR_CONFIG);
-        Files.createDirectories(configDirectory);
-        Path configPath = configDirectory.resolve(encodeToFileName(computerName) + ".toml");
+        return createConfiguration(configBasePath.resolve(DIR_CONFIG), computerName);
+    }
+
+    static ComputerConfig createConfiguration(Path configDir, String computerName) throws IOException {
+        Files.createDirectories(configDir);
+        Path configPath = configDir.resolve(toFileName(computerName, ""));
+        for (int i = 2; Files.exists(configPath); i++) {
+            configPath = configDir.resolve(toFileName(computerName, "-" + i));
+        }
+        Files.deleteIfExists(getDebuggerStatePath(configPath)); // of a computer whose file was deleted by hand
         return ComputerConfig.create(computerName, configPath);
     }
 
-    public static void removeConfiguration(String computerName) throws IOException {
-        Path configPath = configBasePath.resolve(DIR_CONFIG).resolve(encodeToFileName(computerName) + ".toml");
-        Files.deleteIfExists(configPath);
+    /**
+     * @param configuration configuration of a computer
+     * @return file with watches, breakpoints and annotations of the computer; it does not have to exist
+     */
+    public static Path getDebuggerStatePath(ComputerConfig configuration) {
+        return getDebuggerStatePath(configuration.getPath());
+    }
+
+    private static Path getDebuggerStatePath(Path configPath) {
+        return configPath.resolveSibling(DIR_DEBUGGER).resolve(configPath.getFileName());
+    }
+
+    public static void removeConfiguration(ComputerConfig configuration) throws IOException {
+        Files.deleteIfExists(configuration.getPath());
+        Files.deleteIfExists(getDebuggerStatePath(configuration));
     }
 
     public static void renameConfiguration(ComputerConfig originalConfiguration, String newName) throws IOException {
-        try (ComputerConfig newConfig = createConfiguration(newName)) {
+        Path originalPath = originalConfiguration.getPath();
+        if (originalPath.endsWith(toFileName(newName, ""))) {
+            originalConfiguration.setName(newName);
+            return;
+        }
+        try (ComputerConfig newConfig = createConfiguration(originalPath.getParent(), newName)) {
             originalConfiguration.copyTo(newConfig);
+            Path debuggerState = getDebuggerStatePath(originalConfiguration);
+            if (Files.exists(debuggerState)) {
+                Files.move(debuggerState, getDebuggerStatePath(newConfig));
+            }
             originalConfiguration.close();
-            removeConfiguration(originalConfiguration.getName());
+            removeConfiguration(originalConfiguration);
         }
     }
 
-    private static String encodeToFileName(String name) {
-        return name.replaceAll("\\W+", "");
-    }
-
-    private static Path normalize(Path path) {
-        return Objects.requireNonNull(path).toAbsolutePath().normalize();
-    }
-
-    private static Path defaultBasePath() {
-        return Path.of(System.getProperty("user.dir")).toAbsolutePath().normalize();
+    private static String toFileName(String computerName, String suffix) {
+        return computerName.replaceAll("\\W+", "") + suffix + ".toml";
     }
 }
