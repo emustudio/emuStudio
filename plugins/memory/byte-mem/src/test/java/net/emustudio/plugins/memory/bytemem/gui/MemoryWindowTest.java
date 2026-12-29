@@ -154,7 +154,7 @@ public class MemoryWindowTest {
 
     private void assertSelected(String rowTitle, int row, int column) {
         assertEquals(row + "," + column, selected);
-        assertEquals(rowTitle, model.getText(row, 0));
+        assertEquals(rowTitle, model.getCell(row, 0).getText());
     }
 
     private <T> T fake(Class<T> type) {

@@ -269,7 +269,7 @@ final class TerminalWindow extends BasicWindow {
         Optional<ButtonView> button = usableViews(ButtonView.class)
                 .filter(view -> condition.test(view.widget))
                 .findFirst();
-        button.ifPresent(view -> view.widget.userPressed());
+        button.ifPresent(view -> view.widget.userClicked());
         return button.isPresent();
     }
 

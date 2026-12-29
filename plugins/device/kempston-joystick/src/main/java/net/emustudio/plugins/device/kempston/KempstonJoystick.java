@@ -4,7 +4,7 @@ package net.emustudio.plugins.device.kempston;
 
 import net.emustudio.emulib.ui.Key;
 import net.emustudio.emulib.ui.KeyEvent;
-import net.emustudio.emulib.ui.KeyListener;
+import net.emustudio.plugins.device.zxspectrum.bus.api.JoystickKeys;
 import net.emustudio.plugins.device.zxspectrum.bus.api.PortDevice;
 import net.jcip.annotations.ThreadSafe;
 
@@ -20,7 +20,7 @@ import java.util.function.IntSupplier;
  * user works with another application.
  */
 @ThreadSafe
-public class KempstonJoystick implements PortDevice, KeyListener {
+public class KempstonJoystick implements PortDevice, JoystickKeys {
     static final int PORT = 0x1F;
     public static final int RIGHT = 1;
     public static final int LEFT = 2;
@@ -81,14 +81,11 @@ public class KempstonJoystick implements PortDevice, KeyListener {
     }
 
     @Override
-    public void focusGained() {
-        gamepadUsed = true;
-    }
-
-    @Override
-    public void focusLost() {
-        pressed = 0;
-        gamepadUsed = false;
+    public void focusChanged(boolean focused) {
+        gamepadUsed = focused;
+        if (!focused) {
+            pressed = 0;
+        }
     }
 
     @Override

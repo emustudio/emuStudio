@@ -20,12 +20,12 @@ public class MemoryTableModelTest {
 
     @Test
     public void testEditableAreOnlyValueColumns() {
-        assertTrue(model.isEditable(0, COLUMN_HEX));
-        assertTrue(model.isEditable(0, COLUMN_DEC));
-        assertTrue(model.isEditable(0, COLUMN_CHAR));
-        assertFalse(model.isEditable(0, COLUMN_LINE));
+        assertTrue(model.getCell(0, COLUMN_HEX).isEditable());
+        assertTrue(model.getCell(0, COLUMN_DEC).isEditable());
+        assertTrue(model.getCell(0, COLUMN_CHAR).isEditable());
+        assertFalse(model.getCell(0, COLUMN_LINE).isEditable());
         for (int i = 0; i < 32; i++) {
-            assertFalse(model.isEditable(0, COLUMN_FIRST_BIT + i));
+            assertFalse(model.getCell(0, COLUMN_FIRST_BIT + i).isEditable());
         }
     }
 
@@ -35,27 +35,27 @@ public class MemoryTableModelTest {
 
         StringBuilder bits = new StringBuilder();
         for (int i = 0; i < 32; i++) {
-            bits.append(model.getText(1, COLUMN_FIRST_BIT + i).equals(BIT_SET) ? '1' : '0');
+            bits.append(model.getCell(1, COLUMN_FIRST_BIT + i).getText().equals(BIT_SET) ? '1' : '0');
         }
         assertEquals("01101000000001100000000000000000", bits.toString());
-        assertEquals("01", model.getText(1, COLUMN_LINE));
-        assertTrue(model.getStyle(1, COLUMN_FIRST_BIT + 1).contains(Style.HIGHLIGHT));
-        assertTrue(model.getStyle(1, COLUMN_FIRST_BIT).contains(Style.MUTED));
+        assertEquals("01", model.getCell(1, COLUMN_LINE).getText());
+        assertTrue(model.getCell(1, COLUMN_FIRST_BIT + 1).getStyle().contains(Style.HIGHLIGHT));
+        assertTrue(model.getCell(1, COLUMN_FIRST_BIT).getStyle().contains(Style.MUTED));
     }
 
     @Test
     public void testValuesOfTheWord() {
         memory.writeWord(2, -3);
 
-        assertEquals("0xFFFFFFFD", model.getText(2, COLUMN_HEX));
-        assertEquals("-3", model.getText(2, COLUMN_DEC));
+        assertEquals("0xFFFFFFFD", model.getCell(2, COLUMN_HEX).getText());
+        assertEquals("-3", model.getCell(2, COLUMN_DEC).getText());
     }
 
     @Test
     public void testCharactersOfTheWord() {
         memory.writeWord(2, 0x41420043);
 
-        assertEquals("AB.C", model.getText(2, COLUMN_CHAR));
+        assertEquals("AB.C", model.getCell(2, COLUMN_CHAR).getText());
     }
 
     @Test
@@ -76,37 +76,37 @@ public class MemoryTableModelTest {
 
     @Test
     public void testSetHexValue() {
-        model.setText(10, COLUMN_HEX, "0xFF");
+        model.edit(10, COLUMN_HEX, "0xFF");
         assertArrayEquals(new Byte[]{(byte) 0xFF, 0, 0, 0}, memory.read(40, 4));
 
-        model.setText(10, COLUMN_HEX, "0xFFFFFFFF");
+        model.edit(10, COLUMN_HEX, "0xFFFFFFFF");
         assertEquals(-1, memory.peekWord(10));
     }
 
     @Test
     public void testSetDecValue() {
-        model.setText(10, COLUMN_DEC, "-2");
+        model.edit(10, COLUMN_DEC, "-2");
         assertEquals(-2, memory.peekWord(10));
     }
 
     @Test(expected = NumberFormatException.class)
     public void testSetTooBigValueThrows() {
-        model.setText(10, COLUMN_HEX, "0x100000000");
+        model.edit(10, COLUMN_HEX, "0x100000000");
     }
 
     @Test(expected = NumberFormatException.class)
     public void testSetInvalidNumberThrows() {
-        model.setText(10, COLUMN_DEC, "abc");
+        model.edit(10, COLUMN_DEC, "abc");
     }
 
     @Test
     public void testSetCharValue() {
-        model.setText(10, COLUMN_CHAR, "AB");
+        model.edit(10, COLUMN_CHAR, "AB");
         assertEquals(0x41420000, memory.peekWord(10));
     }
 
     @Test(expected = IllegalArgumentException.class)
     public void testSetTooManyCharsThrows() {
-        model.setText(10, COLUMN_CHAR, "ABCDE");
+        model.edit(10, COLUMN_CHAR, "ABCDE");
     }
 }

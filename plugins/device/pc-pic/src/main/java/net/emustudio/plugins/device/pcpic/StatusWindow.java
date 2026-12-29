@@ -3,6 +3,8 @@
 package net.emustudio.plugins.device.pcpic;
 
 import net.emustudio.emulib.number.Numbers;
+import net.emustudio.emulib.ui.Cell;
+import net.emustudio.emulib.ui.Column;
 import net.emustudio.emulib.ui.GUI;
 import net.emustudio.emulib.ui.Label;
 import net.emustudio.emulib.ui.Style;
@@ -10,8 +12,9 @@ import net.emustudio.emulib.ui.Table;
 import net.emustudio.emulib.ui.TableModel;
 import net.emustudio.emulib.ui.Window;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -23,6 +26,7 @@ final class StatusWindow {
     private static final int REFRESH_MILLIS = 100;
     private static final String[] REGISTERS = {"Requested", "Masked", "In service"};
     private static final int COLUMN_HEX = 9;
+    private static final List<Column> COLUMNS = columns();
 
     private final Pic8259 controller;
     private final Window window;
@@ -77,42 +81,37 @@ final class StatusWindow {
         }
 
         @Override
-        public int getColumnCount() {
-            return COLUMN_HEX + 1;
+        public List<Column> getColumns() {
+            return COLUMNS;
         }
 
         @Override
-        public String getColumnName(int column) {
-            return column == 0 ? "Register" : column == COLUMN_HEX ? "Value" : "IRQ " + irq(column);
-        }
-
-        @Override
-        public String getText(int row, int column) {
+        public Cell getCell(int row, int column) {
             if (column == 0) {
-                return REGISTERS[row];
+                return Cell.of(REGISTERS[row]);
             }
-            return column == COLUMN_HEX ? Numbers.formatHex(registers[row], 8) : isSet(row, column) ? "1" : "0";
-        }
-
-        @Override
-        public int getColumnLength(int column) {
-            return column == 0 ? 10 : 5;
-        }
-
-        @Override
-        public Set<Style> getStyle(int row, int column) {
-            if (column == 0 || column == COLUMN_HEX) {
-                return Set.of();
+            if (column == COLUMN_HEX) {
+                return Cell.of(Numbers.formatHex(registers[row], 8));
             }
-            return isSet(row, column) ? Set.of(Style.BOLD) : Set.of(Style.MUTED);
+            return isSet(row, column) ? Cell.of("1").style(Style.BOLD) : Cell.of("0").style(Style.MUTED);
         }
 
         private boolean isSet(int row, int column) {
             return (registers[row] & (1 << irq(column))) != 0;
         }
+    }
 
-        private int irq(int column) {
-            return COLUMN_HEX - 1 - column;
+    private static List<Column> columns() {
+        List<Column> columns = new ArrayList<>();
+        columns.add(Column.of("Register").length(10));
+        for (int column = 1; column < COLUMN_HEX; column++) {
+            columns.add(Column.of("IRQ " + irq(column)).length(5));
         }
+        columns.add(Column.of("Value").length(5));
+        return List.copyOf(columns);
+    }
+
+    private static int irq(int column) {
+        return COLUMN_HEX - 1 - column;
     }
 }

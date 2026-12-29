@@ -165,7 +165,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
     private void addCodes(Input keys) {
         String title = "Input by ASCII codes";
         Dialogs dialogs = applicationApi.getDialogs();
-        dialogs.readString("ASCII codes separated by spaces, e.g. 27 0x5B", title).ifPresent(codes -> {
+        dialogs.readString("ASCII codes separated by spaces, e.g. 27 0x5B", title, "").ifPresent(codes -> {
             try {
                 keys.addCodes(codes);
             } catch (IllegalArgumentException e) {

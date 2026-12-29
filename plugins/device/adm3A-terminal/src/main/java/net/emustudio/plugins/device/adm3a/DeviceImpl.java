@@ -10,6 +10,8 @@ import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.plugin.device.DeviceContext;
+import net.emustudio.emulib.ui.Area;
+import net.emustudio.emulib.ui.Image;
 import net.emustudio.emulib.ui.KeyEvent;
 import net.emustudio.emulib.ui.Lamp;
 import net.emustudio.emulib.ui.Panel;
@@ -26,6 +28,7 @@ import java.net.URL;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -50,6 +53,9 @@ public class DeviceImpl extends AbstractPlugin implements Device {
     static final String HALF_DUPLEX = "half_duplex";
     static final String FONT = "font";
     static final String NO_ARTWORK = "no_artwork";
+
+    private static final URL ARTWORK = Objects.requireNonNull(DeviceImpl.class.getResource("display.png"));
+    private static final Area SCREEN_AREA = Area.rectangle(150, 170, 725, 530); // of the artwork
 
     enum Font {
         ORIGINAL("adm-3a.ttf"),
@@ -159,10 +165,10 @@ public class DeviceImpl extends AbstractPlugin implements Device {
             Font font = Font.of(settings.getString(FONT).orElse(Font.ORIGINAL.getName()));
             boolean noArtwork = settings.getBoolean(NO_ARTWORK).orElse(false);
             window = applicationApi.getGUI().window(getDescriptor().getTitle());
-            TextScreen screen = window.textScreen(Display.COLUMNS, Display.ROWS)
-                    .font(font.getUrl())
-                    .grow();
-            showArtwork(screen, !noArtwork);
+            Image picture = window.image(ARTWORK).grow();
+            showArtwork(picture, !noArtwork);
+            TextScreen screen = picture.textScreen(SCREEN_AREA, Display.COLUMNS, Display.ROWS)
+                    .font(font.getUrl());
             Panel statusBar = window.row();
             Lamp lamp = statusBar.lamp("Waiting for input")
                     .tooltip("The program waits for a key");
@@ -184,7 +190,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
                     .on(noArtwork)
                     .tooltip("Shows only the text, without the picture of the terminal")
                     .onChange(on -> {
-                        showArtwork(screen, !on);
+                        showArtwork(picture, !on);
                         settings.set(NO_ARTWORK, on);
                     });
             toolbar.choice("Font", Arrays.asList(Font.values()))
@@ -202,9 +208,12 @@ public class DeviceImpl extends AbstractPlugin implements Device {
         window.show();
     }
 
-    private static void showArtwork(TextScreen screen, boolean visible) {
-        URL picture = visible ? DeviceImpl.class.getResource("display.png") : null;
-        screen.background(picture, 150, 170, 725, 530);
+    private static void showArtwork(Image picture, boolean visible) {
+        if (visible) {
+            picture.image(ARTWORK);
+        } else {
+            picture.noImage();
+        }
     }
 
     private boolean keyChanged(KeyEvent event) {

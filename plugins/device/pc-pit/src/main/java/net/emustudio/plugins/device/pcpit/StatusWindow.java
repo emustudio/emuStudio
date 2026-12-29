@@ -3,6 +3,8 @@
 package net.emustudio.plugins.device.pcpit;
 
 import net.emustudio.emulib.number.Numbers;
+import net.emustudio.emulib.ui.Cell;
+import net.emustudio.emulib.ui.Column;
 import net.emustudio.emulib.ui.GUI;
 import net.emustudio.emulib.ui.Table;
 import net.emustudio.emulib.ui.TableModel;
@@ -23,8 +25,10 @@ final class StatusWindow {
             "0: Interrupt on terminal count", "1: Hardware one-shot", "2: Rate generator",
             "3: Square wave", "4: Software strobe", "5: Hardware strobe"
     };
-    private static final String[] COLUMNS = {"Channel", "Mode", "Counting", "Count", "Register", "Binary"};
-    private static final int[] COLUMN_LENGTHS = {7, MODES[0].length(), 8, 6, 8, 19};
+    private static final List<Column> COLUMNS = List.of(
+            Column.of("Channel").length(7), Column.of("Mode").length(MODES[0].length()), Column.of("Counting").length(8),
+            Column.of("Count").length(6), Column.of("Register").length(8), Column.of("Binary").length(19)
+    );
 
     private final Pit8253 controller;
     private final Window window;
@@ -76,18 +80,16 @@ final class StatusWindow {
         }
 
         @Override
-        public int getColumnCount() {
-            return COLUMNS.length;
+        public List<Column> getColumns() {
+            return COLUMNS;
         }
 
         @Override
-        public String getColumnName(int column) {
-            return COLUMNS[column];
+        public Cell getCell(int row, int column) {
+            return Cell.of(getText(row, channels.get(row), column));
         }
 
-        @Override
-        public String getText(int row, int column) {
-            Pit8253.ChannelStatus status = channels.get(row);
+        private String getText(int row, Pit8253.ChannelStatus status, int column) {
             switch (column) {
                 case 0:
                     return Integer.toString(row);
@@ -103,11 +105,6 @@ final class StatusWindow {
                     return Integer.toBinaryString(status.registerValue | 0x10000).substring(1)
                             .replaceAll("(.{4})(?=.)", "$1 ");
             }
-        }
-
-        @Override
-        public int getColumnLength(int column) {
-            return COLUMN_LENGTHS[column];
         }
     }
 }

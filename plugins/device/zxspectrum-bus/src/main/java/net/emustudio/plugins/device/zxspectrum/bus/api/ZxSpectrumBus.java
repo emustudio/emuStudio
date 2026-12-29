@@ -4,7 +4,6 @@ package net.emustudio.plugins.device.zxspectrum.bus.api;
 
 import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
-import net.emustudio.emulib.ui.KeyListener;
 import net.emustudio.plugins.cpu.zilogZ80.api.ContextZ80;
 
 /**
@@ -90,14 +89,14 @@ public interface ZxSpectrumBus extends ContextZ80, MemoryContext<Byte> {
      *
      * @param keys keys of the joystick, or null to disconnect it
      */
-    void setJoystickKeys(KeyListener keys);
+    void setJoystickKeys(JoystickKeys keys);
 
     /**
      * Returns keys of the connected joystick interface.
      *
      * @return keys of the joystick, or null if there is none
      */
-    KeyListener getJoystickKeys();
+    JoystickKeys getJoystickKeys();
 
     /**
      * Connects a device whose ROM can replace the ROM of the computer. While it does, the built-in Kempston port of

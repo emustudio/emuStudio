@@ -8,11 +8,8 @@ import net.emustudio.emulib.ui.PixelScreen;
 import net.jcip.annotations.GuardedBy;
 import net.jcip.annotations.ThreadSafe;
 
-import java.net.URL;
 import java.util.Objects;
 import java.util.function.Consumer;
-import java.util.function.IntConsumer;
-import java.util.function.UnaryOperator;
 
 /**
  * A screen of pixels. It keeps only the last picture.
@@ -20,6 +17,7 @@ import java.util.function.UnaryOperator;
 @ThreadSafe
 public final class PixelScreenWidget extends AbstractWidget<PixelScreen> implements PixelScreen {
     private volatile KeyListener onKey;
+    private volatile Consumer<Boolean> onFocus;
 
     @GuardedBy("this")
     private int width;
@@ -29,11 +27,12 @@ public final class PixelScreenWidget extends AbstractWidget<PixelScreen> impleme
     private int[] pixels;
     @GuardedBy("this")
     private long frame;
-    @GuardedBy("this")
-    private PixelScreenLook look = PixelScreenLook.NONE;
 
     PixelScreenWidget(AbstractWidget<?> parent, int width, int height) {
         super(Objects.requireNonNull(parent));
+        if (!getWindow().getDisplay().canShowPixels()) {
+            throw new UnsupportedOperationException("A pixel screen needs a graphical interface");
+        }
         allocate(width, height);
     }
 
@@ -60,35 +59,14 @@ public final class PixelScreenWidget extends AbstractWidget<PixelScreen> impleme
     }
 
     @Override
-    public PixelScreen background(URL image, int x, int y, int width, int height) {
-        ScreenBackground background = new ScreenBackground(image, x, y, width, height);
-        changeLook(old -> old.withBackground(background));
-        layoutChanged();
-        return this;
-    }
-
-    @Override
-    public PixelScreen knob(String name, int x, int y, int radius, IntConsumer onChange) {
-        return addKnob(name, x, y, radius, false, PixelScreenLook.Knob.MIDDLE, Objects.requireNonNull(onChange));
-    }
-
-    @Override
-    public PixelScreen knobSwitch(String name, int x, int y, int radius, Consumer<Boolean> onChange) {
-        Objects.requireNonNull(onChange);
-        return addKnob(name, x, y, radius, true, PixelScreenLook.Knob.ON,
-                value -> onChange.accept(value == PixelScreenLook.Knob.ON));
-    }
-
-    @Override
-    public PixelScreen lamp(int x, int y, int radius, boolean on) {
-        PixelScreenLook.Lamp lamp = new PixelScreenLook.Lamp(x, y, radius, on);
-        changeLook(old -> old.withLamp(lamp));
-        return this;
-    }
-
-    @Override
     public PixelScreen onKey(KeyListener listener) {
         this.onKey = listener;
+        return this;
+    }
+
+    @Override
+    public PixelScreen onFocus(Consumer<Boolean> action) {
+        this.onFocus = action;
         return this;
     }
 
@@ -98,13 +76,6 @@ public final class PixelScreenWidget extends AbstractWidget<PixelScreen> impleme
 
     public synchronized int getHeight() {
         return height;
-    }
-
-    /**
-     * @return the current look; the same object as before if it did not change
-     */
-    public synchronized PixelScreenLook getLook() {
-        return look;
     }
 
     /**
@@ -119,21 +90,6 @@ public final class PixelScreenWidget extends AbstractWidget<PixelScreen> impleme
             System.arraycopy(pixels, 0, target.pixels(width, height), 0, pixels.length);
         }
         return frame;
-    }
-
-    /**
-     * The user turned a knob or a switch. Called on the UI thread.
-     *
-     * @param index index of the knob in {@link PixelScreenLook#knobs}
-     * @param value new value; it is moved to the range 0 to 100
-     */
-    public void userTurn(int index, int value) {
-        int newValue = Math.max(PixelScreenLook.Knob.OFF, Math.min(PixelScreenLook.Knob.ON, value));
-        PixelScreenLook.Knob knob = getLook().knobs.get(index);
-        if (knob.value != newValue) {
-            changeLook(old -> old.withValue(index, newValue));
-            call(() -> knob.onChange.accept(newValue));
-        }
     }
 
     /**
@@ -160,10 +116,7 @@ public final class PixelScreenWidget extends AbstractWidget<PixelScreen> impleme
      * Tells the plugin that the screen got the focus. Called on the UI thread.
      */
     public void userFocusGained() {
-        KeyListener listener = onKey;
-        if (listener != null) {
-            Callbacks.run(getWindow(), listener::focusGained);
-        }
+        focusChanged(true);
     }
 
     /**
@@ -171,25 +124,14 @@ public final class PixelScreenWidget extends AbstractWidget<PixelScreen> impleme
      * thread.
      */
     public void userFocusLost() {
-        KeyListener listener = onKey;
-        if (listener != null) {
-            Callbacks.run(getWindow(), listener::focusLost);
-        }
+        focusChanged(false);
     }
 
-    private PixelScreen addKnob(String name, int x, int y, int radius, boolean isSwitch, int value, IntConsumer onChange) {
-        PixelScreenLook.Knob knob = new PixelScreenLook.Knob(
-                Objects.requireNonNull(name), x, y, radius, isSwitch, value, onChange
-        );
-        changeLook(old -> old.withKnob(knob));
-        return this;
-    }
-
-    private void changeLook(UnaryOperator<PixelScreenLook> change) {
-        synchronized (this) {
-            look = change.apply(look);
+    private void focusChanged(boolean focused) {
+        Consumer<Boolean> action = onFocus;
+        if (action != null) {
+            call(() -> action.accept(focused));
         }
-        changed();
     }
 
     @GuardedBy("this")

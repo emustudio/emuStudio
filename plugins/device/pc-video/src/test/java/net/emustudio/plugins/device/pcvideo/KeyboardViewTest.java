@@ -10,6 +10,8 @@ import org.junit.Test;
 
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -24,7 +26,7 @@ public class KeyboardViewTest {
 
     private final List<Integer> down = new ArrayList<>();
     private final List<Integer> up = new ArrayList<>();
-    private Object pressedKeys;
+    private final Set<String> pressedKeys = new HashSet<>();
     private XtKeyboardContext keyboard;
 
     @Before
@@ -38,13 +40,13 @@ public class KeyboardViewTest {
 
     @Test
     public void pictureHasEveryKeyOfTheXtOnce() {
-        new KeyboardPicture(clickingUser(Panel.class), keyboard, 888);
+        new KeyboardPicture(clickingUser(Panel.class, ""), keyboard, 888);
         assertAllKeysWereTyped();
     }
 
     @Test
     public void pictureShowsKeysHeldOnTheHost() {
-        KeyboardView picture = new KeyboardPicture(clickingUser(Panel.class), keyboard, 888);
+        KeyboardView picture = new KeyboardPicture(clickingUser(Panel.class, ""), keyboard, 888);
         picture.showHostKeys(Set.of(30, 42, 54));
         assertEquals(Set.of("A", "Left Shift", "Right Shift"), pressedKeys);
         picture.showHostKeys(Set.of());
@@ -52,8 +54,18 @@ public class KeyboardViewTest {
     }
 
     @Test
+    public void buttonsShowKeysHeldOnTheHost() {
+        KeyboardView buttons = new KeyboardButtons(clickingUser(Panel.class, ""), keyboard, () -> {
+        });
+        buttons.showHostKeys(Set.of(30));
+        assertEquals(Set.of("A"), pressedKeys);
+        buttons.showHostKeys(Set.of());
+        assertEquals(Set.of(), pressedKeys);
+    }
+
+    @Test
     public void buttonsHaveEveryKeyOfTheXtOnce() {
-        new KeyboardButtons(clickingUser(Panel.class), keyboard, () -> {
+        new KeyboardButtons(clickingUser(Panel.class, ""), keyboard, () -> {
         });
         assertAllKeysWereTyped();
     }
@@ -67,21 +79,30 @@ public class KeyboardViewTest {
      * @return widget which presses and releases every key as soon as it is added
      */
     @SuppressWarnings("unchecked")
-    private <T> T clickingUser(Class<T> widget) {
+    private <T> T clickingUser(Class<T> widget, String name) {
         return (T) Proxy.newProxyInstance(widget.getClassLoader(), new Class<?>[]{widget}, (proxy, method, arguments) -> {
-            Object action = (arguments == null) ? null : arguments[arguments.length - 1];
-            if (action instanceof Runnable) {
-                ((Runnable) action).run();
-            } else if (action instanceof Consumer) {
-                ((Consumer<Boolean>) action).accept(true);
-                ((Consumer<Boolean>) action).accept(false);
-            }
-            if (method.getName().equals("pressedKeys")) {
-                pressedKeys = arguments[0];
+            switch (method.getName()) {
+                case "onPress":
+                case "onChange":
+                    ((Consumer<Boolean>) arguments[0]).accept(true);
+                    ((Consumer<Boolean>) arguments[0]).accept(false);
+                    break;
+                case "pressed":
+                    if ((Boolean) arguments[0]) {
+                        pressedKeys.add(name);
+                    } else {
+                        pressedKeys.remove(name);
+                    }
+                    break;
             }
             Class<?> result = method.getReturnType();
             // Widgets return themselves from methods of the generic Widget
-            return result.isInstance(proxy) ? proxy : result.isInterface() ? clickingUser(result) : null;
+            return result.isInstance(proxy) ? proxy : result.isInterface() ? clickingUser(result, text(arguments)) : null;
         });
+    }
+
+    private static String text(Object[] arguments) {
+        return (arguments == null) ? "" : Arrays.stream(arguments)
+                .filter(String.class::isInstance).map(String.class::cast).findFirst().orElse("");
     }
 }

@@ -4,10 +4,12 @@ package net.emustudio.application.terminal;
 
 import net.emustudio.application.annotations.AnnotationStore;
 import net.emustudio.application.debugging.Evaluation;
-import net.emustudio.application.ui.ExtendedDialogs;
 import net.emustudio.application.debugging.listing.DebugListing;
+import net.emustudio.application.ui.ExtendedDialogs;
 import net.emustudio.emulib.application.annotations.Annotations;
 import net.emustudio.emulib.ui.Button;
+import net.emustudio.emulib.ui.Cell;
+import net.emustudio.emulib.ui.Column;
 import net.emustudio.emulib.ui.Container;
 import net.emustudio.emulib.ui.Panel;
 import net.emustudio.emulib.ui.Style;
@@ -18,7 +20,6 @@ import net.jcip.annotations.Immutable;
 import net.jcip.annotations.ThreadSafe;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
@@ -69,7 +70,7 @@ final class ListingView {
         for (int column = 0; column < widest.length; column++) {
             widest[column] = names.get(column).length();
         }
-        this.page = Page.empty(widest);
+        this.page = Page.empty(columns(widest));
     }
 
     void build(Container<?> container) {
@@ -112,7 +113,7 @@ final class ListingView {
         this.running = running;
         pageButtons.forEach(button -> button.enabled(!running && listing.hasCpu()));
         if (running) {
-            page = Page.empty(page.lengths);
+            page = Page.empty(page.columns);
             table.update();
         } else {
             listing.refresh(); // nobody listens to the memory while the CPU runs
@@ -199,7 +200,15 @@ final class ListingView {
                 lengths[column] = 0;
             }
         }
-        return new Page(locations, addresses, texts, errors, currentRow, lengths);
+        return new Page(locations, addresses, texts, errors, currentRow, columns(lengths));
+    }
+
+    private List<Column> columns(int[] lengths) {
+        List<Column> columns = new ArrayList<>();
+        for (int column = 0; column < lengths.length; column++) {
+            columns.add(Column.of(names.get(column)).length(lengths[column]));
+        }
+        return List.copyOf(columns);
     }
 
     private void page(Runnable move, boolean followCurrent) {
@@ -233,21 +242,20 @@ final class ListingView {
         final String[][] texts;
         final boolean[][] errors;
         final int currentRow;
-        final int[] lengths;
+        final List<Column> columns;
 
         Page(int[] locations, String[] addresses, String[][] texts, boolean[][] errors, int currentRow,
-             int[] lengths) {
+             List<Column> columns) {
             this.locations = locations;
             this.addresses = addresses;
             this.texts = texts;
             this.errors = errors;
             this.currentRow = currentRow;
-            this.lengths = lengths;
+            this.columns = columns;
         }
 
-        static Page empty(int[] lengths) {
-            return new Page(new int[0], new String[0], new String[0][], new boolean[0][], -1,
-                    Arrays.copyOf(lengths, lengths.length));
+        static Page empty(List<Column> columns) {
+            return new Page(new int[0], new String[0], new String[0][], new boolean[0][], -1, columns);
         }
     }
 
@@ -259,34 +267,18 @@ final class ListingView {
         }
 
         @Override
-        public int getColumnCount() {
-            return names.size();
-        }
-
-        @Override
-        public String getColumnName(int column) {
-            return names.get(column);
-        }
-
-        @Override
-        public int getColumnLength(int column) {
-            return page.lengths[column];
+        public List<Column> getColumns() {
+            return page.columns;
         }
 
         // The page may change after the table read the number of rows; rows which are gone are empty.
         @Override
-        public String getText(int row, int column) {
+        public Cell getCell(int row, int column) {
             Page shown = page;
-            return (row < shown.texts.length) ? shown.texts[row][column] : "";
-        }
-
-        @Override
-        public Set<Style> getStyle(int row, int column) {
-            Page shown = page;
-            Set<Style> style = EnumSet.noneOf(Style.class);
             if (row >= shown.texts.length) {
-                return style;
+                return Cell.of("");
             }
+            Set<Style> style = EnumSet.noneOf(Style.class);
             if (row == shown.currentRow) {
                 style.add(Style.HIGHLIGHT);
             }
@@ -300,7 +292,7 @@ final class ListingView {
                     style.add(Style.ERROR);
                 }
             }
-            return style;
+            return Cell.of(shown.texts[row][column]).style(style.toArray(new Style[0]));
         }
     }
 }

@@ -2,9 +2,11 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.pcvideo;
 
+import net.emustudio.emulib.ui.Area;
 import net.emustudio.emulib.ui.GUI;
+import net.emustudio.emulib.ui.Image;
 import net.emustudio.emulib.ui.KeyEvent;
-import net.emustudio.emulib.ui.KeyListener;
+import net.emustudio.emulib.ui.Lamp;
 import net.emustudio.emulib.ui.PixelScreen;
 import net.emustudio.emulib.ui.Toolbar;
 import net.emustudio.emulib.ui.Window;
@@ -27,7 +29,6 @@ final class DisplayWindow {
     private static final int PAUSED_REFRESH_MILLIS = 100;
     private static final int CENTER = 50;
     private static final int KNOB_RADIUS = 24;
-    private static final int LAMP_X = 1306, LAMP_Y = 498, LAMP_RADIUS = 10;
 
     private final PcVideo video;
     private final XtKeyboardContext keyboard; // null if there is none
@@ -48,21 +49,20 @@ final class DisplayWindow {
         this.window = gui.window(title);
 
         Toolbar toolbar = artwork ? null : window.toolbar();
-        this.screen = window.pixelScreen(video.width(), video.height()).grow();
-        int monitorWidth = artwork ? addMonitor() : 0;
+        this.screen = artwork
+                ? addMonitor() : window.pixelScreen(video.width(), video.height()).grow();
         if (keyboard == null) {
             keyboardView = null;
         } else {
             if (artwork) {
                 addKeyboardToggle(window.toolbar());
-                keyboardView = new KeyboardPicture(window, keyboard, monitorWidth);
+                keyboardView = new KeyboardPicture(window, keyboard, monitorWidth());
             } else {
                 addKeyboardToggle(toolbar);
                 keyboardView = new KeyboardButtons(window.row(), keyboard, screen::focus);
             }
-            KeyListener keys = new Keys();
-            screen.onKey(keys);
-            window.onKey(keys);
+            screen.onKey(this::keyChanged).onFocus(this::focusChanged);
+            window.onKey(this::keyChanged).onFocus(this::focusChanged);
         }
         if (!artwork) {
             toolbar.slider("Contrast", 0, 100).icon(resource("contrast.svg")).value(CENTER).tooltip("Contrast")
@@ -96,30 +96,36 @@ final class DisplayWindow {
                 .onChange(this::showKeyboard);
     }
 
+    private PixelScreen addMonitor() {
+        boolean monochrome = video.isMonochrome();
+        Image monitor = window.image(resource(monochrome ? "ibm-5151-monitor.png" : "ibm-5153-monitor.png")).grow();
+        if (monochrome) {
+            addLevels(monitor, 1267, 639, 756);
+        } else {
+            Lamp lamp = monitor.lamp(Area.circle(1306, 498, 10), "Power").on(true);
+            monitor.toggle(Area.circle(1310, 579, KNOB_RADIUS), "Power").on(true).onChange(on -> {
+                powered = on;
+                lamp.on(on);
+            });
+            addLevels(monitor, 1310, 686, 796);
+        }
+        Area area = monochrome ? Area.rectangle(202, 178, 864, 648) : Area.rectangle(198, 148, 912, 684);
+        return monitor.pixelScreen(area, video.width(), video.height());
+    }
+
     /**
      * @return width of the monitor when the pixels have their original size
      */
-    private int addMonitor() {
-        if (video.isMonochrome()) {
-            screen.background(resource("ibm-5151-monitor.png"), 202, 178, 864, 648);
-            addLevels(1267, 639, 756);
-            return (int) Math.ceil(1462.0 * video.width() / 864);
-        } else {
-            screen.background(resource("ibm-5153-monitor.png"), 198, 148, 912, 684)
-                    .knobSwitch("Power", 1310, 579, KNOB_RADIUS, this::power);
-            addLevels(1310, 686, 796);
-            return (int) Math.ceil(1469.0 * video.width() / 912);
-        }
+    private int monitorWidth() {
+        double scale = video.isMonochrome() ? 1462.0 / 864 : 1469.0 / 912; // picture to its screen
+        return (int) Math.ceil(scale * video.width());
     }
 
-    private void addLevels(int x, int contrastY, int brightnessY) {
-        screen.knob("Contrast (drag or scroll)", x, contrastY, KNOB_RADIUS, value -> contrast = value);
-        screen.knob("Brightness (drag or scroll)", x, brightnessY, KNOB_RADIUS, value -> brightness = value);
-    }
-
-    private void power(boolean on) {
-        powered = on;
-        screen.lamp(LAMP_X, LAMP_Y, LAMP_RADIUS, on);
+    private void addLevels(Image monitor, int x, int contrastY, int brightnessY) {
+        monitor.slider(Area.circle(x, contrastY, KNOB_RADIUS), "Contrast (drag or scroll)", 0, 100).value(CENTER)
+                .onChange(value -> contrast = value);
+        monitor.slider(Area.circle(x, brightnessY, KNOB_RADIUS), "Brightness (drag or scroll)", 0, 100).value(CENTER)
+                .onChange(value -> brightness = value);
     }
 
     private void showKeyboard(boolean visible) {
@@ -174,16 +180,14 @@ final class DisplayWindow {
         }
     }
 
-    private final class Keys implements KeyListener {
-        @Override
-        public boolean keyChanged(KeyEvent event) {
-            boolean used = keyboard.keyChanged(event);
-            keyboardView.showHostKeys(keyboard.getHostKeys());
-            return used;
-        }
+    private boolean keyChanged(KeyEvent event) {
+        boolean used = keyboard.keyChanged(event);
+        keyboardView.showHostKeys(keyboard.getHostKeys());
+        return used;
+    }
 
-        @Override
-        public void focusLost() {
+    private void focusChanged(boolean focused) {
+        if (!focused) {
             keyboard.focusLost();
             keyboardView.showHostKeys(keyboard.getHostKeys());
         }

@@ -163,7 +163,6 @@ public class Keyboard implements KeyListener {
     /**
      * Releases all host keys, e.g. when the window cannot get the releases any more.
      */
-    @Override
     public synchronized void focusLost() {
         held.clear();
         heldSymbols.clear();

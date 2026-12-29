@@ -2,11 +2,13 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.i8087;
 
+import net.emustudio.emulib.ui.Cell;
+import net.emustudio.emulib.ui.Column;
 import net.emustudio.emulib.ui.Style;
 import net.emustudio.emulib.ui.TableModel;
 
+import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.function.Supplier;
 
 /**
@@ -21,8 +23,10 @@ final class StackTableModel implements TableModel {
     private static final int REGISTERS = 8;
     private static final int TAG_EMPTY = 3;
     private static final String[] TAGS = {"Valid", "Zero", "Special", "Empty"};
-    private static final String[] COLUMNS = {"Register", "Value", "Hexadecimal", "Tag"};
-    private static final int[] COLUMN_LENGTHS = {8, 27, 23, 0}; // the last one takes the rest of the width
+    private static final List<Column> COLUMNS = List.of(
+            Column.of("Register").length(8), Column.of("Value").length(27), Column.of("Hexadecimal").length(23),
+            Column.of("Tag")
+    );
 
     private final Supplier<NumericCoprocessor.Snapshot> snapshot;
 
@@ -36,49 +40,33 @@ final class StackTableModel implements TableModel {
     }
 
     @Override
-    public int getColumnCount() {
-        return COLUMNS.length;
+    public List<Column> getColumns() {
+        return COLUMNS;
     }
 
     @Override
-    public String getColumnName(int column) {
-        return COLUMNS[column];
-    }
-
-    @Override
-    public int getColumnLength(int column) {
-        return COLUMN_LENGTHS[column];
-    }
-
-    @Override
-    public String getText(int row, int column) {
+    public Cell getCell(int row, int column) {
         NumericCoprocessor.Snapshot current = snapshot.get();
         boolean empty = current.tag(row) == TAG_EMPTY;
         ExtendedReal value = current.register(row);
+        Cell cell;
         switch (column) {
             case COLUMN_REGISTER:
-                return "ST(" + row + ")";
+                cell = Cell.of("ST(" + row + ")").tooltip("Physical register " + ((current.top + row) & 7));
+                break;
             case COLUMN_VALUE:
-                return empty ? "" : value.format();
+                cell = Cell.of(empty ? "" : value.format()).style(Style.MONOSPACE);
+                break;
             case COLUMN_STORED:
-                return empty ? "" : String.format("%04X %016X", value.signExponent, value.significand);
+                cell = Cell.of(empty ? "" : String.format("%04X %016X", value.signExponent, value.significand))
+                        .style(Style.MONOSPACE);
+                break;
             case COLUMN_TAG:
-                return TAGS[current.tag(row)];
+                cell = Cell.of(TAGS[current.tag(row)]);
+                break;
             default:
                 throw new IllegalArgumentException("No column " + column);
         }
-    }
-
-    @Override
-    public String getTooltip(int row, int column) {
-        return column == COLUMN_REGISTER ? "Physical register " + ((snapshot.get().top + row) & 7) : "";
-    }
-
-    @Override
-    public Set<Style> getStyle(int row, int column) {
-        if (snapshot.get().tag(row) == TAG_EMPTY) {
-            return Set.of(Style.MUTED);
-        }
-        return column == COLUMN_VALUE || column == COLUMN_STORED ? Set.of(Style.MONOSPACE) : Set.of();
+        return empty ? cell.style(Style.MUTED) : cell;
     }
 }

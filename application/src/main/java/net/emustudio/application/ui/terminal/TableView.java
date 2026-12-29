@@ -6,6 +6,8 @@ import com.googlecode.lanterna.gui2.Component;
 import com.googlecode.lanterna.gui2.WindowBasedTextGUI;
 import com.googlecode.lanterna.input.KeyStroke;
 import net.emustudio.application.ui.TableWidget;
+import net.emustudio.emulib.ui.Cell;
+import net.emustudio.emulib.ui.Column;
 import net.emustudio.emulib.ui.Style;
 
 import java.util.List;
@@ -21,6 +23,7 @@ class TableView extends TerminalView<TableWidget> {
     private static final int CHECK_BOX_LENGTH = 3;
 
     private final Grid grid;
+    private List<Column> columns = List.of();
     private long updates = -1;
     private long selections = -1;
 
@@ -34,24 +37,24 @@ class TableView extends TerminalView<TableWidget> {
 
             @Override
             public int getColumnCount() {
-                return widget.getColumnCount();
+                return columns.size();
             }
 
             @Override
             public String getColumnName(int column) {
-                return widget.getColumnName(column);
+                return columns.get(column).getName();
             }
 
             @Override
             public int getColumnLength(int column) {
-                int length = widget.getColumnLength(column);
-                return widget.isToggle(column) ? Math.max(length, CHECK_BOX_LENGTH) : length;
+                int length = columns.get(column).getLength();
+                return isToggle(column) ? Math.max(length, CHECK_BOX_LENGTH) : length;
             }
 
             @Override
             public String getText(int row, int column) {
-                String text = widget.getText(row, column);
-                if (widget.isToggle(column)) {
+                String text = widget.getCell(row, column).getText();
+                if (isToggle(column)) {
                     return Boolean.parseBoolean(text) ? "[x]" : "[ ]";
                 }
                 return text;
@@ -59,12 +62,12 @@ class TableView extends TerminalView<TableWidget> {
 
             @Override
             public Set<Style> getStyle(int row, int column) {
-                return widget.getStyle(row, column);
+                return widget.getCell(row, column).getStyle();
             }
 
             @Override
             public boolean isNumeric(int column) {
-                return widget.isNumeric(column);
+                return columns.get(column).isNumeric();
             }
         });
         grid.onSelect(widget::userSelected);
@@ -94,7 +97,7 @@ class TableView extends TerminalView<TableWidget> {
     @Override
     String hint() {
         int row = grid.getSelectedRow();
-        String cellHint = (row < 0) ? "" : widget.getTooltip(row, grid.getSelectedColumn());
+        String cellHint = (row < 0) ? "" : widget.getCell(row, grid.getSelectedColumn()).getTooltip();
         return cellHint.isEmpty() ? super.hint() : cellHint;
     }
 
@@ -114,6 +117,7 @@ class TableView extends TerminalView<TableWidget> {
         long newUpdates = widget.getUpdates();
         if (newUpdates != updates) {
             updates = newUpdates;
+            columns = widget.getColumns();
             grid.setRowHeader(widget.hasRowHeader());
             grid.reload();
             grid.select(widget.getSelectedRow(), widget.getSelectedColumn(), false);
@@ -126,7 +130,11 @@ class TableView extends TerminalView<TableWidget> {
     }
 
     private boolean isEditedInDialog(int row, int column) {
-        return widget.isEditable(row, column) && !widget.isToggle(column);
+        return !isToggle(column) && widget.getCell(row, column).isEditable();
+    }
+
+    private boolean isToggle(int column) {
+        return column >= 0 && column < columns.size() && columns.get(column).isToggle();
     }
 
     private void edit(int row, int column) {
@@ -134,10 +142,11 @@ class TableView extends TerminalView<TableWidget> {
         if (gui == null || isDisposed()) {
             return;
         }
-        String name = widget.getColumnName(column);
+        String name = columns.get(column).getName();
         String title = name.isEmpty() ? "Edit" : "Edit " + name;
-        String oldText = widget.getText(row, column);
-        List<String> choices = widget.getChoices(row, column);
+        Cell cell = widget.getCell(row, column);
+        String oldText = cell.getText();
+        List<String> choices = cell.getChoices();
         String text = choices.isEmpty()
                 ? new InputDialog(title, "", oldText, 30, null).showDialog(gui)
                 : new ChoiceDialog<>(title, "", choices, Math.max(0, choices.indexOf(oldText)), VISIBLE_CHOICES).showDialog(gui);

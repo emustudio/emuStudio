@@ -3,11 +3,14 @@
 package net.emustudio.plugins.device.pcdma;
 
 import net.emustudio.emulib.number.Numbers;
+import net.emustudio.emulib.ui.Cell;
+import net.emustudio.emulib.ui.Column;
 import net.emustudio.emulib.ui.GUI;
 import net.emustudio.emulib.ui.Table;
 import net.emustudio.emulib.ui.TableModel;
 import net.emustudio.emulib.ui.Window;
 
+import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -18,8 +21,10 @@ import java.util.concurrent.TimeUnit;
  */
 final class StatusWindow {
     private static final int REFRESH_MILLIS = 100;
-    private static final String[] COLUMNS = {"Channel", "Address", "Count", "Masked", "Terminal count"};
-    private static final int[] COLUMN_LENGTHS = {7, 7, 7, 6, 14};
+    private static final List<Column> COLUMNS = List.of(
+            Column.of("Channel").length(7), Column.of("Address").length(7), Column.of("Count").length(7),
+            Column.of("Masked").length(6), Column.of("Terminal count").length(14)
+    );
 
     private final Dma8237 controller;
     private final Window window;
@@ -71,18 +76,16 @@ final class StatusWindow {
         }
 
         @Override
-        public int getColumnCount() {
-            return COLUMNS.length;
+        public List<Column> getColumns() {
+            return COLUMNS;
         }
 
         @Override
-        public String getColumnName(int column) {
-            return COLUMNS[column];
+        public Cell getCell(int row, int column) {
+            return Cell.of(getText(row, channels[row], column));
         }
 
-        @Override
-        public String getText(int row, int column) {
-            Dma8237.ChannelStatus status = channels[row];
+        private String getText(int row, Dma8237.ChannelStatus status, int column) {
             switch (column) {
                 case 0:
                     return Integer.toString(row);
@@ -95,11 +98,6 @@ final class StatusWindow {
                 default:
                     return status.terminalCount ? "Reached" : "No";
             }
-        }
-
-        @Override
-        public int getColumnLength(int column) {
-            return COLUMN_LENGTHS[column];
         }
     }
 }

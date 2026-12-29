@@ -68,7 +68,8 @@ public final class HdskWindow {
                 .tooltip("Create an image with an empty CP/M file system and mount it to the selected drive");
 
         Split split = window.splitRow().ratio(controller.isGeometryEditable() ? 0.4 : 0.47).grow();
-        table = split.first().table(new DriveTableModel(controller, this::setReadOnly))
+        DriveTableModel model = new DriveTableModel(controller, this::setReadOnly);
+        table = split.first().table(model).onEdit(model::edit)
                 .wholeRows()
                 .select(selectedDrive, 0)
                 .grow();

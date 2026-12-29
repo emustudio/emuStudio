@@ -21,12 +21,12 @@ public class StackTableModelTest {
         registers[0] = ExtendedReal.integer(-2);
         StackTableModel model = model(0x3ffc, 7, registers); // physical registers 7 and 0 are valid
 
-        assertEquals("3.141592653589793239", model.getText(0, COLUMN_VALUE));
-        assertEquals("4000 C90FDAA22168C235", model.getText(0, COLUMN_STORED));
-        assertEquals("Valid", model.getText(0, COLUMN_TAG));
-        assertEquals("Physical register 7", model.getTooltip(0, COLUMN_REGISTER));
-        assertEquals("-2", model.getText(1, COLUMN_VALUE));
-        assertEquals("Physical register 0", model.getTooltip(1, COLUMN_REGISTER));
+        assertEquals("3.141592653589793239", model.getCell(0, COLUMN_VALUE).getText());
+        assertEquals("4000 C90FDAA22168C235", model.getCell(0, COLUMN_STORED).getText());
+        assertEquals("Valid", model.getCell(0, COLUMN_TAG).getText());
+        assertEquals("Physical register 7", model.getCell(0, COLUMN_REGISTER).getTooltip());
+        assertEquals("-2", model.getCell(1, COLUMN_VALUE).getText());
+        assertEquals("Physical register 0", model.getCell(1, COLUMN_REGISTER).getTooltip());
     }
 
     @Test
@@ -35,10 +35,10 @@ public class StackTableModelTest {
         Arrays.fill(registers, ExtendedReal.UNIT);
         StackTableModel model = model(0xffff, 0, registers);
 
-        assertEquals("", model.getText(0, COLUMN_VALUE));
-        assertEquals("", model.getText(0, COLUMN_STORED));
-        assertEquals("Empty", model.getText(0, COLUMN_TAG));
-        assertEquals(Set.of(Style.MUTED), model.getStyle(0, COLUMN_VALUE));
+        assertEquals("", model.getCell(0, COLUMN_VALUE).getText());
+        assertEquals("", model.getCell(0, COLUMN_STORED).getText());
+        assertEquals("Empty", model.getCell(0, COLUMN_TAG).getText());
+        assertEquals(Set.of(Style.MUTED), model.getCell(0, COLUMN_VALUE).getStyle());
     }
 
     @Test

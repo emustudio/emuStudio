@@ -2,16 +2,21 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.pcvideo;
 
+import net.emustudio.emulib.ui.Button;
 import net.emustudio.emulib.ui.Panel;
 import net.emustudio.emulib.ui.Toggle;
 import net.emustudio.plugins.device.pcvideo.api.XtKeyboardContext;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 
 /**
- * Keyboard of the IBM PC/XT made of buttons. A click types a key; Ctrl, Shift and Alt stay pressed until the next click.
+ * Keyboard of the IBM PC/XT made of buttons. A key is down while its button is held; Ctrl, Shift and Alt stay pressed
+ * until the next click.
  */
 final class KeyboardButtons implements KeyboardView {
     // Rows of keys: XT make code and label. Rows of a block have the same number of places; WIDE_KEYS take two
@@ -47,6 +52,7 @@ final class KeyboardButtons implements KeyboardView {
     private final XtKeyboardContext keyboard;
     private final Runnable afterClick;
     private final List<Toggle> modifiers = new ArrayList<>();
+    private final Map<Integer, Consumer<Boolean>> pressedLooks = new HashMap<>(); // of keys by their make codes
 
     KeyboardButtons(Panel panel, XtKeyboardContext keyboard, Runnable afterClick) {
         this.panel = panel;
@@ -80,7 +86,7 @@ final class KeyboardButtons implements KeyboardView {
 
     @Override
     public void showHostKeys(Set<Integer> scanCodes) {
-        // Buttons can look pressed only under the mouse
+        pressedLooks.forEach((scanCode, look) -> look.accept(scanCodes.contains(scanCode)));
     }
 
     private void addKeys(Panel column, Object[][] rows) {
@@ -109,16 +115,15 @@ final class KeyboardButtons implements KeyboardView {
 
     private void addKey(Panel row, int scanCode, String label) {
         if (MODIFIERS.contains(scanCode)) {
-            modifiers.add(row.toggleButton(label).onChange(down -> {
+            Toggle modifier = row.toggleButton(label).onChange(down -> {
                 keyboard.setOverlayKey(scanCode, down);
                 afterClick.run();
-            }));
+            });
+            modifiers.add(modifier);
+            pressedLooks.put(scanCode, modifier::pressed);
             return;
         }
-        row.button(label, () -> {
-            keyboard.setOverlayKey(scanCode, true);
-            keyboard.setOverlayKey(scanCode, false);
-            afterClick.run();
-        });
+        Button key = row.button(label, afterClick).onPress(down -> keyboard.setOverlayKey(scanCode, down));
+        pressedLooks.put(scanCode, key::pressed);
     }
 }

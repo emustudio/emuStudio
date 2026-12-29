@@ -2,13 +2,15 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.pcfloppy;
 
+import net.emustudio.emulib.ui.Cell;
+import net.emustudio.emulib.ui.Column;
 import net.emustudio.emulib.ui.Style;
 import net.emustudio.emulib.ui.TableModel;
 
 import java.nio.file.Path;
-import java.util.EnumSet;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.function.BiConsumer;
 
 /**
@@ -19,8 +21,9 @@ final class DriveTableModel implements TableModel {
     static final int COLUMN_IMAGE = 1;
     static final int COLUMN_WRITE_PROTECT = 2;
 
-    private static final String[] COLUMNS = {"Drive", "Image", "Write protect"};
-    private static final int[] COLUMN_LENGTHS = {5, 0, 13};
+    private static final List<Column> COLUMNS = List.of(
+            Column.of("Drive").length(5), Column.of("Image"), Column.of("Write protect").length(13).toggle()
+    );
 
     private final FloppyController controller;
     private final DiskDrive[] drives;
@@ -43,27 +46,29 @@ final class DriveTableModel implements TableModel {
     }
 
     @Override
-    public int getColumnCount() {
-        return COLUMNS.length;
+    public List<Column> getColumns() {
+        return COLUMNS;
     }
 
     @Override
-    public String getColumnName(int column) {
-        return COLUMNS[column];
+    public Cell getCell(int row, int column) {
+        Cell cell = Cell.of(getText(row, column)).tooltip(getTooltip(row, column)).style(getStyle(row));
+        return (column == COLUMN_WRITE_PROTECT) ? cell.editable() : cell;
     }
 
-    @Override
-    public int getColumnLength(int column) {
-        return COLUMN_LENGTHS[column];
+    /**
+     * Changes the write protection.
+     *
+     * @throws IllegalArgumentException if it is another column
+     */
+    void edit(int row, int column, String text) {
+        if (column != COLUMN_WRITE_PROTECT) {
+            throw new IllegalArgumentException("The cell cannot be edited");
+        }
+        onProtect.accept(drives[row], Boolean.parseBoolean(text));
     }
 
-    @Override
-    public boolean isToggle(int column) {
-        return column == COLUMN_WRITE_PROTECT;
-    }
-
-    @Override
-    public String getText(int row, int column) {
+    private String getText(int row, int column) {
         DiskDrive drive = drives[row];
         switch (column) {
             case COLUMN_DRIVE:
@@ -78,8 +83,7 @@ final class DriveTableModel implements TableModel {
         }
     }
 
-    @Override
-    public String getTooltip(int row, int column) {
+    private String getTooltip(int row, int column) {
         switch (column) {
             case COLUMN_IMAGE:
                 Path image = drives[row].mountedImage();
@@ -91,28 +95,14 @@ final class DriveTableModel implements TableModel {
         }
     }
 
-    @Override
-    public Set<Style> getStyle(int row, int column) {
-        Set<Style> styles = EnumSet.noneOf(Style.class);
+    private Style[] getStyle(int row) {
+        List<Style> styles = new ArrayList<>();
         if (controller.snapshot(row).motorOn(row)) {
             styles.add(Style.HIGHLIGHT);
         }
         if (!drives[row].isMounted()) {
             styles.add(Style.MUTED);
         }
-        return styles;
-    }
-
-    @Override
-    public boolean isEditable(int row, int column) {
-        return column == COLUMN_WRITE_PROTECT;
-    }
-
-    @Override
-    public void setText(int row, int column, String text) {
-        if (column != COLUMN_WRITE_PROTECT) {
-            throw new IllegalArgumentException("The cell cannot be edited");
-        }
-        onProtect.accept(drives[row], Boolean.parseBoolean(text));
+        return styles.toArray(new Style[0]);
     }
 }

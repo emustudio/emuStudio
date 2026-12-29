@@ -105,7 +105,7 @@ public class MainScreenTest {
         await(() -> {
             int row = listingRowOf("mvi a, ");
             return row >= 0 && row + 1 < listing().getRowCount()
-                    && "hlt".equals(listing().getText(row + 1, instructionColumn()));
+                    && "hlt".equals(listing().getCell(row + 1, instructionColumn()).getText());
         });
         verifyNoInteractions(dialogs);
     }
@@ -118,15 +118,15 @@ public class MainScreenTest {
         expression.userEdited("dec(a)");
         expression.userEnter();
         TableWidget watches = find(section("Watches"), TableWidget.class).get(0);
-        await(() -> watches.getRowCount() == 1 && "0".equals(watches.getText(0, 1)));
+        await(() -> watches.getRowCount() == 1 && "0".equals(watches.getCell(0, 1).getText()));
         assertEquals("", expression.getText());
         await(() -> currentInstruction().startsWith("mvi a, "));
 
         button("Step").userPressed();
 
-        await(() -> "42".equals(watches.getText(0, 1)) && currentInstruction().equals("hlt"));
+        await(() -> "42".equals(watches.getCell(0, 1).getText()) && currentInstruction().equals("hlt"));
         // The CPU reports its new state sooner than the controller reports that the emulation stopped
-        await(() -> watches.getStyle(0, 1).contains(Style.BOLD));
+        await(() -> watches.getCell(0, 1).getStyle().contains(Style.BOLD));
         assertTrue(button("Step").isEnabled());
     }
 
@@ -156,11 +156,11 @@ public class MainScreenTest {
         int row = currentRow();
 
         listing.userOpened(row, 0);
-        await(() -> "*".equals(listing.getText(row, 0)));
+        await(() -> "*".equals(listing.getCell(row, 0).getText()));
         assertTrue(annotations.contains(0, Annotations.Kind.BREAKPOINT));
 
         listing.userOpened(row, 0);
-        await(() -> "".equals(listing.getText(row, 0)));
+        await(() -> "".equals(listing.getCell(row, 0).getText()));
         assertFalse(annotations.contains(0, Annotations.Kind.BREAKPOINT));
     }
 
@@ -264,29 +264,29 @@ public class MainScreenTest {
     private int currentRow() {
         TableWidget listing = listing();
         return IntStream.range(0, listing.getRowCount())
-                .filter(row -> listing.getStyle(row, 1).contains(Style.HIGHLIGHT))
+                .filter(row -> listing.getCell(row, 1).getStyle().contains(Style.HIGHLIGHT))
                 .findFirst()
                 .orElse(-1);
     }
 
     private String currentInstruction() {
         int row = currentRow();
-        return (row < 0) ? "" : listing().getText(row, instructionColumn());
+        return (row < 0) ? "" : listing().getCell(row, instructionColumn()).getText();
     }
 
     private int listingRowOf(String instructionPrefix) {
         TableWidget listing = listing();
         int column = instructionColumn();
         return IntStream.range(0, listing.getRowCount())
-                .filter(row -> listing.getText(row, column).startsWith(instructionPrefix))
+                .filter(row -> listing.getCell(row, column).getText().startsWith(instructionPrefix))
                 .findFirst()
                 .orElse(-1);
     }
 
     private int instructionColumn() {
         TableWidget listing = listing();
-        return IntStream.range(0, listing.getColumnCount())
-                .filter(column -> listing.getColumnName(column).equals("Instruction"))
+        return IntStream.range(0, listing.getColumns().size())
+                .filter(column -> listing.getColumns().get(column).getName().equals("Instruction"))
                 .findFirst()
                 .orElseThrow();
     }

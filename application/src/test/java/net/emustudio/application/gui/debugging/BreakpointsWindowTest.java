@@ -124,7 +124,7 @@ public class BreakpointsWindowTest {
     private List<String> addresses() {
         List<String> addresses = new ArrayList<>();
         for (int row = 0; row < table.getRowCount(); row++) {
-            addresses.add(table.getText(row, 0));
+            addresses.add(table.getCell(row, 0).getText());
         }
         return addresses;
     }

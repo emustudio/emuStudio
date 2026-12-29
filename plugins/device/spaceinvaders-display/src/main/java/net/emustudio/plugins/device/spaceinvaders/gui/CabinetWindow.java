@@ -6,11 +6,11 @@ import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.io.recording.RecordingSession;
 import net.emustudio.emulib.ui.Choice;
-import net.emustudio.emulib.ui.KeyListener;
 import net.emustudio.emulib.ui.PixelScreen;
 import net.emustudio.emulib.ui.Toggle;
 import net.emustudio.emulib.ui.Toolbar;
 import net.emustudio.emulib.ui.Window;
+import net.emustudio.plugins.device.spaceinvaders.CabinetPorts;
 import net.emustudio.plugins.device.spaceinvaders.Mixer;
 import net.emustudio.plugins.device.spaceinvaders.Screen;
 import net.emustudio.plugins.device.spaceinvaders.VideoRecorder;
@@ -49,17 +49,23 @@ public class CabinetWindow {
      * @param recorder       video recorder
      * @param saveSoundOn    called when the user turns the sound on or off
      */
-    public CabinetWindow(String title, ApplicationApi applicationApi, Screen screen, KeyListener controls, Mixer mixer,
+    public CabinetWindow(String title, ApplicationApi applicationApi, Screen screen, CabinetPorts controls, Mixer mixer,
                          VideoRecorder recorder, Consumer<Boolean> saveSoundOn) {
         this.applicationApi = Objects.requireNonNull(applicationApi);
         this.screen = Objects.requireNonNull(screen);
         this.recorder = Objects.requireNonNull(recorder);
         this.window = applicationApi.getGUI().window(title);
 
+        Consumer<Boolean> focusChanged = focused -> {
+            if (!focused) {
+                controls.focusLost();
+            }
+        };
         this.pixelScreen = window.pixelScreen(Screen.WIDTH, Screen.HEIGHT)
                 .grow()
                 .tooltip(KEYS_HELP)
-                .onKey(controls);
+                .onKey(controls)
+                .onFocus(focusChanged);
 
         Toolbar toolbar = window.toolbar();
         this.record = toolbar.toggle("Record")
@@ -85,7 +91,7 @@ public class CabinetWindow {
             saveSoundOn.accept(on);
             focus();
         });
-        window.onKey(controls).onClose(this::closed);
+        window.onKey(controls).onFocus(focusChanged).onClose(this::closed);
     }
 
     /**

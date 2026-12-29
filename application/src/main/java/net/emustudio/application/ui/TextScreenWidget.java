@@ -12,6 +12,7 @@ import net.jcip.annotations.ThreadSafe;
 import java.net.URL;
 import java.util.Arrays;
 import java.util.Objects;
+import java.util.function.Consumer;
 
 /**
  * A screen of characters. Characters out of the screen are ignored.
@@ -19,6 +20,7 @@ import java.util.Objects;
 @ThreadSafe
 public final class TextScreenWidget extends AbstractWidget<TextScreen> implements TextScreen {
     private volatile KeyListener onKey;
+    private volatile Consumer<Boolean> onFocus;
 
     @GuardedBy("this")
     private int columns;
@@ -36,8 +38,6 @@ public final class TextScreenWidget extends AbstractWidget<TextScreen> implement
     private boolean cursorVisible = true;
     @GuardedBy("this")
     private URL font;
-    @GuardedBy("this")
-    private ScreenBackground background;
 
     TextScreenWidget(AbstractWidget<?> parent, int columns, int rows) {
         super(Objects.requireNonNull(parent));
@@ -144,24 +144,15 @@ public final class TextScreenWidget extends AbstractWidget<TextScreen> implement
         return this;
     }
 
-    /**
-     * {@inheritDoc}
-     * <p>
-     * If the image is null, the screen has only the text again.
-     */
     @Override
-    public TextScreen background(URL image, int x, int y, int width, int height) {
-        ScreenBackground newBackground = (image == null) ? null : new ScreenBackground(image, x, y, width, height);
-        synchronized (this) {
-            this.background = newBackground;
-        }
-        layoutChanged();
+    public TextScreen onKey(KeyListener listener) {
+        this.onKey = listener;
         return this;
     }
 
     @Override
-    public TextScreen onKey(KeyListener listener) {
-        this.onKey = listener;
+    public TextScreen onFocus(Consumer<Boolean> action) {
+        this.onFocus = action;
         return this;
     }
 
@@ -170,13 +161,6 @@ public final class TextScreenWidget extends AbstractWidget<TextScreen> implement
      */
     public synchronized URL getFont() {
         return font;
-    }
-
-    /**
-     * @return picture around the text; null if there is none
-     */
-    public synchronized ScreenBackground getBackground() {
-        return background;
     }
 
     /**
@@ -221,10 +205,7 @@ public final class TextScreenWidget extends AbstractWidget<TextScreen> implement
      * Tells the plugin that the screen got the focus. Called on the UI thread.
      */
     public void userFocusGained() {
-        KeyListener listener = onKey;
-        if (listener != null) {
-            Callbacks.run(getWindow(), listener::focusGained);
-        }
+        focusChanged(true);
     }
 
     /**
@@ -232,9 +213,13 @@ public final class TextScreenWidget extends AbstractWidget<TextScreen> implement
      * thread.
      */
     public void userFocusLost() {
-        KeyListener listener = onKey;
-        if (listener != null) {
-            Callbacks.run(getWindow(), listener::focusLost);
+        focusChanged(false);
+    }
+
+    private void focusChanged(boolean focused) {
+        Consumer<Boolean> action = onFocus;
+        if (action != null) {
+            call(() -> action.accept(focused));
         }
     }
 

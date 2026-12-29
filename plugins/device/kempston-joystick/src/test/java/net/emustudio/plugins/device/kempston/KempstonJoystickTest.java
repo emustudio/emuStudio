@@ -10,7 +10,7 @@ import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.ui.Key;
 import net.emustudio.emulib.ui.KeyEvent;
-import net.emustudio.emulib.ui.KeyListener;
+import net.emustudio.plugins.device.zxspectrum.bus.api.JoystickKeys;
 import net.emustudio.plugins.device.zxspectrum.bus.api.PortDevice;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ZxSpectrumBus;
 import org.easymock.Capture;
@@ -28,7 +28,7 @@ import static org.junit.Assert.assertTrue;
 
 public class KempstonJoystickTest {
     private final Capture<DeviceContext<Byte>> port = newCapture();
-    private final Capture<KeyListener> keys = newCapture();
+    private final Capture<JoystickKeys> keys = newCapture();
     private boolean romOverlaid;
 
     @Test
@@ -46,7 +46,7 @@ public class KempstonJoystickTest {
         press(Key.Code.UP, true);
         press(Key.Code.SPACE, true);
         assertEquals(8 | 16, read());
-        keys.getValue().focusLost();
+        keys.getValue().focusChanged(false);
         assertEquals(0, read());
     }
 
@@ -64,9 +64,9 @@ public class KempstonJoystickTest {
         KempstonJoystick joystick = new KempstonJoystick(Map.of(Key.Code.UP, KempstonJoystick.UP),
                 () -> KempstonJoystick.FIRE, () -> false);
         assertEquals(0, joystick.getState());
-        joystick.focusGained();
+        joystick.focusChanged(true);
         assertEquals(KempstonJoystick.FIRE, joystick.getState());
-        joystick.focusLost();
+        joystick.focusChanged(false);
         assertEquals(0, joystick.getState());
     }
 

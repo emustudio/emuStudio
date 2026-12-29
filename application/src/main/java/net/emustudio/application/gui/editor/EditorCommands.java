@@ -138,7 +138,7 @@ final class EditorCommands {
     }
 
     private void goTo() {
-        dialogs.readString("Line[:column], both from 1", GO_TO_LINE).ifPresent(this::goTo);
+        dialogs.readString("Line[:column], both from 1", GO_TO_LINE, "").ifPresent(this::goTo);
     }
 
     private void goTo(String value) {

@@ -6,6 +6,8 @@ import net.emustudio.emulib.application.annotations.Annotation;
 import net.emustudio.emulib.application.annotations.Annotations;
 import net.emustudio.emulib.number.Numbers;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
+import net.emustudio.emulib.ui.Cell;
+import net.emustudio.emulib.ui.Column;
 import net.emustudio.emulib.ui.Style;
 import net.emustudio.emulib.ui.TableModel;
 import net.emustudio.plugins.memory.bytemem.MemoryContextImpl;
@@ -15,7 +17,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -35,16 +36,17 @@ public class MemoryTableModel implements TableModel {
 
     private static final Pattern HEX_DIGITS = Pattern.compile("[0-9a-fA-F]{1,2}");
     private static final Pattern LINE_BREAK = Pattern.compile("\\s*\\R\\s*");
-    private static final Set<Style> CELL_STYLE = Set.of();
-    private static final Set<Style> FOUND_STYLE = Set.of(Style.HIGHLIGHT);
-    private static final Set<Style> INSTRUCTION_STYLE = Set.of(Style.HIGHLIGHT, Style.ERROR, Style.MUTED);
-    private static final Set<Style> LABEL_STYLE = Set.of(Style.HIGHLIGHT, Style.MUTED);
-    private static final Set<Style> ROM_STYLE = Set.of(Style.HIGHLIGHT, Style.ERROR);
-    private static final Set<Style> BANKED_STYLE = Set.of(Style.HIGHLIGHT, Style.WARNING);
+    private static final Style[] FOUND_STYLE = {Style.HIGHLIGHT};
+    private static final Style[] INSTRUCTION_STYLE = {Style.HIGHLIGHT, Style.ERROR, Style.MUTED};
+    private static final Style[] LABEL_STYLE = {Style.HIGHLIGHT, Style.MUTED};
+    private static final Style[] ROM_STYLE = {Style.HIGHLIGHT, Style.ERROR};
+    private static final Style[] BANKED_STYLE = {Style.HIGHLIGHT, Style.WARNING};
+    private static final Style[] NO_STYLE = {};
 
     private final MemoryContextImpl memory;
     private final Annotations annotations;
     private final Optional<CPUContext> cpu;
+    private final List<Column> columns;
     private volatile int page;
     private volatile int bank;
     private volatile boolean ascii;
@@ -61,6 +63,12 @@ public class MemoryTableModel implements TableModel {
         this.memory = Objects.requireNonNull(memory);
         this.annotations = Objects.requireNonNull(annotations);
         this.cpu = Objects.requireNonNull(cpu);
+        List<Column> columns = new ArrayList<>();
+        columns.add(Column.of("").length(formatAddress(0).length()));
+        for (int i = 0; i < CELLS_IN_ROW; i++) {
+            columns.add(Column.of(Numbers.formatHexDigits(i, 8)).length(2));
+        }
+        this.columns = List.copyOf(columns);
     }
 
     /**
@@ -229,40 +237,44 @@ public class MemoryTableModel implements TableModel {
     }
 
     @Override
-    public int getColumnCount() {
-        return CELLS_IN_ROW + 1;
+    public List<Column> getColumns() {
+        return columns;
     }
 
     @Override
-    public String getColumnName(int column) {
-        return (column == COLUMN_ADDRESS) ? "" : Numbers.formatHexDigits(column - 1, 8);
-    }
-
-    @Override
-    public int getColumnLength(int column) {
-        return (column == COLUMN_ADDRESS) ? getText(0, column).length() : 2;
-    }
-
-    @Override
-    public String getText(int row, int column) {
+    public Cell getCell(int row, int column) {
         if (column == COLUMN_ADDRESS) {
             int address = address(row, 1);
-            return hasCell(address) ? Numbers.formatHexDigits(address, memory.getAddressBits()) : "";
+            return Cell.of(hasCell(address) ? formatAddress(address) : "");
         }
         int address = address(row, column);
         if (!hasCell(address)) {
-            return "";
+            return Cell.of("");
         }
         byte value = getValue(address);
-        return ascii ? Numbers.formatChar(value) : Numbers.formatHexDigits(value, 8);
+        Cell cell = Cell.of(ascii ? Numbers.formatChar(value) : Numbers.formatHexDigits(value, 8))
+                .tooltip(getTooltip(address)).style(getStyle(address)).marks(getMarks(address));
+        return memory.isReadOnly(address) ? cell : cell.editable();
     }
 
-    @Override
-    public Set<Style> getStyle(int row, int column) {
+    /**
+     * Writes a value to the memory.
+     *
+     * @throws IllegalArgumentException if the cell is read-only, or the text is not a value of a byte
+     */
+    public void edit(int row, int column, String text) {
         int address = address(row, column);
-        if (column == COLUMN_ADDRESS || !hasCell(address)) {
-            return CELL_STYLE;
+        if (column == COLUMN_ADDRESS || !hasCell(address) || memory.isReadOnly(address)) {
+            throw new IllegalArgumentException("The cell is read-only");
         }
+        memory.writeBank(bank, address, parseValue(text, ascii));
+    }
+
+    private String formatAddress(int address) {
+        return Numbers.formatHexDigits(address, memory.getAddressBits());
+    }
+
+    private Style[] getStyle(int address) {
         long found = this.found;
         if (found >= 0 && address >= (found >>> 32) && address < (found >>> 32) + (int) found) {
             return FOUND_STYLE;
@@ -276,26 +288,16 @@ public class MemoryTableModel implements TableModel {
         if (memory.isReadOnly(address)) {
             return ROM_STYLE;
         }
-        return isBanked(address) ? BANKED_STYLE : CELL_STYLE;
+        return isBanked(address) ? BANKED_STYLE : NO_STYLE;
     }
 
-    @Override
-    public List<Integer> getMarks(int row, int column) {
-        int address = address(row, column);
-        if (column == COLUMN_ADDRESS || !hasCell(address)) {
-            return List.of();
-        }
+    private List<Integer> getMarks(int address) {
         List<Integer> colors = new ArrayList<>();
         find(address, Annotations.Kind.COMMENT).forEach(comment -> annotations.getColor(comment).ifPresent(colors::add));
         return colors;
     }
 
-    @Override
-    public String getTooltip(int row, int column) {
-        int address = address(row, column);
-        if (column == COLUMN_ADDRESS || !hasCell(address)) {
-            return "";
-        }
+    private String getTooltip(int address) {
         List<String> lines = new ArrayList<>();
         if (isCurrentInstruction(address)) {
             lines.add("Current instruction");
@@ -316,20 +318,6 @@ public class MemoryTableModel implements TableModel {
             lines.add("Banked memory");
         }
         return String.join("\n", lines);
-    }
-
-    @Override
-    public boolean isEditable(int row, int column) {
-        int address = address(row, column);
-        return column != COLUMN_ADDRESS && hasCell(address) && !memory.isReadOnly(address);
-    }
-
-    @Override
-    public void setText(int row, int column, String text) {
-        if (!isEditable(row, column)) {
-            throw new IllegalArgumentException("The cell is read-only");
-        }
-        memory.writeBank(bank, address(row, column), parseValue(text, ascii));
     }
 
     private boolean isBanked(int address) {

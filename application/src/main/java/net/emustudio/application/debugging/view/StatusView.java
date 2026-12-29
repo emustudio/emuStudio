@@ -4,6 +4,8 @@ package net.emustudio.application.debugging.view;
 
 import net.emustudio.application.debugging.DebuggingImpl;
 import net.emustudio.application.debugging.Evaluation;
+import net.emustudio.emulib.ui.Cell;
+import net.emustudio.emulib.ui.Column;
 import net.emustudio.emulib.ui.Container;
 import net.emustudio.emulib.ui.Style;
 import net.emustudio.emulib.ui.Table;
@@ -14,7 +16,6 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * Status of the CPU in a terminal: the status entries of plugins, by groups. The graphical interface has its own panel.
@@ -33,7 +34,7 @@ public final class StatusView {
     private final boolean hasCpu;
     private final List<String> names = new ArrayList<>();
     private final List<DebuggingImpl.StatusEntry> rows = new ArrayList<>(); // null for the title of a group
-    private final int nameLength;
+    private final List<Column> columns;
 
     private volatile Evaluation[] values;
     private boolean running;
@@ -55,7 +56,8 @@ public final class StatusView {
                 rows.add(entry);
             }
         }
-        this.nameLength = names.stream().mapToInt(String::length).max().orElse(0) + 1;
+        int nameLength = names.stream().mapToInt(String::length).max().orElse(0) + 1;
+        this.columns = List.of(Column.of("Name").length(nameLength), Column.of("Value"));
         Evaluation[] blank = new Evaluation[rows.size()];
         Arrays.fill(blank, Evaluation.BLANK);
         this.values = blank;
@@ -112,34 +114,21 @@ public final class StatusView {
         }
 
         @Override
-        public int getColumnCount() {
-            return 2;
+        public List<Column> getColumns() {
+            return columns;
         }
 
         @Override
-        public String getColumnName(int column) {
-            return (column == 0) ? "Name" : "Value";
-        }
-
-        @Override
-        public int getColumnLength(int column) {
-            return (column == 0) ? nameLength : 0;
-        }
-
-        @Override
-        public String getText(int row, int column) {
-            return (column == 0) ? names.get(row) : values[row].getText();
-        }
-
-        @Override
-        public Set<Style> getStyle(int row, int column) {
+        public Cell getCell(int row, int column) {
+            Evaluation value = values[row];
+            Cell cell = Cell.of((column == 0) ? names.get(row) : value.getText());
             if (rows.get(row) == null) {
-                return Set.of(Style.BOLD);
+                return cell.style(Style.BOLD);
             }
-            if (column == 1) {
-                return values[row].isError() ? Set.of(Style.MONOSPACE, Style.ERROR) : Set.of(Style.MONOSPACE);
+            if (column == 0) {
+                return cell;
             }
-            return Set.of();
+            return value.isError() ? cell.style(Style.MONOSPACE, Style.ERROR) : cell.style(Style.MONOSPACE);
         }
     }
 }

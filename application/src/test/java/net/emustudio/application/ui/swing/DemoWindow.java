@@ -7,6 +7,8 @@ import net.emustudio.application.gui.GuiUtils;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.ui.PluginWindows;
 import net.emustudio.emulib.application.RunMode;
+import net.emustudio.emulib.ui.Cell;
+import net.emustudio.emulib.ui.Column;
 import net.emustudio.emulib.ui.GUI;
 import net.emustudio.emulib.ui.Key;
 import net.emustudio.emulib.ui.Lamp;
@@ -24,6 +26,7 @@ import net.emustudio.emulib.ui.Toolbar;
 import net.emustudio.emulib.ui.Window;
 
 import javax.swing.*;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
@@ -124,7 +127,8 @@ public final class DemoWindow {
 
         Panel data = tabs.tab("Data");
         Split split = data.splitRow().ratio(0.6).grow();
-        split.first().table(new MemoryModel()).wholeRows().grow();
+        MemoryModel memory = new MemoryModel();
+        split.first().table(memory).wholeRows().grow().onEdit(memory::edit);
         split.second().listBox(List.of("first.asm", "second.asm", "third.asm"))
                 .itemStyle(item -> item.startsWith("s") ? Set.of(Style.WARNING) : Set.of())
                 .onOpen(item -> log.append("Open " + item + "\n")).grow();
@@ -170,39 +174,24 @@ public final class DemoWindow {
         }
 
         @Override
-        public int getColumnCount() {
-            return 9;
+        public List<Column> getColumns() {
+            List<Column> columns = new ArrayList<>(List.of(Column.of("Address").length(5)));
+            for (int i = 0; i < 8; i++) {
+                columns.add(Column.of(Integer.toString(i)).length(2));
+            }
+            return columns;
         }
 
         @Override
-        public String getColumnName(int column) {
-            return (column == 0) ? "Address" : Integer.toString(column - 1);
+        public Cell getCell(int row, int column) {
+            if (column == 0) {
+                return Cell.of(String.format("%04X", row * 8)).style(Style.MUTED);
+            }
+            Cell cell = Cell.of(String.format("%02X", memory[row * 8 + column - 1])).editable();
+            return (row == 2 && column == 3) ? cell.style(Style.HIGHLIGHT) : cell;
         }
 
-        @Override
-        public int getColumnLength(int column) {
-            return (column == 0) ? 5 : 2;
-        }
-
-        @Override
-        public String getText(int row, int column) {
-            return (column == 0)
-                    ? String.format("%04X", row * 8)
-                    : String.format("%02X", memory[row * 8 + column - 1]);
-        }
-
-        @Override
-        public Set<Style> getStyle(int row, int column) {
-            return (column == 0) ? Set.of(Style.MUTED) : (row == 2 && column == 3) ? Set.of(Style.HIGHLIGHT) : Set.of();
-        }
-
-        @Override
-        public boolean isEditable(int row, int column) {
-            return column > 0;
-        }
-
-        @Override
-        public void setText(int row, int column, String text) {
+        private void edit(int row, int column, String text) {
             try {
                 int value = Integer.parseInt(text.trim(), 16);
                 if (value < 0 || value > 255) {

@@ -3,6 +3,8 @@
 package net.emustudio.application.gui.debugging;
 
 import net.emustudio.application.debugging.DebuggingImpl;
+import net.emustudio.emulib.ui.Cell;
+import net.emustudio.emulib.ui.Column;
 import net.emustudio.emulib.ui.GUI;
 import net.emustudio.emulib.ui.Panel;
 import net.emustudio.emulib.ui.Style;
@@ -15,8 +17,9 @@ import java.util.List;
  * Lists symbols which expressions can use: built-in ones and those of plugins.
  */
 public final class SymbolsWindow {
-    private static final String[] COLUMNS = {"Symbol", "Type", "Description"};
-    private static final int[] LENGTHS = {20, 10, 60};
+    private static final List<Column> COLUMNS = List.of(
+            Column.of("Symbol").length(20), Column.of("Type").length(10), Column.of("Description").length(60)
+    );
     private static final String SYNTAX = "Numbers: 42, 0x2A, 2Ah, 0b101010, '*'. Texts: \"abc\".\n"
             + "Operators as in C: * / % + - << >> < <= > >= == != & ^ | && || ?: ~ !\n"
             + "Numbers are unsigned with 64 bits; + joins texts.\n"
@@ -50,30 +53,20 @@ public final class SymbolsWindow {
         }
 
         @Override
-        public int getColumnCount() {
-            return COLUMNS.length;
+        public List<Column> getColumns() {
+            return COLUMNS;
         }
 
         @Override
-        public String getColumnName(int column) {
-            return COLUMNS[column];
-        }
-
-        @Override
-        public int getColumnLength(int column) {
-            return LENGTHS[column];
-        }
-
-        @Override
-        public String getText(int row, int column) {
+        public Cell getCell(int row, int column) {
             DebuggingImpl.SymbolHelp symbol = symbols.get(row);
             switch (column) {
                 case 0:
-                    return symbol.getUsage();
+                    return Cell.of(symbol.getUsage());
                 case 1:
-                    return symbol.getType();
+                    return Cell.of(symbol.getType());
                 default:
-                    return symbol.getDescription();
+                    return Cell.of(symbol.getDescription());
             }
         }
     }

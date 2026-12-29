@@ -33,13 +33,13 @@ public class DriveTableModelTest {
 
     @Test
     public void testWriteProtectionIsChangedInTable() {
-        model.setText(2, COLUMN_WRITE_PROTECT, "true");
+        model.edit(2, COLUMN_WRITE_PROTECT, "true");
         assertTrue(controller.getDrive(2).isWriteProtected());
-        assertEquals("true", model.getText(2, COLUMN_WRITE_PROTECT));
-        assertEquals("false", model.getText(1, COLUMN_WRITE_PROTECT));
+        assertEquals("true", model.getCell(2, COLUMN_WRITE_PROTECT).getText());
+        assertEquals("false", model.getCell(1, COLUMN_WRITE_PROTECT).getText());
         assertEquals(1, edits);
 
-        model.setText(2, COLUMN_WRITE_PROTECT, "false");
+        model.edit(2, COLUMN_WRITE_PROTECT, "false");
         assertFalse(controller.getDrive(2).isWriteProtected());
     }
 
@@ -48,11 +48,11 @@ public class DriveTableModelTest {
         Path image = Files.write(folder.newFile("a.dsk").toPath(), new byte[137 * 32]);
         controller.mount(0, image);
         try {
-            assertEquals("a.dsk", model.getText(0, COLUMN_IMAGE));
-            assertEquals(image.toString(), model.getTooltip(0, COLUMN_IMAGE));
+            assertEquals("a.dsk", model.getCell(0, COLUMN_IMAGE).getText());
+            assertEquals(image.toString(), model.getCell(0, COLUMN_IMAGE).getTooltip());
 
             controller.setWriteProtected(0, true);
-            assertEquals("a.dsk", model.getText(0, COLUMN_IMAGE));
+            assertEquals("a.dsk", model.getCell(0, COLUMN_IMAGE).getText());
         } finally {
             controller.umount(0);
         }

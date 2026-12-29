@@ -2,11 +2,15 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.ui;
 
+import net.emustudio.emulib.ui.Cell;
+import net.emustudio.emulib.ui.Column;
 import net.emustudio.emulib.ui.Style;
 import net.emustudio.emulib.ui.TableModel;
 
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 /**
  * Two rows with titles "r0" and "r1", and two editable values in each.
@@ -23,47 +27,20 @@ public final class GridModel implements TableModel {
     }
 
     @Override
-    public int getColumnCount() {
-        return values[0].length;
+    public List<Column> getColumns() {
+        return IntStream.range(0, values[0].length).mapToObj(column -> {
+            Column described = Column.of((column == 0) ? "" : "C" + column).length(2);
+            return (column == toggleColumn) ? described.toggle() : described;
+        }).collect(Collectors.toList());
     }
 
     @Override
-    public String getColumnName(int column) {
-        return (column == 0) ? "" : "C" + column;
+    public Cell getCell(int row, int column) {
+        Cell cell = Cell.of(values[row][column]).style(style.toArray(new Style[0])).choices(choices);
+        return (column > 0) ? cell.editable() : cell;
     }
 
-    @Override
-    public int getColumnLength(int column) {
-        return 2;
-    }
-
-    @Override
-    public String getText(int row, int column) {
-        return values[row][column];
-    }
-
-    @Override
-    public Set<Style> getStyle(int row, int column) {
-        return style;
-    }
-
-    @Override
-    public boolean isEditable(int row, int column) {
-        return column > 0;
-    }
-
-    @Override
-    public List<String> getChoices(int row, int column) {
-        return choices;
-    }
-
-    @Override
-    public boolean isToggle(int column) {
-        return column == toggleColumn;
-    }
-
-    @Override
-    public void setText(int row, int column, String text) {
+    public void edit(int row, int column, String text) {
         values[row][column] = text;
     }
 }

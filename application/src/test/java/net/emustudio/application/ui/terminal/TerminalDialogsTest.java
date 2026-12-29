@@ -109,7 +109,7 @@ public class TerminalDialogsTest {
 
     @Test
     public void testEscapeCancelsChoice() throws Exception {
-        CompletableFuture<Optional<String>> choice = async(() -> dialogs.choose("Which?", "Load", List.of("a", "b"), "a"));
+        CompletableFuture<Optional<String>> choice = async(() -> dialogs.choose("Which?", "Load", List.of("a", "b"), "a", Object::toString));
         terminal.awaitText("Which?");
 
         terminal.press(KeyType.Escape);
@@ -119,7 +119,7 @@ public class TerminalDialogsTest {
 
     @Test(expected = IllegalArgumentException.class)
     public void testUnknownInitialItemIsRefused() {
-        dialogs.choose("Which?", "Load", List.of("a", "b"), "c");
+        dialogs.choose("Which?", "Load", List.of("a", "b"), "c", Object::toString);
     }
 
     @Test

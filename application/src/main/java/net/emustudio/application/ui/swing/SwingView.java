@@ -4,6 +4,7 @@ package net.emustudio.application.ui.swing;
 
 import net.emustudio.application.ui.AbstractContainer;
 import net.emustudio.application.ui.AbstractWidget;
+import net.emustudio.application.ui.ImageWidget;
 import net.emustudio.application.ui.PixelScreenWidget;
 import net.emustudio.application.ui.TextScreenWidget;
 import net.emustudio.application.ui.View;
@@ -268,7 +269,12 @@ abstract class SwingView<W extends AbstractWidget<?>> implements View {
     private boolean isNextToScreen() {
         return parentView != null && parentView.widget instanceof AbstractContainer
                 && ((AbstractContainer<?>) parentView.widget).getChildren().stream()
-                .anyMatch(w -> w != widget && w.isGrow() && (w instanceof PixelScreenWidget || w instanceof TextScreenWidget));
+                .anyMatch(w -> w != widget && w.isGrow() && isScreen(w));
+    }
+
+    private static boolean isScreen(AbstractWidget<?> widget) {
+        return widget instanceof PixelScreenWidget || widget instanceof TextScreenWidget
+                || (widget instanceof ImageWidget && ((ImageWidget) widget).hasScreen());
     }
 
     /**

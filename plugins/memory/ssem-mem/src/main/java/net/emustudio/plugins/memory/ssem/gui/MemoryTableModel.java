@@ -3,12 +3,15 @@
 package net.emustudio.plugins.memory.ssem.gui;
 
 import net.emustudio.emulib.number.Numbers;
+import net.emustudio.emulib.ui.Cell;
+import net.emustudio.emulib.ui.Column;
 import net.emustudio.emulib.ui.Style;
 import net.emustudio.emulib.ui.TableModel;
 import net.emustudio.plugins.memory.ssem.MemoryContextImpl;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 
 /**
  * Lines of the memory as rows: the line number, 32 bits, and the word as a hexadecimal number, a decimal number and
@@ -24,9 +27,7 @@ public class MemoryTableModel implements TableModel {
     static final String BIT_SET = "●";
     static final String BIT_CLEAR = "·";
 
-    private static final Set<Style> SET_STYLE = Set.of(Style.HIGHLIGHT);
-    private static final Set<Style> CLEAR_STYLE = Set.of(Style.MUTED);
-    private static final Set<Style> NUMBER_STYLE = Set.of(Style.MONOSPACE);
+    private static final List<Column> COLUMNS = columns();
 
     private final MemoryContextImpl memory;
 
@@ -40,92 +41,35 @@ public class MemoryTableModel implements TableModel {
     }
 
     @Override
-    public int getColumnCount() {
-        return COLUMN_CHAR + 1;
+    public List<Column> getColumns() {
+        return COLUMNS;
     }
 
     @Override
-    public String getColumnName(int column) {
-        switch (column) {
-            case COLUMN_LINE:
-                return "Line";
-            case COLUMN_HEX:
-                return "Hex";
-            case COLUMN_DEC:
-                return "Dec";
-            case COLUMN_CHAR:
-                return "Char";
-            default:
-                int bit = column - COLUMN_FIRST_BIT;
-                if (bit < 5) {
-                    return "L";
-                } else if (bit >= 13 && bit <= 15) {
-                    return "I";
-                }
-                return "";
-        }
-    }
-
-    @Override
-    public int getColumnLength(int column) {
-        switch (column) {
-            case COLUMN_LINE:
-                return 2;
-            case COLUMN_HEX:
-                return 10;
-            case COLUMN_DEC:
-                return 11;
-            case COLUMN_CHAR:
-                return 4;
-            default:
-                return 1;
-        }
-    }
-
-    @Override
-    public boolean isNumeric(int column) {
-        return column == COLUMN_DEC;
-    }
-
-    @Override
-    public String getText(int row, int column) {
+    public Cell getCell(int row, int column) {
         int word = memory.peekWord(row);
         switch (column) {
             case COLUMN_LINE:
-                return String.format("%02d", row);
+                return Cell.of(String.format("%02d", row)).style(Style.MUTED);
             case COLUMN_HEX:
-                return Numbers.formatHex(word, 32);
+                return number(Numbers.formatHex(word, 32));
             case COLUMN_DEC:
-                return Numbers.formatSigned(word, 32);
+                return number(Numbers.formatSigned(word, 32));
             case COLUMN_CHAR:
-                return Numbers.formatChar(word >>> 24) + Numbers.formatChar(word >>> 16)
-                        + Numbers.formatChar(word >>> 8) + Numbers.formatChar(word);
+                return number(Numbers.formatChar(word >>> 24) + Numbers.formatChar(word >>> 16)
+                        + Numbers.formatChar(word >>> 8) + Numbers.formatChar(word));
             default:
-                return isSet(word, column) ? BIT_SET : BIT_CLEAR;
+                return isSet(word, column)
+                        ? Cell.of(BIT_SET).style(Style.HIGHLIGHT) : Cell.of(BIT_CLEAR).style(Style.MUTED);
         }
     }
 
-    @Override
-    public Set<Style> getStyle(int row, int column) {
-        switch (column) {
-            case COLUMN_LINE:
-                return CLEAR_STYLE;
-            case COLUMN_HEX:
-            case COLUMN_DEC:
-            case COLUMN_CHAR:
-                return NUMBER_STYLE;
-            default:
-                return isSet(memory.peekWord(row), column) ? SET_STYLE : CLEAR_STYLE;
-        }
-    }
-
-    @Override
-    public boolean isEditable(int row, int column) {
-        return column == COLUMN_HEX || column == COLUMN_DEC || column == COLUMN_CHAR;
-    }
-
-    @Override
-    public void setText(int row, int column, String text) {
+    /**
+     * Writes a word to the memory.
+     *
+     * @throws IllegalArgumentException if the text is not valid
+     */
+    public void edit(int row, int column, String text) {
         switch (column) {
             case COLUMN_HEX:
             case COLUMN_DEC:
@@ -150,6 +94,23 @@ public class MemoryTableModel implements TableModel {
             int word = memory.peekWord(row);
             memory.writeWord(row, word ^ (1 << (column - COLUMN_FIRST_BIT)));
         }
+    }
+
+    private static Cell number(String text) {
+        return Cell.of(text).style(Style.MONOSPACE).editable();
+    }
+
+    private static List<Column> columns() {
+        List<Column> columns = new ArrayList<>();
+        columns.add(Column.of("Line").length(2));
+        for (int bit = 0; bit < 32; bit++) {
+            String name = (bit < 5) ? "L" : (bit >= 13 && bit <= 15) ? "I" : "";
+            columns.add(Column.of(name).length(1));
+        }
+        columns.add(Column.of("Hex").length(10));
+        columns.add(Column.of("Dec").length(11).numeric());
+        columns.add(Column.of("Char").length(4));
+        return List.copyOf(columns);
     }
 
     private static boolean isSet(int word, int column) {

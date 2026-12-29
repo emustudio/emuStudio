@@ -40,14 +40,14 @@ public class WatchesViewTest {
         assertEquals(Format.DEFAULT, selectedFormat());
 
         choose(Format.BINARY);
-        assertEquals("00001111", table.getText(0, 1));
+        assertEquals("00001111", table.getCell(0, 1).getText());
         choose(Format.DECIMAL);
-        assertEquals("15", table.getText(0, 1));
+        assertEquals("15", table.getCell(0, 1).getText());
 
         table.userSelected(1, 1);
         assertEquals(Format.HEXADECIMAL, selectedFormat());
         choose(Format.OCTAL);
-        assertEquals("000310o", table.getText(1, 1));
+        assertEquals("000310o", table.getCell(1, 1).getText());
         assertEquals(List.of("dec(10 + 5)", "oct(200, 16)", "state"), saved);
         choose(Format.DEFAULT);
         assertEquals(List.of("dec(10 + 5)", "200", "state"), saved);
@@ -76,7 +76,7 @@ public class WatchesViewTest {
         button("Remove").userPressed();
         assertEquals(List.of("2", "3"), saved);
         List<String> shown = IntStream.range(0, table.getRowCount())
-                .mapToObj(row -> table.getText(row, 0))
+                .mapToObj(row -> table.getCell(row, 0).getText())
                 .collect(Collectors.toList());
         assertEquals(List.of("2", "3"), shown);
     }

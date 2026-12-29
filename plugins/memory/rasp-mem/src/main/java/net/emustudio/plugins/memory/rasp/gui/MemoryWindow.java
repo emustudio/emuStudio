@@ -59,7 +59,8 @@ public class MemoryWindow {
         inputs = window.label("").style(Style.MUTED)
                 .tooltip("Numbers which the program puts on the input tape at reset");
         MemoryTableModel model = new MemoryTableModel(memory);
-        Table table = window.table(model).grow().tooltip("Double click or Enter on a value edits it");
+        Table table = window.table(model).onEdit(model::edit).grow()
+                .tooltip("Double click or Enter on a value edits it");
         memory.addMemoryListener((from, to) -> {
             model.memoryChanged();
             table.update();

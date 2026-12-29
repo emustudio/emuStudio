@@ -351,7 +351,7 @@ public class REditor implements Editor {
                 return true;
             } catch (IOException e) {
                 LOGGER.error("Could not save file: " + fileSource.get().getPath(), e);
-                dialogs.showError("Cannot save current file. Please see log file for details.");
+                dialogs.showError("Cannot save current file. Please see log file for details.", "Error");
                 return false;
             }
         }
@@ -379,7 +379,7 @@ public class REditor implements Editor {
                 return true;
             } catch (IOException e) {
                 LOGGER.error("Could not save file: " + savedPath.get(), e);
-                dialogs.showError("Cannot save current file. Please see log file for details.");
+                dialogs.showError("Cannot save current file. Please see log file for details.", "Error");
             }
         }
         return false;
@@ -421,7 +421,7 @@ public class REditor implements Editor {
             return true;
         } catch (IOException e) {
             LOGGER.error("Could not open file.", e);
-            dialogs.showError("Could not open file: " + fileName + ". Please see log file for details.");
+            dialogs.showError("Could not open file: " + fileName + ". Please see log file for details.", "Error");
             return false;
         }
     }

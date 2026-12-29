@@ -8,10 +8,15 @@ import net.emustudio.emulib.ui.KeyListener;
 import java.util.Set;
 
 /**
- * XT keyboard which gets keys from a display. The {@link KeyListener} passes keys of the host; when the display loses the
- * focus, it releases only those.
+ * XT keyboard which gets keys from a display. The {@link KeyListener} passes keys of the host.
  */
 public interface XtKeyboardContext extends Context, KeyListener {
+
+    /**
+     * Releases keys which are held on the keyboard of the host. The display calls it when it loses the focus, because it
+     * does not get releases of the keys any more.
+     */
+    void focusLost();
 
     /**
      * Presses or releases an on-screen key.

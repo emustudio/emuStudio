@@ -13,9 +13,11 @@ import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.plugin.device.DeviceContext.ReadState;
+import net.emustudio.emulib.ui.Area;
 import net.emustudio.emulib.ui.Button;
 import net.emustudio.emulib.ui.Choice;
 import net.emustudio.emulib.ui.GUI;
+import net.emustudio.emulib.ui.Image;
 import net.emustudio.emulib.ui.Key;
 import net.emustudio.emulib.ui.KeyEvent;
 import net.emustudio.emulib.ui.Lamp;
@@ -272,8 +274,15 @@ public class DeviceImplTest {
         expect(row.lamp("Waiting for input")).andReturn(lamp).once();
         expect(row.toolbar()).andReturn(toolbar).once();
         replay(row);
+        Image picture = createStrictMock(Image.class);
+        expect(picture.grow()).andReturn(picture).once();
+        expect(picture.noImage()).andReturn(picture).once();
+        expect(picture.textScreen(anyObject(Area.class), eq(Display.COLUMNS), eq(Display.ROWS))).andReturn(screen).once();
+        expect(picture.image(isA(URL.class))).andReturn(picture).once();
+        expect(picture.noImage()).andReturn(picture).once();
+        replay(picture);
         Window window = createMock(Window.class);
-        expect(window.textScreen(Display.COLUMNS, Display.ROWS)).andReturn(screen).once();
+        expect(window.image(isA(URL.class))).andReturn(picture).once();
         expect(window.onKey(anyObject())).andReturn(window).once();
         expect(window.row()).andReturn(row).once();
         window.show();
@@ -314,11 +323,9 @@ public class DeviceImplTest {
         assertEquals("afterx", screen.line(1));
         assertEquals('x', (byte) port.getValue().read(0));
 
-        assertNull(screen.background);
         noArtwork.getValue().accept(false);
-        assertNotNull(screen.background);
         noArtwork.getValue().accept(true);
-        assertNull(screen.background);
+        verify(picture);
         assertEquals("afterx", screen.line(1));
         verify(settings);
 

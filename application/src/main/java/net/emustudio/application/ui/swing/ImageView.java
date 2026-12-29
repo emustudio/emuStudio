@@ -3,19 +3,35 @@
 package net.emustudio.application.ui.swing;
 
 import net.emustudio.application.ui.ImageWidget;
+import net.emustudio.application.ui.PixelScreenWidget;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import javax.swing.*;
 import java.awt.*;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.awt.geom.AffineTransform;
+import java.net.URL;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 /**
- * Picture. Each of its keys is an invisible button, so keys work also with assistive technologies.
+ * Picture. Each widget inside has its own component, which draws only what is different from the picture. So the widgets
+ * work also with assistive technologies.
  */
 final class ImageView extends SwingView<ImageWidget> {
+    private static final Logger LOGGER = LoggerFactory.getLogger(ImageView.class);
+    private static final Color AROUND_PIXELS = new Color(0x171817);
+    private static final int PREFERRED_SCREEN_WIDTH = 512;
+
     private final Picture picture = new Picture();
-    private ImageIcon hovered; // null if there is none
-    private ImageIcon pressed; // null if there is none
+    private final List<PartView> parts = new ArrayList<>();
+    private URL url;
+    private boolean created;
+    private boolean focusesScreen;
+    private Dimension placedSize;
 
     ImageView(ImageWidget widget, FrameScheduler scheduler) {
         super(widget, scheduler);
@@ -27,153 +43,247 @@ final class ImageView extends SwingView<ImageWidget> {
     }
 
     @Override
+    JComponent focused() {
+        return parts.stream().filter(part -> part.part.isScreen()).findFirst()
+                .map(part -> part.view.focused()).orElse(picture);
+    }
+
+    @Override
     boolean fillsWidth() {
         return widget.getWidth() > 0; // it is smaller if the place is narrower
     }
 
     @Override
     boolean isScaledPicture() {
-        return widget.getWidth() > 0;
+        return isPictureShown() && isScaled();
+    }
+
+    boolean isPictureShown() {
+        return getIcon() != null;
+    }
+
+    ImageIcon getIcon() {
+        return (ImageIcon) picture.getIcon();
+    }
+
+    /**
+     * @return transformation from the picture to its component
+     */
+    AffineTransform pictureTransform() {
+        return Parts.fit(picture, getIcon().getIconWidth(), getIcon().getIconHeight());
+    }
+
+    void focusScreen() {
+        if (focusesScreen) {
+            focused().requestFocusInWindow();
+        }
     }
 
     @Override
     void update() {
-        ImageIcon icon = SwingIcons.load(widget.getImage());
-        if (icon != picture.getIcon()) {
-            picture.setIcon(icon);
+        boolean wasShown = isPictureShown();
+        updateIcon();
+        boolean shownChanged = wasShown != isPictureShown();
+        picture.setOpaque(isPictureShown() && hasPixels());
+        addParts();
+        if (shownChanged) {
+            parts.forEach(part -> part.view.refresh());
         }
-        int width = widget.getWidth();
-        if (width > 0) {
-            Dimension size = new Dimension(width, widget.getHeight());
-            if (!picture.isPreferredSizeSet() || !size.equals(picture.getPreferredSize())) {
-                picture.setPreferredSize(size);
-                picture.setMinimumSize(new Dimension(0, size.height));
-                picture.revalidate();
-            }
-        }
-        hovered = SwingIcons.load(widget.getHoveredImage());
-        pressed = SwingIcons.load(widget.getPressedImage());
-
-        List<ImageWidget.Key> keys = widget.getKeys();
-        for (int i = picture.getComponentCount(); i < keys.size(); i++) {
-            picture.add(new KeyButton(keys.get(i)));
+        Dimension size = picture.getPreferredSize();
+        if (shownChanged || !size.equals(placedSize)) {
+            placedSize = size;
             picture.revalidate();
         }
-        for (Component component : picture.getComponents()) {
-            KeyButton button = (KeyButton) component;
-            button.setSelected(widget.isLocked(button.key));
-            button.setPressedByProgram(widget.isPressed(button.key));
+        picture.repaint();
+        if (shownChanged && created) {
+            Parts.fitWindow(picture);
+        }
+        created = true;
+    }
+
+    private void updateIcon() {
+        URL newUrl = widget.getImage();
+        if (created && Objects.equals(url, newUrl)) {
+            return;
+        }
+        url = newUrl;
+        ImageIcon icon = SwingIcons.load(newUrl);
+        if (icon != null && (icon.getIconWidth() < 1 || icon.getIconHeight() < 1)) {
+            LOGGER.warn("Could not load picture {} of window \"{}\"", newUrl, widget.getWindow().getTitle());
+            icon = null;
+        }
+        picture.setIcon(icon);
+    }
+
+    private void addParts() {
+        List<ImageWidget.Part> all = widget.getParts();
+        for (ImageWidget.Part part : all.subList(parts.size(), all.size())) {
+            PicturePlace place = new PicturePlace(this, part.area);
+            SwingView<?> view = Views.createPart(part.widget, place, scheduler);
+            parts.add(new PartView(part, place, view));
+            picture.add(view.component());
+            view.start(this);
+            if (part.isScreen() && !focusesScreen) {
+                focusesScreen = true;
+                picture.addMouseListener(new MouseAdapter() {
+                    @Override
+                    public void mousePressed(MouseEvent e) {
+                        focusScreen();
+                    }
+                });
+            }
+            picture.revalidate();
         }
     }
 
     @Override
     void enabledChanged() {
-        for (Component button : picture.getComponents()) {
-            button.setEnabled(isShownEnabled());
-        }
+        parts.forEach(part -> part.view.refresh());
     }
 
     @Override
     void dispose() {
         super.dispose();
-        for (Component button : picture.getComponents()) {
-            ((KeyButton) button).getModel().setPressed(false); // the mouse button can be still down
+        parts.forEach(part -> part.view.dispose());
+    }
+
+    private boolean isScaled() {
+        return widget.getWidth() > 0 || widget.hasScreen();
+    }
+
+    private boolean hasPixels() {
+        return widget.getParts().stream().anyMatch(part -> part.widget instanceof PixelScreenWidget);
+    }
+
+    /**
+     * Pictures with pixels are usually larger than the pixels need. A text has the size of its font.
+     */
+    private double preferredScale() {
+        double scale = 0;
+        for (ImageWidget.Part part : widget.getParts()) {
+            if (part.widget instanceof PixelScreenWidget) {
+                int width = ((PixelScreenWidget) part.widget).getWidth();
+                int enlarged = Math.max(1, Math.round((float) PREFERRED_SCREEN_WIDTH / width));
+                scale = Math.max(scale, (double) width * enlarged / part.area.getWidth());
+            } else if (part.isScreen()) {
+                return 1;
+            }
+        }
+        return Math.min(1, scale);
+    }
+
+    private static final class PartView {
+        private final ImageWidget.Part part;
+        private final PicturePlace place;
+        private final SwingView<?> view;
+
+        private PartView(ImageWidget.Part part, PicturePlace place, SwingView<?> view) {
+            this.part = part;
+            this.place = place;
+            this.view = view;
+        }
+
+        private boolean isShownWithoutPicture() {
+            return part.isScreen() && view.component().isVisible();
         }
     }
 
     private final class Picture extends JLabel {
 
-        /**
-         * @return transformation from the picture to this component
-         */
-        private AffineTransform transform() {
-            return Parts.fit(this, getIcon().getIconWidth(), getIcon().getIconHeight());
+        @Override
+        public Dimension getPreferredSize() {
+            if (!isPictureShown()) {
+                return sizeOfScreens(false);
+            }
+            if (widget.getWidth() > 0) {
+                return new Dimension(widget.getWidth(), widget.getHeight());
+            }
+            if (!widget.hasScreen()) {
+                return super.getPreferredSize();
+            }
+            double scale = preferredScale();
+            return new Dimension(
+                    (int) Math.ceil(getIcon().getIconWidth() * scale), (int) Math.ceil(getIcon().getIconHeight() * scale)
+            );
+        }
+
+        @Override
+        public Dimension getMinimumSize() {
+            if (!isPictureShown()) {
+                return sizeOfScreens(true);
+            }
+            Dimension size = getPreferredSize();
+            if (widget.hasScreen()) {
+                return new Dimension(size.width / 2, size.height / 2);
+            }
+            return (widget.getWidth() > 0) ? new Dimension(0, size.height) : size;
+        }
+
+        private Dimension sizeOfScreens(boolean minimum) {
+            Dimension sum = new Dimension();
+            for (PartView part : parts) {
+                if (part.isShownWithoutPicture()) {
+                    JComponent screen = part.view.component();
+                    Dimension size = minimum ? screen.getMinimumSize() : screen.getPreferredSize();
+                    sum.width = Math.max(sum.width, size.width);
+                    sum.height += size.height;
+                }
+            }
+            return sum;
         }
 
         @Override
         public void doLayout() {
-            AffineTransform transform = transform();
-            for (Component component : getComponents()) {
-                ImageWidget.Key key = ((KeyButton) component).key;
-                component.setBounds(transform.createTransformedShape(
-                        new Rectangle(key.x, key.y, key.width, key.height)
-                ).getBounds());
+            if (isPictureShown()) {
+                AffineTransform transform = pictureTransform();
+                for (PartView part : parts) {
+                    part.view.component().setBounds(transform.createTransformedShape(part.place.bounds()).getBounds());
+                }
+            } else {
+                placeScreens();
+            }
+        }
+
+        /**
+         * Places screens below each other. Each of them gets space in the ratio of heights they want.
+         */
+        private void placeScreens() {
+            int preferred = Math.max(1, getPreferredSize().height);
+            int sum = 0;
+            for (PartView part : parts) {
+                JComponent component = part.view.component();
+                if (part.isShownWithoutPicture()) {
+                    int top = (int) ((long) getHeight() * sum / preferred);
+                    sum += component.getPreferredSize().height;
+                    int bottom = (int) ((long) getHeight() * sum / preferred);
+                    component.setBounds(0, top, getWidth(), bottom - top);
+                } else {
+                    component.setBounds(0, 0, 0, 0);
+                }
             }
         }
 
         @Override
         protected void paintComponent(Graphics g) {
-            if (widget.getWidth() == 0 && getComponentCount() == 0) {
+            if (!isPictureShown()) {
+                return;
+            }
+            if (!isScaled() && parts.isEmpty()) {
                 super.paintComponent(g);
                 return;
             }
-            AffineTransform transform = transform();
+            if (isOpaque()) {
+                g.setColor(AROUND_PIXELS);
+                g.fillRect(0, 0, getWidth(), getHeight());
+            }
             Graphics2D g2 = (Graphics2D) g.create();
             try {
                 g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-                g2.transform(transform);
-                g2.drawImage(((ImageIcon) getIcon()).getImage(), 0, 0, null);
-                for (Component component : getComponents()) {
-                    KeyButton button = (KeyButton) component;
-                    ImageIcon state = button.state();
-                    if (state != null) {
-                        Graphics2D key = (Graphics2D) g2.create();
-                        key.clipRect(button.key.x, button.key.y, button.key.width, button.key.height);
-                        key.drawImage(state.getImage(), 0, 0, null);
-                        key.dispose();
-                    }
-                }
+                g2.transform(pictureTransform());
+                g2.drawImage(ImageView.this.getIcon().getImage(), 0, 0, null);
             } finally {
                 g2.dispose();
             }
-        }
-    }
-
-    private final class KeyButton extends JToggleButton {
-        private final ImageWidget.Key key;
-        private boolean down;
-        private boolean pressedByProgram;
-
-        private KeyButton(ImageWidget.Key key) {
-            this.key = key;
-            if (key.locking) {
-                addActionListener(e -> widget.userKey(key, isSelected()));
-            } else {
-                setModel(new DefaultButtonModel()); // it does not stay pressed
-                addChangeListener(e -> pressedChanged());
-            }
-            setFocusable(false);
-            setOpaque(false);
-            setContentAreaFilled(false);
-            setBorder(null);
-            setRolloverEnabled(true);
-            setEnabled(isShownEnabled());
-            getAccessibleContext().setAccessibleName(key.name);
-        }
-
-        private void pressedChanged() {
-            boolean newDown = getModel().isPressed();
-            if (newDown != down) {
-                down = newDown;
-                widget.userKey(key, down);
-            }
-        }
-
-        private void setPressedByProgram(boolean newPressed) {
-            if (newPressed != pressedByProgram) {
-                pressedByProgram = newPressed;
-                repaint();
-            }
-        }
-
-        /**
-         * @return picture with the state of the key; null for a key which nobody uses
-         */
-        private ImageIcon state() {
-            if (isSelected() || getModel().isPressed() || pressedByProgram) {
-                return pressed;
-            }
-            return getModel().isRollover() ? hovered : null;
         }
     }
 }

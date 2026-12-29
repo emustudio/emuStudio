@@ -186,7 +186,7 @@ public class MemoryWindow {
         mode.onChange(selectedMode -> byteOrder.enabled(selectedMode.isNumber()));
         searchResult = search.label("");
 
-        table = window.table(model).grow().style(Style.MONOSPACE);
+        table = window.table(model).onEdit(model::edit).grow().style(Style.MONOSPACE);
         table.onSelect(this::select);
 
         int banks = memory.getBanksCount();

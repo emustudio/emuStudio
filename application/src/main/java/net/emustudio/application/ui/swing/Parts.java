@@ -3,10 +3,14 @@
 package net.emustudio.application.ui.swing;
 
 import net.emustudio.application.ui.AbstractWidget;
+import net.emustudio.application.ui.ButtonWidget;
 import net.emustudio.application.ui.PanelWidget;
+import net.emustudio.application.ui.ToggleWidget;
 import net.emustudio.emulib.ui.Key;
 
 import javax.swing.*;
+import javax.swing.event.ChangeEvent;
+import javax.swing.event.ChangeListener;
 import java.awt.*;
 import java.awt.event.ActionEvent;
 import java.awt.geom.AffineTransform;
@@ -54,6 +58,66 @@ final class Parts {
         );
         transform.scale(scale, scale);
         return transform;
+    }
+
+    /**
+     * Makes the window as large as a component wants, after a change of its content.
+     *
+     * @param component component in a window
+     */
+    static void fitWindow(Component component) {
+        DockPane pane = DockPane.of(component);
+        SwingWindow window = (pane == null) ? null : pane.getHost();
+        if (window != null) {
+            window.fit(pane);
+        }
+    }
+
+    /**
+     * Tells the widget when the user presses and holds a button.
+     *
+     * @param button button
+     * @param widget widget of the button
+     */
+    static void onPress(AbstractButton button, ButtonWidget widget) {
+        button.addActionListener(e -> widget.userPressed());
+        button.getModel().addChangeListener(new ChangeListener() {
+            private boolean held;
+
+            @Override
+            public void stateChanged(ChangeEvent e) {
+                boolean pressed = button.getModel().isPressed();
+                if (pressed != held) {
+                    held = pressed;
+                    widget.userHeld(pressed);
+                }
+            }
+        });
+    }
+
+    /**
+     * Tells the widget when the user clicks a toggle.
+     *
+     * @param button  button which stays pressed, or a check box
+     * @param widget  widget of the toggle
+     * @param refresh shows the state of the widget again
+     */
+    static void onToggle(AbstractButton button, ToggleWidget widget, Runnable refresh) {
+        button.addActionListener(e -> {
+            // A toggle which only looks pressed was not changed by the click as Swing did it
+            widget.userChanged(widget.isPressed() ? !widget.isOn() : button.isSelected());
+            refresh.run();
+        });
+    }
+
+    /**
+     * Releases a button which can be still held, because it is going to disappear. It is not a click.
+     *
+     * @param button button
+     */
+    static void release(AbstractButton button) {
+        button.getModel().setArmed(false);
+        button.getModel().setPressed(false);
     }
 
     /**

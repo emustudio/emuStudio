@@ -30,6 +30,7 @@ public class MemoryTableModelTest {
         expect(cpu.getInstructionLocation()).andReturn(0xFFFF).anyTimes();
         expect(annotations.contains(0x9005, Annotations.Kind.LABEL)).andReturn(true).anyTimes();
         expect(annotations.contains(0x15, Annotations.Kind.LABEL)).andReturn(true).anyTimes();
+        expect(annotations.get(0x15)).andReturn(List.of()).anyTimes();
         expect(annotations.get(0x9005)).andReturn(List.of(
                 Annotation.ofPlugin(1, 0x9005, 0x9006, Annotations.Kind.LABEL, "start", null),
                 Annotation.ofPlugin(1, 0x9005, 0x9006, Annotations.Kind.SOURCE, "nop", null)
@@ -49,21 +50,21 @@ public class MemoryTableModelTest {
         replay(annotations);
         MemoryTableModel model = new MemoryTableModel(memory, annotations, Optional.empty());
 
-        assertEquals(List.of(0x0A64FF), model.getMarks(2, 2));
-        assertTrue(model.getTooltip(2, 2).startsWith("Annotation: first second"));
-        assertEquals(List.of(), model.getMarks(2, 3));
-        assertEquals(List.of(), model.getMarks(2, MemoryTableModel.COLUMN_ADDRESS));
+        assertEquals(List.of(0x0A64FF), model.getCell(2, 2).getMarks());
+        assertTrue(model.getCell(2, 2).getTooltip().startsWith("Annotation: first second"));
+        assertEquals(List.of(), model.getCell(2, 3).getMarks());
+        assertEquals(List.of(), model.getCell(2, MemoryTableModel.COLUMN_ADDRESS).getMarks());
     }
 
     @Test
     public void testRowsHaveAddressAnd16Cells() {
         assertEquals(16, model.getRowCount());
-        assertEquals(17, model.getColumnCount());
-        assertEquals("", model.getColumnName(0));
-        assertEquals("00", model.getColumnName(1));
-        assertEquals("0F", model.getColumnName(16));
-        assertEquals("0020", model.getText(2, 0));
-        assertFalse(model.isEditable(2, 0));
+        assertEquals(17, model.getColumns().size());
+        assertEquals("", model.getColumns().get(0).getName());
+        assertEquals("00", model.getColumns().get(1).getName());
+        assertEquals("0F", model.getColumns().get(16).getName());
+        assertEquals("0020", model.getCell(2, 0).getText());
+        assertFalse(model.getCell(2, 0).isEditable());
     }
 
     @Test
@@ -73,8 +74,8 @@ public class MemoryTableModelTest {
         assertEquals(256, model.getPageCount());
         model.setPage(0x12);
 
-        assertEquals("1230", model.getText(3, 0));
-        assertEquals("42", model.getText(3, 5));
+        assertEquals("1230", model.getCell(3, 0).getText());
+        assertEquals("42", model.getCell(3, 5).getText());
         assertEquals(0x1234, model.address(MemoryTableModel.row(0x1234), MemoryTableModel.column(0x1234)));
         assertThrows(IndexOutOfBoundsException.class, () -> model.setPage(256));
         assertThrows(IndexOutOfBoundsException.class, () -> model.setPage(-1));
@@ -87,14 +88,14 @@ public class MemoryTableModelTest {
         assertEquals(2, small.getPageCount());
         small.setPage(1);
 
-        assertEquals("0110", small.getText(1, 0));
-        assertEquals("00", small.getText(1, 2));
-        assertTrue(small.isEditable(1, 2));
-        assertEquals("", small.getText(1, 3));
-        assertEquals(Set.of(), small.getStyle(1, 3));
-        assertEquals("", small.getTooltip(1, 3));
-        assertFalse(small.isEditable(1, 3));
-        assertEquals("", small.getText(2, 0));
+        assertEquals("0110", small.getCell(1, 0).getText());
+        assertEquals("00", small.getCell(1, 2).getText());
+        assertTrue(small.getCell(1, 2).isEditable());
+        assertEquals("", small.getCell(1, 3).getText());
+        assertEquals(Set.of(), small.getCell(1, 3).getStyle());
+        assertEquals("", small.getCell(1, 3).getTooltip());
+        assertFalse(small.getCell(1, 3).isEditable());
+        assertEquals("", small.getCell(2, 0).getText());
     }
 
     @Test
@@ -103,8 +104,8 @@ public class MemoryTableModelTest {
 
         large.setPage(large.getPageCount() - 1);
 
-        assertEquals("FFFF0", large.getText(15, 0));
-        assertEquals(5, large.getColumnLength(0));
+        assertEquals("FFFF0", large.getCell(15, 0).getText());
+        assertEquals(5, large.getColumns().get(0).getLength());
     }
 
     @Test
@@ -112,23 +113,23 @@ public class MemoryTableModelTest {
         memory.write(0x21, (byte) 0x41);
         memory.write(0x22, (byte) 0x0A);
 
-        assertEquals("41", model.getText(2, 2));
-        assertEquals("0A", model.getText(2, 3));
+        assertEquals("41", model.getCell(2, 2).getText());
+        assertEquals("0A", model.getCell(2, 3).getText());
         model.setAscii(true);
-        assertEquals("A", model.getText(2, 2));
-        assertEquals(".", model.getText(2, 3));
+        assertEquals("A", model.getCell(2, 2).getText());
+        assertEquals(".", model.getCell(2, 3).getText());
     }
 
     @Test
     public void testEditedCellIsWrittenToShownBank() {
         model.setBank(1);
 
-        model.setText(0, 1, "3E");
+        model.edit(0, 1, "3E");
 
         assertEquals(0x3E, memory.peekBank(1, 0));
         assertEquals(0, memory.peekBank(0, 0));
         assertEquals(0, memory.getSelectedBank());
-        assertEquals("3E", model.getText(0, 1));
+        assertEquals("3E", model.getCell(0, 1).getText());
     }
 
     @Test
@@ -162,12 +163,12 @@ public class MemoryTableModelTest {
         memory.setReadOnly(new AddressRange(0x9010, 0x9010), true);
         model.setPage(0x90);
 
-        assertEquals(Set.of(Style.HIGHLIGHT, Style.ERROR), model.getStyle(1, 1));
-        assertEquals("Read-only memory", model.getTooltip(1, 1));
-        assertFalse(model.isEditable(1, 1));
-        assertThrows(IllegalArgumentException.class, () -> model.setText(1, 1, "1"));
-        assertEquals(Set.of(), model.getStyle(1, 2));
-        assertTrue(model.isEditable(1, 2));
+        assertEquals(Set.of(Style.HIGHLIGHT, Style.ERROR), model.getCell(1, 1).getStyle());
+        assertEquals("Read-only memory", model.getCell(1, 1).getTooltip());
+        assertFalse(model.getCell(1, 1).isEditable());
+        assertThrows(IllegalArgumentException.class, () -> model.edit(1, 1, "1"));
+        assertEquals(Set.of(), model.getCell(1, 2).getStyle());
+        assertTrue(model.getCell(1, 2).isEditable());
     }
 
     @Test
@@ -175,13 +176,13 @@ public class MemoryTableModelTest {
         model.setPage(0x90);
         model.setFound(0x901F, 2);
 
-        assertEquals(Set.of(), model.getStyle(1, 15));
-        assertEquals(Set.of(Style.HIGHLIGHT), model.getStyle(1, 16));
-        assertEquals(Set.of(Style.HIGHLIGHT), model.getStyle(2, 1));
-        assertEquals(Set.of(), model.getStyle(2, 2));
+        assertEquals(Set.of(), model.getCell(1, 15).getStyle());
+        assertEquals(Set.of(Style.HIGHLIGHT), model.getCell(1, 16).getStyle());
+        assertEquals(Set.of(Style.HIGHLIGHT), model.getCell(2, 1).getStyle());
+        assertEquals(Set.of(), model.getCell(2, 2).getStyle());
 
         model.setFound(0, 0);
-        assertEquals(Set.of(), model.getStyle(1, 16));
+        assertEquals(Set.of(), model.getCell(1, 16).getStyle());
     }
 
     @Test
@@ -189,8 +190,8 @@ public class MemoryTableModelTest {
         memory.setReadOnly(new AddressRange(0x9005, 0x9005), true);
         model.setPage(0x90);
 
-        assertEquals(Set.of(Style.HIGHLIGHT, Style.MUTED), model.getStyle(0, 6));
-        assertEquals("Label: start\nRead-only memory", model.getTooltip(0, 6));
+        assertEquals(Set.of(Style.HIGHLIGHT, Style.MUTED), model.getCell(0, 6).getStyle());
+        assertEquals("Label: start\nRead-only memory", model.getCell(0, 6).getTooltip());
         assertEquals("start", model.getLabels(0x9005));
     }
 
@@ -199,18 +200,18 @@ public class MemoryTableModelTest {
         memory.setReadOnly(new AddressRange(0xFFFF, 0xFFFF), true);
         model.setPage(0xFF);
 
-        assertEquals(Set.of(Style.HIGHLIGHT, Style.ERROR, Style.MUTED), model.getStyle(15, 16));
-        assertEquals("Current instruction\nRead-only memory", model.getTooltip(15, 16));
+        assertEquals(Set.of(Style.HIGHLIGHT, Style.ERROR, Style.MUTED), model.getCell(15, 16).getStyle());
+        assertEquals("Current instruction\nRead-only memory", model.getCell(15, 16).getTooltip());
     }
 
     @Test
     public void testLabelInBankedMemoryIsOnlyInSelectedBank() {
-        assertEquals(Set.of(Style.HIGHLIGHT, Style.MUTED), model.getStyle(1, 6));
+        assertEquals(Set.of(Style.HIGHLIGHT, Style.MUTED), model.getCell(1, 6).getStyle());
 
         model.setBank(1);
 
-        assertEquals(Set.of(Style.HIGHLIGHT, Style.WARNING), model.getStyle(1, 6));
-        assertEquals("Banked memory", model.getTooltip(1, 6));
+        assertEquals(Set.of(Style.HIGHLIGHT, Style.WARNING), model.getCell(1, 6).getStyle());
+        assertEquals("Banked memory", model.getCell(1, 6).getTooltip());
     }
 
     @Test

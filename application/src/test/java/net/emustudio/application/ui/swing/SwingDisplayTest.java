@@ -6,10 +6,11 @@ import com.electronwill.nightconfig.core.Config;
 import net.emustudio.application.settings.WindowOptions;
 import net.emustudio.application.ui.GridModel;
 import net.emustudio.application.ui.PluginWindows;
+import net.emustudio.emulib.ui.Area;
+import net.emustudio.emulib.ui.Button;
 import net.emustudio.emulib.ui.Image;
 import net.emustudio.emulib.ui.Key;
 import net.emustudio.emulib.ui.KeyEvent;
-import net.emustudio.emulib.ui.KeyListener;
 import net.emustudio.emulib.ui.Label;
 import net.emustudio.emulib.ui.Panel;
 import net.emustudio.emulib.ui.Slider;
@@ -45,6 +46,7 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 import static java.awt.event.KeyEvent.*;
@@ -237,20 +239,21 @@ public class SwingDisplayTest {
         ImageIO.write(new BufferedImage(400, 300, BufferedImage.TYPE_INT_RGB), "png", picture);
         URL url = picture.toURI().toURL();
         Window window = windows.window("Terminal");
-        TextScreen screen = window.textScreen(20, 5).background(url, 50, 50, 300, 200).grow();
+        Image image = window.image(url).grow();
+        image.textScreen(Area.rectangle(50, 50, 300, 200), 20, 5);
         window.row().label("Status");
         window.show();
         java.awt.Window shown = await("Terminal");
-        JComponent component = OnSwing.call(() -> OnSwing.find(shown, JComponent.class).stream()
-                .filter(c -> c instanceof SwingDisplay.KeyTarget).findFirst().orElseThrow());
+        JComponent component = OnSwing.call(() -> (JComponent) OnSwing.find(shown, JComponent.class).stream()
+                .filter(c -> c instanceof SwingDisplay.KeyTarget).findFirst().orElseThrow().getParent());
         Dimension withPicture = new Dimension(400, 300);
         OnSwing.await("picture", () -> component.getSize().equals(withPicture));
 
-        screen.background(null, 50, 50, 300, 200);
+        image.noImage();
         OnSwing.await("only the text", () -> component.getWidth() < 400 && component.getHeight() < 300
                 && component.getSize().equals(component.getPreferredSize()));
 
-        screen.background(url, 50, 50, 300, 200);
+        image.image(url);
         OnSwing.await("picture again", () -> component.getSize().equals(withPicture));
     }
 
@@ -285,7 +288,7 @@ public class SwingDisplayTest {
         ImageIO.write(new BufferedImage(400, 200, BufferedImage.TYPE_INT_RGB), "png", picture);
         URL url = picture.toURI().toURL();
         Window window = windows.window("Computer");
-        window.pixelScreen(400, 200).background(url, 0, 0, 400, 200).grow();
+        window.image(url).grow().pixelScreen(Area.rectangle(0, 0, 400, 200), 400, 200);
         Image keyboard = window.image(url).size(400, 200).grow().visible(false);
         window.show();
         java.awt.Window shown = await("Computer");
@@ -528,9 +531,9 @@ public class SwingDisplayTest {
     @Test
     public void testLostFocusReachesScreenAndWindow() throws Exception {
         List<String> got = new CopyOnWriteArrayList<>();
-        Window window = windows.window("Focus").onKey(focusRecorder("window", got));
-        window.pixelScreen(10, 10).onKey(focusRecorder("pixels", got));
-        window.textScreen(10, 2).onKey(focusRecorder("text", got));
+        Window window = windows.window("Focus").onFocus(focusRecorder("window", got));
+        window.pixelScreen(10, 10).onFocus(focusRecorder("pixels", got));
+        window.textScreen(10, 2).onFocus(focusRecorder("text", got));
         window.show();
         java.awt.Window shown = await("Focus");
 
@@ -687,7 +690,7 @@ public class SwingDisplayTest {
     public void testKeysGoToTheDockedWindowUsedLast() throws Exception {
         List<String> got = new CopyOnWriteArrayList<>();
         for (String title : List.of("Tape 1", "Tape 2")) {
-            Window window = tape(title).onKey(focusRecorder(title, got));
+            Window window = tape(title).onFocus(focusRecorder(title, got));
             window.toolbar().button("Save", () -> got.add("save " + title)).shortcut(Key.ctrl('S'));
             window.show();
         }
@@ -741,23 +744,8 @@ public class SwingDisplayTest {
         return OnSwing.findOne(OnSwing.find(window, DockPane.class).get(pane), JToggleButton.class);
     }
 
-    private static KeyListener focusRecorder(String name, List<String> events) {
-        return new KeyListener() {
-            @Override
-            public boolean keyChanged(KeyEvent event) {
-                return false;
-            }
-
-            @Override
-            public void focusGained() {
-                events.add("gained " + name);
-            }
-
-            @Override
-            public void focusLost() {
-                events.add("lost " + name);
-            }
-        };
+    private static Consumer<Boolean> focusRecorder(String name, List<String> events) {
+        return focused -> events.add((focused ? "gained " : "lost ") + name);
     }
 
     private static java.awt.event.KeyEvent press(Component source, int keyCode, char keyChar) {

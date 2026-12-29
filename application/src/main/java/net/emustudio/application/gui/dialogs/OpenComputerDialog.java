@@ -215,7 +215,7 @@ public final class OpenComputerDialog {
             computers.setListData(ConfigFiles.loadConfigurations().toArray(new ComputerConfig[0]));
         } catch (IOException e) {
             LOGGER.error("Could not load computer configurations", e);
-            dialogs.showError("Could not load computer configurations. Please consult log file for details.");
+            dialogs.showError("Could not load computer configurations. Please consult log file for details.", "Error");
         }
         showSelected();
     }
@@ -237,7 +237,7 @@ public final class OpenComputerDialog {
     }
 
     private Optional<String> readName(String message, String title) {
-        Optional<String> name = dialogs.readString(message, title);
+        Optional<String> name = dialogs.readString(message, title, "");
         if (name.filter(String::isBlank).isPresent()) {
             dialogs.showError("Computer name must be non-empty", title);
             return Optional.empty();
@@ -268,7 +268,7 @@ public final class OpenComputerDialog {
                 editSchema(ConfigFiles.createConfiguration(name));
             } catch (IOException e) {
                 LOGGER.error("Could not create computer with name '{}'", name, e);
-                dialogs.showError("Computer could not be created. Please see log file for details.");
+                dialogs.showError("Computer could not be created. Please see log file for details.", "Error");
             }
         });
     }
@@ -293,7 +293,7 @@ public final class OpenComputerDialog {
                     update();
                 } catch (IOException e) {
                     LOGGER.error("Could not remove computer configuration", e);
-                    dialogs.showError("Computer could not be deleted. Please consult log for details.");
+                    dialogs.showError("Computer could not be deleted. Please consult log for details.", "Error");
                 }
             }
         });
@@ -307,7 +307,7 @@ public final class OpenComputerDialog {
                         update();
                     } catch (IOException e) {
                         LOGGER.error("Could not rename computer", e);
-                        dialogs.showError("Computer could not be renamed. Please see log file for details.");
+                        dialogs.showError("Computer could not be renamed. Please see log file for details.", "Error");
                     }
                 }));
     }

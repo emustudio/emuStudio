@@ -49,7 +49,8 @@ public class MemoryWindow {
                 .tooltip("Set all bits to 0");
 
         MemoryTableModel model = new MemoryTableModel(memory);
-        Table table = window.table(model).grow().tooltip("Double click or Enter on a bit inverts it");
+        Table table = window.table(model).onEdit(model::edit).grow()
+                .tooltip("Double click or Enter on a bit inverts it");
         table.onOpen(model::toggleBit);
         memory.addMemoryListener((from, to) -> table.update());
     }

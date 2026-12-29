@@ -2,40 +2,40 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.ui;
 
+import net.emustudio.emulib.ui.Area;
+import net.emustudio.emulib.ui.Button;
 import net.emustudio.emulib.ui.Image;
+import net.emustudio.emulib.ui.Lamp;
+import net.emustudio.emulib.ui.PixelScreen;
+import net.emustudio.emulib.ui.Slider;
+import net.emustudio.emulib.ui.TextScreen;
+import net.emustudio.emulib.ui.Toggle;
 import net.jcip.annotations.GuardedBy;
 import net.jcip.annotations.Immutable;
 import net.jcip.annotations.ThreadSafe;
 
 import java.net.URL;
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
-import java.util.function.Consumer;
 
 /**
- * A picture, which can have keys.
+ * A picture, which can have widgets inside.
  */
 @ThreadSafe
 public final class ImageWidget extends AbstractWidget<Image> implements Image {
     @GuardedBy("this")
-    private URL image;
+    private URL image; // null if only screens are shown
     @GuardedBy("this")
     private int width; // 0 if the picture has its own size
     @GuardedBy("this")
     private int height;
     @GuardedBy("this")
-    private URL hoveredImage;
+    private final Map<State, URL> states = new EnumMap<>(State.class);
     @GuardedBy("this")
-    private URL pressedImage;
-    @GuardedBy("this")
-    private final List<Key> keys = new ArrayList<>();
-    @GuardedBy("this")
-    private final Set<Key> locked = new HashSet<>();
-    @GuardedBy("this")
-    private Set<String> pressed = Set.of(); // names of keys pressed by the program
+    private final List<Part> parts = new ArrayList<>();
 
     ImageWidget(AbstractWidget<?> parent, URL image) {
         super(Objects.requireNonNull(parent));
@@ -44,17 +44,19 @@ public final class ImageWidget extends AbstractWidget<Image> implements Image {
 
     @Override
     public Image image(URL image) {
-        Objects.requireNonNull(image);
-        synchronized (this) {
-            this.image = image;
-        }
-        changed();
-        return this;
+        return changeImage(Objects.requireNonNull(image));
+    }
+
+    @Override
+    public Image noImage() {
+        return changeImage(null);
     }
 
     @Override
     public Image size(int width, int height) {
-        checkSize(width, height);
+        if (width < 1 || height < 1) {
+            throw new IllegalArgumentException("The size must be at least 1 x 1 pixels");
+        }
         synchronized (this) {
             this.width = width;
             this.height = height;
@@ -64,54 +66,48 @@ public final class ImageWidget extends AbstractWidget<Image> implements Image {
     }
 
     @Override
-    public Image keyImages(URL hovered, URL pressed) {
-        Objects.requireNonNull(hovered);
-        Objects.requireNonNull(pressed);
+    public Image state(State state, URL image) {
+        Objects.requireNonNull(image);
         synchronized (this) {
-            this.hoveredImage = hovered;
-            this.pressedImage = pressed;
+            states.put(state, image);
         }
         changed();
         return this;
     }
 
     @Override
-    public Image key(String name, int x, int y, int width, int height, Consumer<Boolean> onChange) {
-        return addKey(new Key(name, x, y, width, height, false, onChange));
+    public Button button(Area area, String text, Runnable action) {
+        return add(area, new ButtonWidget(this, text, action));
     }
 
     @Override
-    public Image lockingKey(String name, int x, int y, int width, int height, Consumer<Boolean> onChange) {
-        return addKey(new Key(name, x, y, width, height, true, onChange));
+    public Toggle toggle(Area area, String text) {
+        return add(area, new ToggleWidget(this, ToggleWidget.requireText(text), true));
     }
 
     @Override
-    public Image releaseKeys() {
-        synchronized (this) {
-            locked.clear();
-        }
-        changed();
-        return this;
+    public Slider slider(Area area, String text, int min, int max) {
+        return add(area, new SliderWidget(this, ToggleWidget.requireText(text), min, max));
     }
 
     @Override
-    public Image pressedKeys(Set<String> names) {
-        Set<String> newPressed = Set.copyOf(names);
-        synchronized (this) {
-            for (String name : newPressed) {
-                if (keys.stream().noneMatch(key -> key.name.equals(name))) {
-                    throw new IllegalArgumentException("The picture does not have key " + name);
-                }
-            }
-            if (newPressed.equals(pressed)) {
-                return this; // the host repeats held keys
-            }
-            pressed = newPressed;
-        }
-        changed();
-        return this;
+    public Lamp lamp(Area area, String text) {
+        return add(area, new LampWidget(this, ToggleWidget.requireText(text)));
     }
 
+    @Override
+    public TextScreen textScreen(Area area, int columns, int rows) {
+        return add(area, new TextScreenWidget(this, columns, rows));
+    }
+
+    @Override
+    public PixelScreen pixelScreen(Area area, int width, int height) {
+        return add(area, new PixelScreenWidget(this, width, height));
+    }
+
+    /**
+     * @return picture; null if only screens are shown
+     */
     public synchronized URL getImage() {
         return image;
     }
@@ -131,101 +127,75 @@ public final class ImageWidget extends AbstractWidget<Image> implements Image {
     }
 
     /**
-     * @return picture with keys under the mouse; null if there is none
+     * @param state state of a part
+     * @return picture with parts in that state; null if there is none
      */
-    public synchronized URL getHoveredImage() {
-        return hoveredImage;
+    public synchronized URL getImage(State state) {
+        return states.get(state);
     }
 
     /**
-     * @return picture with pressed keys; null if there is none
+     * @return widgets inside, in the order in which they were added
      */
-    public synchronized URL getPressedImage() {
-        return pressedImage;
+    public synchronized List<Part> getParts() {
+        return List.copyOf(parts);
     }
 
     /**
-     * @return keys in the order in which they were added
-     */
-    public synchronized List<Key> getKeys() {
-        return List.copyOf(keys);
-    }
-
-    /**
-     * Tells whether a key stays pressed after a click.
+     * Tells whether there is a screen in the picture.
      *
-     * @param key key
-     * @return true if it is pressed
+     * @return true for a picture with a text or pixel screen
      */
-    public synchronized boolean isLocked(Key key) {
-        return locked.contains(key);
+    public boolean hasScreen() {
+        return getParts().stream().anyMatch(Part::isScreen);
     }
 
     /**
-     * Tells whether the program shows a key as pressed.
-     *
-     * @param key key
-     * @return true if it is pressed
+     * The size of the picture depends on its screens, so it can move other widgets too.
      */
-    public synchronized boolean isPressed(Key key) {
-        return pressed.contains(key.name);
+    @Override
+    void childLayoutChanged() {
+        layoutChanged();
     }
 
-    /**
-     * The user pressed or released a key. Called on the UI thread.
-     *
-     * @param key  key
-     * @param down true if the key was pressed
-     */
-    public void userKey(Key key, boolean down) {
-        if (key.locking) {
-            synchronized (this) {
-                if (down) {
-                    locked.add(key);
-                } else {
-                    locked.remove(key);
-                }
-            }
-        }
-        call(() -> key.onChange.accept(down));
-    }
-
-    private Image addKey(Key key) {
+    private Image changeImage(URL newImage) {
+        boolean layoutChanged;
         synchronized (this) {
-            keys.add(key);
+            layoutChanged = (image == null) != (newImage == null);
+            image = newImage;
         }
-        changed();
+        if (layoutChanged) {
+            layoutChanged();
+        } else {
+            changed();
+        }
         return this;
     }
 
-    private static void checkSize(int width, int height) {
-        if (width < 1 || height < 1) {
-            throw new IllegalArgumentException("The size must be at least 1 x 1 pixels");
+    private <T extends AbstractWidget<?>> T add(Area area, T widget) {
+        Part part = new Part(area, widget);
+        synchronized (this) {
+            parts.add(part);
         }
+        layoutChanged();
+        return widget;
     }
 
     /**
-     * A key in the picture.
+     * A widget in the picture.
      */
     @Immutable
-    public static final class Key {
-        public final String name;
-        public final int x;
-        public final int y;
-        public final int width;
-        public final int height;
-        public final boolean locking;
-        private final Consumer<Boolean> onChange;
+    public static final class Part {
+        public final Area area;
+        public final AbstractWidget<?> widget;
 
-        private Key(String name, int x, int y, int width, int height, boolean locking, Consumer<Boolean> onChange) {
-            checkSize(width, height);
-            this.name = Objects.requireNonNull(name);
-            this.x = x;
-            this.y = y;
-            this.width = width;
-            this.height = height;
-            this.locking = locking;
-            this.onChange = Objects.requireNonNull(onChange);
+        private Part(Area area, AbstractWidget<?> widget) {
+            this.area = Objects.requireNonNull(area);
+            this.widget = widget;
+        }
+
+        public boolean isScreen() {
+            return widget instanceof TextScreenWidget || widget instanceof PixelScreenWidget;
         }
     }
 }

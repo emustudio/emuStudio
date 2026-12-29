@@ -64,7 +64,9 @@ public class Joystick implements KeyListener {
         return true;
     }
 
-    @Override
+    /**
+     * Centers the joystick, because the window cannot get the releases of the keys any more.
+     */
     public void focusLost() {
         directions = 0;
         sendDirections();

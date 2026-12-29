@@ -31,8 +31,8 @@ public class DriveTableModelTest {
 
         assertEquals(List.of("C", "", "false"), getRow(model, 2));
         assertEquals(List.of("D", "programs.dsk", "true"), getRow(model, 3));
-        assertEquals("", model.getTooltip(2, 1));
-        assertEquals(IMAGE.toString(), model.getTooltip(3, 1));
+        assertEquals("", model.getCell(2, 1).getTooltip());
+        assertEquals(IMAGE.toString(), model.getCell(3, 1).getTooltip());
     }
 
     @Test
@@ -41,21 +41,21 @@ public class DriveTableModelTest {
 
         assertEquals(List.of("1", "Removable", "", "false"), getRow(model, 2));
         assertEquals(List.of("", "Fixed", "programs.dsk", "true"), getRow(model, 3));
-        assertEquals(IMAGE.toString(), model.getTooltip(3, 2));
+        assertEquals(IMAGE.toString(), model.getCell(3, 2).getTooltip());
     }
 
     @Test
     public void testWriteProtectionIsEditableOnlyWithImage() {
         DriveTableModel model = createModel(false);
 
-        assertTrue(model.isToggle(3));
-        assertFalse(model.isEditable(2, 3));
-        assertTrue(model.isEditable(3, 3));
-        assertFalse(model.isEditable(3, 2));
+        assertTrue(model.getColumns().get(3).isToggle());
+        assertFalse(model.getCell(2, 3).isEditable());
+        assertTrue(model.getCell(3, 3).isEditable());
+        assertFalse(model.getCell(3, 2).isEditable());
 
-        model.setText(3, 3, "false");
+        model.edit(3, 3, "false");
         assertEquals(List.of("3 false"), protections);
-        assertThrows(IllegalArgumentException.class, () -> model.setText(3, 2, "other.dsk"));
+        assertThrows(IllegalArgumentException.class, () -> model.edit(3, 2, "other.dsk"));
     }
 
     private DriveTableModel createModel(boolean simh) {
@@ -71,8 +71,8 @@ public class DriveTableModelTest {
     }
 
     private static List<String> getRow(DriveTableModel model, int row) {
-        return IntStream.range(0, model.getColumnCount())
-                .mapToObj(column -> model.getText(row, column))
+        return IntStream.range(0, model.getColumns().size())
+                .mapToObj(column -> model.getCell(row, column).getText())
                 .collect(Collectors.toList());
     }
 }

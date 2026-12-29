@@ -25,11 +25,7 @@ final class ToggleView extends SwingView<ToggleWidget> {
             button.setVerticalTextPosition(SwingConstants.BOTTOM);
         }
         Parts.tileMargin(button, widget);
-        button.addItemListener(e -> {
-            if (!isUpdating()) {
-                widget.userChanged(button.isSelected());
-            }
-        });
+        Parts.onToggle(button, widget, this::refresh);
     }
 
     @Override
@@ -53,8 +49,8 @@ final class ToggleView extends SwingView<ToggleWidget> {
         if (!text.equals(button.getText())) {
             button.setText(text);
         }
-        if (button.isSelected() != widget.isOn()) {
-            button.setSelected(widget.isOn());
+        if (button.isSelected() != widget.isShownOn()) {
+            button.setSelected(widget.isShownOn());
         }
         Key newShortcut = widget.getShortcut();
         Parts.shortcut(button, shortcut, newShortcut);

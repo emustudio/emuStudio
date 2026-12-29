@@ -77,7 +77,9 @@ public class CabinetPorts implements DeviceContext<Byte>, KeyListener {
         return control.isPresent();
     }
 
-    @Override
+    /**
+     * Releases all controls, because the window cannot get the releases of the keys any more.
+     */
     public synchronized void focusLost() {
         pressed.clear();
     }

@@ -12,8 +12,8 @@ import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.plugin.memory.AbstractMemoryContext;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.emulib.plugin.memory.MemoryListener;
-import net.emustudio.emulib.ui.KeyListener;
 import net.emustudio.plugins.cpu.zilogZ80.api.ContextZ80;
+import net.emustudio.plugins.device.zxspectrum.bus.api.JoystickKeys;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ModelProfile;
 import net.emustudio.plugins.device.zxspectrum.bus.api.PortDevice;
 import net.emustudio.plugins.device.zxspectrum.bus.api.RomOverlay;
@@ -83,7 +83,7 @@ final class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements ZxS
     private volatile int kempston;
     private volatile InternalCyclesListener internalCyclesListener; // can be null
     private volatile RomOverlay romOverlay; // can be null
-    private volatile KeyListener joystickKeys; // can be null
+    private volatile JoystickKeys joystickKeys; // can be null
     private volatile Boolean tapeLevel; // null if no tape player drives the input
 
     private int frameCycle;
@@ -454,12 +454,12 @@ final class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements ZxS
     }
 
     @Override
-    public void setJoystickKeys(KeyListener keys) {
+    public void setJoystickKeys(JoystickKeys keys) {
         joystickKeys = keys;
     }
 
     @Override
-    public KeyListener getJoystickKeys() {
+    public JoystickKeys getJoystickKeys() {
         return joystickKeys;
     }
 

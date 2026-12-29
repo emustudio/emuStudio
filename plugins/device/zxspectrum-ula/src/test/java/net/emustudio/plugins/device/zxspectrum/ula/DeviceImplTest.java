@@ -34,6 +34,7 @@ import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -58,8 +59,7 @@ public class DeviceImplTest {
     private final BusStub bus = new BusStub(MODEL);
     private final Map<String, Consumer<Object>> onChange = new HashMap<>();
     private final Map<String, Boolean> on = new HashMap<>();
-    private int releasedKeys;
-    private Set<String> pressedKeys = Set.of();
+    private final Set<String> pressedKeys = new HashSet<>();
     private PixelScreenStub pixelScreen;
     private Capture<Runnable> windowClosed;
     private Path audioFile;
@@ -126,6 +126,7 @@ public class DeviceImplTest {
         expect(window.image(anyObject())).andAnswer(() -> widget(Image.class, KEYBOARD_PICTURE)).once();
         expect(window.pixelScreen(width, height)).andAnswer(() -> pixelScreen = new PixelScreenStub(width, height)).once();
         expect(window.onKey(anyObject(KeyListener.class))).andReturn(window).anyTimes();
+        expect(window.onFocus(anyObject())).andReturn(window).anyTimes();
         expect(window.onClose(capture(windowClosed))).andReturn(window).once();
 
         GUI gui = createMock(GUI.class);
@@ -140,18 +141,27 @@ public class DeviceImplTest {
     @SuppressWarnings("unchecked")
     private <T> T widget(Class<T> type, String name) {
         return (T) Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[]{type}, (proxy, method, arguments) -> {
-            if (method.getName().equals("onChange")) {
-                onChange.put(name, arguments[0] instanceof IntConsumer
-                        ? value -> ((IntConsumer) arguments[0]).accept((Integer) value)
-                        : (Consumer<Object>) arguments[0]);
-            } else if (method.getName().equals("on") || method.getName().equals("visible")) {
-                on.put(name, (Boolean) arguments[0]);
-            } else if (method.getName().equals("key") || method.getName().equals("lockingKey")) {
-                onChange.put(KEY + arguments[0], (Consumer<Object>) arguments[5]);
-            } else if (method.getName().equals("releaseKeys")) {
-                releasedKeys++;
-            } else if (method.getName().equals("pressedKeys")) {
-                pressedKeys = (Set<String>) arguments[0];
+            switch (method.getName()) {
+                case "onChange":
+                case "onPress":
+                    onChange.put(name, arguments[0] instanceof IntConsumer
+                            ? value -> ((IntConsumer) arguments[0]).accept((Integer) value)
+                            : (Consumer<Object>) arguments[0]);
+                    break;
+                case "on":
+                case "visible":
+                    on.put(name, (Boolean) arguments[0]);
+                    break;
+                case "pressed":
+                    if ((Boolean) arguments[0]) {
+                        pressedKeys.add(name);
+                    } else {
+                        pressedKeys.remove(name);
+                    }
+                    break;
+                case "button":
+                case "toggle":
+                    return widget(method.getReturnType(), KEY + arguments[1]);
             }
             return proxy;
         });
@@ -317,7 +327,7 @@ public class DeviceImplTest {
         pixelScreen.keyListener.keyChanged(new KeyEvent(Key.of(Key.Code.A), 'a', true));
         pixelScreen.keyListener.keyChanged(new KeyEvent(Key.of(Key.Code.S), 's', true));
         assertEquals((byte) 0xBC, (byte) port().read(0xFDFE));
-        pixelScreen.keyListener.focusLost();
+        pixelScreen.focusListener.accept(false);
         assertEquals((byte) 0xBF, (byte) port().read(0xFDFE));
 
         windowClosed.getValue().run();
@@ -360,23 +370,23 @@ public class DeviceImplTest {
         onChange.get(KEY + "A").accept(true);
         onChange.get(KEY + "A").accept(false);
         pixelScreen.keyListener.keyChanged(new KeyEvent(Key.of(Key.Code.S), 's', true));
-        assertEquals("The picture shows keys of the host", Set.of("S"), pressedKeys);
+        assertEquals("The picture shows keys of the host", Set.of(KEY + "S"), pressedKeys);
         assertEquals((byte) 0xBC, (byte) port().read(0xFDFE));
         assertEquals((byte) 0xBE, (byte) port().read(0xFEFE));
-        assertEquals(0, releasedKeys);
+        assertNull(on.get(KEY + "Caps Shift"));
 
         for (int i = 0; i < Keyboard.CLICK_FRAMES; i++) {
             bus.passCycles(MODEL.frameTstates);
         }
         assertEquals((byte) 0xBD, (byte) port().read(0xFDFE));
         assertEquals((byte) 0xBF, (byte) port().read(0xFEFE));
-        assertEquals("The picture shows the released shift", 1, releasedKeys);
+        assertFalse("The picture shows the released shift", on.remove(KEY + "Caps Shift"));
 
         onChange.get(KEY + "Caps Shift").accept(true);
         assertEquals((byte) 0xBE, (byte) port().read(0xFEFE));
         windowClosed.getValue().run();
         assertEquals((byte) 0xBF, (byte) port().read(0xFEFE));
-        assertEquals(2, releasedKeys);
+        assertFalse(on.get(KEY + "Caps Shift"));
     }
 
     @Test

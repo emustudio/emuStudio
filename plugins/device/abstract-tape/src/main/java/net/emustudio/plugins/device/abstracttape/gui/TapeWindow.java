@@ -74,7 +74,8 @@ public class TapeWindow {
                 .tooltip("Save the tape to a text file with one symbol per line");
         this.editButtons = List.of(add, insert, remove, clear, open);
 
-        this.table = window.table(new TapeTableModel(tape)).grow().tooltip(SYMBOL_HELP);
+        TapeTableModel model = new TapeTableModel(tape);
+        this.table = window.table(model).onEdit(model::edit).grow().tooltip(SYMBOL_HELP);
         tape.addChangeListener(this::tapeChanged);
         tapeChanged();
     }

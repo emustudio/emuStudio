@@ -22,11 +22,7 @@ final class ButtonView extends SwingView<ButtonWidget> {
 
     ButtonView(ButtonWidget widget, FrameScheduler scheduler) {
         super(widget, scheduler);
-        button.addActionListener(e -> {
-            if (!isUpdating()) {
-                widget.userPressed();
-            }
-        });
+        Parts.onPress(button, widget);
         if (widget.isInToolbar()) {
             button.setFocusable(false);
         }
@@ -49,10 +45,19 @@ final class ButtonView extends SwingView<ButtonWidget> {
         if (!text.equals(button.getText())) {
             button.setText(text);
         }
+        if (button.isSelected() != widget.isPressed()) {
+            button.setSelected(widget.isPressed());
+        }
         Key newShortcut = widget.getShortcut();
         Parts.shortcut(button, shortcut, newShortcut);
         shortcut = newShortcut;
         makeDefault();
+    }
+
+    @Override
+    void dispose() {
+        super.dispose();
+        Parts.release(button);
     }
 
     private void makeDefault() {

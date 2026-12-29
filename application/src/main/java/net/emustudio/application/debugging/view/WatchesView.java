@@ -8,7 +8,9 @@ import net.emustudio.application.debugging.Format;
 import net.emustudio.application.debugging.Watch;
 import net.emustudio.application.gui.GuiUtils;
 import net.emustudio.emulib.ui.Button;
+import net.emustudio.emulib.ui.Cell;
 import net.emustudio.emulib.ui.Choice;
+import net.emustudio.emulib.ui.Column;
 import net.emustudio.emulib.ui.Container;
 import net.emustudio.emulib.ui.Panel;
 import net.emustudio.emulib.ui.Style;
@@ -39,8 +41,7 @@ import java.util.stream.Collectors;
 @ThreadSafe
 public final class WatchesView {
     private static final int EXPRESSION = 0;
-    private static final int VALUE = 1;
-    private static final int EXPRESSION_LENGTH = 12;
+    private static final List<Column> COLUMNS = List.of(Column.of("Expression").length(12), Column.of("Value"));
 
     private final DebuggingImpl debugging;
     private final Executor worker;
@@ -79,7 +80,8 @@ public final class WatchesView {
         field = row.textField("").grow().tooltip("Expression, e.g. hex(pc) or a + 1; Enter adds it");
         field.onEnter(this::add);
         table = container.table(new Model()).grow().tooltip("Edit an expression to change it; empty removes it")
-                .onSelect((selectedRow, column) -> updateControls());
+                .onSelect((selectedRow, column) -> updateControls())
+                .onEdit(this::edit);
         Toolbar selected = container.toolbar();
         format = selected.choice("Format", List.of(Format.values()))
                 .tooltip("Format of the selected watch")
@@ -169,6 +171,13 @@ public final class WatchesView {
                 .ifPresent(watch -> change(watch, watch.getExpression().withFormat(newFormat)));
     }
 
+    private void edit(int row, int column, String text) {
+        List<Watch> shown = snapshot.watches;
+        if (row < shown.size()) {
+            change(shown.get(row), text);
+        }
+    }
+
     private void change(Watch old, String text) {
         String source = text.strip();
         worker.execute(() -> {
@@ -243,60 +252,34 @@ public final class WatchesView {
         }
 
         @Override
-        public int getColumnCount() {
-            return 2;
-        }
-
-        @Override
-        public String getColumnName(int column) {
-            return (column == EXPRESSION) ? "Expression" : "Value";
-        }
-
-        @Override
-        public int getColumnLength(int column) {
-            return (column == EXPRESSION) ? EXPRESSION_LENGTH : 0;
+        public List<Column> getColumns() {
+            return COLUMNS;
         }
 
         // The snapshot may change after the table read the number of rows; rows which are gone are empty.
         @Override
-        public String getText(int row, int column) {
+        public Cell getCell(int row, int column) {
             Snapshot shown = snapshot;
-            if (row >= shown.watches.size()) {
-                return "";
+            boolean gone = row >= shown.watches.size();
+            if (column == EXPRESSION) {
+                return Cell.of(gone ? "" : shown.watches.get(row).getExpression().getSource())
+                        .style(Style.MONOSPACE).editable();
             }
-            return (column == EXPRESSION)
-                    ? shown.watches.get(row).getExpression().getSource()
-                    : shown.values.get(row).getText();
+            return gone ? Cell.of("") : getValue(shown, row);
         }
 
-        @Override
-        public Set<Style> getStyle(int row, int column) {
-            Snapshot shown = snapshot;
+        private Cell getValue(Snapshot shown, int row) {
+            Evaluation value = shown.values.get(row);
             Set<Style> style = EnumSet.of(Style.MONOSPACE);
-            if (column == VALUE && row < shown.watches.size()) {
-                if (shown.values.get(row).isError()) {
-                    style.add(Style.ERROR);
-                } else if (shown.changed.get(row) && !shown.running) {
-                    style.add(Style.BOLD);
-                }
-                if (shown.running) {
-                    style.add(Style.MUTED);
-                }
+            if (value.isError()) {
+                style.add(Style.ERROR);
+            } else if (shown.changed.get(row) && !shown.running) {
+                style.add(Style.BOLD);
             }
-            return style;
-        }
-
-        @Override
-        public boolean isEditable(int row, int column) {
-            return column == EXPRESSION;
-        }
-
-        @Override
-        public void setText(int row, int column, String text) {
-            Snapshot shown = snapshot;
-            if (column == EXPRESSION && row < shown.watches.size()) {
-                change(shown.watches.get(row), text);
+            if (shown.running) {
+                style.add(Style.MUTED);
             }
+            return Cell.of(value.getText()).style(style.toArray(new Style[0]));
         }
     }
 }

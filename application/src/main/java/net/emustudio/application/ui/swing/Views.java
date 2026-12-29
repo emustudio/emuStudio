@@ -12,6 +12,26 @@ final class Views {
     private Views() {
     }
 
+    /**
+     * Creates a view of a widget in a picture.
+     */
+    static SwingView<?> createPart(AbstractWidget<?> widget, PicturePlace place, FrameScheduler scheduler) {
+        if (widget instanceof ButtonWidget) {
+            return new PictureButtonView((ButtonWidget) widget, place, scheduler);
+        } else if (widget instanceof ToggleWidget) {
+            return new PictureButtonView((ToggleWidget) widget, place, scheduler);
+        } else if (widget instanceof SliderWidget) {
+            return new PictureSliderView((SliderWidget) widget, place, scheduler);
+        } else if (widget instanceof LampWidget) {
+            return new PictureLampView((LampWidget) widget, place, scheduler);
+        } else if (widget instanceof TextScreenWidget) {
+            return new TextScreenView((TextScreenWidget) widget, place, scheduler);
+        } else if (widget instanceof PixelScreenWidget) {
+            return new PixelScreenView((PixelScreenWidget) widget, place, scheduler);
+        }
+        throw new IllegalArgumentException("A picture cannot contain " + widget.getClass().getName());
+    }
+
     static SwingView<?> create(AbstractWidget<?> widget, FrameScheduler scheduler) {
         if (widget instanceof PanelWidget || widget instanceof SectionWidget) {
             return new ContainerView((AbstractContainer<?>) widget, scheduler);
@@ -51,9 +71,9 @@ final class Views {
         } else if (widget instanceof ListBoxWidget) {
             return new ListBoxView((ListBoxWidget<?>) widget, scheduler);
         } else if (widget instanceof TextScreenWidget) {
-            return new TextScreenView((TextScreenWidget) widget, scheduler);
+            return new TextScreenView((TextScreenWidget) widget, null, scheduler);
         } else if (widget instanceof PixelScreenWidget) {
-            return new PixelScreenView((PixelScreenWidget) widget, scheduler);
+            return new PixelScreenView((PixelScreenWidget) widget, null, scheduler);
         } else if (widget instanceof ComponentWidget) {
             return new ComponentView((ComponentWidget) widget, scheduler);
         }

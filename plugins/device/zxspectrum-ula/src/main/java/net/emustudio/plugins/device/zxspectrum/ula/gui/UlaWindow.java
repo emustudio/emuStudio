@@ -7,11 +7,11 @@ import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.io.recording.RecordingSession;
 import net.emustudio.emulib.ui.Dialogs;
 import net.emustudio.emulib.ui.KeyEvent;
-import net.emustudio.emulib.ui.KeyListener;
 import net.emustudio.emulib.ui.PixelScreen;
 import net.emustudio.emulib.ui.Toggle;
 import net.emustudio.emulib.ui.Toolbar;
 import net.emustudio.emulib.ui.Window;
+import net.emustudio.plugins.device.zxspectrum.bus.api.JoystickKeys;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ModelProfile;
 import net.emustudio.plugins.device.zxspectrum.ula.Beeper;
 import net.emustudio.plugins.device.zxspectrum.ula.Joystick;
@@ -36,7 +36,7 @@ public class UlaWindow {
     private final Screen screen;
     private final Keyboard keyboard;
     private final Joystick joystick;
-    private final KeyListener joystickInterface; // null if there is none
+    private final JoystickKeys joystickInterface; // null if there is none
     private final VideoRecorder recorder;
     private final Window window;
     private final PixelScreen pixelScreen;
@@ -58,7 +58,7 @@ public class UlaWindow {
      * @param recorder             video recorder
      */
     public UlaWindow(String title, ApplicationApi applicationApi, ModelProfile profile, Screen screen,
-                     Keyboard keyboard, Joystick joystick, KeyListener joystickInterface, Beeper beeper,
+                     Keyboard keyboard, Joystick joystick, JoystickKeys joystickInterface, Beeper beeper,
                      VideoRecorder recorder) {
         this.applicationApi = Objects.requireNonNull(applicationApi);
         this.screen = Objects.requireNonNull(screen);
@@ -68,10 +68,10 @@ public class UlaWindow {
         this.recorder = Objects.requireNonNull(recorder);
         this.window = applicationApi.getGUI().window(title + " - " + profile.displayName);
 
-        KeyListener keys = new Keys();
         this.pixelScreen = window.pixelScreen(screen.getWidth(), screen.getHeight())
                 .grow()
-                .onKey(keys);
+                .onKey(this::keyChanged)
+                .onFocus(this::focusChanged);
 
         Toolbar toolbar = window.toolbar();
         toolbar.toggle("Keyboard")
@@ -92,7 +92,7 @@ public class UlaWindow {
             addJoystickControls(toolbar, profile);
         }
         this.keyboardPicture = new KeyboardPicture(window, keyboard);
-        window.onKey(keys).onClose(this::closed);
+        window.onKey(this::keyChanged).onFocus(this::focusChanged).onClose(this::closed);
     }
 
     /**
@@ -151,10 +151,10 @@ public class UlaWindow {
 
     private void useJoystickInterface(boolean on) {
         keyboard.focusLost();
-        joystickInterface.focusLost();
+        joystickInterface.focusChanged(false);
         joystickInterfaceUsed = on;
         if (on) {
-            joystickInterface.focusGained();
+            joystickInterface.focusChanged(true);
         }
         pixelScreen.focus();
     }
@@ -204,26 +204,17 @@ public class UlaWindow {
         }
     }
 
-    private class Keys implements KeyListener {
-        @Override
-        public boolean keyChanged(KeyEvent event) {
-            return joystickInterfaceUsed && joystickInterface.keyChanged(event)
-                    || joystick.keyChanged(event)
-                    || keyboard.keyChanged(event);
-        }
+    private boolean keyChanged(KeyEvent event) {
+        return joystickInterfaceUsed && joystickInterface.keyChanged(event)
+                || joystick.keyChanged(event)
+                || keyboard.keyChanged(event);
+    }
 
-        @Override
-        public void focusGained() {
-            if (joystickInterfaceUsed) {
-                joystickInterface.focusGained();
-            }
+    private void focusChanged(boolean focused) {
+        if (joystickInterfaceUsed) {
+            joystickInterface.focusChanged(focused);
         }
-
-        @Override
-        public void focusLost() {
-            if (joystickInterface != null) {
-                joystickInterface.focusLost();
-            }
+        if (!focused) {
             joystick.focusLost();
             keyboard.focusLost();
         }

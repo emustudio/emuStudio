@@ -10,6 +10,8 @@ import net.emustudio.emulib.application.annotations.Annotation;
 import net.emustudio.emulib.application.annotations.Annotations;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.emulib.ui.Button;
+import net.emustudio.emulib.ui.Cell;
+import net.emustudio.emulib.ui.Column;
 import net.emustudio.emulib.ui.Dialogs;
 import net.emustudio.emulib.ui.GUI;
 import net.emustudio.emulib.ui.Panel;
@@ -18,14 +20,15 @@ import net.emustudio.emulib.ui.Table;
 import net.emustudio.emulib.ui.TableModel;
 import net.emustudio.emulib.ui.Window;
 
-import javax.swing.*;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CompletionException;
 import java.util.function.IntFunction;
 import java.util.stream.Collectors;
+import javax.swing.*;
 
 /**
  * Lists all breakpoints, also those of plugins. The user adds and removes his own, and jumps to any of them. The list
@@ -33,7 +36,9 @@ import java.util.stream.Collectors;
  */
 public final class BreakpointsWindow {
     private static final String TITLE = "Breakpoints";
-    private static final String[] COLUMNS = {"Address", "Label", "Source", "Set by", "Note"};
+    private static final List<Column> COLUMNS = List.of(
+            Column.of("Address"), Column.of("Label"), Column.of("Source"), Column.of("Set by"), Column.of("Note")
+    );
 
     private final AnnotationStore annotations;
     private final AnnotationOwners owners;
@@ -203,18 +208,13 @@ public final class BreakpointsWindow {
         }
 
         @Override
-        public int getColumnCount() {
-            return COLUMNS.length;
+        public List<Column> getColumns() {
+            return COLUMNS;
         }
 
         @Override
-        public String getColumnName(int column) {
-            return COLUMNS[column];
-        }
-
-        @Override
-        public String getText(int row, int column) {
-            return rows.get(row).texts[column];
+        public Cell getCell(int row, int column) {
+            return Cell.of(rows.get(row).texts[column]);
         }
     }
 }

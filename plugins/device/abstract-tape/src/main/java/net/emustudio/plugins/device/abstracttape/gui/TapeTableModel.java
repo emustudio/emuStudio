@@ -2,13 +2,15 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.abstracttape.gui;
 
+import net.emustudio.emulib.ui.Cell;
+import net.emustudio.emulib.ui.Column;
 import net.emustudio.emulib.ui.Style;
 import net.emustudio.emulib.ui.TableModel;
 import net.emustudio.plugins.device.abstracttape.AbstractTapeContextImpl;
 import net.emustudio.plugins.device.abstracttape.api.TapeSymbol;
 
+import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 
 /**
  * Cells of the tape as rows: the head, the position and the symbol. An editable tape has one more empty row at the
@@ -21,9 +23,9 @@ public class TapeTableModel implements TableModel {
 
     static final String HEAD = "▶";
 
-    private static final Set<Style> POSITION_STYLE = Set.of(Style.MONOSPACE, Style.MUTED);
-    private static final Set<Style> HEAD_STYLE = Set.of(Style.HIGHLIGHT, Style.BOLD);
-    private static final Set<Style> HEAD_POSITION_STYLE = Set.of(Style.HIGHLIGHT, Style.MONOSPACE);
+    private static final List<Column> COLUMNS = List.of(
+            Column.of("Head").length(4), Column.of("Cell").length(6).numeric(), Column.of("Symbol")
+    );
 
     private final AbstractTapeContextImpl tape;
 
@@ -38,65 +40,24 @@ public class TapeTableModel implements TableModel {
     }
 
     @Override
-    public int getColumnCount() {
-        return COLUMN_SYMBOL + 1;
+    public List<Column> getColumns() {
+        return COLUMNS;
     }
 
     @Override
-    public String getColumnName(int column) {
-        switch (column) {
-            case COLUMN_HEAD:
-                return "Head";
-            case COLUMN_POSITION:
-                return "Cell";
-            default:
-                return "Symbol";
+    public Cell getCell(int row, int column) {
+        boolean head = row == tape.getHeadPosition();
+        boolean highlighted = head && tape.isHighlightHeadPosition();
+        if (column == COLUMN_POSITION) {
+            return Cell.of(String.valueOf(row)).style(Style.MONOSPACE, highlighted ? Style.HIGHLIGHT : Style.MUTED);
         }
-    }
-
-    @Override
-    public int getColumnLength(int column) {
-        switch (column) {
-            case COLUMN_HEAD:
-                return 4;
-            case COLUMN_POSITION:
-                return 6;
-            default:
-                return 0;
+        Cell cell = Cell.of(
+                (column == COLUMN_HEAD) ? (head ? HEAD : "") : tape.getSymbolAt(row).map(TapeSymbol::toText).orElse("")
+        );
+        if (highlighted) {
+            cell = cell.style(Style.HIGHLIGHT, Style.BOLD);
         }
-    }
-
-    @Override
-    public boolean isNumeric(int column) {
-        return column == COLUMN_POSITION;
-    }
-
-    @Override
-    public String getText(int row, int column) {
-        switch (column) {
-            case COLUMN_HEAD:
-                return row == tape.getHeadPosition() ? HEAD : "";
-            case COLUMN_POSITION:
-                return String.valueOf(row);
-            default:
-                return tape.getSymbolAt(row).map(TapeSymbol::toText).orElse("");
-        }
-    }
-
-    @Override
-    public Set<Style> getStyle(int row, int column) {
-        boolean head = tape.isHighlightHeadPosition() && row == tape.getHeadPosition();
-        switch (column) {
-            case COLUMN_POSITION:
-                return head ? HEAD_POSITION_STYLE : POSITION_STYLE;
-            default:
-                return head ? HEAD_STYLE : Set.of();
-        }
-    }
-
-    @Override
-    public boolean isEditable(int row, int column) {
-        return column == COLUMN_SYMBOL && tape.isEditable();
+        return isEditable(column) ? cell.editable() : cell;
     }
 
     /**
@@ -104,11 +65,14 @@ public class TapeTableModel implements TableModel {
      *
      * @throws IllegalArgumentException if the tape does not accept the symbol
      */
-    @Override
-    public void setText(int row, int column, String text) {
-        if (!isEditable(row, column)) {
+    public void edit(int row, int column, String text) {
+        if (!isEditable(column)) {
             throw new IllegalArgumentException("The cell cannot be edited");
         }
         tape.setSymbolAt(row, TapeSymbol.guess(text));
+    }
+
+    private boolean isEditable(int column) {
+        return column == COLUMN_SYMBOL && tape.isEditable();
     }
 }

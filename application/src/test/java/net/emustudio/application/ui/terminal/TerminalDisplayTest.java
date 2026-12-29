@@ -7,11 +7,14 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.googlecode.lanterna.input.KeyStroke;
 import com.googlecode.lanterna.input.KeyType;
+import net.emustudio.application.ui.CellsModel;
 import net.emustudio.application.ui.GridModel;
 import net.emustudio.application.ui.PluginWindows;
 import net.emustudio.application.ui.WindowWidget;
 import net.emustudio.application.ui.swing.DemoWindow;
 import net.emustudio.emulib.ui.Button;
+import net.emustudio.emulib.ui.Cell;
+import net.emustudio.emulib.ui.Column;
 import net.emustudio.emulib.ui.Key;
 import net.emustudio.emulib.ui.KeyEvent;
 import net.emustudio.emulib.ui.KeyListener;
@@ -19,7 +22,6 @@ import net.emustudio.emulib.ui.ListBox;
 import net.emustudio.emulib.ui.Panel;
 import net.emustudio.emulib.ui.Style;
 import net.emustudio.emulib.ui.Table;
-import net.emustudio.emulib.ui.TableModel;
 import net.emustudio.emulib.ui.TextAttributes;
 import net.emustudio.emulib.ui.Toolbar;
 import net.emustudio.emulib.ui.Window;
@@ -40,6 +42,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 import static org.junit.Assert.assertEquals;
@@ -305,8 +308,9 @@ public class TerminalDisplayTest {
         Window other = windows.window("Other");
         other.label("Other content");
         other.show();
-        Window window = windows.window("Screen").onKey(recorder("window", got));
-        window.textScreen(10, 2).onKey(recorder("screen", got));
+        Window window = windows.window("Screen")
+                .onKey(recorder("window", got)).onFocus(focusRecorder("window", got));
+        window.textScreen(10, 2).onKey(recorder("screen", got)).onFocus(focusRecorder("screen", got));
         window.show();
         terminal.awaitText("Screen");
 
@@ -320,8 +324,9 @@ public class TerminalDisplayTest {
     @Test
     public void testScreenLosesFocusInsideWindowAndWhenItCloses() throws Exception {
         List<String> got = new CopyOnWriteArrayList<>();
-        Window window = windows.window("Screen").onKey(recorder("window", got));
-        window.textScreen(10, 2).onKey(recorder("screen", got));
+        Window window = windows.window("Screen")
+                .onKey(recorder("window", got)).onFocus(focusRecorder("window", got));
+        window.textScreen(10, 2).onKey(recorder("screen", got)).onFocus(focusRecorder("screen", got));
         window.textField("Name");
         window.show();
         terminal.awaitText("Name");
@@ -335,15 +340,15 @@ public class TerminalDisplayTest {
     }
 
     private static KeyListener recorder(String name, List<String> events) {
-        return new KeyListener() {
-            @Override
-            public boolean keyChanged(KeyEvent event) {
-                events.add(name + (event.isPressed() ? " +" : " -") + event.getKey());
-                return event.getKey().getCode() != Key.Code.TAB;
-            }
+        return event -> {
+            events.add(name + (event.isPressed() ? " +" : " -") + event.getKey());
+            return event.getKey().getCode() != Key.Code.TAB;
+        };
+    }
 
-            @Override
-            public void focusLost() {
+    private static Consumer<Boolean> focusRecorder(String name, List<String> events) {
+        return focused -> {
+            if (!focused) {
                 events.add(name + " lost");
             }
         };
@@ -353,37 +358,9 @@ public class TerminalDisplayTest {
     public void testTableCellIsEditedInDialog() throws Exception {
         String[] cells = {"00", "11", "22"};
         Window window = windows.window("Memory");
-        window.table(new TableModel() {
-            @Override
-            public int getRowCount() {
-                return 1;
-            }
-
-            @Override
-            public int getColumnCount() {
-                return cells.length;
-            }
-
-            @Override
-            public String getColumnName(int column) {
-                return "C" + column;
-            }
-
-            @Override
-            public String getText(int row, int column) {
-                return cells[column];
-            }
-
-            @Override
-            public boolean isEditable(int row, int column) {
-                return true;
-            }
-
-            @Override
-            public void setText(int row, int column, String text) {
-                cells[column] = text;
-            }
-        });
+        List<Column> columns = List.of(Column.of("C0"), Column.of("C1"), Column.of("C2"));
+        window.table(new CellsModel(1, columns, (row, column) -> Cell.of(cells[column]).editable()))
+                .onEdit((row, column, text) -> cells[column] = text);
         window.show();
         terminal.awaitText("C2");
 
@@ -425,7 +402,7 @@ public class TerminalDisplayTest {
         GridModel model = new GridModel();
         model.choices = List.of("a", "chosen");
         Window window = windows.window("Memory");
-        window.table(model).style(Style.MONOSPACE).select(0, 1);
+        window.table(model).onEdit(model::edit).style(Style.MONOSPACE).select(0, 1);
         window.show();
         terminal.awaitText("C2");
 
@@ -443,7 +420,7 @@ public class TerminalDisplayTest {
         model.toggleColumn = 2;
         model.values[0][2] = "false";
         Window window = windows.window("Drives");
-        window.table(model).wholeRows().select(0, 0);
+        window.table(model).onEdit(model::edit).wholeRows().select(0, 0);
         window.show();
         terminal.awaitText("[ ]");
 

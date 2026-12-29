@@ -11,6 +11,7 @@ import net.jcip.annotations.ThreadSafe;
 
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Consumer;
 
 /**
  * A window or a dialog. Its widgets are below each other.
@@ -22,6 +23,7 @@ public final class WindowWidget extends AbstractContainer<Window> implements Win
     private final WindowOptions options;
     private volatile Runnable onClose;
     private volatile KeyListener onKey;
+    private volatile Consumer<Boolean> onFocus;
 
     @GuardedBy("this")
     private String title;
@@ -96,6 +98,12 @@ public final class WindowWidget extends AbstractContainer<Window> implements Win
     @Override
     public Window onKey(KeyListener listener) {
         this.onKey = listener;
+        return this;
+    }
+
+    @Override
+    public Window onFocus(Consumer<Boolean> action) {
+        this.onFocus = action;
         return this;
     }
 
@@ -180,10 +188,7 @@ public final class WindowWidget extends AbstractContainer<Window> implements Win
      * Tells the plugin that the window got the focus. Called on the UI thread.
      */
     public void userFocusGained() {
-        KeyListener listener = onKey;
-        if (listener != null) {
-            Callbacks.run(this, listener::focusGained);
-        }
+        focusChanged(true);
     }
 
     /**
@@ -191,9 +196,13 @@ public final class WindowWidget extends AbstractContainer<Window> implements Win
      * thread.
      */
     public void userFocusLost() {
-        KeyListener listener = onKey;
-        if (listener != null) {
-            Callbacks.run(this, listener::focusLost);
+        focusChanged(false);
+    }
+
+    private void focusChanged(boolean focused) {
+        Consumer<Boolean> action = onFocus;
+        if (action != null) {
+            call(() -> action.accept(focused));
         }
     }
 

@@ -5,13 +5,14 @@ package net.emustudio.application.gui.recording;
 import net.emustudio.application.recording.Page;
 import net.emustudio.application.recording.RecordingHeader;
 import net.emustudio.application.recording.Step;
+import net.emustudio.emulib.ui.Cell;
+import net.emustudio.emulib.ui.Column;
 import net.emustudio.emulib.ui.Style;
 import net.emustudio.emulib.ui.TableModel;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.Set;
 
 /**
  * Steps of one page. Instructions which repeat can be folded to one row.
@@ -21,7 +22,9 @@ final class StepsModel implements TableModel {
     static final int COLUMN_ADDRESS = 1;
     static final int COLUMN_INSTRUCTION = 2;
     static final int COLUMN_CHANGES = 3;
-    private static final String[] COLUMNS = {"#", "Address", "Instruction", "Reads and changes"};
+    private static final List<Column> COLUMNS = List.of(
+            Column.of("#").numeric(), Column.of("Address"), Column.of("Instruction"), Column.of("Reads and changes")
+    );
     private static final int MAX_PERIOD = 16;
     private static final int MIN_REPEATS = 3;
     private static final int MAX_INSTRUCTION_LENGTH = 32;
@@ -29,9 +32,7 @@ final class StepsModel implements TableModel {
     private RecordingHeader header;
     private Page page;
     private List<Row> rows = List.of();
-    private int indexLength;
-    private int addressLength;
-    private int instructionLength;
+    private List<Column> columns = COLUMNS;
 
     void show(RecordingHeader header, Page page, boolean fold) {
         this.header = header;
@@ -48,13 +49,16 @@ final class StepsModel implements TableModel {
     }
 
     private void updateLengths() {
-        indexLength = maxLength(COLUMN_INDEX);
-        addressLength = maxLength(COLUMN_ADDRESS);
-        instructionLength = Math.min(maxLength(COLUMN_INSTRUCTION), MAX_INSTRUCTION_LENGTH);
+        columns = List.of(
+                COLUMNS.get(COLUMN_INDEX).length(maxLength(COLUMN_INDEX)),
+                COLUMNS.get(COLUMN_ADDRESS).length(maxLength(COLUMN_ADDRESS)),
+                COLUMNS.get(COLUMN_INSTRUCTION).length(Math.min(maxLength(COLUMN_INSTRUCTION), MAX_INSTRUCTION_LENGTH)),
+                COLUMNS.get(COLUMN_CHANGES)
+        );
     }
 
     private int maxLength(int column) {
-        int length = COLUMNS[column].length();
+        int length = COLUMNS.get(column).getName().length();
         for (int row = 0; row < rows.size(); row++) {
             length = Math.max(length, getText(row, column).length());
         }
@@ -92,17 +96,20 @@ final class StepsModel implements TableModel {
     }
 
     @Override
-    public int getColumnCount() {
-        return COLUMNS.length;
+    public List<Column> getColumns() {
+        return columns;
     }
 
     @Override
-    public String getColumnName(int column) {
-        return COLUMNS[column];
+    public Cell getCell(int rowIndex, int columnIndex) {
+        Cell cell = Cell.of(getText(rowIndex, columnIndex)).tooltip(getTooltip(rowIndex, columnIndex));
+        if (rows.get(rowIndex).isFold()) {
+            return cell.style(Style.MUTED);
+        }
+        return (columnIndex == COLUMN_INDEX && rowIndex > 0 && isSeparated(rowIndex)) ? cell.style(Style.WARNING) : cell;
     }
 
-    @Override
-    public String getText(int rowIndex, int columnIndex) {
+    private String getText(int rowIndex, int columnIndex) {
         Row row = rows.get(rowIndex);
         List<Step> steps = page.getSteps();
         Step first = steps.get(row.first);
@@ -130,36 +137,7 @@ final class StepsModel implements TableModel {
         }
     }
 
-    @Override
-    public int getColumnLength(int column) {
-        switch (column) {
-            case COLUMN_INDEX:
-                return indexLength;
-            case COLUMN_ADDRESS:
-                return addressLength;
-            case COLUMN_INSTRUCTION:
-                return instructionLength;
-            default:
-                return 0;
-        }
-    }
-
-    @Override
-    public boolean isNumeric(int column) {
-        return column == COLUMN_INDEX;
-    }
-
-    @Override
-    public Set<Style> getStyle(int rowIndex, int columnIndex) {
-        if (rows.get(rowIndex).isFold()) {
-            return Set.of(Style.MUTED);
-        }
-        return (columnIndex == COLUMN_INDEX && rowIndex > 0 && isSeparated(rowIndex))
-                ? Set.of(Style.WARNING) : Set.of();
-    }
-
-    @Override
-    public String getTooltip(int rowIndex, int columnIndex) {
+    private String getTooltip(int rowIndex, int columnIndex) {
         if (rows.get(rowIndex).isFold()) {
             return describeFold(rowIndex) + "\nTurn folding off to see each instruction.";
         }

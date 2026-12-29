@@ -2,8 +2,11 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.zxspectrum.ula.gui;
 
+import net.emustudio.emulib.ui.Area;
+import net.emustudio.emulib.ui.Button;
 import net.emustudio.emulib.ui.Container;
 import net.emustudio.emulib.ui.Image;
+import net.emustudio.emulib.ui.Toggle;
 import net.emustudio.plugins.device.zxspectrum.ula.Keyboard;
 
 import java.io.BufferedReader;
@@ -12,10 +15,12 @@ import java.io.InputStreamReader;
 import java.io.UncheckedIOException;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.stream.Collectors;
+import java.util.function.Consumer;
 
 /**
  * Picture of the ZX Spectrum 48K keyboard with working keys. Shifts stay pressed until the next key is released. Keys
@@ -28,7 +33,8 @@ final class KeyboardPicture {
 
     private final Image picture;
     private final Keyboard keyboard;
-    private final Map<Integer, String> names = new HashMap<>(); // of keys by their numbers
+    private final Map<Integer, Consumer<Boolean>> pressedLooks = new HashMap<>(); // of keys by their numbers
+    private final List<Toggle> shifts = new ArrayList<>();
 
     /**
      * Adds the picture, which is hidden at first.
@@ -40,7 +46,8 @@ final class KeyboardPicture {
         this.keyboard = keyboard;
         this.picture = container.image(resource("keyboard.png"))
                 .size(WIDTH, HEIGHT)
-                .keyImages(resource("keyboard-hover.png"), resource("keyboard-pressed.png"));
+                .state(Image.State.HOVERED, resource("keyboard-hover.png"))
+                .state(Image.State.PRESSED, resource("keyboard-pressed.png"));
         try (BufferedReader reader = new BufferedReader(
                 new InputStreamReader(resource("keyboard-keys.tsv").openStream(), StandardCharsets.UTF_8))) {
             String line;
@@ -51,9 +58,9 @@ final class KeyboardPicture {
             throw new UncheckedIOException("Cannot read the layout of the ZX Spectrum keyboard", e);
         }
         picture.visible(false);
-        keyboard.setShiftsReleasedListener(picture::releaseKeys);
+        keyboard.setShiftsReleasedListener(() -> shifts.forEach(shift -> shift.on(false)));
         keyboard.setHostKeysListener(
-                keys -> picture.pressedKeys(keys.stream().map(names::get).collect(Collectors.toSet())));
+                keys -> pressedLooks.forEach((key, look) -> look.accept(keys.contains(key))));
     }
 
     /**
@@ -73,12 +80,16 @@ final class KeyboardPicture {
         int y = Integer.parseInt(fields[3]);
         int width = Integer.parseInt(fields[4]);
         int height = Integer.parseInt(fields[5]);
+        Area area = Area.rectangle(x, y, width, height);
         String name = fields[6];
-        names.put(key, name);
         if (fields[1].equals("1")) {
-            picture.lockingKey(name, x, y, width, height, down -> keyboard.click(key, down));
+            Toggle shift = picture.toggle(area, name).onChange(down -> keyboard.click(key, down));
+            shifts.add(shift);
+            pressedLooks.put(key, shift::pressed);
         } else {
-            picture.key(name, x, y, width, height, down -> keyboard.click(key, down));
+            Button button = picture.button(area, name, () -> {
+            }).onPress(down -> keyboard.click(key, down));
+            pressedLooks.put(key, button::pressed);
         }
     }
 

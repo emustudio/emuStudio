@@ -7,6 +7,7 @@ import net.emustudio.emulib.ui.PixelScreen;
 import net.emustudio.emulib.ui.Style;
 
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 
 /**
  * Pixel screen which remembers the last picture.
@@ -17,6 +18,7 @@ public class PixelScreenStub implements PixelScreen {
     final AtomicInteger draws = new AtomicInteger();
     volatile int[] pixels;
     volatile KeyListener keyListener;
+    volatile Consumer<Boolean> focusListener;
     volatile boolean focused;
 
     public PixelScreenStub(int width, int height) {
@@ -47,6 +49,12 @@ public class PixelScreenStub implements PixelScreen {
     @Override
     public PixelScreen onKey(KeyListener listener) {
         keyListener = listener;
+        return this;
+    }
+
+    @Override
+    public PixelScreen onFocus(Consumer<Boolean> listener) {
+        focusListener = listener;
         return this;
     }
 

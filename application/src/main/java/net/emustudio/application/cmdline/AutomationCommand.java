@@ -81,7 +81,7 @@ public class AutomationCommand implements Runnable {
                     (runMode.isGui() ? loadComputerConfigFromGui(gui, appConfig, dialogs) : Optional.empty());
 
             if (computerConfigOpt.isEmpty()) {
-                dialogs.showError("Virtual computer must be selected!");
+                dialogs.showError("Virtual computer must be selected!", "Error");
                 LOGGER.error("Virtual computer must be selected!");
                 System.exit(1);
             }
@@ -130,7 +130,7 @@ public class AutomationCommand implements Runnable {
             System.exit(1);
         } catch (Exception e) {
             LOGGER.error("Unexpected error during automation", e);
-            dialogs.showError("Unexpected error during automation. Please see log file for details.");
+            dialogs.showError("Unexpected error during automation. Please see log file for details.", "Error");
             System.exit(1);
         }
     }

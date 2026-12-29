@@ -8,7 +8,7 @@ import net.emustudio.emulib.plugin.cpu.CPUListener;
 import net.emustudio.emulib.plugin.cpu.Decoder;
 import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.plugin.memory.MemoryListener;
-import net.emustudio.emulib.ui.KeyListener;
+import net.emustudio.plugins.device.zxspectrum.bus.api.JoystickKeys;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ModelProfile;
 import net.emustudio.plugins.device.zxspectrum.bus.api.RomOverlay;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ZxSpectrumBus;
@@ -100,12 +100,12 @@ public class BusStub implements ZxSpectrumBus {
     }
 
     @Override
-    public void setJoystickKeys(KeyListener keys) {
+    public void setJoystickKeys(JoystickKeys keys) {
         throw new UnsupportedOperationException();
     }
 
     @Override
-    public KeyListener getJoystickKeys() {
+    public JoystickKeys getJoystickKeys() {
         return null;
     }
 

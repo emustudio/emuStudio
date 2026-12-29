@@ -2,7 +2,6 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.ui.swing;
 
-import net.emustudio.application.ui.ScreenBackground;
 import net.emustudio.application.ui.TextScreenWidget;
 import net.emustudio.emulib.ui.TextAttributes;
 import org.slf4j.Logger;
@@ -29,8 +28,8 @@ import java.util.Set;
 /**
  * Screen of characters. Only changed rows are painted again.
  * <p>
- * Positions of cells are in pixels of the content, which is the text with its padding, or the picture around the text. The
- * picture is scaled to the size of the component, together with the text.
+ * Positions of cells are in pixels of the content, which is the text with its padding. If the screen is in
+ * a picture, they are in pixels of the picture, and the text is scaled with it.
  */
 final class TextScreenView extends SwingView<TextScreenWidget> {
     private static final Logger LOGGER = LoggerFactory.getLogger(TextScreenView.class);
@@ -51,14 +50,14 @@ final class TextScreenView extends SwingView<TextScreenWidget> {
     private TextScreenWidget.Snapshot spare;
     private boolean fontLoaded;
     private URL fontUrl;
-    private ScreenBackground background;
-    private ImageIcon picture; // null if there is only the text
+    private final PicturePlace place; // null if the screen is not in a picture
+    private boolean inPicture; // the picture is shown
     private int left = PAD;
     private int top = PAD;
     private int cellWidth;
     private int cellHeight;
     private int fontHeight;
-    private int rowHeight; // without a picture
+    private int rowHeight; // out of a picture
     private int ascent;
     private float boxHeight; // not rounded, otherwise there are gaps between box characters
     private float boxAscent;
@@ -67,8 +66,9 @@ final class TextScreenView extends SwingView<TextScreenWidget> {
     private int selectionStart = -1;
     private int selectionEnd = -1;
 
-    TextScreenView(TextScreenWidget widget, FrameScheduler scheduler) {
+    TextScreenView(TextScreenWidget widget, PicturePlace place, FrameScheduler scheduler) {
         super(widget, scheduler);
+        this.place = place;
         screen.setFocusable(true);
         screen.setOpaque(true);
         screen.setBackground(Color.BLACK);
@@ -108,11 +108,10 @@ final class TextScreenView extends SwingView<TextScreenWidget> {
             loadFont(newFontUrl);
             resized = true;
         }
-        ScreenBackground newBackground = widget.getBackground();
-        boolean backgroundChanged = newBackground != background;
-        if (backgroundChanged) {
-            background = newBackground;
-            loadPicture(newBackground);
+        boolean newInPicture = place != null && place.isShown();
+        if (newInPicture != inPicture) {
+            inPicture = newInPicture;
+            screen.setOpaque(!inPicture);
             resized = true;
         }
         TextScreenWidget.Snapshot next = widget.snapshot(spare);
@@ -129,8 +128,8 @@ final class TextScreenView extends SwingView<TextScreenWidget> {
             placeText(next.getColumns(), next.getRows());
             screen.revalidate();
             screen.repaint();
-            if (old != null && (backgroundChanged || (fontChanged && picture == null))) {
-                fitWindow();
+            if (old != null && fontChanged && !inPicture) {
+                Parts.fitWindow(screen);
             }
             return;
         }
@@ -191,21 +190,9 @@ final class TextScreenView extends SwingView<TextScreenWidget> {
         return (advance > 0) ? font.deriveFont((float) (font.getSize2D() * Math.max(1, Math.round(advance)) / advance)) : font;
     }
 
-    private void loadPicture(ScreenBackground from) {
-        if (from == null) {
-            picture = null;
-            return;
-        }
-        picture = SwingIcons.load(from.image);
-        if (picture.getIconWidth() < 1 || picture.getIconHeight() < 1) {
-            LOGGER.warn("Could not load picture {} of window \"{}\"", from.image, widget.getWindow().getTitle());
-            picture = null;
-        }
-    }
-
     private void placeText(int columns, int rows) {
         int width = columns * cellWidth;
-        if (picture == null) {
+        if (!inPicture) {
             cellHeight = rowHeight;
             left = PAD;
             top = PAD;
@@ -213,19 +200,11 @@ final class TextScreenView extends SwingView<TextScreenWidget> {
             screen.setPreferredSize(size);
             screen.setMinimumSize(size);
         } else {
-            cellHeight = Math.max(fontHeight, background.height / rows);
-            left = background.x + (background.width - width) / 2;
-            top = background.y + (background.height - rows * cellHeight) / 2;
-            screen.setPreferredSize(new Dimension(picture.getIconWidth(), picture.getIconHeight()));
-            screen.setMinimumSize(new Dimension(picture.getIconWidth() / 2, picture.getIconHeight() / 2));
-        }
-    }
-
-    private void fitWindow() {
-        DockPane pane = DockPane.of(screen);
-        SwingWindow window = (pane == null) ? null : pane.getHost();
-        if (window != null) {
-            window.fit(pane);
+            Rectangle area = place.areaBounds();
+            cellHeight = Math.max(fontHeight, area.height / rows);
+            left = area.x + (area.width - width) / 2;
+            top = area.y + (area.height - rows * cellHeight) / 2;
+            place.setBounds(area.union(new Rectangle(left, top, width, rows * cellHeight)));
         }
     }
 
@@ -233,8 +212,7 @@ final class TextScreenView extends SwingView<TextScreenWidget> {
      * @return transformation from the content to the component
      */
     private AffineTransform contentTransform() {
-        return (picture == null)
-                ? new AffineTransform() : Parts.fit(screen, picture.getIconWidth(), picture.getIconHeight());
+        return inPicture ? place.transformFor(screen) : new AffineTransform();
     }
 
     private void blink() {
@@ -334,14 +312,14 @@ final class TextScreenView extends SwingView<TextScreenWidget> {
             Graphics2D g2 = (Graphics2D) g.create();
             try {
                 g2.clipRect(0, 0, getWidth(), getHeight());
-                g2.setColor(picture == null ? Color.BLACK : UIManager.getColor("Panel.background"));
-                g2.fillRect(0, 0, getWidth(), getHeight());
+                if (!inPicture) {
+                    g2.setColor(Color.BLACK);
+                    g2.fillRect(0, 0, getWidth(), getHeight());
+                }
                 g2.transform(contentTransform());
-                if (picture != null) {
-                    g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+                if (inPicture) {
                     // Scaled text needs it also if the desktop has no font hints
                     g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-                    g2.drawImage(picture.getImage(), 0, 0, null);
                 }
                 if (shown != null) {
                     paintText(g2, shown);

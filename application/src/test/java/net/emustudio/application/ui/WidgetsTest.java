@@ -2,7 +2,8 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.ui;
 
-import net.emustudio.emulib.ui.TableModel;
+import net.emustudio.emulib.ui.Cell;
+import net.emustudio.emulib.ui.Column;
 import net.emustudio.emulib.ui.TextAttributes;
 import org.junit.Test;
 
@@ -173,39 +174,12 @@ public class WidgetsTest {
 
     @Test
     public void testTableTurnsPluginFailureIntoMessage() {
-        TableWidget table = (TableWidget) window.table(new TableModel() {
-            @Override
-            public int getRowCount() {
-                return 1;
+        CellsModel model = new CellsModel(1, List.of(Column.of(""), Column.of("")), (row, column) -> Cell.of("").editable());
+        TableWidget table = (TableWidget) window.table(model).onEdit((row, column, text) -> {
+            if (column == 0) {
+                throw new IllegalArgumentException("Bad value");
             }
-
-            @Override
-            public int getColumnCount() {
-                return 2;
-            }
-
-            @Override
-            public String getColumnName(int column) {
-                return "";
-            }
-
-            @Override
-            public String getText(int row, int column) {
-                return "";
-            }
-
-            @Override
-            public boolean isEditable(int row, int column) {
-                return true;
-            }
-
-            @Override
-            public void setText(int row, int column, String text) {
-                if (column == 0) {
-                    throw new IllegalArgumentException("Bad value");
-                }
-                throw new IllegalStateException("plugin bug");
-            }
+            throw new IllegalStateException("plugin bug");
         });
 
         try {

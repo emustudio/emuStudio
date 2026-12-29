@@ -176,8 +176,15 @@ public abstract class AbstractWidget<W extends Widget<W>> implements Widget<W> {
     protected final void layoutChanged() {
         changed();
         if (parent != null) {
-            parent.changed();
+            parent.childLayoutChanged();
         }
+    }
+
+    /**
+     * Called when a change of a widget inside this one moves other widgets.
+     */
+    void childLayoutChanged() {
+        changed();
     }
 
     /**

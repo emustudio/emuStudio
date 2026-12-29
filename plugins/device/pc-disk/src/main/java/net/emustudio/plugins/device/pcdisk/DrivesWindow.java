@@ -93,9 +93,10 @@ final class DrivesWindow {
                 .tooltip("Unmount the image from the selected drive");
 
         Split split = drivesTab.splitRow().ratio(0.6).grow();
-        table = split.first()
-                .table(new DriveTableModel(controller, drives,
-                        (drive, protect) -> selectMedia(drive, drive.mountedImage(), protect)))
+        DriveTableModel model = new DriveTableModel(controller, drives,
+                (drive, protect) -> selectMedia(drive, drive.mountedImage(), protect));
+        table = split.first().table(model)
+                .onEdit(model::edit)
                 .wholeRows()
                 .select(0, DriveTableModel.COLUMN_DRIVE)
                 .grow();

@@ -23,7 +23,7 @@ class ButtonView extends TerminalView<ButtonWidget> {
         button.setRenderer(new FittingRenderer());
         button.addListener(b -> {
             if (!isUpdating()) {
-                widget.userPressed();
+                widget.userClicked();
             }
         });
     }

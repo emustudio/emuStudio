@@ -2,14 +2,16 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.memory.ram.gui;
 
+import net.emustudio.emulib.ui.Cell;
+import net.emustudio.emulib.ui.Column;
 import net.emustudio.emulib.ui.Style;
 import net.emustudio.emulib.ui.TableModel;
 import net.emustudio.plugins.memory.ram.MemoryContextImpl;
 import net.emustudio.plugins.memory.ram.api.RamInstruction;
 import net.emustudio.plugins.memory.ram.api.RamLabel;
 
+import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 
 /**
  * Cells of the memory up to the last instruction: the address, the label and the instruction.
@@ -19,9 +21,9 @@ public class MemoryTableModel implements TableModel {
     public static final int COLUMN_LABEL = 1;
     public static final int COLUMN_INSTRUCTION = 2;
 
-    private static final Set<Style> ADDRESS_STYLE = Set.of(Style.MONOSPACE, Style.MUTED);
-    private static final Set<Style> LABEL_STYLE = Set.of(Style.BOLD);
-    private static final Set<Style> INSTRUCTION_STYLE = Set.of(Style.MONOSPACE);
+    private static final List<Column> COLUMNS = List.of(
+            Column.of("Address").length(7).numeric(), Column.of("Label").length(12), Column.of("Instruction")
+    );
 
     private final MemoryContextImpl memory;
 
@@ -35,61 +37,20 @@ public class MemoryTableModel implements TableModel {
     }
 
     @Override
-    public int getColumnCount() {
-        return 3;
+    public List<Column> getColumns() {
+        return COLUMNS;
     }
 
     @Override
-    public String getColumnName(int column) {
+    public Cell getCell(int row, int column) {
         switch (column) {
             case COLUMN_ADDRESS:
-                return "Address";
+                return Cell.of(String.valueOf(row)).style(Style.MONOSPACE, Style.MUTED);
             case COLUMN_LABEL:
-                return "Label";
-            default:
-                return "Instruction";
-        }
-    }
-
-    @Override
-    public int getColumnLength(int column) {
-        switch (column) {
-            case COLUMN_ADDRESS:
-                return 7;
-            case COLUMN_LABEL:
-                return 12;
-            default:
-                return 0;
-        }
-    }
-
-    @Override
-    public boolean isNumeric(int column) {
-        return column == COLUMN_ADDRESS;
-    }
-
-    @Override
-    public String getText(int row, int column) {
-        switch (column) {
-            case COLUMN_ADDRESS:
-                return String.valueOf(row);
-            case COLUMN_LABEL:
-                return memory.getLabel(row).map(RamLabel::getName).orElse("");
+                return Cell.of(memory.getLabel(row).map(RamLabel::getName).orElse("")).style(Style.BOLD);
             default:
                 RamInstruction instruction = memory.peek(row);
-                return (instruction == null) ? "" : instruction.toString();
-        }
-    }
-
-    @Override
-    public Set<Style> getStyle(int row, int column) {
-        switch (column) {
-            case COLUMN_ADDRESS:
-                return ADDRESS_STYLE;
-            case COLUMN_LABEL:
-                return LABEL_STYLE;
-            default:
-                return INSTRUCTION_STYLE;
+                return Cell.of((instruction == null) ? "" : instruction.toString()).style(Style.MONOSPACE);
         }
     }
 }

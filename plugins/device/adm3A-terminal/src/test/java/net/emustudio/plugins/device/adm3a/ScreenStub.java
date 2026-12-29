@@ -9,6 +9,7 @@ import net.emustudio.emulib.ui.TextScreen;
 
 import java.net.URL;
 import java.util.Arrays;
+import java.util.function.Consumer;
 
 /**
  * Screen which remembers what was written.
@@ -18,7 +19,6 @@ public class ScreenStub implements TextScreen {
     int cursorColumn;
     int cursorRow;
     KeyListener keyListener;
-    URL background;
 
     public ScreenStub(int columns, int rows) {
         characters = new char[rows][columns];
@@ -32,6 +32,13 @@ public class ScreenStub implements TextScreen {
     @Override
     public void put(int column, int row, char character, TextAttributes attributes) {
         characters[row][column] = character;
+    }
+
+    @Override
+    public void put(int column, int row, String text, TextAttributes attributes) {
+        for (int i = 0; i < text.length(); i++) {
+            put(column + i, row, text.charAt(i), attributes);
+        }
     }
 
     @Override
@@ -81,14 +88,13 @@ public class ScreenStub implements TextScreen {
     }
 
     @Override
-    public TextScreen background(URL image, int x, int y, int width, int height) {
-        background = image;
+    public TextScreen onKey(KeyListener listener) {
+        keyListener = listener;
         return this;
     }
 
     @Override
-    public TextScreen onKey(KeyListener listener) {
-        keyListener = listener;
+    public TextScreen onFocus(Consumer<Boolean> listener) {
         return this;
     }
 

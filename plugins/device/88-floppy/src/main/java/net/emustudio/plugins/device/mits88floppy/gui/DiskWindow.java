@@ -109,7 +109,9 @@ public class DiskWindow {
                         + "format of the drive is used.");
 
         Split split = drivesTab.splitRow().ratio(0.4).grow();
-        table = split.first().table(new DriveTableModel(controller, this::refreshSelectedDrive))
+        DriveTableModel model = new DriveTableModel(controller, this::refreshSelectedDrive);
+        table = split.first().table(model)
+                .onEdit(model::edit)
                 .wholeRows()
                 .select(selectedDrive, DriveTableModel.COLUMN_DRIVE)
                 .grow();

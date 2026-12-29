@@ -43,28 +43,28 @@ public class DriveTableModelTest {
 
     @Test
     public void imageIsShownByNameWithFullPathInTooltip() {
-        assertEquals("dos.img", model.getText(1, COLUMN_IMAGE));
-        assertEquals(image.toString(), model.getTooltip(1, COLUMN_IMAGE));
-        assertEquals("", model.getText(0, COLUMN_IMAGE));
-        assertEquals("", model.getTooltip(0, COLUMN_IMAGE));
+        assertEquals("dos.img", model.getCell(1, COLUMN_IMAGE).getText());
+        assertEquals(image.toString(), model.getCell(1, COLUMN_IMAGE).getTooltip());
+        assertEquals("", model.getCell(0, COLUMN_IMAGE).getText());
+        assertEquals("", model.getCell(0, COLUMN_IMAGE).getTooltip());
     }
 
     @Test
     public void checkBoxAsksForWriteProtectionOfItsDrive() {
-        assertEquals("true", model.getText(0, COLUMN_WRITE_PROTECT));
-        assertEquals("false", model.getText(1, COLUMN_WRITE_PROTECT));
+        assertEquals("true", model.getCell(0, COLUMN_WRITE_PROTECT).getText());
+        assertEquals("false", model.getCell(1, COLUMN_WRITE_PROTECT).getText());
 
-        model.setText(1, COLUMN_WRITE_PROTECT, "true");
-        model.setText(0, COLUMN_WRITE_PROTECT, "false");
+        model.edit(1, COLUMN_WRITE_PROTECT, "true");
+        model.edit(0, COLUMN_WRITE_PROTECT, "false");
 
         assertEquals(List.of("B:true", "A:false"), changes);
-        assertEquals("false", model.getText(1, COLUMN_WRITE_PROTECT)); // the drive did not change
+        assertEquals("false", model.getCell(1, COLUMN_WRITE_PROTECT).getText()); // the drive did not change
     }
 
     @Test
     public void driveWithRunningMotorIsHighlighted() {
         controller.write(0x3f2, 0x24); // motor of B:, drive A: selected
-        assertEquals(Set.of(Style.MUTED), model.getStyle(0, COLUMN_DRIVE));
-        assertEquals(Set.of(Style.HIGHLIGHT), model.getStyle(1, COLUMN_DRIVE));
+        assertEquals(Set.of(Style.MUTED), model.getCell(0, COLUMN_DRIVE).getStyle());
+        assertEquals(Set.of(Style.HIGHLIGHT), model.getCell(1, COLUMN_DRIVE).getStyle());
     }
 }

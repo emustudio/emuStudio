@@ -2,6 +2,8 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.ui;
 
+import net.emustudio.emulib.ui.Cell;
+import net.emustudio.emulib.ui.Column;
 import net.emustudio.emulib.ui.Style;
 import net.emustudio.emulib.ui.Table;
 import net.emustudio.emulib.ui.TableModel;
@@ -10,16 +12,18 @@ import net.jcip.annotations.ThreadSafe;
 
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 
 /**
  * A table with the content in a plugin's {@link TableModel}.
  */
 @ThreadSafe
 public final class TableWidget extends AbstractWidget<Table> implements Table {
+    private static final Cell NO_CELL = Cell.of("");
+
     private final TableModel model;
     private volatile CellAction onSelect;
     private volatile CellAction onOpen;
+    private volatile EditAction onEdit;
 
     @GuardedBy("this")
     private long updates;
@@ -60,7 +64,7 @@ public final class TableWidget extends AbstractWidget<Table> implements Table {
 
     @Override
     public Table select(int row, int column) {
-        if (row < 0 || row >= model.getRowCount() || column < 0 || column >= model.getColumnCount()) {
+        if (row < 0 || row >= model.getRowCount() || column < 0 || column >= model.getColumns().size()) {
             throw new IndexOutOfBoundsException("There is no cell " + row + ", " + column);
         }
         synchronized (this) {
@@ -105,6 +109,12 @@ public final class TableWidget extends AbstractWidget<Table> implements Table {
         return this;
     }
 
+    @Override
+    public Table onEdit(EditAction action) {
+        this.onEdit = action;
+        return this;
+    }
+
     /**
      * @return true if the plugin wants to know which cell is selected
      */
@@ -134,16 +144,20 @@ public final class TableWidget extends AbstractWidget<Table> implements Table {
         return Callbacks.get(getWindow(), model::getRowCount, 0);
     }
 
-    public int getColumnCount() {
-        return Callbacks.get(getWindow(), model::getColumnCount, 0);
+    /**
+     * @return columns as the plugin describes them now
+     */
+    public List<Column> getColumns() {
+        return Callbacks.get(getWindow(), () -> List.copyOf(model.getColumns()), List.of());
     }
 
-    public String getColumnName(int column) {
-        return Callbacks.get(getWindow(), () -> model.getColumnName(column), "");
-    }
-
-    public int getColumnLength(int column) {
-        return Callbacks.get(getWindow(), () -> model.getColumnLength(column), 0);
+    /**
+     * @param row    row
+     * @param column column
+     * @return cell as the plugin describes it now
+     */
+    public Cell getCell(int row, int column) {
+        return Callbacks.get(getWindow(), () -> Objects.requireNonNull(model.getCell(row, column)), NO_CELL);
     }
 
     /**
@@ -153,11 +167,11 @@ public final class TableWidget extends AbstractWidget<Table> implements Table {
      * @return true if cells of the first column are titles of rows, so they cannot be selected
      */
     public boolean hasRowHeader() {
-        return !isWholeRows() && getStyle().contains(Style.MONOSPACE) && getColumnCount() > 1 && getColumnName(0).isEmpty();
-    }
-
-    public String getText(int row, int column) {
-        return Callbacks.get(getWindow(), () -> model.getText(row, column), "");
+        if (isWholeRows() || !getStyle().contains(Style.MONOSPACE)) {
+            return false;
+        }
+        List<Column> columns = getColumns();
+        return columns.size() > 1 && columns.get(0).getName().isEmpty();
     }
 
     /**
@@ -167,47 +181,6 @@ public final class TableWidget extends AbstractWidget<Table> implements Table {
      */
     public boolean hasOpenAction() {
         return onOpen != null;
-    }
-
-    public boolean isNumeric(int column) {
-        return Callbacks.get(getWindow(), () -> model.isNumeric(column), false);
-    }
-
-    public String getTooltip(int row, int column) {
-        return Callbacks.get(getWindow(), () -> model.getTooltip(row, column), "");
-    }
-
-    public Set<Style> getStyle(int row, int column) {
-        return Callbacks.get(getWindow(), () -> model.getStyle(row, column), Set.of());
-    }
-
-    public List<Integer> getMarks(int row, int column) {
-        return Callbacks.get(getWindow(), () -> model.getMarks(row, column), List.of());
-    }
-
-    public boolean isEditable(int row, int column) {
-        return Callbacks.get(getWindow(), () -> model.isEditable(row, column), false);
-    }
-
-    /**
-     * Returns texts from which the user chooses the content of an editable cell.
-     *
-     * @param row    row
-     * @param column column
-     * @return texts to choose from; empty if the user types the text
-     */
-    public List<String> getChoices(int row, int column) {
-        return Callbacks.get(getWindow(), () -> model.getChoices(row, column), List.of());
-    }
-
-    /**
-     * Tells whether a column contains check boxes, so texts of its cells are "true" or "false".
-     *
-     * @param column column
-     * @return true if the column contains check boxes
-     */
-    public boolean isToggle(int column) {
-        return Callbacks.get(getWindow(), () -> model.isToggle(column), false);
     }
 
     /**
@@ -222,15 +195,19 @@ public final class TableWidget extends AbstractWidget<Table> implements Table {
             return -1;
         }
         if (!isWholeRows()) {
-            return (column >= 0 && isToggle(column) && isEditable(row, column)) ? column : -1;
+            return isToggle(getColumns(), row, column) ? column : -1;
         }
-        int columns = getColumnCount();
-        for (int i = 0; i < columns; i++) {
-            if (isToggle(i) && isEditable(row, i)) {
+        List<Column> columns = getColumns();
+        for (int i = 0; i < columns.size(); i++) {
+            if (isToggle(columns, row, i)) {
                 return i;
             }
         }
         return -1;
+    }
+
+    private boolean isToggle(List<Column> columns, int row, int column) {
+        return column >= 0 && column < columns.size() && columns.get(column).isToggle() && getCell(row, column).isEditable();
     }
 
     /**
@@ -241,7 +218,7 @@ public final class TableWidget extends AbstractWidget<Table> implements Table {
      * @return "true" or "false"
      */
     public String getToggledText(int row, int column) {
-        return String.valueOf(!Boolean.parseBoolean(getText(row, column)));
+        return String.valueOf(!Boolean.parseBoolean(getCell(row, column).getText()));
     }
 
     /**
@@ -253,8 +230,12 @@ public final class TableWidget extends AbstractWidget<Table> implements Table {
      * @throws IllegalArgumentException if the plugin refuses the text; the message is for the user
      */
     public void userEdited(int row, int column, String text) {
+        EditAction action = onEdit;
+        if (action == null) {
+            throw new IllegalArgumentException("The cell cannot be changed.");
+        }
         try {
-            model.setText(row, column, text);
+            action.accept(row, column, text);
         } catch (IllegalArgumentException e) {
             throw e;
         } catch (RuntimeException | LinkageError e) {

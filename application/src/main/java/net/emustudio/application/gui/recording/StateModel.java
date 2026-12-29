@@ -6,6 +6,8 @@ import net.emustudio.application.recording.Page;
 import net.emustudio.application.recording.RecordingHeader;
 import net.emustudio.application.recording.Step;
 import net.emustudio.emulib.plugin.cpu.CPU;
+import net.emustudio.emulib.ui.Cell;
+import net.emustudio.emulib.ui.Column;
 import net.emustudio.emulib.ui.Style;
 import net.emustudio.emulib.ui.TableModel;
 
@@ -15,8 +17,9 @@ import java.util.*;
  * State of the computer before and after a step, or before and after folded steps.
  */
 final class StateModel implements TableModel {
-    private static final int COLUMN_AFTER = 2;
-    private static final String[] COLUMNS = {"Name", "Before", "After"};
+    private static final List<Column> COLUMNS = List.of(
+            Column.of("Name"), Column.of("Before"), Column.of("After")
+    );
 
     private List<Row> rows = List.of();
 
@@ -103,36 +106,28 @@ final class StateModel implements TableModel {
     }
 
     @Override
-    public int getColumnCount() {
-        return COLUMNS.length;
+    public List<Column> getColumns() {
+        return COLUMNS;
     }
 
     @Override
-    public String getColumnName(int column) {
-        return COLUMNS[column];
-    }
-
-    @Override
-    public String getText(int rowIndex, int columnIndex) {
+    public Cell getCell(int rowIndex, int columnIndex) {
         Row row = rows.get(rowIndex);
+        return getContent(row, columnIndex).tooltip(getTooltip(row));
+    }
+
+    private static Cell getContent(Row row, int columnIndex) {
         switch (columnIndex) {
             case 0:
-                return row.name;
+                return Cell.of(row.name);
             case 1:
-                return row.before;
+                return Cell.of(row.before);
             default:
-                return row.after;
+                return row.changed ? Cell.of(row.after).style(Style.BOLD) : Cell.of(row.after);
         }
     }
 
-    @Override
-    public Set<Style> getStyle(int rowIndex, int columnIndex) {
-        return (columnIndex == COLUMN_AFTER && rows.get(rowIndex).changed) ? Set.of(Style.BOLD) : Set.of();
-    }
-
-    @Override
-    public String getTooltip(int rowIndex, int columnIndex) {
-        Row row = rows.get(rowIndex);
+    private static String getTooltip(Row row) {
         if (row.toolTip != null) {
             return row.toolTip;
         }

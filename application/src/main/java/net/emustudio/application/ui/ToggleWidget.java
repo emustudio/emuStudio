@@ -23,6 +23,8 @@ public final class ToggleWidget extends AbstractWidget<Toggle> implements Toggle
     @GuardedBy("this")
     private boolean on;
     @GuardedBy("this")
+    private boolean pressed;
+    @GuardedBy("this")
     private URL offIcon;
     @GuardedBy("this")
     private URL onIcon;
@@ -57,6 +59,23 @@ public final class ToggleWidget extends AbstractWidget<Toggle> implements Toggle
     }
 
     @Override
+    public Toggle pressed(boolean pressed) {
+        synchronized (this) {
+            if (this.pressed == pressed) {
+                return this; // the host repeats held keys
+            }
+            this.pressed = pressed;
+        }
+        changed();
+        return this;
+    }
+
+    @Override
+    public Toggle icon(URL image) {
+        return icon(image, image);
+    }
+
+    @Override
     public Toggle icon(URL off, URL on) {
         synchronized (this) {
             this.offIcon = off;
@@ -83,6 +102,20 @@ public final class ToggleWidget extends AbstractWidget<Toggle> implements Toggle
 
     public String getText() {
         return text;
+    }
+
+    /**
+     * @return true if the program wants the toggle to look as if it was on
+     */
+    public synchronized boolean isPressed() {
+        return pressed && button;
+    }
+
+    /**
+     * @return true if the toggle should look as if it was on
+     */
+    public synchronized boolean isShownOn() {
+        return on || (pressed && button);
     }
 
     /**

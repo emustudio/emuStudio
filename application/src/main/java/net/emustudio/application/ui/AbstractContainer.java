@@ -184,9 +184,6 @@ public abstract class AbstractContainer<C extends Container<C>> extends Abstract
 
     @Override
     public PixelScreen pixelScreen(int width, int height) {
-        if (!getWindow().getDisplay().canShowPixels()) {
-            throw new UnsupportedOperationException("A pixel screen needs a graphical interface");
-        }
         return add(new PixelScreenWidget(this, width, height));
     }
 
