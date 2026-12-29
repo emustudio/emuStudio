@@ -30,14 +30,17 @@ emuStudio suits courses of assembly language and computer history. The
 - [Random Access Machine (RAM)](https://www.emustudio.net/documentation/user/ram/)
 - [Random Access Stored Program (RASP)](https://www.emustudio.net/documentation/user/rasp/)
 - [BrainDuck](https://www.emustudio.net/documentation/user/brainduck/), a computer which runs Brainfuck programs
-- [ZX Spectrum](https://www.emustudio.net/documentation/user/zxspectrum48k/) 16K, 48K, +, 128K, +2, +2A, +2B and +3, and
+- [ZX Spectrum](https://www.emustudio.net/documentation/user/zxspectrum/) 16K, 48K, +, 128K, +2, +2A, +2B and +3, and
   the compatible Pentagon 128K, Timex TC2048 and Didaktik Gama '89
 - IBM PC/XT (5160) with 8088, optional 8087, CGA or MDA display, floppy and fixed disks, serial and printer ports
 - [Space Invaders](https://www.emustudio.net/documentation/user/spaceinvaders/) arcade game
 
 ROMs of the ZX Spectrum models are included. Amstrad have kindly given their permission for the redistribution of their
-copyrighted material but retain that copyright. Pentagon 128K, IBM PC/XT and Space Invaders need ROMs which emuStudio does
-not include. The [media guide](application/src/main/files/media/README.md) lists the files and where to copy them.
+copyrighted material but retain that copyright. IBM PC/XT starts with
+[GLaBIOS](https://github.com/640-KB/GLaBIOS), a free BIOS. emuStudio does not include ROMs of
+[Pentagon 128K](application/src/main/files/media/pentagon-128k/README.md),
+[Space Invaders](application/src/main/files/media/space-invaders/README.md) and the fixed disk adapter of
+[IBM PC/XT](application/src/main/files/media/ibm-pc-xt/README.md); the links list the files and where to copy them.
 
 ## Getting started
 

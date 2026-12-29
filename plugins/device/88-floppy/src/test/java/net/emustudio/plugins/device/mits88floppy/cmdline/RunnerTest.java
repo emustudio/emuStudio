@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.mits88floppy.cmdline;
 
+import net.emustudio.emulib.io.IntelHEX;
 import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
@@ -140,6 +141,82 @@ public class RunnerTest {
         assertCpmfs("cp", "cpm://ZEXALL.COM", copied.toString());
 
         assertArrayEquals(Files.readAllBytes(media.resolve("zexall/zexall.com")), Files.readAllBytes(copied));
+    }
+
+    @Test
+    public void testSysgenPlacesSystemWhereBootLoaderReadsIt() throws Exception {
+        Path cpm = Files.write(folder.getRoot().toPath().resolve("cpm.sys"), filled(0x1600 + 256, 0x22));
+        assertCpmfs("format");
+        assertCpmfs("cp", cpm.toString(), ".");
+        byte[] before = Files.readAllBytes(image);
+
+        assertCpmfs("sysgen", hex("boot.hex", 0, 128, 0x11).toString(), cpm.toString(),
+                hex("bios.hex", 0xF200, 129, 0x33).toString());
+
+        byte[] after = Files.readAllBytes(image);
+        assertSector(after, 0, 8, 0x11);
+        assertSector(after, 0, 10, 0);
+        assertSector(after, 1, 0, 0x22);
+        assertSector(after, 1, 1, 0x22);
+        assertSector(after, 2, 22, 0x22);
+        assertSector(after, 2, 24, 0x33);
+        assertEquals(0x33, after[(2 * 32 + 26) * 137 + 3]);
+        assertEquals(0, after[(2 * 32 + 26) * 137 + 4]);
+
+        int dataTracks = 6 * 32 * 137;
+        assertArrayEquals(
+                Arrays.copyOfRange(before, dataTracks, before.length),
+                Arrays.copyOfRange(after, dataTracks, after.length)
+        );
+    }
+
+    @Test
+    public void testSysgenRefusesFormatWithoutRoomForSystem() throws Exception {
+        assertEquals(0, cpmfsOf("cpm3-altair8-deramp", "format"));
+        assertSysgenFails("cpm3-altair8-deramp", 128, "cannot hold the system");
+    }
+
+    @Test
+    public void testSysgenRefusesTooBigBootSector() throws Exception {
+        assertCpmfs("format");
+        assertSysgenFails("cpm2-simh", 0xE01, "does not fit in the system tracks");
+    }
+
+    private void assertSysgenFails(String format, int bootSize, String message) throws Exception {
+        byte[] before = Files.readAllBytes(image);
+        Path cpm = Files.write(folder.getRoot().toPath().resolve("cpm.sys"), filled(0x1600, 0x22));
+
+        assertNotEquals(0, cpmfsOf(format, "sysgen", hex("boot.hex", 0, bootSize, 0x11).toString(), cpm.toString(),
+                hex("bios.hex", 0xF200, 128, 0x33).toString()));
+
+        assertTrue(err.toString(), err.toString().contains(message));
+        assertArrayEquals(before, Files.readAllBytes(image));
+    }
+
+    private Path hex(String name, int address, int size, int value) throws Exception {
+        IntelHEX hex = new IntelHEX();
+        hex.setNextAddress(address);
+        hex.add(filled(size, value));
+        Path file = folder.getRoot().toPath().resolve(name);
+        hex.generate(file);
+        return file;
+    }
+
+    private static byte[] filled(int size, int value) {
+        byte[] data = new byte[size];
+        Arrays.fill(data, (byte) value);
+        return data;
+    }
+
+    private static void assertSector(byte[] image, int track, int sector, int value) {
+        byte[] expected = new byte[137];
+        expected[0] = (byte) (track | 0x80);
+        expected[1] = (byte) sector;
+        Arrays.fill(expected, 3, 131, (byte) value);
+        expected[131] = (byte) 0xFF;
+        expected[132] = (byte) (128 * value);
+        int offset = (track * 32 + sector) * 137;
+        assertArrayEquals(expected, Arrays.copyOfRange(image, offset, offset + 137));
     }
 
     @Test

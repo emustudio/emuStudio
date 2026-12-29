@@ -17,9 +17,9 @@ public final class Instruction extends Node {
      */
     public final String mnemonic;
     /**
-     * Uppercase instruction prefix, or the empty string.
+     * Uppercase instruction prefixes in source order. A segment override is the name of the segment register.
      */
-    public final String prefix;
+    public final List<String> prefixes;
     /**
      * Operands in source order, with the destination first where applicable.
      */
@@ -28,15 +28,15 @@ public final class Instruction extends Node {
     /**
      * Creates an instruction node.
      *
-     * @param position position of the prefix or mnemonic
+     * @param position position of the first prefix or mnemonic
      * @param mnemonic normalized instruction name
-     * @param prefix   normalized prefix, or the empty string
+     * @param prefixes normalized prefixes in source order
      * @param operands operands in source order
      */
-    public Instruction(SourceCodePosition position, String mnemonic, String prefix, List<Operand> operands) {
+    public Instruction(SourceCodePosition position, String mnemonic, List<String> prefixes, List<Operand> operands) {
         super(position);
         this.mnemonic = mnemonic;
-        this.prefix = prefix;
+        this.prefixes = prefixes;
         this.operands = operands;
     }
 

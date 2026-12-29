@@ -3,11 +3,14 @@
 package net.emustudio.plugins.compiler.as8086.visitors;
 
 import net.emustudio.emulib.io.IntelHEX;
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.plugins.compiler.as8086.InstructionEncoder;
 import net.emustudio.plugins.compiler.as8086.ast.*;
 import net.emustudio.plugins.compiler.as8086.ast.Instruction.Register;
 
+
 import java.util.*;
+import java.util.function.BiConsumer;
 
 /**
  * Lays out and emits a flat 16-bit program. The layout walk records label addresses using the
@@ -25,6 +28,7 @@ public final class GenerateCodeVisitor extends NodeVisitor {
     private final CheckDeclarationsVisitor declarations;
     private final EvaluateExprVisitor evaluator;
     private final IntelHEX hex;
+    private final BiConsumer<String, SourceCodePosition> warning;
     private final Map<Node, Integer> emittedAddresses = new IdentityHashMap<>();
     private final Map<Node, Integer> emittedEnds = new IdentityHashMap<>();
     private int address;
@@ -37,11 +41,14 @@ public final class GenerateCodeVisitor extends NodeVisitor {
      *
      * @param declarations previously collected declarations
      * @param hex          empty Intel HEX image that receives emitted bytes
+     * @param warning      receives warnings about valid statements
      */
-    public GenerateCodeVisitor(CheckDeclarationsVisitor declarations, IntelHEX hex) {
+    public GenerateCodeVisitor(CheckDeclarationsVisitor declarations, IntelHEX hex,
+                               BiConsumer<String, SourceCodePosition> warning) {
         this.declarations = declarations;
         this.evaluator = new EvaluateExprVisitor(declarations);
         this.hex = hex;
+        this.warning = warning;
     }
 
     /**
@@ -188,8 +195,12 @@ public final class GenerateCodeVisitor extends NodeVisitor {
             for (Instruction.Operand argument : node.operands) {
                 operands.add(operand(node, argument));
             }
-            byte[] bytes = new InstructionEncoder(address, emit).encode(node.mnemonic, node.prefix, operands);
+            InstructionEncoder encoder = new InstructionEncoder(address, emit);
+            byte[] bytes = encoder.encode(node.mnemonic, node.prefixes, operands);
             if (emit) {
+                if (encoder.isUndefined()) {
+                    warning.accept("Undefined form of " + node.mnemonic + ", the emulated CPU stops on it", node.position);
+                }
                 emittedAddresses.put(node, address);
             }
             write(node, bytes);
@@ -206,16 +217,16 @@ public final class GenerateCodeVisitor extends NodeVisitor {
         if (operand.farOffset != null) {
             long segment = emit ? expression.accept(evaluator, address) : 0;
             long offset = emit ? operand.farOffset.accept(evaluator, address) : 0;
-            return InstructionEncoder.Operand.immediate(offset, segment, operand.distance);
+            return InstructionEncoder.Operand.immediate(offset, segment, false, operand.distance);
         }
+        // Symbolic values always use a word so forward references keep the same instruction size.
+        boolean literal = expression.isLiteral();
         int width = operand.width != 0 ? operand.width : expression.memoryWidth(evaluator::dataWidth);
         if (operand.addressRegisters != null && !operand.addressRegisters.isEmpty()) {
             int rm = EFFECTIVE_ADDRESSES.indexOf(operand.addressRegisters);
             if (rm < 0) {
                 throw node.error("Invalid 8086 address registers");
             }
-            // Symbolic displacements always use a word so forward references keep the same instruction size.
-            boolean literal = expression.isLiteral();
             long displacement = emit || literal ? expression.accept(evaluator, address) : 0;
             int mode = 2;
             if (literal && displacement >= -128 && displacement <= 127) {
@@ -223,12 +234,12 @@ public final class GenerateCodeVisitor extends NodeVisitor {
             }
             return InstructionEncoder.Operand.memory(operand.segment, width, mode, rm, displacement, operand.distance);
         }
-        long offset = emit ? expression.accept(evaluator, address) : 0;
+        long offset = emit || literal ? expression.accept(evaluator, address) : 0;
         if (operand.addressRegisters != null || width != 0 || operand.segment != null
                 || node.mnemonic.equals("LEA")) {
             return InstructionEncoder.Operand.memory(operand.segment, width, 0, 6, offset, operand.distance);
         }
-        return InstructionEncoder.Operand.immediate(offset, null, operand.distance);
+        return InstructionEncoder.Operand.immediate(offset, null, literal, operand.distance);
     }
 
     private void data(Directive.Data node, Directive.Initializer initializer) {

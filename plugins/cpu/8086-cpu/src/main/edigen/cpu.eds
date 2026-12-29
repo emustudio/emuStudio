@@ -3,6 +3,7 @@
 root instruction;
 
 # Prefixes recurse into the instruction they modify; when they repeat, the last one is shown.
+# The plugin decodes prefixes itself to show all of them, and it changes offsets of branches to $+offset.
 # 60-6F, C0, C1, C8 and C9 alias 70-7F, C2, C3, CA and CB.
 instruction =
   prefix(8) instruction |
@@ -85,7 +86,7 @@ instruction =
   "RETF":           0xC9 |
   "RETF %Xh":       0xCA imm16(16) |
   "RETF":           0xCB |
-  "INT 3":          0xCC |
+  "INT3":           0xCC |
   "INT %Xh":        0xCD imm8(8) |
   "INTO":           0xCE |
   "IRET":           0xCF |
@@ -110,7 +111,7 @@ instruction =
   "CALL +%Xh":      0xE8 imm16(16) |
   "JMP +%Xh":       0xE9 imm16(16) |
   "JMP %Xh:%Xh":    0xEA imm16(16) seg(16) |
-  "JMP %s":         0xEB disp8(8) |
+  "JMP SHORT %s":   0xEB disp8(8) |
   "IN AL, DX":      0xEC |
   "IN AX, DX":      0xED |
   "OUT DX, AL":     0xEE |
@@ -378,7 +379,8 @@ grp2 = "ROL": 000 | "ROR": 001 | "RCL": 010 | "RCR": 011 | "SHL": 100 | "SHR": 1
 # With a CL count, operation 110 sets the operand only when CL is nonzero.
 grp2c = "ROL": 000 | "ROR": 001 | "RCL": 010 | "RCR": 011 | "SHL": 100 | "SHR": 101 | "SETMOC": 110 | "SAR": 111;
 grp3 = "TEST": 000 | "TEST": 001 | "NOT": 010 | "NEG": 011 | "MUL": 100 | "IMUL": 101 | "DIV": 110 | "IDIV": 111;
-incdec = "INC": 000 | "DEC": 001;
+# On FE, the CPU has no defined behavior for operations 010-111.
+incdec = "INC": 000 | "DEC": 001 | "CALL": 010 | "CALL FAR": 011 | "JMP": 100 | "JMP FAR": 101 | "PUSH": 110 | "PUSH": 111;
 grp5 = "INC": 000 | "DEC": 001 | "CALL": 010 | "CALL FAR": 011 | "JMP": 100 | "JMP FAR": 101 | "PUSH": 110 | "PUSH": 111;
 cc = "JO": 0000 | "JNO": 0001 | "JB": 0010 | "JAE": 0011 | "JE": 0100 | "JNE": 0101 | "JBE": 0110 | "JA": 0111 |
      "JS": 1000 | "JNS": 1001 | "JP": 1010 | "JNP": 1011 | "JL": 1100 | "JGE": 1101 | "JLE": 1110 | "JG": 1111;

@@ -103,7 +103,9 @@
         "save.svg": "text/save-file.svg"
     },
     "plugins/device/adm3A-terminal/src/main/resources/net/emustudio/plugins/device/adm3a/icons": {
-        "clear-screen.svg": "plugins/terminal/clear-screen.svg"
+        "clear-screen.svg": "plugins/terminal/clear-screen.svg",
+        "half-duplex.svg": "plugins/terminal/half-duplex.svg",
+        "no-artwork.svg": "plugins/terminal/no-artwork.svg"
     },
     "plugins/device/vt100-terminal/src/main/resources/net/emustudio/plugins/device/vt100/icons": {
         "ascii.svg": "text/ascii-table.svg",

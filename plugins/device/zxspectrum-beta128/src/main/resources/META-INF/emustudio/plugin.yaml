@@ -5,7 +5,7 @@ version: "@project.version@"
 description: >-
   Floppy disk interface Beta 128 for ZX Spectrum with TR-DOS. It has one drive (A), where a TRD disk image can be mounted.
   The ROM with TR-DOS is not included.
-documentationUrl: https://www.emustudio.net/documentation/user/zxspectrum48k/zxspectrum-beta128
+documentationUrl: https://www.emustudio.net/documentation/user/zxspectrum/zxspectrum-beta128
 copyright: © Copyright 2006-@today.year@, Peter Jakubčo
 category: storage
 

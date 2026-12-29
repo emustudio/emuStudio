@@ -175,10 +175,12 @@ public class DeviceImpl extends AbstractPlugin implements Device {
                     .tooltip("Clears the screen; the input and the output do not change");
             toolbar.separator();
             toolbar.toggle("Half duplex")
+                    .icon(DeviceImpl.class.getResource("icons/half-duplex.svg"))
                     .on(halfDuplex)
                     .tooltip("Typed keys are also shown on the screen")
                     .onChange(this::setHalfDuplex);
             toolbar.toggle("No artwork")
+                    .icon(DeviceImpl.class.getResource("icons/no-artwork.svg"))
                     .on(noArtwork)
                     .tooltip("Shows only the text, without the picture of the terminal")
                     .onChange(on -> {

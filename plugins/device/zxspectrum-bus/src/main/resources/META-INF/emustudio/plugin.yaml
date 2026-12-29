@@ -6,7 +6,7 @@ description: >-
   Connects the Z80, memory and devices of a ZX Spectrum. It pages ROM and RAM of the chosen model, slows down the CPU when
   the ULA reads the screen, and lets several devices share a port. The CPU and all devices use the bus instead of the
   memory and the CPU.
-documentationUrl: https://www.emustudio.net/documentation/user/zxspectrum48k/zxspectrum-bus
+documentationUrl: https://www.emustudio.net/documentation/user/zxspectrum/zxspectrum-bus
 copyright: © Copyright 2006-@today.year@, Peter Jakubčo
 category: bus
 

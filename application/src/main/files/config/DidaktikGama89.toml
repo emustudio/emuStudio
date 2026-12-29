@@ -1,6 +1,6 @@
 name = "Didaktik Gama ’89"
 description = "Czechoslovak computer compatible with ZX Spectrum 48K, with 80 kB of RAM. OpenSE BASIC replaces its original ROM."
-documentationUrl = "https://www.emustudio.net/documentation/user/zxspectrum48k/"
+documentationUrl = "https://www.emustudio.net/documentation/user/zxspectrum/"
 
 # The original ROM is not distributed with emuStudio, so OpenSE BASIC replaces it. If you have the original, copy it to
 # media/didaktik-gama and set roms = ["didaktik-gama/dgama89.rom"].

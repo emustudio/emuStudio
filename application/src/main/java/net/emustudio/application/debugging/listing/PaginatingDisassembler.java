@@ -423,6 +423,13 @@ public class PaginatingDisassembler extends Pager {
         callFlow.flushCache(from, to + 1);
     }
 
+    /**
+     * The memory could change unnoticed, so instructions must be searched again. Any thread can call it.
+     */
+    void refresh() {
+        callFlow.forgetWaypoints();
+    }
+
     private static final class Page {
         private final int index;
         private volatile int minLocation;

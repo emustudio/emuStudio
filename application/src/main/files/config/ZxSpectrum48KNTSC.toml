@@ -1,8 +1,9 @@
 name = "Sinclair ZX Spectrum 48K NTSC"
 description = "ZX Spectrum with 48 kB of RAM for NTSC televisions, with about 60 frames per second instead of 50."
-documentationUrl = "https://www.emustudio.net/documentation/user/zxspectrum48k/"
+documentationUrl = "https://www.emustudio.net/documentation/user/zxspectrum/"
 
-# License of the ROMs: media/zx-spectrum/ROMS-LICENSE.txt. OpenSE BASIC can replace them: media/README.md.
+# License of the ROMs: media/zx-spectrum/ROMS-LICENSE.txt. OpenSE BASIC can replace them:
+# media/zx-spectrum/opense-basic/README.md.
 
 [COMPILER]
 schemaPoint = "100,80"

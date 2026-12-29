@@ -264,6 +264,59 @@ public class Assembler8086Test {
     }
 
     @Test
+    public void encodesUndocumentedInstructions() throws IOException {
+        TestCompilation compilation = compile(
+                "pop cs\nmov cs, ax\nmov cs, [bx]\nsalc\n"
+                        + "setmo al, 1\nsetmo word ptr [bx], cl\nsetmoc al, cl\n"
+                        + "aam\naam 16\naad\naad 7\n");
+        assertBytes(compilation.code(), 0,
+                0x0f, 0x8e, 0xc8, 0x8e, 0x0f, 0xd6,
+                0xd0, 0xf0, 0xd3, 0x37, 0xd2, 0xf0,
+                0xd4, 10, 0xd4, 16, 0xd5, 10, 0xd5, 7);
+        assertEquals(List.of(), compilation.warnings);
+    }
+
+    @Test
+    public void warnsAboutUndefinedForms() throws IOException {
+        TestCompilation compilation = compile(
+                "lea ax, bx\nles cx, dx\nlds si, di\ncall far ax\njmp far bx\n"
+                        + "push al\npush byte ptr [bx]\ncall byte ptr [bx]\ncall far byte ptr [bx]\njmp cl\njmp far cl\n");
+        assertBytes(compilation.code(), 0,
+                0x8d, 0xc3, 0xc4, 0xca, 0xc5, 0xf7, 0xff, 0xd8, 0xff, 0xeb,
+                0xfe, 0xf0, 0xfe, 0x37, 0xfe, 0x17, 0xfe, 0x1f, 0xfe, 0xe1, 0xfe, 0xe9);
+        assertEquals(11, compilation.warnings.size());
+        assertEquals("Undefined form of LEA, the emulated CPU stops on it", compilation.warnings.get(0).getText());
+        assertEquals(11, compilation.warnings.get(10).getPosition().orElseThrow().getLine());
+    }
+
+    @Test
+    public void acceptsAnyPrefixesOnAnyInstruction() throws IOException {
+        TestCompilation compilation = compile(
+                "start: es: movsb\nrep cs: lodsw\ncs: lock repne mov ax, ss:[bx]\nrepne movsb\n"
+                        + "rep imul bx\nlock nop\nds: xlat\n");
+        assertBytes(compilation.code(), 0,
+                0x26, 0xa4, 0xf3, 0x2e, 0xad, 0x2e, 0xf0, 0xf2, 0x36, 0x8b, 0x07, 0xf2, 0xa4,
+                0xf3, 0xf7, 0xeb, 0xf0, 0x90, 0x3e, 0xd7);
+    }
+
+    @Test
+    public void shortensLiteralWordImmediatesWhichSignExtendFromByte() throws IOException {
+        TestCompilation compilation = compile(
+                "add bx, 7fh\nadd bx, 80h\ncmp word ptr [bx], -128\nand cx, 0ff80h\nsub bx, small\n"
+                        + "add ax, 1\nadd bl, 1\nsmall equ 1\n");
+        assertBytes(compilation.code(), 0,
+                0x83, 0xc3, 0x7f, 0x81, 0xc3, 0x80, 0, 0x83, 0x3f, 0x80, 0x83, 0xe1, 0x80, 0x81, 0xeb, 1, 0,
+                0x05, 1, 0, 0x80, 0xc3, 1);
+    }
+
+    @Test
+    public void wrapsRelativeBranchesAroundTheSegment() throws IOException {
+        TestCompilation compilation = compile("jmp short $-1\ncall $-10h\norg 0fff0h\njmp $+20h\n");
+        assertBytes(compilation.code(), 0, 0xeb, 0xfd, 0xe8, 0xed, 0xff);
+        assertBytes(compilation.code(), 0xfff0, 0xe9, 0x1d, 0);
+    }
+
+    @Test
     public void evaluatesExpressionsAndKeepsOriginGaps() throws IOException {
         TestCompilation compilation = compile(
                 "ORG Base\n"
@@ -291,7 +344,10 @@ public class Assembler8086Test {
         assertError("org 100h\nmov ax, [bx+]", "", 2);
         assertError("org 100h\nshl ax, 2", "Invalid operands", 2);
         assertError("org 100h\npush 1", "Invalid operands", 2);
-        assertError("org 100h\nmov cs, ax", "Invalid operands", 2);
+        assertError("org 100h\npop al", "Invalid operands", 2);
+        assertError("org 100h\nsetmoc al, 1", "Invalid operands", 2);
+        assertError("org 100h\nlea ax, bl", "Invalid operands", 2);
+        assertError("org 100h\njmp 10000h", "Branch target outside", 2);
         assertError("org 100h\njz remote\norg 200h\nremote: hlt", "Short branch out of range", 2);
         assertError("org 100h\ncall Missing", "Undefined symbol Missing", 2);
         assertError("org 100h\nlabel: db 0\nLABEL: hlt", "Duplicate symbol LABEL", 3);
@@ -383,7 +439,7 @@ public class Assembler8086Test {
         assertError("duplicate macro value, VALUE\nendm", "Duplicate macro parameter or local name", 1);
         assertError("reserved_name macro\nendm\nreserved_name: nop", "Duplicate symbol reserved_name", 3);
         assertError("bad macro source\n  mov ax, source\nendm\nbad < >", "", 4);
-        assertError("bad macro source\n  push source\nendm\nbad al", "Invalid operands", 4);
+        assertError("bad macro source\n  pop source\nendm\nbad al", "Invalid operands", 4);
         assertError("incomplete macro\n  nop", "", 2);
         assertError("endm\n", "", 1);
     }
@@ -488,18 +544,21 @@ public class Assembler8086Test {
 
         Assembler8086 compiler = new Assembler8086(1, api, CommandLineApplication.NO_SETTINGS);
         List<CompilerMessage> errors = new ArrayList<>();
+        List<CompilerMessage> warnings = new ArrayList<>();
         compiler.addCompilerListener(new CompilerListener() {
             @Override
             public void onMessage(CompilerMessage message) {
                 if (message.getType() == CompilerMessage.Type.ERROR) {
                     errors.add(message);
+                } else if (message.getType() == CompilerMessage.Type.WARNING) {
+                    warnings.add(message);
                 }
             }
         });
 
         Path output = input.resolveSibling("program.hex");
         boolean success = compiler.compile(input, output);
-        return new TestCompilation(success, registered.getValue().getCompiledProgram(), output, errors, added);
+        return new TestCompilation(success, registered.getValue().getCompiledProgram(), output, errors, warnings, added);
     }
 
     private static final class TestCompilation {
@@ -507,14 +566,17 @@ public class Assembler8086Test {
         final Optional<CompiledProgram<ByteCode>> program;
         final Path output;
         final List<CompilerMessage> errors;
+        final List<CompilerMessage> warnings;
         final List<Annotation> annotations;
 
         TestCompilation(boolean success, Optional<CompiledProgram<ByteCode>> program, Path output,
-                        List<CompilerMessage> errors, List<Annotation> annotations) {
+                        List<CompilerMessage> errors, List<CompilerMessage> warnings,
+                        List<Annotation> annotations) {
             this.success = success;
             this.program = program;
             this.output = output;
             this.errors = errors;
+            this.warnings = warnings;
             this.annotations = annotations;
         }
 

@@ -3,6 +3,7 @@
 package net.emustudio.plugins.cpu.intel8086;
 
 import net.emustudio.emulib.plugin.cpu.CPU.RunState;
+import net.emustudio.emulib.plugin.cpu.DecodedInstruction;
 import net.emustudio.emulib.plugin.cpu.InvalidInstructionException;
 import org.junit.Test;
 
@@ -39,6 +40,23 @@ public class ControlTest extends InstructionsTest {
         memory.load(CODE, prefixes);
 
         assertThrows(InvalidInstructionException.class, () -> cpu.getDecoder().decode(CODE));
+    }
+
+    @Test
+    public void disassemblesAllPrefixesInOrder() throws Exception {
+        assertDisassembled("REP ES: MOVSB", 0xf3, 0x26, 0xa4);
+        assertDisassembled("CS: LOCK REPNE MOV AX, [BX]", 0x2e, 0xf0, 0xf2, 0x8b, 0x07);
+    }
+
+    @Test
+    public void disassemblesBranchesRelativeToTheirStart() throws Exception {
+        assertDisassembled("JMP SHORT $+0h", 0xeb, 0xfe);
+        assertDisassembled("JE $+81h", 0x74, 0x7f);
+        assertDisassembled("LOOP $-7Eh", 0xe2, 0x80);
+        assertDisassembled("CS: JE $-1h", 0x2e, 0x74, 0xfc);
+        assertDisassembled("CALL $-10h", 0xe8, 0xed, 0xff);
+        assertDisassembled("JMP $+0ABCh", 0xe9, 0xb9, 0x0a);
+        assertDisassembled("CMP BX, -2h", 0x83, 0xfb, 0xfe);
     }
 
     @Test
@@ -339,7 +357,11 @@ public class ControlTest extends InstructionsTest {
 
     private void assertDisassembled(String expected, int... encoding) throws Exception {
         memory.load(CODE, encoding);
-        assertEquals(expected, cpu.getDecoder().decode(CODE).getText());
+        DecodedInstruction instruction = cpu.getDecoder().decode(CODE);
+        assertEquals(expected, instruction.getText());
+        assertEquals(CODE, instruction.getAddress());
+        assertEquals(encoding.length, instruction.getLength());
+        assertEquals(encoding.length, instruction.getOpcode().length);
     }
 
     private void flagInstruction(int opcode, int input, int set, int clear) {

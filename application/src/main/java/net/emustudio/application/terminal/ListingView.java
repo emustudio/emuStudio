@@ -114,6 +114,8 @@ final class ListingView {
         if (running) {
             page = Page.empty(page.lengths);
             table.update();
+        } else {
+            listing.refresh(); // nobody listens to the memory while the CPU runs
         }
     }
 

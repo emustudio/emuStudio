@@ -60,10 +60,11 @@ statement
 
 dataWidth: DB | DW | DD;
 initializer: expression DUP LPAREN initializer (COMMA initializer)* RPAREN | QUESTION | expression;
-instruction: PREFIX? mnemonic (operand (COMMA operand)*)?;
+instruction: prefix* mnemonic (operand (COMMA operand)*)?;
+prefix: PREFIX | SEGREG COLON;
 mnemonic: MNEMONIC | AND | OR | XOR | NOT | SHL | SHR;
 
-operand: (size PTR)? (distance PTR?)? (SEGREG COLON)? (register | memory | expression (COLON expression)?);
+operand: ((size PTR)? (distance PTR?)? | distance size PTR) (SEGREG COLON)? (register | memory | expression (COLON expression)?);
 size: BYTE | WORD | DWORD;
 distance: SHORT | NEAR | FAR;
 register: REG8 | REG16 | SEGREG;
@@ -133,8 +134,8 @@ MNEMONIC
     | 'lds' | 'lea' | 'les' | 'lodsb' | 'lodsw' | 'loop' | 'loope' | 'loopne'
     | 'loopnz' | 'loopz' | 'mov' | 'movsb' | 'movsw' | 'mul' | 'neg' | 'nop'
     | 'out' | 'pop' | 'popf' | 'push' | 'pushf' | 'rcl' | 'rcr' | 'ret' | 'retf'
-    | 'retn' | 'rol' | 'ror' | 'sahf' | 'sal' | 'sar' | 'sbb' | 'scasb' | 'scasw'
-    | 'stc' | 'std' | 'sti' | 'stosb' | 'stosw' | 'sub' | 'test' | 'wait'
+    | 'retn' | 'rol' | 'ror' | 'sahf' | 'sal' | 'salc' | 'sar' | 'sbb' | 'scasb' | 'scasw'
+    | 'setmo' | 'setmoc' | 'stc' | 'std' | 'sti' | 'stosb' | 'stosw' | 'sub' | 'test' | 'wait'
     | 'xchg' | 'xlat' | 'xlatb'
     ;
 

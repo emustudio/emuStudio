@@ -5,7 +5,7 @@ version: "@project.version@"
 description: >-
   Kempston joystick interface for ZX Spectrum. The joystick is controlled by keys of the host keyboard, or by a gamepad on
   Linux. The joystick must be switched on in the window of the computer.
-documentationUrl: https://www.emustudio.net/documentation/user/zxspectrum48k/kempston-joystick
+documentationUrl: https://www.emustudio.net/documentation/user/zxspectrum/kempston-joystick
 copyright: © Copyright 2006-@today.year@, Peter Jakubčo
 category: input
 

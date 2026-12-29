@@ -25,10 +25,10 @@ since 2007.
 
 * [BrainDuck (brainfuck interpreter)](https://www.emustudio.net/documentation/user/brainduck/)
 
-* [ZX Spectrum and compatible computers](https://www.emustudio.net/documentation/user/zxspectrum48k/) (Pentagon 128K
+* [ZX Spectrum and compatible computers](https://www.emustudio.net/documentation/user/zxspectrum/) (Pentagon 128K
   requires ROMs)
 
-* IBM PC/XT (5160) (requires a BIOS ROM)
+* IBM PC/XT (5160) (hard disks require a ROM of the disk adapter)
 
 * [Space Invaders](https://www.emustudio.net/documentation/user/spaceinvaders/) (requires ROMs; for sound, copy samples
   `0.wav` - `9.wav` to `media/space-invaders/sounds`)
@@ -36,9 +36,10 @@ since 2007.
 # Examples and media
 
 - `examples/` groups programming examples by virtual computer. Open the source in the editor for that virtual computer,
-  then follow the instructions in the same folder.
-- The [bundled media guide](media/README.md) lists ROMs, disk images and tapes by virtual computer, and
-  where to copy your own ROMs.
+  compile it and run the emulation. If the folder has a `README`, follow it. The examples in `altair8800/8080` and
+  `altair8800/z80` are for the Altair 8800 with the 8080 and the Z80 CPU.
+- `media/` groups ROMs, disk images and tapes by virtual computer. The `README` files in its directories describe them, and
+  tell where to copy your own ROMs.
 - `config/88-floppy/cpm-formats.yaml` lists CP/M disk formats. Run `bin/88-floppy --list-formats` on Linux or
   `bin\88-floppy.bat --list-formats` on Windows to see the available formats.
 

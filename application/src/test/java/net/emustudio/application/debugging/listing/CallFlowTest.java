@@ -11,6 +11,7 @@ import java.util.List;
 
 import static net.emustudio.application.debugging.listing.MockHelper.*;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
 public class CallFlowTest {
 
@@ -274,5 +275,69 @@ public class CallFlowTest {
         callFlow.traverseBackForInstructionCount(5, 2, locations::add);
 
         assertEquals(Arrays.asList(4, 3), locations);
+    }
+
+    @Test
+    public void testFarInstructionsAreSearchedOnlyOnce() {
+        int size = 0x10000;
+        int[] decoded = {0};
+        DecoderStub decoder = makeTwoByteInstructions(size);
+        CallFlow callFlow = makeCallFlow(address -> {
+            decoded[0]++;
+            return decoder.decode(address);
+        }, 0, 0xFF00);
+
+        for (int i = 0; i < 100; i++) {
+            assertEquals(Arrays.asList(0xFEFC, 0xFEFE, 0xFF00), callFlow.getLocations(0xFEFD, 0xFF00));
+        }
+
+        assertTrue("Decoded " + decoded[0] + " instructions", decoded[0] < size);
+    }
+
+    @Test
+    public void testFarInstructionsMoveAfterMemoryChange() {
+        DecoderStub decoder = makeTwoByteInstructions(1000);
+        CallFlow callFlow = makeCallFlow(decoder, 0);
+        assertEquals(Arrays.asList(900, 902), callFlow.getLocations(900, 902));
+
+        shiftInstructions(decoder, 500);
+        callFlow.flushCache(500, 501);
+
+        assertEquals(Arrays.asList(899, 901), callFlow.getLocations(900, 902));
+    }
+
+    @Test
+    public void testFarInstructionsMoveAfterUnnoticedMemoryChange() {
+        DecoderStub decoder = makeTwoByteInstructions(1000);
+        CallFlow callFlow = makeCallFlow(decoder, 0);
+        callFlow.getLocations(900, 902);
+
+        shiftInstructions(decoder, 500);
+        callFlow.forgetWaypoints();
+
+        assertEquals(Arrays.asList(899, 901), callFlow.getLocations(900, 902));
+    }
+
+    @Test
+    public void testFarInstructionsFollowNewKnownLocation() {
+        DecoderStub decoder = makeTwoByteInstructions(1000);
+        CallFlow callFlow = makeCallFlow(decoder, 0);
+        callFlow.getLocations(900, 902);
+
+        callFlow.updateCache(501);
+
+        assertEquals(Arrays.asList(899, 901), callFlow.getLocations(900, 902));
+    }
+
+    private static DecoderStub makeTwoByteInstructions(int size) {
+        DecoderStub decoder = new DecoderStub(size);
+        for (int i = 0; i < size; i++) {
+            decoder.set(i, i + 2);
+        }
+        return decoder;
+    }
+
+    private static void shiftInstructions(DecoderStub decoder, int location) {
+        decoder.set(location, location + 1);
     }
 }

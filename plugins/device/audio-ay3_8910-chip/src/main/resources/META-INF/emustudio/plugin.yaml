@@ -5,7 +5,7 @@ version: "@project.version@"
 description: >-
   Programmable sound generator General Instrument AY-3-8910 for ZX Spectrum computers. It has three channels with tones,
   noise and envelopes.
-documentationUrl: https://www.emustudio.net/documentation/user/zxspectrum48k/audio-ay3_8910-chip
+documentationUrl: https://www.emustudio.net/documentation/user/zxspectrum/audio-ay3_8910-chip
 copyright: © Copyright 2006-@today.year@, Peter Jakubčo
 category: sound
 

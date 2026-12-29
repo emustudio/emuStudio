@@ -5,7 +5,7 @@ version: "@project.version@"
 description: >-
   Built-in floppy disk drive of ZX Spectrum +3 with its controller. It reads standard and extended DSK disk images; they are
   always write-protected.
-documentationUrl: https://www.emustudio.net/documentation/user/zxspectrum48k/zxspectrum-plus3-disk
+documentationUrl: https://www.emustudio.net/documentation/user/zxspectrum/zxspectrum-plus3-disk
 copyright: © Copyright 2006-@today.year@, Peter Jakubčo
 category: storage
 

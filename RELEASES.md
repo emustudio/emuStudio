@@ -18,14 +18,16 @@
 - ZX Spectrum 16K, 48K (Issue 2, Issue 3, NTSC, and one with an AY sound chip), +, 128K, +2, +2A, +2B and +3
 - Pentagon 128K, Timex TC2048 and Didaktik Gama '89
 
-IBM PC/XT, Space Invaders and Pentagon 128K need ROMs, which emuStudio does not include. The
-[media guide](application/src/main/files/media/README.md) lists the files and where to copy them.
+emuStudio does not include ROMs of [Space Invaders](application/src/main/files/media/space-invaders/README.md),
+[Pentagon 128K](application/src/main/files/media/pentagon-128k/README.md) and the fixed disk adapter of
+[IBM PC/XT](application/src/main/files/media/ibm-pc-xt/README.md); the links list the files and where to copy them.
 
 ## Bundled media
 
 - CP/M 2.2 boot disk for Altair 8800, in drive A of both configurations
 - ROMs of ZX Spectrum models, with the permission of Amstrad
 - OpenSE BASIC, a free ROM; Timex TC2048 and Didaktik Gama '89 use it instead of their original ROMs
+- GLaBIOS, a free BIOS of IBM PC/XT
 - tests of CPU and hardware: z80test, ZEXDOC and ZEXALL, ZX Diagnostics
 - Brainfuck examples `sierpinski.b`, `life.b` and `tictactoe.b` by Daniel B. Cristofani
 
@@ -211,7 +213,7 @@ IBM PC/XT, Space Invaders and Pentagon 128K need ROMs, which emuStudio does not 
 # Version 0.50
 
 - Added bundled ZX Spectrum 48K + AY and Space Invaders configurations. Supply ROMs as described in the
-  [Spectrum guide](https://www.emustudio.net/documentation/user/zxspectrum48k/) and
+  [Spectrum guide](https://www.emustudio.net/documentation/user/zxspectrum/) and
   [Space Invaders guide](https://www.emustudio.net/documentation/user/spaceinvaders/).
 - Updated the source editor with split views, multiple carets, column selection, and inline Find and Replace.
   [Source editing](https://www.emustudio.net/documentation/user/application/source-editing)

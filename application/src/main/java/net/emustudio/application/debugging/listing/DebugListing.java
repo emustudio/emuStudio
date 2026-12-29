@@ -288,9 +288,12 @@ public final class DebugListing {
     }
 
     /**
-     * Folds repeated instructions again, because the memory or annotations could change. Any thread can call it.
+     * Searches and folds instructions again, because the memory or annotations could change. Any thread can call it.
      */
     public void refresh() {
+        if (ida != null) {
+            ida.refresh();
+        }
         if (folding != null) {
             folding.refresh();
         }

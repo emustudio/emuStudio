@@ -28,6 +28,11 @@ final class TapeSignal {
      */
     static final int TSTATES_PER_MS = 3500;
     static final int LEADING_PAUSE_MS = 2000;
+    /**
+     * Pause between blocks of a TAP file, which does not store pauses. The ROM makes it too when it saves a program.
+     * Programs need it for their work between blocks, e.g. for clearing the screen.
+     */
+    static final int TAP_PAUSE_MS = 1000;
 
     private final long[] edges; // time * 2 + level
     private final long length;
@@ -50,7 +55,7 @@ final class TapeSignal {
         FileLoader.Format format = FileLoader.Format.fromPath(path)
                 .filter(FileLoader.Format::isTape)
                 .orElseThrow(() -> new IOException("It is not a TAP or TZX file"));
-        Builder builder = new Builder();
+        Builder builder = new Builder(format == FileLoader.Format.TAP ? TAP_PAUSE_MS : 0);
         FileLoader.load(path, format, builder);
         return builder.build();
     }
@@ -104,14 +109,20 @@ final class TapeSignal {
         private static final int ZERO_PULSE = 855;
         private static final int ONE_PULSE = 1710;
 
+        private final int blockPauseMs;
         private final List<TapeEvent> events = new ArrayList<>();
         private long[] edges = new long[4096];
         private int edgeCount;
         private long time;
         private boolean high; // level of the next pulse
         private boolean lastPulseOpen; // the last pulse needs an edge at its end
+        private boolean afterStandardData;
 
-        Builder() {
+        /**
+         * @param blockPauseMs pause between standard blocks, in milliseconds; 0 if the tape image gives its own pauses
+         */
+        Builder(int blockPauseMs) {
+            this.blockPauseMs = blockPauseMs;
             onPause(LEADING_PAUSE_MS);
         }
 
@@ -126,6 +137,10 @@ final class TapeSignal {
 
         @Override
         public void onStandardData(byte[] packet) {
+            if (afterStandardData && blockPauseMs > 0) {
+                onPause(blockPauseMs);
+            }
+            afterStandardData = true;
             int flag = packet[0] & 0xFF;
             boolean header = flag < 0x80;
             int pilotPulses = header ? PILOT_HEADER_PULSES : PILOT_DATA_PULSES;

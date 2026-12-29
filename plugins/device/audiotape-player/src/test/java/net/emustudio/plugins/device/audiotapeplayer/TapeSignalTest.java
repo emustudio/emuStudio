@@ -7,7 +7,9 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -23,7 +25,7 @@ public class TapeSignalTest {
     @Rule
     public TemporaryFolder folder = new TemporaryFolder();
 
-    private final TapeSignal.Builder builder = new TapeSignal.Builder();
+    private final TapeSignal.Builder builder = new TapeSignal.Builder(0);
 
     @Test
     public void testDataBlock() throws Exception {
@@ -42,6 +44,21 @@ public class TapeSignalTest {
                 List.of("PAUSE", "PILOT", "SYNC1", "SYNC2", "FLAG", "DATA", "CHECKSUM", "SYNC3"),
                 signal.getEvents().stream().map(event -> event.type).collect(Collectors.toList()));
         assertEquals(START + 3223 * 2168, signal.getEvents().get(2).tstate);
+    }
+
+    @Test
+    public void testPauseIsBetweenBlocksOfTap() throws Exception {
+        Path tap = TapeFiles.writeTap(path("one.tap"), 0xFF, 0x80);
+        long blockLength = TapeSignal.load(tap).getLength() - START - END;
+        byte[] block = Files.readAllBytes(tap);
+        Files.write(tap, block, StandardOpenOption.APPEND);
+
+        TapeSignal signal = TapeSignal.load(tap);
+
+        assertEquals(START + blockLength + 1000 * 3500 + blockLength + END, signal.getLength());
+        List<Long> pauses = signal.getEvents().stream()
+                .filter(event -> event.type.equals("PAUSE")).map(event -> event.tstate).collect(Collectors.toList());
+        assertEquals(List.of(0L, START + blockLength), pauses);
     }
 
     @Test

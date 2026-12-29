@@ -67,7 +67,7 @@ public class Assembler8086 extends AbstractCompiler {
         CheckDeclarationsVisitor declarations = new CheckDeclarationsVisitor(macros.names());
         program.accept(declarations);
         IntelHEX hex = new IntelHEX();
-        GenerateCodeVisitor code = new GenerateCodeVisitor(declarations, hex);
+        GenerateCodeVisitor code = new GenerateCodeVisitor(declarations, hex, this::warning);
         program.accept(code);
         hex.generate(output);
         program.accept(new SourceCodeAnnotationsVisitor(code, new SourceLines()::get, this::annotate));

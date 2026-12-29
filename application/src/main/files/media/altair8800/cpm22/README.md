@@ -38,7 +38,7 @@ The tool fills the end of the last record with zeros, but CP/M ends text files w
    `DDT.COM` and `DUMP.ASM` from [cpm2-plm.zip](http://www.cpm.z80.de/download/cpm2-plm.zip).
 2. Compile the boot sector and the BIOS: `bin/as-8080 -o boot.hex boot.asm` and `bin/as-8080 -o bios.hex bios.asm`.
 3. Create the disk with the command `cpm format`, and copy the programs as shown above.
-4. Write the system tracks: `python3 system-tracks.py cpm22.dsk boot.hex CPM.SYS bios.hex`.
+4. Write the system tracks with the command `cpm sysgen boot.hex CPM.SYS bios.hex`.
 
 CP/M is distributed with the permission of DRDOS, Inc.; see [CPM-LICENSE.txt](CPM-LICENSE.txt). The BIOS and the boot
 sector are part of emuStudio.

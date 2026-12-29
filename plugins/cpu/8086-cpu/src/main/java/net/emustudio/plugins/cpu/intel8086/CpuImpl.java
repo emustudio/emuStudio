@@ -21,6 +21,7 @@ import net.jcip.annotations.ThreadSafe;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -43,6 +44,7 @@ public final class CpuImpl extends AbstractCPU {
     private static final int[] WORDS_ORDER = {0, 3, 1, 2, 4, 5, 6, 7}; // AX BX CX DX SP BP SI DI
     private static final int[] SEGMENTS_ORDER = {1, 3, 0, 2}; // CS DS ES SS
     private static final Pattern NUMBER_WITHOUT_DIGIT = Pattern.compile("\\b(?=[A-F][0-9A-F]*h\\b)"); // not AH, BH, CH, DH
+    private static final Pattern BRANCH = Pattern.compile("([A-Z ]+ )([+-])([0-9A-F]+)h");
 
     private final Context8086Impl context = new Context8086Impl(this);
     private volatile EmulatorEngine engine;
@@ -94,26 +96,57 @@ public final class CpuImpl extends AbstractCPU {
         }
     }
 
-    // The generated decoder recurses once per prefix; the engine rejects instructions over 15 bytes.
-    // It also writes numbers like ABCDh, which assemblers take for labels, so they get a leading zero.
+    // Makes texts of the generated decoder valid for assemblers. The engine rejects instructions over 15 bytes.
     private static Decoder wrapDecoder(MemoryContext<Byte> memory, Decoder generated) {
         return address -> {
             try {
-                for (int prefixes = 0; Instruction.isPrefix(memory.peek(address + prefixes) & 0xFF); ) {
+                StringBuilder text = new StringBuilder();
+                int prefixes = 0;
+                for (int opcode; Instruction.isPrefix(opcode = memory.peek(address + prefixes) & 0xFF); ) {
                     if (++prefixes == Instruction.MAX_BYTES) {
                         throw new InvalidInstructionException("Too many 8086 instruction prefixes");
                     }
+                    text.append(prefixText(opcode));
                 }
-                DecodedInstruction instruction = generated.decode(address);
-                if (instruction.getLength() > Instruction.MAX_BYTES) {
+                DecodedInstruction instruction = generated.decode(address + prefixes);
+                int length = prefixes + instruction.getLength();
+                if (length > Instruction.MAX_BYTES) {
                     throw new InvalidInstructionException("8086 instruction exceeds 15 bytes");
                 }
-                return new DecodedInstruction(instruction.getAddress(), instruction.getLength(),
-                        NUMBER_WITHOUT_DIGIT.matcher(instruction.getText()).replaceAll("0"), instruction.getOpcode());
+                byte[] opcode = new byte[length];
+                for (int i = 0; i < length; i++) {
+                    opcode[i] = memory.peek(address + i);
+                }
+                text.append(branchFromStart(instruction.getText(), length));
+                return new DecodedInstruction(address, length, NUMBER_WITHOUT_DIGIT.matcher(text).replaceAll("0"), opcode);
             } catch (IndexOutOfBoundsException e) {
                 throw new InvalidInstructionException("8086 instruction exceeds the memory");
             }
         };
+    }
+
+    private static String prefixText(int opcode) {
+        switch (opcode) {
+            case 0xF0:
+                return "LOCK ";
+            case 0xF2:
+                return "REPNE ";
+            case 0xF3:
+                return "REP ";
+            default:
+                return SEGMENTS[(opcode >>> 3) & 3] + ": ";
+        }
+    }
+
+    // Encoded offsets start at the next instruction, but $ in assemblers is the start of this one.
+    private static String branchFromStart(String text, int length) {
+        Matcher branch = BRANCH.matcher(text);
+        if (!branch.matches()) {
+            return text;
+        }
+        int magnitude = Integer.parseInt(branch.group(3), 16);
+        int offset = (short) ((branch.group(2).equals("-") ? -magnitude : magnitude) + length);
+        return String.format("%s$%s%Xh", branch.group(1), offset < 0 ? "-" : "+", Math.abs(offset));
     }
 
     private static void registerSymbols(Debugging debugging, EmulatorEngine engine, MemoryContext<Byte> memory) {

@@ -10,21 +10,28 @@ import net.emustudio.application.settings.PluginConfig;
 import net.emustudio.application.settings.PluginConnection;
 import net.emustudio.emulib.application.RunMode;
 import net.emustudio.emulib.plugin.PluginDescriptor;
+import net.emustudio.emulib.ui.Dialogs;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
+import javax.swing.*;
 import java.awt.*;
 import java.awt.image.BufferedImage;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 import static net.emustudio.application.settings.PluginSettingsImplTest.DESCRIPTOR;
 import static org.junit.Assert.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 public class SchemaTest {
     @Rule
@@ -281,6 +288,27 @@ public class SchemaTest {
         schema.save();
 
         assertTrue(schema().getAllElements().get(0).getWindowOptions().isAlwaysOnTop());
+    }
+
+    @Test
+    public void testLongTitleIsCutInTheSchemaButWholeInItsImage() throws Exception {
+        PluginDescriptor memory = PluginDescriptor.parse(
+                "type: device\npluginClass: test.Plugin\ntitle: SSEM memory (Williams\u2013Kilburn tube)\nversion: 1.0.0\n"
+                        + "category: storage\n", "memory"
+        );
+        tapeComputer();
+        Schema schema = new Schema(config, appSettings, (type, file) -> file.equals("cpu.jar") ? CPU : memory);
+        Path file = folder.getRoot().toPath().resolve("schema.png");
+        Dialogs dialogs = mock(Dialogs.class);
+        when(dialogs.saveFile(any(), any(), any())).thenReturn(Optional.of(file));
+
+        SwingUtilities.invokeAndWait(() -> new SchemaPreviewPanel(schema, dialogs).saveSchemaImage());
+
+        Rectangle whole = schema.getAllElements().get(1).getRectangle();
+        measure(schema);
+        Rectangle cut = schema.getAllElements().get(1).getRectangle();
+        assertTrue(whole + " is not higher than " + cut, whole.height > cut.height);
+        assertTrue(whole + " is too wide", whole.width < cut.width * 1.3);
     }
 
     private Schema devices(Point... places) {

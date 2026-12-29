@@ -124,6 +124,22 @@ public class Cpmfs {
         output().println(cpmFormat.geometrySummary());
     }
 
+    @Command(header = "Write CP/M system", name = "sysgen", description = "Writes CP/M 2.2 to the system tracks of an "
+            + "existing 8-inch disk image, for the boot loader mdbl.bin. Files on the disk stay unchanged.")
+    public void sysgen(@Parameters(paramLabel = "BOOT_HEX", index = "0", description = "boot sector (Intel HEX)")
+                       Path boot,
+                       @Parameters(paramLabel = "CPM_SYS", index = "1", description = "binary file which starts with CCP and BDOS, e.g. CPM.SYS")
+                       Path cpm,
+                       @Parameters(paramLabel = "BIOS_HEX", index = "2", description = "BIOS (Intel HEX)")
+                       Path bios) throws IOException {
+        CpmFormat cpmFormat = runner.findFormat();
+        SystemTracks.checkFormat(cpmFormat);
+        SystemTracks systemTracks = new SystemTracks(boot, cpm, bios);
+        try (DriveIO driveIO = new DriveIO(runner.getImageFile(), cpmFormat, READ, WRITE)) {
+            systemTracks.write(driveIO);
+        }
+    }
+
     private void withFileSystem(Operation operation, OpenOption... options) throws IOException {
         CpmFormat cpmFormat = runner.findFormat();
         try (DriveIO driveIO = new DriveIO(runner.getImageFile(), cpmFormat, options)) {

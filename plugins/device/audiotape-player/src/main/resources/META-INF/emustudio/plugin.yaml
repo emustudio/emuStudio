@@ -5,7 +5,7 @@ version: "@project.version@"
 description: >-
   Cassette player for ZX Spectrum computers. It plays TAP and TZX tape images to the EAR input, by hand or as a list of
   prepared steps.
-documentationUrl: https://www.emustudio.net/documentation/user/zxspectrum48k/audiotape-player
+documentationUrl: https://www.emustudio.net/documentation/user/zxspectrum/audiotape-player
 copyright: © Copyright 2006-@today.year@, Peter Jakubčo
 category: storage
 

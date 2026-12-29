@@ -1,8 +1,9 @@
 name = "ZX Spectrum 48K + AY"
 description = "ZX Spectrum with 48 kB of RAM, extended with an AY sound chip and a Kempston joystick."
-documentationUrl = "https://www.emustudio.net/documentation/user/zxspectrum48k/"
+documentationUrl = "https://www.emustudio.net/documentation/user/zxspectrum/"
 
-# License of the ROMs: media/zx-spectrum/ROMS-LICENSE.txt. OpenSE BASIC can replace them: media/README.md.
+# License of the ROMs: media/zx-spectrum/ROMS-LICENSE.txt. OpenSE BASIC can replace them:
+# media/zx-spectrum/opense-basic/README.md.
 
 [MEMORY]
 schemaPoint = "100,240"

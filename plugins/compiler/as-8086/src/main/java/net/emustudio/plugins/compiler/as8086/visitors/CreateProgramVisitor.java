@@ -123,16 +123,17 @@ public final class CreateProgramVisitor extends As8086BaseVisitor<Program> {
     }
 
     /**
-     * Captures a mnemonic, prefix, and operands. Expressions remain symbolic until code generation.
+     * Captures a mnemonic, prefixes, and operands. Expressions remain symbolic until code generation.
      *
      * @param context parsed instruction
      * @return the program under construction
      */
     @Override
     public Program visitInstruction(InstructionContext context) {
-        String prefix = context.PREFIX() == null ? "" : upper(context.PREFIX().getText());
+        List<String> prefixes = context.prefix().stream()
+                .map(prefix -> upper(prefix.start.getText())).collect(Collectors.toList());
         program.statements.add(new Instruction(position(context.start), upper(context.mnemonic().getText()),
-                prefix, context.operand().stream().map(this::operand).collect(Collectors.toList())));
+                prefixes, context.operand().stream().map(this::operand).collect(Collectors.toList())));
         return program;
     }
 

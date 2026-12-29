@@ -14,9 +14,13 @@ import java.util.function.Consumer;
 @ThreadSafe
 class CallFlow {
     private final static Logger LOGGER = LoggerFactory.getLogger(CallFlow.class);
+    private final static int WAYPOINT_DISTANCE = 64;
 
     private final Decoder decoder;
     private final NavigableMap<Integer, Integer> flowGraph = new TreeMap<>();
+    // Instructions found on the way from a known location, so the next search does not have to start so far. A change of
+    // the memory or of a known location can move all instructions behind it.
+    private final NavigableSet<Integer> waypoints = new TreeSet<>();
     private int longestInstructionSize = 1;
 
     CallFlow(Decoder decoder) {
@@ -59,7 +63,10 @@ class CallFlow {
                     flowGraph.subMap(originalPrev, true, prev, true).clear();
                 }
             }
-            flowGraph.put(currentLocation, nextPosition);
+            Integer oldPosition = flowGraph.put(currentLocation, nextPosition);
+            if (oldPosition == null || oldPosition != nextPosition) {
+                forgetWaypoints(currentLocation);
+            }
         } catch (IndexOutOfBoundsException ignored) {
             // the location is not in the memory, or the instruction does not fit there
         } catch (RuntimeException ex) {
@@ -146,7 +153,14 @@ class CallFlow {
         if (knownLocations.isEmpty() || knownLocations.firstKey() > unknownLocation) {
             Integer previousKnownLocation = flowGraph.lowerKey(unknownLocation);
             if (previousKnownLocation != null) {
-                return traverseUpTo(previousKnownLocation, unknownLocation, i -> {
+                Integer waypoint = waypoints.lower(unknownLocation);
+                int start = (waypoint == null) ? previousKnownLocation : Math.max(previousKnownLocation, waypoint);
+                int[] last = {start};
+                return traverseUpTo(start, unknownLocation, location -> {
+                    if (location - last[0] >= WAYPOINT_DISTANCE) {
+                        waypoints.add(location);
+                        last[0] = location;
+                    }
                 });
             }
         }
@@ -213,7 +227,10 @@ class CallFlow {
                 }
             }
         }
-        invalidLocations.forEach(flowGraph::remove);
+        for (int invalidLocation : invalidLocations) {
+            flowGraph.remove(invalidLocation);
+            forgetWaypoints(invalidLocation);
+        }
 
         if (lastLocation == -1) {
             lastLocation = from;
@@ -231,6 +248,18 @@ class CallFlow {
 
     synchronized void flushCache(int fromLocationInclusive, int toLocationExclusive) {
         flowGraph.subMap(fromLocationInclusive, toLocationExclusive).clear();
+        forgetWaypoints(fromLocationInclusive);
+    }
+
+    /**
+     * Forgets instructions which were only guessed from the known ones, because the memory could change unnoticed.
+     */
+    synchronized void forgetWaypoints() {
+        waypoints.clear();
+    }
+
+    private void forgetWaypoints(int fromLocationInclusive) {
+        waypoints.tailSet(fromLocationInclusive, true).clear();
     }
 
     synchronized int getLongestInstructionSize() {
