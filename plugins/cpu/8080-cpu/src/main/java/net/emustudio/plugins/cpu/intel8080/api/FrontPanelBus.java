@@ -25,6 +25,9 @@ public interface FrontPanelBus extends Context {
 
     /**
      * Returns the latest transfer on the bus.
+     * <p>
+     * The {@link Signal#INT} signal is active also if an interrupt was accepted since the previous call. The CPU does many
+     * other transfers in the meantime, so the panel would almost never see it.
      *
      * @return address, data and signals
      */

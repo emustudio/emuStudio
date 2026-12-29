@@ -15,7 +15,7 @@ import static net.emustudio.plugins.cpu.intel8080.EmulatorEngine.*;
  * <p>
  * The engine does not know about it: even a check of a flag on each memory access makes the CPU measurably slower. If a
  * panel is open, the CPU executes instructions by {@link #step()}, which finds the last transfer of the instruction from
- * its opcode afterwards.
+ * its opcode afterwards. An accepted interrupt leaves there its acknowledge cycle, not the push of the program counter.
  */
 final class PanelBus {
     private static final int READ = Signal.MEMR.mask();
@@ -26,6 +26,7 @@ final class PanelBus {
     private static final int WRITE_STACK = WRITE | Signal.STACK.mask();
     private static final int INPUT = Signal.INP.mask();
     private static final int OUTPUT = Signal.OUT.mask() | WRITE;
+    private static final int INTERRUPT = Signal.INT.mask() | Signal.M1.mask();
 
     private static final int NO_OPCODE = -1;
     private static final int M = 6; // (HL) in the place of a register
@@ -36,6 +37,7 @@ final class PanelBus {
 
     private volatile boolean captured;
     private volatile long transfer; // signals << 24 | data << 16 | address
+    private volatile boolean interrupted; // an interrupt was accepted since the last sample
 
     PanelBus(EmulatorEngine engine) {
         this.engine = Objects.requireNonNull(engine);
@@ -56,6 +58,7 @@ final class PanelBus {
 
     void reset() {
         transfer = engine.PC;
+        interrupted = false;
     }
 
     /**
@@ -75,8 +78,9 @@ final class PanelBus {
 
         int opcode = engine.lastOpcode;
         int group = opcode >>> 6;
-        if (opcode == NO_OPCODE) { // an interrupt
-            pushed();
+        if (opcode == NO_OPCODE) { // an interrupt; its instruction is not read from memory
+            capture(pc, engine.lastInterrupt, INTERRUPT);
+            interrupted = true;
         } else if (cycles == 0) { // an unknown instruction
             read(pc, FETCH);
         } else if (group == 0) {
@@ -243,6 +247,10 @@ final class PanelBus {
     Sample sample() {
         long transfer = this.transfer;
         int signals = (int) (transfer >>> 24);
+        if (interrupted) {
+            interrupted = false;
+            signals |= Signal.INT.mask();
+        }
         if (engine.INTE) {
             signals |= Signal.INTE.mask();
         }
