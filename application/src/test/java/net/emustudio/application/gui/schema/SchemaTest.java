@@ -281,6 +281,36 @@ public class SchemaTest {
     }
 
     @Test
+    public void testNarrowedNodeWithLongTitlePushesTheNodeBelow() {
+        config.setDevices(List.of(
+                PluginConfig.create("long", PluginDescriptor.Type.DEVICE, "Long", "long.jar", SchemaPoint.of(300, 100), Config.inMemory()),
+                PluginConfig.create("below", PluginDescriptor.Type.DEVICE, "Below", "tape.jar", SchemaPoint.of(140, 200), Config.inMemory())
+        ));
+        config.getDevices().get(0).setSchemaSize(500, 0);
+        PluginDescriptor longTitle = PluginDescriptor.parse(
+                "type: device\npluginClass: test.Plugin\ntitle: One two three four five six seven eight nine ten eleven\n"
+                        + "version: 1.0.0\ncategory: storage\n", "long"
+        );
+        Schema schema = new Schema(config, appSettings, (type, file) -> file.equals("long.jar") ? longTitle : TAPE);
+        measure(schema);
+        Element narrowed = schema.getAllElements().get(0);
+        Element below = schema.getAllElements().get(1);
+        Rectangle original = narrowed.getRectangle();
+        assertFalse(original.intersects(below.getRectangle()));
+
+        schema.resizeElement(narrowed, Element.Border.RIGHT, new Point(original.x, 100));
+
+        Rectangle resized = narrowed.getRectangle();
+        assertEquals(original.getLocation(), resized.getLocation());
+        assertTrue(resized + " does not reach the node below", resized.getMaxY() > 200 - below.getHeight() / 2.0);
+        assertEquals("pushed only down", 140, below.getX());
+        assertTrue(resized.getMaxY() < below.getRectangle().y);
+
+        measure(schema);
+        assertEquals("repaint does not change the size", resized, narrowed.getRectangle());
+    }
+
+    @Test
     public void testWindowOptionsAreSavedWithTheSchema() {
         Schema schema = devices(new Point(100, 100));
 

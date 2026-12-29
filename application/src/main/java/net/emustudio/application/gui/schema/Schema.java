@@ -369,6 +369,7 @@ public class Schema {
         change(
                 List.of(element), e -> e.resize(border, newLocation), border.isHorizontal(), border.getDirection()
         );
+        change(List.of(element), Element::growToContent, false, Element.Border.BOTTOM.getDirection());
     }
 
     private void change(List<Element> moved, Consumer<Element> change, boolean horizontal, int direction) {

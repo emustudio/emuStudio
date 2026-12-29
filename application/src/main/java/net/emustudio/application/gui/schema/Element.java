@@ -58,6 +58,8 @@ public class Element {
     private int leftX;
     private int topY;
 
+    private FontMetrics titleMetrics;
+    private FontMetrics fileMetrics;
     private int contentHeight;
     private int titleBaseline;
     private int fileBaseline;
@@ -203,6 +205,19 @@ public class Element {
         updateBounds();
     }
 
+    /**
+     * Moves the bottom border down if the title needs more lines after the width changed. It is assumed that the element
+     * is measured already.
+     */
+    void growToContent() {
+        measureContent();
+        if (minHeight > getHeight()) {
+            config.setSchemaSize(getWidth(), minHeight);
+            schemaPoint = P.of(getX(), topY + minHeight / 2);
+            updateBounds();
+        }
+    }
+
     private void updateBounds() {
         width = Math.max(minWidth, config.getSchemaWidth());
         height = Math.max(minHeight, config.getSchemaHeight());
@@ -217,8 +232,8 @@ public class Element {
      * @param g Graphics object
      */
     void measure(Graphics g) {
-        FontMetrics titleMetrics = g.getFontMetrics(TITLE_FONT);
-        FontMetrics fileMetrics = g.getFontMetrics(FILE_FONT);
+        titleMetrics = g.getFontMetrics(TITLE_FONT);
+        fileMetrics = g.getFontMetrics(FILE_FONT);
 
         // a longer title of the plugin is broken into lines, so it does not break the layout of the computer
         int titleWidth = Math.max(
@@ -229,14 +244,17 @@ public class Element {
         int contentWidth = Math.max(titleWidth, fileMetrics.stringWidth(getIdentifier()));
         minWidth = Math.max(MIN_WIDTH, contentWidth + 2 * PADDING);
         updateBounds(); // lines of the title depend on the width
+        measureContent();
+        updateBounds();
+        wasMeasured = true;
+    }
 
+    private void measureContent() {
         int titleHeight = getTitleLines(titleMetrics).size() * titleMetrics.getHeight();
         contentHeight = titleHeight + fileMetrics.getHeight();
         titleBaseline = titleMetrics.getAscent();
         fileBaseline = titleHeight + fileMetrics.getAscent();
         minHeight = Math.max(MIN_HEIGHT, contentHeight + PADDING);
-        updateBounds();
-        wasMeasured = true;
     }
 
     public int getWidth() {
