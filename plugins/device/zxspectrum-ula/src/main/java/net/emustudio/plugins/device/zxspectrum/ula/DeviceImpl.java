@@ -254,6 +254,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
     }
 
     private void nextFrame() {
+        keyboard.nextFrame();
         screen.nextFrame();
         if (screen.isAttached()) {
             long now = System.nanoTime();

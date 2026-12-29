@@ -43,6 +43,7 @@ public class UlaWindow {
     private final Window window;
     private final PixelScreen pixelScreen;
     private final Toggle record;
+    private final KeyboardPanel keyboardPanel;
     private final IntConsumer saveTransparency;
     private boolean joystickInterfaceUsed;
     private int transparency;
@@ -89,6 +90,10 @@ public class UlaWindow {
                 .value(KeyboardOverlay.MAX_TRANSPARENCY - transparency)
                 .tooltip("Opacity of the keyboard with labels of the ZX Spectrum; 0 hides it")
                 .onChange(opacity -> setTransparency(KeyboardOverlay.MAX_TRANSPARENCY - opacity));
+        toolbar.toggle("Clickable keys")
+                .icon(icon("click-keyboard"))
+                .tooltip("Show keys of the ZX Spectrum, which can be pressed by the mouse")
+                .onChange(this::showKeys);
         toolbar.slider("Volume", 0, Beeper.MAX_VOLUME)
                 .icon(icon("volume"))
                 .value(beeper.getVolume())
@@ -102,6 +107,7 @@ public class UlaWindow {
             toolbar.separator();
             addJoystickControls(toolbar, profile);
         }
+        this.keyboardPanel = new KeyboardPanel(window, keyboard, pixelScreen::focus);
         setTransparency(transparency);
         window.onKey(keys).onClose(this::closed);
     }
@@ -161,6 +167,11 @@ public class UlaWindow {
         screen.setOverlay(overlay);
     }
 
+    private void showKeys(boolean visible) {
+        keyboardPanel.visible(visible);
+        pixelScreen.focus();
+    }
+
     private void connectJoystick(int port) {
         keyboard.focusLost();
         joystick.connect(port);
@@ -171,11 +182,15 @@ public class UlaWindow {
         keyboard.focusLost();
         joystickInterface.focusLost();
         joystickInterfaceUsed = on;
+        if (on) {
+            joystickInterface.focusGained();
+        }
         pixelScreen.focus();
     }
 
     private void closed() {
         screen.attach(null);
+        keyboard.releaseClicked();
         if (transparency != savedTransparency) {
             savedTransparency = transparency;
             saveTransparency.accept(transparency);
@@ -230,6 +245,13 @@ public class UlaWindow {
                     || keyboard.keyChanged(event);
             updateLabels();
             return used;
+        }
+
+        @Override
+        public void focusGained() {
+            if (joystickInterfaceUsed) {
+                joystickInterface.focusGained();
+            }
         }
 
         @Override

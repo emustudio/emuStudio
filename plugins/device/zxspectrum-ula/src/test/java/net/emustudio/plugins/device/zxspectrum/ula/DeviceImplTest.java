@@ -16,6 +16,7 @@ import net.emustudio.emulib.ui.GUI;
 import net.emustudio.emulib.ui.Key;
 import net.emustudio.emulib.ui.KeyEvent;
 import net.emustudio.emulib.ui.KeyListener;
+import net.emustudio.emulib.ui.Panel;
 import net.emustudio.emulib.ui.Slider;
 import net.emustudio.emulib.ui.Toggle;
 import net.emustudio.emulib.ui.Toolbar;
@@ -54,6 +55,7 @@ public class DeviceImplTest {
 
     private final BusStub bus = new BusStub(MODEL);
     private final Map<String, Consumer<Object>> onChange = new HashMap<>();
+    private final Map<String, Boolean> on = new HashMap<>();
     private PixelScreenStub pixelScreen;
     private Capture<Runnable> windowClosed;
     private Integer savedTransparency; // null if it was not saved
@@ -120,18 +122,24 @@ public class DeviceImplTest {
         expect(toolbar.slider(anyString(), eq(0), eq(100))).andAnswer(
                 () -> widget(Slider.class, (String) getCurrentArguments()[0])).anyTimes();
 
+        Panel keys = createNiceMock(Panel.class);
+        expect(keys.gap(anyInt())).andReturn(keys).anyTimes();
+        expect(keys.toggleButton(anyString())).andAnswer(
+                () -> widget(Toggle.class, (String) getCurrentArguments()[0])).anyTimes();
+
         windowClosed = newCapture();
         Window window = createNiceMock(Window.class);
         int width = 256 + 2 * BORDER;
         int height = 192 + 2 * BORDER;
         expect(window.toolbar()).andReturn(toolbar).once();
+        expect(window.tiles(10)).andReturn(keys).once();
         expect(window.pixelScreen(width, height)).andAnswer(() -> pixelScreen = new PixelScreenStub(width, height)).once();
         expect(window.onKey(anyObject(KeyListener.class))).andReturn(window).anyTimes();
         expect(window.onClose(capture(windowClosed))).andReturn(window).once();
 
         GUI gui = createMock(GUI.class);
         expect(gui.window(contains(MODEL.displayName))).andReturn(window).once();
-        replay(toolbar, window, gui);
+        replay(toolbar, keys, window, gui);
         return gui;
     }
 
@@ -145,6 +153,8 @@ public class DeviceImplTest {
                 onChange.put(name, arguments[0] instanceof IntConsumer
                         ? value -> ((IntConsumer) arguments[0]).accept((Integer) value)
                         : (Consumer<Object>) arguments[0]);
+            } else if (method.getName().equals("on")) {
+                on.put(name, (Boolean) arguments[0]);
             }
             return proxy;
         });
@@ -325,6 +335,32 @@ public class DeviceImplTest {
         assertFalse(device.getScreen().isAttached());
         device.showGUI();
         assertTrue(device.getScreen().isAttached());
+    }
+
+    @Test
+    public void testClickedAndHostKeysAreReadAndHighlighted() throws Exception {
+        createDevice(RunMode.GUI);
+        device.showGUI();
+        String keyA = "A  STOP\nNEW";
+        String keyS = "S  NOT\nSAVE";
+
+        onChange.get(keyA).accept(true);
+        pixelScreen.keyListener.keyChanged(new KeyEvent(Key.of(Key.Code.S), 's', true));
+        assertEquals((byte) 0xBC, (byte) port().read(0xFDFE));
+        assertTrue(on.get(keyA));
+        assertTrue(on.get(keyS));
+
+        for (int i = 0; i < Keyboard.CLICK_FRAMES; i++) {
+            bus.passCycles(MODEL.frameTstates);
+        }
+        assertEquals((byte) 0xBD, (byte) port().read(0xFDFE));
+        assertFalse(on.get(keyA));
+        assertTrue(on.get(keyS));
+
+        onChange.get("CAPS\nSHIFT").accept(true);
+        assertEquals((byte) 0xBE, (byte) port().read(0xFEFE));
+        windowClosed.getValue().run();
+        assertEquals((byte) 0xBF, (byte) port().read(0xFEFE));
     }
 
     @Test
