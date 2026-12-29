@@ -40,8 +40,13 @@ public final class AutomationEvent {
         }
     }
 
-    private final Type type;
-    private final String parameter;
+    private final Type type; // null if the step is not valid
+    private final String parameter; // the whole text if the step is not valid
+
+    private AutomationEvent(String invalidText) {
+        this.type = null;
+        this.parameter = invalidText;
+    }
 
     /**
      * Creates a step without a parameter.
@@ -93,25 +98,50 @@ public final class AutomationEvent {
     public static List<AutomationEvent> parseAll(List<String> texts) {
         List<AutomationEvent> events = new ArrayList<>();
         for (String text : texts) {
-            int colon = text.indexOf(':');
-            String typeName = (colon < 0) ? text : text.substring(0, colon);
-            Type type;
-            try {
-                type = Type.valueOf(typeName.trim());
-            } catch (IllegalArgumentException e) {
-                throw new IllegalArgumentException("Unknown step '" + text + "'", e);
-            }
-            events.add(new AutomationEvent(type, (colon < 0) ? "" : text.substring(colon + 1)));
+            events.add(parse(text));
         }
         return events;
     }
 
     /**
+     * Reads a step which the user can see and remove even if it is not valid.
+     *
+     * @param text step as a text
+     * @return step. If the text is not valid, the step only keeps it and cannot be performed, see {@link #isValid()}.
+     */
+    public static AutomationEvent parseLeniently(String text) {
+        try {
+            return parse(text);
+        } catch (IllegalArgumentException e) {
+            return new AutomationEvent(text);
+        }
+    }
+
+    private static AutomationEvent parse(String text) {
+        int colon = text.indexOf(':');
+        String typeName = (colon < 0) ? text : text.substring(0, colon);
+        Type type;
+        try {
+            type = Type.valueOf(typeName.trim());
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("Unknown step '" + text + "'", e);
+        }
+        return new AutomationEvent(type, (colon < 0) ? "" : text.substring(colon + 1));
+    }
+
+    public boolean isValid() {
+        return type != null;
+    }
+
+    /**
      * Returns the text for the settings.
      *
-     * @return text which {@link #parseAll(List)} can read
+     * @return text which {@link #parseAll(List)} can read; the original one if the step is not valid
      */
     public String serialize() {
+        if (!isValid()) {
+            return parameter;
+        }
         return parameter.isEmpty() ? type.name() : type.name() + ":" + parameter;
     }
 
@@ -125,6 +155,9 @@ public final class AutomationEvent {
 
     @Override
     public String toString() {
+        if (!isValid()) {
+            return "Not valid: " + parameter;
+        }
         if (parameter.isEmpty()) {
             return type.toString();
         }

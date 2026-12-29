@@ -129,6 +129,7 @@
     },
     "plugins/device/zxspectrum-ula/src/main/resources/net/emustudio/plugins/device/zxspectrum/ula/gui/icons": {
         "joystick.svg": "plugins/zxspectrum-ula/joystick.svg",
+        "click-keyboard.svg": "plugins/zxspectrum-ula/click-keyboard.svg",
         "keyboard.svg": "plugins/zxspectrum-ula/show-keyboard.svg",
         "record.svg": "emulation/record-instructions.svg",
         "stop.svg": "emulation/stop-emulation.svg",
@@ -151,7 +152,8 @@
         "keyboard.svg": "plugins/zxspectrum-ula/show-keyboard.svg"
     },
     "plugins/device/spaceinvaders-display/src/main/resources/net/emustudio/plugins/device/spaceinvaders/gui/icons": {
-        "record.svg": "emulation/record-instructions.svg"
+        "record.svg": "emulation/record-instructions.svg",
+        "volume.svg": "plugins/zxspectrum-ula/volume.svg"
     },
     "plugins/device/zxspectrum-beta128/src/main/resources/net/emustudio/plugins/device/zxspectrum/beta128/gui/icons": {
         "mount.svg": "memory/disk-mounted.svg",

@@ -26,6 +26,8 @@ import org.slf4j.LoggerFactory;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -45,6 +47,9 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
     private final XtMemory memory = new XtMemory();
     private final XtKeyboard keyboard = new XtKeyboard();
     private final BusSocket bus = new BusSocket();
+    // Messages about files which cannot be read, by setting. Files are read at each reset, but it is enough to say it once.
+    private final Map<String, String> shownFailures = new HashMap<>();
+    private int clockKhz;
     private XtBoard board; // null until the board is initialized
     private StatusWindow window; // UI thread only
 
@@ -60,22 +65,16 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
     @Override
     @SuppressWarnings("unchecked")
     public void initialize() throws PluginInitializationException {
-        int ramKiB = settings.getInt(RAM_KB).orElse(XtMemory.MAX_RAM_KIB);
-        if (ramKiB < XtMemory.RAM_BANK_KIB || ramKiB > XtMemory.MAX_RAM_KIB || ramKiB % XtMemory.RAM_BANK_KIB != 0) {
-            throw new PluginInitializationException(RAM_KB + ": must be 64 - 640 in steps of 64");
-        }
-        int inputDelay = settings.getInt(INPUT_DELAY_MS).orElse(DEFAULT_INPUT_DELAY_MS);
-        if (inputDelay < 0) {
-            throw new PluginInitializationException(INPUT_DELAY_MS + ": must not be negative");
-        }
-        byte[] firmware = loadFirmware();
+        int ramKiB = ramKiB();
+        int inputDelay = inputDelay();
+        byte[] firmware = loadFirmware(new byte[0]);
         byte[] script = readScript();
 
         ContextPool contexts = applicationApi.getContextPool();
         MemoryContext<Byte> backing = (MemoryContext<Byte>) contexts.getOrThrow(MemoryContext.class);
         requireAddressSpace(backing);
         Context8086 cpu = contexts.getOrThrow(Context8086.class);
-        int clockKhz = clockKhz(cpu);
+        clockKhz = clockKhz(cpu);
         PcDiskContext fixedDisk = contexts.getOrThrow(PcDiskContext.class);
         VideoContext video = contexts.getOrThrow(VideoContext.class);
         PicContext pic = contexts.getOrThrow(PicContext.class);
@@ -92,12 +91,30 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
         bus.connect(board);
     }
 
-    private byte[] loadFirmware() throws PluginInitializationException {
+    private int ramKiB() throws PluginInitializationException {
+        int ramKiB = settings.getInt(RAM_KB).orElse(XtMemory.MAX_RAM_KIB);
+        if (ramKiB < XtMemory.RAM_BANK_KIB || ramKiB > XtMemory.MAX_RAM_KIB || ramKiB % XtMemory.RAM_BANK_KIB != 0) {
+            throw new PluginInitializationException(RAM_KB + ": must be 64 - 640 in steps of 64");
+        }
+        return ramKiB;
+    }
+
+    private int inputDelay() throws PluginInitializationException {
+        int inputDelay = settings.getInt(INPUT_DELAY_MS).orElse(DEFAULT_INPUT_DELAY_MS);
+        if (inputDelay < 0) {
+            throw new PluginInitializationException(INPUT_DELAY_MS + ": must not be negative");
+        }
+        return inputDelay;
+    }
+
+    private byte[] loadFirmware(byte[] previous) throws PluginInitializationException {
         try {
-            return readFirmware(inMedia(settings.getPath(FIRMWARE).orElse(DEFAULT_FIRMWARE)));
+            byte[] firmware = readFirmware(inMedia(settings.getPath(FIRMWARE).orElse(DEFAULT_FIRMWARE)));
+            shownFailures.remove(FIRMWARE);
+            return firmware;
         } catch (PluginInitializationException e) {
-            fileFailed(e);
-            return new byte[0];
+            fileFailed(FIRMWARE, e);
+            return previous;
         }
     }
 
@@ -118,18 +135,26 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
             return new byte[0];
         }
         try {
-            return XtKeyboard.readScript(file.get());
+            byte[] script = XtKeyboard.readScript(file.get());
+            shownFailures.remove(INPUT_FILE);
+            return script;
         } catch (IOException e) {
-            fileFailed(new PluginInitializationException("Cannot read keys from " + e.getMessage(), e));
+            fileFailed(INPUT_FILE, new PluginInitializationException("Cannot read keys from " + e.getMessage(), e));
             return new byte[0];
         }
     }
 
     // Without a file the plugin still works, but nobody would see the message in automation
-    private void fileFailed(PluginInitializationException e) throws PluginInitializationException {
+    private void fileFailed(String setting, PluginInitializationException e) throws PluginInitializationException {
         if (applicationApi.getRunMode().isAutomation()) {
             throw e;
         }
+        if (!e.getMessage().equals(shownFailures.put(setting, e.getMessage()))) {
+            showError(e);
+        }
+    }
+
+    private void showError(PluginInitializationException e) {
         LOGGER.warn(e.getMessage(), e);
         applicationApi.getDialogs().showError(e.getMessage(), getDescriptor().getTitle());
     }
@@ -157,9 +182,26 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
         return Path.of(System.getProperty("emustudio.home", ""), "media").resolve(path);
     }
 
+    /**
+     * Applies changed settings and resets the board. If a setting is wrong, the previous value stays.
+     */
     @Override
     public void reset() {
+        if (!applicationApi.getRunMode().isAutomation()) { // where settings cannot change
+            applySettings();
+        }
         board.reset();
+    }
+
+    private void applySettings() {
+        try {
+            int ramKiB = ramKiB();
+            int inputDelay = inputDelay();
+            memory.configure(ramKiB, loadFirmware(memory.firmware()));
+            keyboard.setScript(readScript(), (long) inputDelay * clockKhz);
+        } catch (PluginInitializationException e) {
+            showError(e);
+        }
     }
 
     @Override

@@ -46,6 +46,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
     private static final Logger LOGGER = LoggerFactory.getLogger(DeviceImpl.class);
 
     static final String COLOR_OVERLAY = "color_overlay";
+    static final String SOUND_ENABLED = "sound_enabled";
     static final String SOUND_SAMPLES_DIRECTORY = "sound_samples_directory";
     static final String INPUT_FILE = "input_file";
     static final String AUDIO_FILE = "audio_file";
@@ -89,6 +90,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
 
         screen = new Screen(newMemory, settings.getBoolean(COLOR_OVERLAY).orElse(true));
         mixer = createMixer(newCpu);
+        mixer.setSoundOn(settings.getBoolean(SOUND_ENABLED).orElse(true));
         recorder = new VideoRecorder(screen, mixer);
         ports = new CabinetPorts(mixer);
         controls.forEach(control -> ports.setPressed(control, true));
@@ -271,7 +273,9 @@ public class DeviceImpl extends AbstractPlugin implements Device {
             return;
         }
         if (window == null) {
-            window = new CabinetWindow(getDescriptor().getTitle(), applicationApi, screen, ports, mixer, recorder);
+            window = new CabinetWindow(
+                    getDescriptor().getTitle(), applicationApi, screen, ports, mixer, recorder,
+                    soundOn -> settings.set(SOUND_ENABLED, soundOn));
         }
         window.show();
     }

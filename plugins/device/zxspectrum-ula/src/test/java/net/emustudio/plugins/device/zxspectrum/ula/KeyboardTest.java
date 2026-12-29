@@ -153,11 +153,71 @@ public class KeyboardTest {
 
     @Test
     public void testOtherKeysAreNotUsed() {
-        assertFalse(press(Key.Code.ESCAPE));
         assertFalse(press(Key.Code.F1));
         assertFalse(press(Key.Code.OTHER, '\u00e4'));
         assertFalse(release(Key.Code.F1));
         assertEquals(0xFF, keyboard.read(ALL));
+    }
+
+    @Test
+    public void testEscapeDoesNothingButCannotCloseWindow() {
+        assertTrue(press(Key.Code.ESCAPE));
+        assertEquals(0xFF, keyboard.read(ALL));
+        assertTrue(release(Key.Code.ESCAPE));
+    }
+
+    @Test
+    public void testClickedKeyIsReleasedAfterFewFrames() {
+        press(Key.Code.S, 's');
+        keyboard.click(key('A'));
+        passFrames(Keyboard.CLICK_FRAMES - 1);
+        keyboard.focusLost();
+        assertEquals(keys(0b00001), keyboard.read(ALL));
+
+        passFrames(1);
+        assertEquals(0xFF, keyboard.read(ALL));
+    }
+
+    @Test
+    public void testClickedShiftStaysUntilNextKeyIsReleased() {
+        for (int shift : new int[]{CAPS_SHIFT, SYMBOL_SHIFT}) {
+            keyboard.click(shift);
+            passFrames(100);
+            assertTrue(keyboard.isPressed(shift));
+            keyboard.click(key('A'));
+            assertTrue(keyboard.isPressed(shift));
+            passFrames(Keyboard.CLICK_FRAMES);
+            assertEquals(0xFF, keyboard.read(ALL));
+
+            keyboard.click(shift);
+            press(Key.Code.SHIFT);
+            release(Key.Code.SHIFT);
+            press(Key.Code.A, 'a');
+            assertTrue(keyboard.isPressed(shift));
+            release(Key.Code.A);
+            assertEquals(0xFF, keyboard.read(ALL));
+
+            keyboard.click(shift);
+            keyboard.click(shift);
+            assertEquals(0xFF, keyboard.read(ALL));
+        }
+    }
+
+    @Test
+    public void testBothClickedShiftsAreReleasedLikeOtherKeys() {
+        keyboard.click(CAPS_SHIFT);
+        keyboard.click(SYMBOL_SHIFT);
+        assertTrue(keyboard.isPressed(CAPS_SHIFT));
+        assertTrue(keyboard.isPressed(SYMBOL_SHIFT));
+
+        passFrames(Keyboard.CLICK_FRAMES);
+        assertEquals(0xFF, keyboard.read(ALL));
+    }
+
+    private void passFrames(int count) {
+        for (int i = 0; i < count; i++) {
+            keyboard.nextFrame();
+        }
     }
 
     @Test
