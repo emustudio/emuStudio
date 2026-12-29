@@ -60,6 +60,22 @@ public class PluginWindowsTest {
         assertEquals(1, display.syncs);
     }
 
+    @Test(timeout = 5000)
+    public void testDialogsAreNotOpenedInAutomation() {
+        AtomicInteger closes = new AtomicInteger();
+        PluginWindows automation = new PluginWindows(display, true);
+        Window dialog = automation.dialog("Question").onClose(closes::incrementAndGet);
+        Window window = automation.window("w");
+
+        dialog.show();
+        window.show();
+
+        assertFalse(dialog.isOpen());
+        assertEquals(0, closes.get());
+        assertTrue(window.isOpen());
+        assertEquals(List.of(window), display.shown);
+    }
+
     @Test
     public void testWindowsAreNotShownWithoutDisplay() throws Exception {
         PluginWindows noDisplay = new PluginWindows(Display.NONE);
