@@ -3,8 +3,10 @@
 package net.emustudio.application.gui.dialogs;
 
 import com.electronwill.nightconfig.core.UnmodifiableConfig;
+import net.emustudio.application.gui.schema.Element;
+import net.emustudio.application.gui.schema.Schema;
 import net.emustudio.application.settings.ComputerConfig;
-import net.emustudio.application.settings.PluginConfig;
+import net.emustudio.emulib.plugin.PluginDescriptor;
 
 import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
@@ -13,14 +15,15 @@ import java.awt.*;
 import java.awt.event.MouseEvent;
 import java.net.URI;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.function.Consumer;
 
 import static net.emustudio.application.gui.dialogs.DialogParts.addRow;
 
 /**
- * Shows what a computer is, its plugins and their settings, as they are in the configuration. Nothing can be edited
- * here.
+ * Shows what a computer and its plugins are, and the settings of the plugins as they are in the configuration. Nothing
+ * can be edited here.
  */
 final class ComputerDetailsPanel extends JPanel implements Scrollable {
     private static final int KEY_WIDTH = 180;
@@ -44,18 +47,16 @@ final class ComputerDetailsPanel extends JPanel implements Scrollable {
     /**
      * Shows a computer.
      *
-     * @param computer computer; null to show nothing
+     * @param schema schema of the computer; null to show nothing
      */
-    void showComputer(ComputerConfig computer) {
+    void showComputer(Schema schema) {
         rows.removeAll();
-        if (computer != null) {
+        if (schema != null) {
+            ComputerConfig computer = schema.getComputerConfig();
             addRow(rows, DialogParts.heading(computer.getName()), 6);
             computer.getDescription().ifPresent(this::addDescription);
             computer.getDocumentationUrl().ifPresent(this::addDocumentation);
-            computer.getCPU().ifPresent(plugin -> addPlugin("CPU", plugin));
-            computer.getMemory().ifPresent(plugin -> addPlugin("Memory", plugin));
-            computer.getCompiler().ifPresent(plugin -> addPlugin("Compiler", plugin));
-            computer.getDevices().forEach(plugin -> addPlugin("Device (" + plugin.getPluginName() + ")", plugin));
+            schema.getAllElements().forEach(plugin -> addPlugin(schema, plugin));
         }
         rows.revalidate();
         rows.repaint();
@@ -76,7 +77,20 @@ final class ComputerDetailsPanel extends JPanel implements Scrollable {
         addRow(rows, buttons, 8);
     }
 
-    private void addPlugin(String title, PluginConfig plugin) {
+    private void addPlugin(Schema schema, Element plugin) {
+        Optional<PluginDescriptor> descriptor = schema.getDescriptor(plugin);
+        String title = DialogParts.nameOf(plugin.getPluginType()) + " \u00b7 "
+                + descriptor.map(PluginDescriptor::getTitle).orElse(plugin.getPluginName());
+        JLabel heading = new JLabel(title);
+        heading.setFont(heading.getFont().deriveFont(Font.BOLD));
+        addRow(rows, heading, 11);
+        descriptor.flatMap(PluginDescriptor::getDescription).ifPresent(this::addDescription);
+        descriptor.flatMap(PluginDescriptor::getDocumentationUrl).ifPresent(this::addDocumentation);
+        schema.getDescriptorProblem(plugin).ifPresent(problem -> addDescription("\u26a0 " + problem));
+        addRow(rows, createSettings(title, plugin), 6);
+    }
+
+    private static JTable createSettings(String title, Element plugin) {
         DefaultTableModel model = new DefaultTableModel(0, 2) {
             @Override
             public boolean isCellEditable(int row, int column) {
@@ -84,9 +98,8 @@ final class ComputerDetailsPanel extends JPanel implements Scrollable {
             }
         };
         model.addRow(new Object[]{"name", plugin.getPluginName()});
-        model.addRow(new Object[]{"path", plugin.getPluginFile()});
-        // PluginConfig.getPluginSettings() would add missing settings to the configuration
-        addSettings(model, "", plugin.getConfig().get("settings"));
+        model.addRow(new Object[]{"path", plugin.getPluginFileName()});
+        addSettings(model, "", plugin.getPluginSettings());
 
         JTable table = new JTable(model) {
             @Override
@@ -100,19 +113,10 @@ final class ComputerDetailsPanel extends JPanel implements Scrollable {
         TableColumn keys = table.getColumnModel().getColumn(0);
         keys.setPreferredWidth(KEY_WIDTH);
         keys.setMaxWidth(KEY_WIDTH);
-
-        JLabel heading = new JLabel(title);
-        heading.setFont(heading.getFont().deriveFont(Font.BOLD));
-        JPanel section = new JPanel(new BorderLayout(0, 6));
-        section.add(heading, BorderLayout.NORTH);
-        section.add(table, BorderLayout.CENTER);
-        addRow(rows, section, 11);
+        return table;
     }
 
     private static void addSettings(DefaultTableModel model, String prefix, UnmodifiableConfig settings) {
-        if (settings == null) {
-            return;
-        }
         new TreeMap<>(settings.valueMap()).forEach((key, value) -> {
             if (value instanceof UnmodifiableConfig) {
                 addSettings(model, prefix + key + ".", (UnmodifiableConfig) value);

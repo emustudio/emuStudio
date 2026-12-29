@@ -206,6 +206,14 @@ public class Schema {
         return Optional.ofNullable(readDescriptor(element).descriptor);
     }
 
+    /**
+     * @param element element
+     * @return why the descriptor of the plugin cannot be read, or empty if it can
+     */
+    public Optional<String> getDescriptorProblem(Element element) {
+        return Optional.ofNullable(readDescriptor(element).error).map(error -> "Cannot read the plugin: " + error);
+    }
+
     private Descriptor readDescriptor(Element element) {
         return descriptors.computeIfAbsent(element, e -> {
             try {
@@ -225,8 +233,8 @@ public class Schema {
      */
     public Map<Element, List<String>> getProblems() {
         Map<Element, List<String>> problems = new IdentityHashMap<>();
-        elements.forEach(element -> Optional.ofNullable(readDescriptor(element).error).ifPresent(
-                error -> problems.put(element, new ArrayList<>(List.of("Cannot read the plugin: " + error)))
+        elements.forEach(element -> getDescriptorProblem(element).ifPresent(
+                problem -> problems.put(element, new ArrayList<>(List.of(problem)))
         ));
         Wiring<Element> wiring = new Wiring<>(lines.stream()
                 .map(line -> new Wiring.Link<>(
