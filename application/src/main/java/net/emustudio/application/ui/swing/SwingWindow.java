@@ -58,6 +58,11 @@ final class SwingWindow {
         });
         window.addWindowFocusListener(new WindowAdapter() {
             @Override
+            public void windowGainedFocus(WindowEvent e) {
+                active.getWidget().userFocusGained();
+            }
+
+            @Override
             public void windowLostFocus(WindowEvent e) {
                 if (!closed) {
                     active.getWidget().userFocusLost();
@@ -256,6 +261,9 @@ final class SwingWindow {
             updateDefaultButton();
             body.repaint();
             old.getWidget().userFocusLost();
+            if (window.isFocused()) {
+                pane.getWidget().userFocusGained();
+            }
         }
     }
 

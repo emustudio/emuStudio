@@ -177,6 +177,16 @@ public final class WindowWidget extends AbstractContainer<Window> implements Win
     }
 
     /**
+     * Tells the plugin that the window got the focus. Called on the UI thread.
+     */
+    public void userFocusGained() {
+        KeyListener listener = onKey;
+        if (listener != null) {
+            Callbacks.run(this, listener::focusGained);
+        }
+    }
+
+    /**
      * Tells the plugin that the window lost the focus or closed, so releases of held keys will not come. Called on the UI
      * thread.
      */

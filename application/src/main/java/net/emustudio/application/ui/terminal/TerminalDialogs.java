@@ -26,6 +26,7 @@ public final class TerminalDialogs implements ExtendedDialogs {
     private static final int MAX_TEXT_WIDTH = 70;
 
     private final TerminalDisplay display;
+    private Path lastDirectory; // UI thread only
 
     public TerminalDialogs(TerminalDisplay display) {
         this.display = Objects.requireNonNull(display);
@@ -96,6 +97,11 @@ public final class TerminalDialogs implements ExtendedDialogs {
     }
 
     @Override
+    public List<Path> openFiles(String title, Path directory, List<FileType> types) {
+        return openFile(title, directory, types).map(List::of).orElse(List.of());
+    }
+
+    @Override
     public Optional<Path> saveFile(String title, Path directory, List<FileType> types) {
         return Optional.ofNullable(display.call(() -> {
             Path chosen;
@@ -144,7 +150,12 @@ public final class TerminalDialogs implements ExtendedDialogs {
     }
 
     private Path choosePath(String title, String action, Path directory, List<FileType> types, boolean directories) {
-        return show(new PathDialog(title, action, directory, types, directories, dialogSize()));
+        Path start = (directory == null) ? lastDirectory : directory;
+        Path chosen = show(new PathDialog(title, action, start, types, directories, dialogSize()));
+        if (chosen != null) {
+            lastDirectory = directories ? chosen : chosen.toAbsolutePath().getParent();
+        }
+        return chosen;
     }
 
     private <T> T show(DialogWindow dialog) {

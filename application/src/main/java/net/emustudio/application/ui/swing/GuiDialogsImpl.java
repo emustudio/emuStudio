@@ -20,9 +20,11 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 public class GuiDialogsImpl implements ExtendedDialogs {
     private volatile Component parent;
+    private Path lastDirectory = Path.of("").toAbsolutePath(); // UI thread only
 
     @Override
     public void setParent(Component parent) {
@@ -97,16 +99,32 @@ public class GuiDialogsImpl implements ExtendedDialogs {
 
     @Override
     public Optional<Path> openFile(String title, Path directory, List<FileType> types) {
+        return openFiles(title, directory, types, false).stream().findFirst();
+    }
+
+    @Override
+    public List<Path> openFiles(String title, Path directory, List<FileType> types) {
+        return openFiles(title, directory, types, true);
+    }
+
+    private List<Path> openFiles(String title, Path directory, List<FileType> types, boolean more) {
         return onUiThread(() -> {
             JFileChooser chooser = createFileChooser(title, directory, types);
+            chooser.setMultiSelectionEnabled(more);
             while (chooser.showOpenDialog(parent()) == JFileChooser.APPROVE_OPTION) {
-                Path file = chooser.getSelectedFile().toPath();
-                if (Files.isRegularFile(file)) {
-                    return Optional.of(file);
+                List<Path> files = Stream.of(more ? chooser.getSelectedFiles() : new File[]{chooser.getSelectedFile()})
+                        .map(File::toPath)
+                        .collect(Collectors.toList());
+                Optional<Path> missing = files.stream().filter(file -> !Files.isRegularFile(file)).findFirst();
+                if (missing.isEmpty()) {
+                    lastDirectory = chooser.getCurrentDirectory().toPath();
+                    return files;
                 }
-                JOptionPane.showMessageDialog(parent(), "File does not exist: " + file, title, JOptionPane.ERROR_MESSAGE);
+                JOptionPane.showMessageDialog(
+                        parent(), "File does not exist: " + missing.get(), title, JOptionPane.ERROR_MESSAGE
+                );
             }
-            return Optional.empty();
+            return List.of();
         });
     }
 
@@ -119,6 +137,7 @@ public class GuiDialogsImpl implements ExtendedDialogs {
                 if (Files.notExists(file) || JOptionPane.showConfirmDialog(
                         parent(), "File " + file + " already exists. Overwrite it?", title, JOptionPane.YES_NO_OPTION
                 ) == JOptionPane.YES_OPTION) {
+                    lastDirectory = chooser.getCurrentDirectory().toPath();
                     return Optional.of(file);
                 }
             }
@@ -129,14 +148,11 @@ public class GuiDialogsImpl implements ExtendedDialogs {
     @Override
     public Optional<Path> chooseDirectory(String title, Path directory) {
         return onUiThread(() -> {
-            JFileChooser chooser = new JFileChooser();
-            chooser.setDialogTitle(title);
+            JFileChooser chooser = createFileChooser(title, directory, List.of());
             chooser.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
-            if (directory != null) {
-                chooser.setCurrentDirectory(directory.toFile());
-            }
             if (chooser.showOpenDialog(parent()) == JFileChooser.APPROVE_OPTION) {
-                return Optional.of(chooser.getSelectedFile().toPath());
+                lastDirectory = chooser.getSelectedFile().toPath();
+                return Optional.of(lastDirectory);
             }
             return Optional.empty();
         });
@@ -157,12 +173,9 @@ public class GuiDialogsImpl implements ExtendedDialogs {
         });
     }
 
-    private static JFileChooser createFileChooser(String title, Path directory, List<FileType> types) {
-        JFileChooser chooser = new JFileChooser();
+    private JFileChooser createFileChooser(String title, Path directory, List<FileType> types) {
+        JFileChooser chooser = new JFileChooser((directory == null ? lastDirectory : directory).toFile());
         chooser.setDialogTitle(title);
-        if (directory != null) {
-            chooser.setCurrentDirectory(directory.toFile());
-        }
         FileFilter firstFilter = null;
         for (FileType type : types) {
             String extensions = type.getExtensions().stream()

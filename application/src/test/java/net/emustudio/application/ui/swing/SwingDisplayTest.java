@@ -447,22 +447,24 @@ public class SwingDisplayTest {
             for (Component target : OnSwing.find(shown, Component.class)) {
                 if (target instanceof SwingDisplay.KeyTarget) {
                     for (FocusListener listener : target.getFocusListeners()) {
+                        listener.focusGained(new FocusEvent(target, FocusEvent.FOCUS_GAINED));
                         listener.focusLost(new FocusEvent(target, FocusEvent.FOCUS_LOST));
                     }
                 }
             }
-            assertEquals(List.of("pixels", "text"), List.copyOf(got));
+            assertEquals(List.of("gained pixels", "lost pixels", "gained text", "lost text"), List.copyOf(got));
             got.clear();
             for (WindowFocusListener listener : shown.getWindowFocusListeners()) {
+                listener.windowGainedFocus(new WindowEvent(shown, WindowEvent.WINDOW_GAINED_FOCUS));
                 listener.windowLostFocus(new WindowEvent(shown, WindowEvent.WINDOW_LOST_FOCUS));
             }
-            assertEquals(List.of("window"), List.copyOf(got));
+            assertEquals(List.of("gained window", "lost window"), List.copyOf(got));
             got.clear();
         });
         window.close();
 
-        OnSwing.await("lost focus of closed window", () -> got.contains("window"));
-        assertTrue(got.containsAll(List.of("pixels", "text")));
+        OnSwing.await("lost focus of closed window", () -> got.contains("lost window"));
+        assertTrue(got.containsAll(List.of("lost pixels", "lost text")));
     }
 
     @Test
@@ -556,7 +558,7 @@ public class SwingDisplayTest {
     public void testKeysGoToTheDockedWindowUsedLast() throws Exception {
         List<String> got = new CopyOnWriteArrayList<>();
         for (String title : List.of("Tape 1", "Tape 2")) {
-            Window window = tape(title).onKey(focusRecorder("lost " + title, got));
+            Window window = tape(title).onKey(focusRecorder(title, got));
             window.toolbar().button("Save", () -> got.add("save " + title)).shortcut(Key.ctrl('S'));
             window.show();
         }
@@ -574,7 +576,7 @@ public class SwingDisplayTest {
             OnSwing.run(() -> SwingUtilities.processKeyBindings(new java.awt.event.KeyEvent(
                     pane, KEY_PRESSED, 0, InputEvent.CTRL_DOWN_MASK, VK_S, 'S'
             )));
-            assertEquals(List.of("lost Tape " + (2 - i), "save Tape " + (i + 1)), got);
+            assertEquals(List.of("lost Tape " + (2 - i), "gained Tape " + (i + 1), "save Tape " + (i + 1)), got);
         }
     }
 
@@ -614,8 +616,13 @@ public class SwingDisplayTest {
             }
 
             @Override
+            public void focusGained() {
+                events.add("gained " + name);
+            }
+
+            @Override
             public void focusLost() {
-                events.add(name);
+                events.add("lost " + name);
             }
         };
     }
