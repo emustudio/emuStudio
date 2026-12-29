@@ -14,9 +14,11 @@ import java.util.Set;
 /**
  * Table of a plugin model. The model is read again when the plugin calls {@link TableWidget#update()}.
  * Enter edits an editable cell in a dialog, which offers choices of the cell if it has some, or opens the cell.
+ * Space changes a check box.
  */
 class TableView extends TerminalView<TableWidget> {
     private static final int VISIBLE_CHOICES = 10;
+    private static final int CHECK_BOX_LENGTH = 3;
 
     private final Grid grid;
     private long updates = -1;
@@ -42,12 +44,17 @@ class TableView extends TerminalView<TableWidget> {
 
             @Override
             public int getColumnLength(int column) {
-                return widget.getColumnLength(column);
+                int length = widget.getColumnLength(column);
+                return widget.isToggle(column) ? Math.max(length, CHECK_BOX_LENGTH) : length;
             }
 
             @Override
             public String getText(int row, int column) {
-                return widget.getText(row, column);
+                String text = widget.getText(row, column);
+                if (widget.isToggle(column)) {
+                    return Boolean.parseBoolean(text) ? "[x]" : "[ ]";
+                }
+                return text;
             }
 
             @Override
@@ -62,12 +69,16 @@ class TableView extends TerminalView<TableWidget> {
         });
         grid.onSelect(widget::userSelected);
         grid.onOpen((row, column) -> {
-            if (isShownEnabled() && widget.isEditable(row, column)) {
+            if (isShownEnabled() && isEditedInDialog(row, column)) {
                 scheduler.later(() -> edit(row, column));
             } else {
                 widget.userOpened(row, column);
             }
-        }, (row, column) -> widget.hasOpenAction() || widget.isEditable(row, column));
+        }, (row, column) -> widget.hasOpenAction() || isEditedInDialog(row, column));
+        grid.onToggle((row, column) -> {
+            int toggle = widget.findToggle(row, column);
+            scheduler.later(() -> change(row, toggle, widget.getToggledText(row, toggle)));
+        }, (row, column) -> isShownEnabled() && widget.findToggle(row, column) >= 0);
     }
 
     @Override
@@ -114,6 +125,10 @@ class TableView extends TerminalView<TableWidget> {
         }
     }
 
+    private boolean isEditedInDialog(int row, int column) {
+        return widget.isEditable(row, column) && !widget.isToggle(column);
+    }
+
     private void edit(int row, int column) {
         WindowBasedTextGUI gui = (WindowBasedTextGUI) grid.getTextGUI();
         if (gui == null || isDisposed()) {
@@ -126,7 +141,14 @@ class TableView extends TerminalView<TableWidget> {
         String text = choices.isEmpty()
                 ? new InputDialog(title, "", oldText, 30, null).showDialog(gui)
                 : new ChoiceDialog<>(title, "", choices, Math.max(0, choices.indexOf(oldText)), VISIBLE_CHOICES).showDialog(gui);
-        if (text == null || isDisposed()) {
+        if (text != null) {
+            change(row, column, text);
+        }
+    }
+
+    private void change(int row, int column, String text) {
+        WindowBasedTextGUI gui = (WindowBasedTextGUI) grid.getTextGUI();
+        if (gui == null || isDisposed()) {
             return;
         }
         try {

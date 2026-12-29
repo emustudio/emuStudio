@@ -190,6 +190,50 @@ public final class TableWidget extends AbstractWidget<Table> implements Table {
     }
 
     /**
+     * Tells whether a column contains check boxes, so texts of its cells are "true" or "false".
+     *
+     * @param column column
+     * @return true if the column contains check boxes
+     */
+    public boolean isToggle(int column) {
+        return Callbacks.get(getWindow(), () -> model.isToggle(column), false);
+    }
+
+    /**
+     * Finds the check box which the keyboard changes when a cell is selected.
+     *
+     * @param row    selected row; -1 for none
+     * @param column selected column; -1 for none
+     * @return column of an editable check box, the first one of the row if whole rows are selected; -1 if there is none
+     */
+    public int findToggle(int row, int column) {
+        if (row < 0) {
+            return -1;
+        }
+        if (!isWholeRows()) {
+            return (column >= 0 && isToggle(column) && isEditable(row, column)) ? column : -1;
+        }
+        int columns = getColumnCount();
+        for (int i = 0; i < columns; i++) {
+            if (isToggle(i) && isEditable(row, i)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * Returns the text of a check box after the user changes it.
+     *
+     * @param row    row
+     * @param column column with check boxes
+     * @return "true" or "false"
+     */
+    public String getToggledText(int row, int column) {
+        return String.valueOf(!Boolean.parseBoolean(getText(row, column)));
+    }
+
+    /**
      * The user edited a cell. Called on the UI thread.
      *
      * @param row    row

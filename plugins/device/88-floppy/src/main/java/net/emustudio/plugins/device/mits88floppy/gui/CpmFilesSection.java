@@ -8,10 +8,8 @@ import net.emustudio.emulib.ui.Dialogs;
 import net.emustudio.emulib.ui.Label;
 import net.emustudio.emulib.ui.ListBox;
 import net.emustudio.emulib.ui.Panel;
-import net.emustudio.emulib.ui.Section;
+import net.emustudio.emulib.ui.Style;
 import net.emustudio.plugins.device.mits88floppy.CpmFiles;
-import net.emustudio.plugins.device.mits88floppy.CpmFormatCatalog;
-import net.emustudio.plugins.device.mits88floppy.FloppySettings;
 import net.emustudio.plugins.device.mits88floppy.drive.Drive;
 
 import java.io.IOException;
@@ -25,10 +23,11 @@ import java.util.Optional;
  */
 final class CpmFilesSection {
     private static final String TITLE = "CP/M files";
+    private static final int LONGEST_LINE = 60;
 
-    private final FloppySettings settings;
-    private final CpmFormatCatalog catalog;
+    private final DriveFormats formats;
     private final Dialogs dialogs;
+    private final Label title;
     private final Label info;
     private final ListBox<CpmFiles.Entry> files;
     private final Button upload;
@@ -38,16 +37,16 @@ final class CpmFilesSection {
     private Drive drive;
     private Path directory; // of the last host file
 
-    CpmFilesSection(Section section, Dialogs dialogs, FloppySettings settings, CpmFormatCatalog catalog, Drive drive) {
-        this.settings = Objects.requireNonNull(settings);
-        this.catalog = Objects.requireNonNull(catalog);
+    CpmFilesSection(Panel panel, Dialogs dialogs, DriveFormats formats, Drive drive) {
+        this.formats = Objects.requireNonNull(formats);
         this.dialogs = Objects.requireNonNull(dialogs);
         this.drive = Objects.requireNonNull(drive);
 
-        info = section.label("");
-        files = section.listBox(List.<CpmFiles.Entry>of());
+        title = panel.label(TITLE).style(Style.BOLD);
+        info = panel.label("").wrap(LONGEST_LINE).visible(false);
+        files = panel.listBox(List.<CpmFiles.Entry>of());
         files.format(entry -> "User " + entry.getUser() + "   " + entry.getName()).onSelect(entry -> updateButtons()).grow();
-        Panel buttons = section.row();
+        Panel buttons = panel.row();
         upload = buttons.button("Upload...", this::upload)
                 .icon(CpmFilesSection.class.getResource("icons/cpm-upload.svg"))
                 .tooltip("Copy a host file to the disk, for the user 0");
@@ -67,35 +66,30 @@ final class CpmFilesSection {
         refresh();
     }
 
-    Optional<CpmFormat> getFormat() {
-        return catalog.find(settings.getCpmFormat(drive.getIndex()), drive.getSectorSize(), drive.getSectorsPerTrack());
-    }
-
     private void refresh() {
         String name = "Drive " + drive.getLetter();
         List<CpmFiles.Entry> entries = List.of();
-        Optional<CpmFormat> format = getFormat();
+        Optional<CpmFormat> format = formats.find(drive);
         boolean readable = false;
-        String text;
+        String text = "";
         String cause = "";
         if (!drive.isMounted()) {
             text = name + " has no image";
         } else if (format.isEmpty()) {
-            text = name + " has no known CP/M format; select one in the column \"CP/M format\"";
+            text = name + " has no known CP/M format; select one in \"CP/M format\"";
         } else {
             try {
                 entries = new CpmFiles(drive, format.get()).list();
-                text = name + ", format " + format.get().id + ": " + entries.size() + (entries.size() == 1 ? " file" : " files")
-                        + (drive.isReadOnly() ? ", read-only" : "");
                 readable = true;
             } catch (IOException | IllegalArgumentException e) {
-                boolean automatic = settings.getCpmFormat(drive.getIndex()).isEmpty();
+                boolean automatic = formats.getSelected(drive).equals(DriveFormats.AUTOMATIC);
                 text = name + " cannot be read in the " + (automatic ? "automatic" : "selected") + " CP/M format "
-                        + format.get().id + "; select another one in the column \"CP/M format\"";
-                cause = String.valueOf(e.getMessage());
+                        + format.get().id + "; select another one in \"CP/M format\"";
+                cause = ErrorText.of(e);
             }
         }
-        info.text(text).tooltip(cause);
+        title.text(readable ? TITLE + " (" + entries.size() + ")" : TITLE);
+        info.text(text).tooltip(cause).visible(!text.isEmpty());
         files.items(entries);
         upload.enabled(readable && !drive.isReadOnly());
         updateButtons();
@@ -132,11 +126,11 @@ final class CpmFilesSection {
     }
 
     private void change(String errorMessage, FilesAction action) {
-        getFormat().ifPresent(format -> {
+        formats.find(drive).ifPresent(format -> {
             try {
                 action.run(new CpmFiles(drive, format));
             } catch (IOException | IllegalArgumentException e) {
-                dialogs.showError(errorMessage + ": " + e.getMessage(), TITLE);
+                dialogs.showError(errorMessage + ": " + ErrorText.of(e), TITLE);
             }
         });
         refresh();

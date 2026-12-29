@@ -68,7 +68,6 @@ public class UARTTest {
         assertEquals(UART.TRANSMITTER_EMPTY, uart.readStatus());
         assertEquals(0, uart.readData());
         uart.writeData((byte) 'A');
-        assertFalse(uart.isTerminalAttached());
     }
 
     @Test

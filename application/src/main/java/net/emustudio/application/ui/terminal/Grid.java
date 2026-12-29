@@ -19,7 +19,7 @@ import java.util.Set;
 
 /**
  * Rows of cells which are read from a model when they are drawn, so large tables cost only the visible cells.
- * One cell is selected; arrows, Page Up/Down, Home and End move it, and Enter opens it.
+ * One cell is selected; arrows, Page Up/Down, Home and End move it, Enter opens it and Space changes a check box.
  */
 final class Grid extends AbstractInteractableComponent<Grid> {
     static final int VISIBLE_ROWS = 12;
@@ -67,6 +67,8 @@ final class Grid extends AbstractInteractableComponent<Grid> {
     private CellListener onSelect;
     private CellListener onOpen;
     private CellCondition canOpen = (row, column) -> false;
+    private CellListener onToggle;
+    private CellCondition canToggle = (row, column) -> false;
     private boolean wholeRows;
     private boolean rowHeader;
     private int rows;
@@ -96,6 +98,17 @@ final class Grid extends AbstractInteractableComponent<Grid> {
     void onOpen(CellListener listener, CellCondition canOpen) {
         this.onOpen = listener;
         this.canOpen = canOpen;
+    }
+
+    /**
+     * Sets what Space does.
+     *
+     * @param listener  called with the selected cell
+     * @param canToggle tells whether Space does something in a cell; otherwise the window gets the key
+     */
+    void onToggle(CellListener listener, CellCondition canToggle) {
+        this.onToggle = listener;
+        this.canToggle = canToggle;
     }
 
     /**
@@ -186,6 +199,9 @@ final class Grid extends AbstractInteractableComponent<Grid> {
                 return true;
             case Enter:
                 return onOpen != null && selectedRow >= 0 && canOpen.test(selectedRow, selectedColumn);
+            case Character:
+                return key.getCharacter() == ' ' && onToggle != null && selectedRow >= 0
+                        && canToggle.test(selectedRow, selectedColumn);
             default:
                 return false;
         }
@@ -252,6 +268,9 @@ final class Grid extends AbstractInteractableComponent<Grid> {
                 break;
             case Enter:
                 onOpen.cell(selectedRow, selectedColumn);
+                return Result.HANDLED;
+            case Character:
+                onToggle.cell(selectedRow, selectedColumn);
                 return Result.HANDLED;
             default:
                 break;

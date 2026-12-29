@@ -6,6 +6,7 @@ import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.PluginSettings;
 import net.emustudio.emulib.number.Numbers;
 import net.emustudio.emulib.plugin.AbstractPlugin;
+import net.emustudio.emulib.plugin.PluginDescriptor;
 import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.plugin.device.DeviceContext;
@@ -14,6 +15,10 @@ import net.emustudio.plugins.device.mits88sio.gui.SioWindow;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.net.URISyntaxException;
+import java.nio.file.FileSystemNotFoundException;
+import java.nio.file.Path;
+import java.security.CodeSource;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -29,6 +34,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
     private Context8080 cpu;
     private SioSettings sioSettings;
     private UART uart;
+    private String connectedDevice = "none";
     private SioWindow window; // UI thread only
 
     public DeviceImpl(long pluginId, ApplicationApi applicationApi, PluginSettings settings) {
@@ -49,6 +55,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
                         + device.get().getDataType().getName());
             }
             terminal = device.get();
+            connectedDevice = findPluginTitle(terminal.getClass()).orElse("unknown");
         } else {
             LOGGER.warn("No terminal is connected to 88-SIO");
         }
@@ -104,8 +111,27 @@ public class DeviceImpl extends AbstractPlugin implements Device {
     @Override
     public void showGUI() {
         if (window == null) {
-            window = new SioWindow(applicationApi.getGUI(), getDescriptor().getTitle(), uart, sioSettings);
+            window = new SioWindow(applicationApi.getGUI(), getDescriptor().getTitle(), connectedDevice, uart, sioSettings);
         }
         window.show();
+    }
+
+    /**
+     * Finds the title of the plugin which has a class. A context does not know its plugin, but both are in the same JAR.
+     *
+     * @param contextClass class of a context
+     * @return title of the plugin, or empty if the class is not in a plugin JAR
+     */
+    static Optional<String> findPluginTitle(Class<?> contextClass) {
+        CodeSource source = contextClass.getProtectionDomain().getCodeSource();
+        if (source == null || source.getLocation() == null) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(PluginDescriptor.fromJar(Path.of(source.getLocation().toURI())).getTitle());
+        } catch (URISyntaxException | IllegalArgumentException | FileSystemNotFoundException e) {
+            LOGGER.debug("Cannot find the plugin of {}", contextClass.getName(), e);
+            return Optional.empty();
+        }
     }
 }

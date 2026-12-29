@@ -663,6 +663,41 @@ public class SwingViewsTest {
     }
 
     @Test
+    public void testCheckBoxInCellIsChangedByClickAndSpace() throws Exception {
+        GridModel model = new GridModel();
+        model.toggleColumn = 2;
+        model.values[1][2] = "false";
+        List<Integer> opened = new ArrayList<>();
+        Table table = window.table(model).wholeRows().onOpen((row, column) -> opened.add(row));
+        JPanel panel = draw();
+        JTable swingTable = OnSwing.call(() -> OnSwing.findOne(panel, JTable.class));
+
+        OnSwing.run(() -> {
+            Rectangle cell = swingTable.getCellRect(1, 2, false);
+            swingTable.dispatchEvent(mouse(swingTable, MouseEvent.MOUSE_PRESSED, cell));
+        });
+        table.update(); // must not discard the click
+        OnSwing.run(() -> {
+            Rectangle cell = swingTable.getCellRect(1, 2, false);
+            swingTable.dispatchEvent(mouse(swingTable, MouseEvent.MOUSE_RELEASED, cell));
+            swingTable.dispatchEvent(mouse(swingTable, MouseEvent.MOUSE_CLICKED, cell));
+        });
+        assertEquals("true", model.values[1][2]);
+        assertEquals(List.of(), opened);
+
+        OnSwing.run(() -> {
+            JCheckBox checkBox = (JCheckBox) swingTable.prepareRenderer(swingTable.getCellRenderer(1, 2), 1, 2);
+            assertTrue(checkBox.isSelected());
+
+            swingTable.setRowSelectionInterval(1, 1);
+            Object space = swingTable.getInputMap(JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT)
+                    .get(KeyStroke.getKeyStroke("SPACE"));
+            swingTable.getActionMap().get(space).actionPerformed(null);
+        });
+        assertEquals("false", model.values[1][2]);
+    }
+
+    @Test
     public void testHighlightedValueOfGridHasColorOfItsStyles() throws Exception {
         GridModel model = new GridModel();
         window.table(model).style(Style.MONOSPACE);
@@ -690,6 +725,12 @@ public class SwingViewsTest {
             JLabel label = label(panel, "Found");
             assertEquals(label.getPreferredSize().width, label.getMaximumSize().width);
         });
+    }
+
+    private static MouseEvent mouse(Component source, int id, Rectangle cell) {
+        return new MouseEvent(
+                source, id, 0, 0, (int) cell.getCenterX(), (int) cell.getCenterY(), 2, false, MouseEvent.BUTTON1
+        );
     }
 
     private static JTable values(Container root) {

@@ -2,58 +2,37 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.mits88floppy.gui;
 
-import net.emustudio.emulib.number.Numbers;
 import net.emustudio.emulib.ui.Style;
 import net.emustudio.emulib.ui.TableModel;
-import net.emustudio.plugins.device.mits88floppy.ControllerType;
-import net.emustudio.plugins.device.mits88floppy.CpmFormatCatalog;
-import net.emustudio.plugins.device.mits88floppy.FloppySettings;
 import net.emustudio.plugins.device.mits88floppy.drive.DiskController;
 import net.emustudio.plugins.device.mits88floppy.drive.Drive;
 
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.EnumSet;
-import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 
 /**
- * One row per drive. The CP/M format can be selected, and the geometry edited if the controller is 88-DCDD.
+ * One row per drive, with its image and write protection.
  */
 public class DriveTableModel implements TableModel {
     static final int COLUMN_DRIVE = 0;
     static final int COLUMN_IMAGE = 1;
-    static final int COLUMN_SECTOR_SIZE = 2;
-    static final int COLUMN_SECTORS_PER_TRACK = 3;
-    static final int COLUMN_CPM_FORMAT = 4;
-    static final int COLUMN_TRACK = 5;
-    static final int COLUMN_SECTOR = 6;
-    static final int COLUMN_OFFSET = 7;
+    static final int COLUMN_WRITE_PROTECT = 2;
 
-    private static final String[] COLUMNS = {
-            "Drive", "Image", "Sector size", "Sectors/track", "CP/M format", "Track", "Sector", "Offset"
-    };
-    private static final int[] COLUMN_LENGTHS = {5, 0, 11, 13, 22, 5, 6, 6};
-    private static final String AUTO = " (auto)";
+    private static final String[] COLUMNS = {"Drive", "Image", "Write protect"};
+    private static final int[] COLUMN_LENGTHS = {5, 0, 13};
 
     private final DiskController controller;
-    private final FloppySettings settings;
-    private final CpmFormatCatalog catalog;
     private final Runnable onEdit;
 
     /**
      * @param controller controller with the drives
-     * @param settings   settings with CP/M formats of the drives
-     * @param catalog    known CP/M formats
-     * @param onEdit     called after the user changed a cell; files on the image can be readable differently then
+     * @param onEdit     called after the user changed the write protection of a drive
      */
-    public DriveTableModel(DiskController controller, FloppySettings settings, CpmFormatCatalog catalog, Runnable onEdit) {
+    public DriveTableModel(DiskController controller, Runnable onEdit) {
         this.controller = Objects.requireNonNull(controller);
-        this.settings = Objects.requireNonNull(settings);
-        this.catalog = Objects.requireNonNull(catalog);
         this.onEdit = Objects.requireNonNull(onEdit);
     }
 
@@ -78,8 +57,8 @@ public class DriveTableModel implements TableModel {
     }
 
     @Override
-    public boolean isNumeric(int column) {
-        return column >= COLUMN_SECTOR_SIZE && column != COLUMN_CPM_FORMAT;
+    public boolean isToggle(int column) {
+        return column == COLUMN_WRITE_PROTECT;
     }
 
     @Override
@@ -90,18 +69,8 @@ public class DriveTableModel implements TableModel {
                 return String.valueOf(drive.getLetter());
             case COLUMN_IMAGE:
                 return getImageText(drive, Path::getFileName);
-            case COLUMN_SECTOR_SIZE:
-                return String.valueOf(drive.getSectorSize());
-            case COLUMN_SECTORS_PER_TRACK:
-                return String.valueOf(drive.getSectorsPerTrack());
-            case COLUMN_CPM_FORMAT:
-                return getFormatText(drive);
-            case COLUMN_TRACK:
-                return String.valueOf(drive.getTrack());
-            case COLUMN_SECTOR:
-                return String.valueOf(drive.getSector());
-            case COLUMN_OFFSET:
-                return String.valueOf(drive.getOffset());
+            case COLUMN_WRITE_PROTECT:
+                return String.valueOf(drive.isWriteProtected());
             default:
                 throw new IllegalArgumentException("No column " + column);
         }
@@ -109,7 +78,14 @@ public class DriveTableModel implements TableModel {
 
     @Override
     public String getTooltip(int row, int column) {
-        return (column == COLUMN_IMAGE) ? getImageText(controller.getDrive(row), Function.identity()) : "";
+        switch (column) {
+            case COLUMN_IMAGE:
+                return getImageText(controller.getDrive(row), Function.identity());
+            case COLUMN_WRITE_PROTECT:
+                return "The image cannot be changed; data written by the computer are ignored";
+            default:
+                return "";
+        }
     }
 
     @Override
@@ -125,77 +101,25 @@ public class DriveTableModel implements TableModel {
         if (!drive.isMounted()) {
             styles.add(Style.MUTED);
         }
-        if (column == COLUMN_CPM_FORMAT && isFormatUnknown(drive)) {
-            styles.add(Style.ERROR);
-        }
-        if (isNumeric(column)) {
-            styles.add(Style.MONOSPACE);
-        }
         return styles;
     }
 
     @Override
     public boolean isEditable(int row, int column) {
-        return column == COLUMN_CPM_FORMAT || (controller.getType() == ControllerType.DCDD
-                && (column == COLUMN_SECTOR_SIZE || column == COLUMN_SECTORS_PER_TRACK));
-    }
-
-    @Override
-    public List<String> getChoices(int row, int column) {
-        if (column != COLUMN_CPM_FORMAT) {
-            return List.of();
-        }
-        List<String> choices = new ArrayList<>();
-        choices.add(getAutomaticFormatText(controller.getDrive(row)));
-        choices.addAll(catalog.getIds());
-        return choices;
+        return column == COLUMN_WRITE_PROTECT;
     }
 
     @Override
     public void setText(int row, int column, String text) {
-        Drive drive = controller.getDrive(row);
-        switch (column) {
-            case COLUMN_SECTOR_SIZE:
-                controller.setGeometry(row, Numbers.parseInt(text.trim()), drive.getSectorsPerTrack());
-                break;
-            case COLUMN_SECTORS_PER_TRACK:
-                controller.setGeometry(row, drive.getSectorSize(), Numbers.parseInt(text.trim()));
-                break;
-            case COLUMN_CPM_FORMAT:
-                setFormat(drive, text.trim());
-                break;
-            default:
-                throw new IllegalArgumentException("The cell cannot be edited");
+        if (column != COLUMN_WRITE_PROTECT) {
+            throw new IllegalArgumentException("The cell cannot be edited");
         }
+        controller.setWriteProtected(row, Boolean.parseBoolean(text));
         onEdit.run();
     }
 
     private static String getImageText(Drive drive, Function<Path, Path> shownPath) {
-        return drive.getImage().map(shownPath).map(path -> path + (drive.isReadOnly() ? " (read-only)" : "")).orElse("");
-    }
-
-    private void setFormat(Drive drive, String text) {
-        if (text.equals(getFormatText(drive))) {
-            return;
-        }
-        boolean automatic = text.equals(getAutomaticFormatText(drive));
-        if (!automatic && catalog.find(text).isEmpty()) {
-            throw new IllegalArgumentException("Unknown CP/M format: " + text);
-        }
-        settings.setCpmFormat(drive.getIndex(), automatic ? "" : text);
-    }
-
-    private String getFormatText(Drive drive) {
-        return settings.getCpmFormat(drive.getIndex()).orElseGet(() -> getAutomaticFormatText(drive));
-    }
-
-    private String getAutomaticFormatText(Drive drive) {
-        return catalog.find(Optional.empty(), drive.getSectorSize(), drive.getSectorsPerTrack())
-                .map(format -> format.id)
-                .orElse("none") + AUTO;
-    }
-
-    private boolean isFormatUnknown(Drive drive) {
-        return settings.getCpmFormat(drive.getIndex()).filter(id -> catalog.find(id).isEmpty()).isPresent();
+        boolean readOnlyFile = drive.isReadOnly() && !drive.isWriteProtected(); // the check box shows the protection
+        return drive.getImage().map(shownPath).map(path -> path + (readOnlyFile ? " (read-only)" : "")).orElse("");
     }
 }

@@ -9,32 +9,28 @@ import net.emustudio.emulib.ui.Dialogs;
 import net.emustudio.emulib.ui.GUI;
 import net.emustudio.emulib.ui.Key;
 import net.emustudio.emulib.ui.Label;
-import net.emustudio.emulib.ui.ListBox;
 import net.emustudio.emulib.ui.Panel;
-import net.emustudio.emulib.ui.Section;
 import net.emustudio.emulib.ui.Split;
 import net.emustudio.emulib.ui.Style;
 import net.emustudio.emulib.ui.Table;
-import net.emustudio.emulib.ui.TableModel;
-import net.emustudio.emulib.ui.Toggle;
 import net.emustudio.emulib.ui.Toolbar;
 import net.emustudio.emulib.ui.Window;
-import net.emustudio.plugins.device.mits88hdsk.CpmFiles;
 import net.emustudio.plugins.device.mits88hdsk.DriveController;
 import net.emustudio.plugins.device.mits88hdsk.HdskSettings;
 
 import java.io.IOException;
-import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 
 /**
- * Window of the device: drives with their images, and CP/M files on the image of the selected drive.
+ * Window of the device: drives with their images, and next to them geometry and CP/M files of the selected drive.
  */
 public final class HdskWindow {
     private static final String TITLE = "Hard disks";
+    private static final int GROUP_GAP = 18;
     private static final List<FileType> IMAGE_TYPES = List.of(new FileType("Disk images", "dsk", "img"));
 
     private final DriveController controller;
@@ -42,19 +38,13 @@ public final class HdskWindow {
     private final Dialogs dialogs;
     private final Window window;
     private final Table table;
-    private final Section disk;
-    private final Toggle readOnly;
+    private final Button unmount;
+    private final List<DriveDetails> driveDetails = new ArrayList<>();
+    private final CpmFilesSection cpmFiles;
     private final Label activity;
-    private final Label filesInfo;
-    private final ListBox<CpmFiles.Entry> files;
-    private final Button upload;
-    private final Button download;
-    private final Button delete;
-    private final Button refresh;
 
-    // UI thread only
-    private int drive;
-    private Path directory;
+    private volatile int selectedDrive; // changed only on the UI thread
+    private Path directory; // of the last image; UI thread only
 
     public HdskWindow(GUI gui, Dialogs dialogs, String title, DriveController controller, HdskSettings settings) {
         this.controller = Objects.requireNonNull(controller);
@@ -63,11 +53,11 @@ public final class HdskWindow {
         this.window = gui.window(title);
 
         Toolbar toolbar = window.toolbar();
-        toolbar.button("Mount...", () -> mount(drive))
+        toolbar.button("Mount...", () -> mount(selectedDrive))
                 .icon(HdskWindow.class.getResource("icons/mount.svg"))
                 .shortcut(Key.ctrl('O'))
                 .tooltip("Mount a disk image to the selected drive (or double-click the drive)");
-        toolbar.button("Unmount", this::unmount)
+        unmount = toolbar.button("Unmount", this::unmount)
                 .icon(HdskWindow.class.getResource("icons/unmount.svg"))
                 .tooltip("Unmount the image from the selected drive");
         toolbar.button("New image...", () -> create(controller::createImage))
@@ -77,48 +67,27 @@ public final class HdskWindow {
                 .icon(HdskWindow.class.getResource("icons/new-disk.svg"))
                 .tooltip("Create an image with an empty CP/M file system and mount it to the selected drive");
 
-        Split split = window.splitColumn();
-        split.ratio(0.5);
-        Panel drives = split.first();
-        TableModel model = controller.isGeometryEditable()
-                ? new DriveTableModel(controller, settings) : new PlatterTableModel(controller);
-        table = drives.table(model).wholeRows().grow();
+        Split split = window.splitRow().ratio(controller.isGeometryEditable() ? 0.4 : 0.47).grow();
+        table = split.first().table(new DriveTableModel(controller, this::setReadOnly))
+                .wholeRows()
+                .select(selectedDrive, 0)
+                .grow();
         table.onSelect((row, column) -> selectDrive(row));
-        table.onOpen((row, column) -> {
-            if (!controller.isGeometryEditable() || column < 2) {
-                mount(row);
-            }
-        });
-        if (!controller.isGeometryEditable()) {
-            drives.label(String.format("Every disk: 2 sides, %d tracks, %d sectors of %d bytes (5 MB)",
-                    controller.getTracks(0), controller.getSectorsPerTrack(0), controller.getSectorSize(0))).style(Style.MUTED);
-        }
+        table.onOpen((row, column) -> mount(row));
 
-        disk = split.second().section("").grow();
-        readOnly = disk.toggle("Write protection").onChange(this::setReadOnly);
-        filesInfo = disk.label("").style(Style.MUTED);
-        files = disk.listBox(List.<CpmFiles.Entry>of());
-        files.format(entry -> "User " + entry.getUser() + "   " + entry.getName()).onSelect(entry -> updateButtons()).grow();
-        Panel buttons = disk.row();
-        upload = buttons.button("Upload...", this::upload)
-                .icon(HdskWindow.class.getResource("icons/cpm-upload.svg"))
-                .tooltip("Copy a host file to the disk, for the user 0");
-        download = buttons.button("Download...", this::download)
-                .icon(HdskWindow.class.getResource("icons/cpm-download.svg"))
-                .tooltip("Copy the selected file to the host");
-        delete = buttons.button("Delete", this::delete)
-                .icon(HdskWindow.class.getResource("icons/cpm-delete.svg"))
-                .tooltip("Delete the selected file from the disk");
-        refresh = buttons.button("Refresh", this::refreshFiles)
-                .icon(HdskWindow.class.getResource("icons/cpm-refresh.svg"))
-                .tooltip("Read the files again. The list does not follow changes made by the computer.");
+        Panel selected = split.second().column().gap(GROUP_GAP).grow();
+        Panel details = selected.stack();
+        for (int i = 0; i < controller.getDriveCount(); i++) {
+            driveDetails.add(new DriveDetails(details.column(), controller, settings, i, this::refreshSelectedDrive));
+        }
+        cpmFiles = new CpmFilesSection(selected.column().grow(), dialogs, controller);
         activity = window.label(getActivity()).style(Style.MUTED);
 
         controller.setChangeListener(this::update);
     }
 
     public void show() {
-        selectDrive(drive); // before the window computes its size
+        selectDrive(selectedDrive); // before the window computes its size
         window.show();
         update();
     }
@@ -126,6 +95,7 @@ public final class HdskWindow {
     private void update() {
         if (window.isOpen()) {
             table.update();
+            driveDetails.get(selectedDrive).updateTracks();
             activity.text(getActivity());
         }
     }
@@ -136,38 +106,18 @@ public final class HdskWindow {
 
     private void selectDrive(int row) {
         if (row >= 0) {
-            drive = row;
-            disk.title("Drive " + controller.getDriveName(drive));
-            readOnly.on(controller.isReadOnly(drive)).enabled(controller.getImage(drive).isPresent());
-            refreshFiles();
-        }
-    }
-
-    private void refreshFiles() {
-        List<CpmFiles.Entry> entries = List.of();
-        String info = "No image. Mount one, or create a new image.";
-        Optional<Path> image = controller.getImage(drive);
-        boolean readable = false;
-        if (image.isPresent()) {
-            try {
-                entries = new CpmFiles(controller, drive, image.get()).list();
-                info = "CP/M files: " + entries.size();
-                readable = true;
-            } catch (IOException | IllegalArgumentException e) {
-                info = "The image cannot be read as a CP/M disk: " + e.getMessage();
+            selectedDrive = row;
+            unmount.enabled(controller.getImage(row).isPresent());
+            for (int i = 0; i < driveDetails.size(); i++) {
+                driveDetails.get(i).visible(i == row);
             }
+            driveDetails.get(row).update();
+            cpmFiles.show(row);
         }
-        filesInfo.text(info);
-        files.items(entries);
-        refresh.enabled(image.isPresent());
-        upload.enabled(readable && !controller.isReadOnly(drive));
-        updateButtons();
     }
 
-    private void updateButtons() {
-        boolean selected = files.getSelected().isPresent();
-        download.enabled(selected);
-        delete.enabled(selected && !controller.isReadOnly(drive));
+    private void refreshSelectedDrive() {
+        selectDrive(selectedDrive);
     }
 
     private void mount(int row) {
@@ -176,14 +126,15 @@ public final class HdskWindow {
     }
 
     private void unmount() {
-        if (run("Cannot unmount the image", () -> controller.detach(drive))) {
-            settings.saveImage(controller, drive);
+        int row = selectedDrive;
+        if (run("Cannot unmount the image", () -> controller.detach(row))) {
+            settings.saveImage(controller, row);
         }
-        selectDrive(drive);
+        refreshSelectedDrive();
     }
 
     private void create(ImageAction action) {
-        int row = drive;
+        int row = selectedDrive;
         dialogs.saveFile("New disk image", getDirectory(row), IMAGE_TYPES).ifPresent(image -> {
             directory = image.toAbsolutePath().getParent();
             if (run("Cannot create " + image, () -> action.run(image))) {
@@ -194,46 +145,20 @@ public final class HdskWindow {
 
     private void attach(int row, Path image) {
         directory = image.toAbsolutePath().getParent();
-        if (run("Cannot mount " + image, () -> controller.attach(row, image, false))) {
+        boolean readOnly = Files.exists(image) && !Files.isWritable(image);
+        if (run("Cannot mount " + image, () -> controller.attach(row, image, readOnly))) {
             settings.saveImage(controller, row);
         }
-        selectDrive(row);
+        refreshSelectedDrive();
     }
 
-    private void setReadOnly(boolean on) {
-        controller.getImage(drive).ifPresent(image -> {
-            if (run("Cannot mount " + image, () -> controller.attach(drive, image, on))) {
-                settings.saveReadOnly(controller, drive);
+    private void setReadOnly(int row, boolean on) {
+        controller.getImage(row).ifPresent(image -> {
+            if (run("Cannot change write protection of " + image, () -> controller.attach(row, image, on))) {
+                settings.saveReadOnly(controller, row);
             }
         });
-        selectDrive(drive);
-    }
-
-    private void upload() {
-        dialogs.openFile("Upload a file to drive " + controller.getDriveName(drive), directory, List.of())
-                .ifPresent(file -> changeFiles("Cannot upload " + file, cpm -> cpm.upload(file)));
-    }
-
-    private void download() {
-        files.getSelected().ifPresent(entry ->
-                dialogs.chooseDirectory("Download " + entry.getName() + " to a directory", directory)
-                        .ifPresent(target -> changeFiles("Cannot download " + entry.getName(),
-                                cpm -> cpm.download(entry, target.resolve(entry.getName())))));
-    }
-
-    private void delete() {
-        files.getSelected().ifPresent(entry -> {
-            if (dialogs.ask("Do you want to delete the file " + entry.getName() + " of user " + entry.getUser() + "?", TITLE)
-                    == Dialogs.Answer.YES) {
-                changeFiles("Cannot delete " + entry.getName(), cpm -> cpm.delete(entry));
-            }
-        });
-    }
-
-    private void changeFiles(String errorMessage, FilesAction action) {
-        controller.getImage(drive).ifPresent(image ->
-                run(errorMessage, () -> action.run(new CpmFiles(controller, drive, image))));
-        refreshFiles();
+        refreshSelectedDrive();
     }
 
     private Path getDirectory(int row) {
@@ -244,11 +169,8 @@ public final class HdskWindow {
         try {
             action.run();
             return true;
-        } catch (FileAlreadyExistsException e) {
-            dialogs.showError(errorMessage + ": the file already exists", TITLE);
-            return false;
         } catch (IOException | IllegalArgumentException e) {
-            dialogs.showError(errorMessage + ": " + e.getMessage(), TITLE);
+            dialogs.showError(errorMessage + ": " + ErrorText.of(e), TITLE);
             return false;
         }
     }
@@ -259,9 +181,5 @@ public final class HdskWindow {
 
     private interface ImageAction {
         void run(Path image) throws IOException;
-    }
-
-    private interface FilesAction {
-        void run(CpmFiles files) throws IOException;
     }
 }

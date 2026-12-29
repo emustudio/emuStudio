@@ -2,35 +2,33 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.mits88hdsk.gui;
 
-import net.emustudio.emulib.number.Numbers;
 import net.emustudio.emulib.ui.Style;
 import net.emustudio.emulib.ui.TableModel;
 import net.emustudio.plugins.device.mits88hdsk.DriveController;
-import net.emustudio.plugins.device.mits88hdsk.HdskSettings;
 
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
 /**
- * One row per drive. The geometry can be edited if the controller supports it.
+ * One row per disk, with its image and write protection. A drive of the MITS controller has two rows: a removable
+ * cartridge and a fixed disk.
  */
 final class DriveTableModel implements TableModel {
-    private static final int COLUMN_DRIVE = 0;
-    private static final int COLUMN_IMAGE = 1;
-    private static final int COLUMN_SECTOR_SIZE = 2;
-    private static final int COLUMN_SECTORS_PER_TRACK = 3;
-    private static final int COLUMN_TRACKS = 4;
-
-    private static final String[] COLUMNS = {"Drive", "Image", "Sector size", "Sectors/track", "Tracks"};
-    private static final int[] COLUMN_LENGTHS = {6, 0, 11, 13, 6};
-
     private final DriveController controller;
-    private final HdskSettings settings;
+    private final ProtectAction onProtect;
+    private final List<Column> columns;
 
-    DriveTableModel(DriveController controller, HdskSettings settings) {
+    /**
+     * @param controller controller with the drives
+     * @param onProtect  changes write protection of a drive
+     */
+    DriveTableModel(DriveController controller, ProtectAction onProtect) {
         this.controller = Objects.requireNonNull(controller);
-        this.settings = Objects.requireNonNull(settings);
+        this.onProtect = Objects.requireNonNull(onProtect);
+        this.columns = controller.isGeometryEditable()
+                ? List.of(Column.DRIVE, Column.IMAGE, Column.WRITE_PROTECT) : List.of(Column.values());
     }
 
     @Override
@@ -40,45 +38,52 @@ final class DriveTableModel implements TableModel {
 
     @Override
     public int getColumnCount() {
-        return COLUMNS.length;
+        return columns.size();
     }
 
     @Override
     public String getColumnName(int column) {
-        return COLUMNS[column];
+        return columns.get(column).name;
     }
 
     @Override
     public int getColumnLength(int column) {
-        return COLUMN_LENGTHS[column];
+        return columns.get(column).length;
     }
 
     @Override
-    public boolean isNumeric(int column) {
-        return column >= COLUMN_SECTOR_SIZE;
+    public boolean isToggle(int column) {
+        return columns.get(column) == Column.WRITE_PROTECT;
     }
 
     @Override
     public String getText(int row, int column) {
-        switch (column) {
-            case COLUMN_DRIVE:
+        switch (columns.get(column)) {
+            case DRIVE:
+                if (columns.contains(Column.DISK)) {
+                    return isRemovable(row) ? String.valueOf(row / 2) : "";
+                }
                 return controller.getDriveName(row);
-            case COLUMN_IMAGE:
-                return controller.getImage(row).map(image -> image + (controller.isReadOnly(row) ? " (read-only)" : "")).orElse("");
-            case COLUMN_SECTOR_SIZE:
-                return String.valueOf(controller.getSectorSize(row));
-            case COLUMN_SECTORS_PER_TRACK:
-                return String.valueOf(controller.getSectorsPerTrack(row));
-            case COLUMN_TRACKS:
-                return String.valueOf(controller.getTracks(row));
+            case DISK:
+                return isRemovable(row) ? "Removable" : "Fixed";
+            case IMAGE:
+                return controller.getImage(row).map(image -> String.valueOf(image.getFileName())).orElse("");
             default:
-                throw new IllegalArgumentException("No column " + column);
+                return String.valueOf(controller.isReadOnly(row));
         }
     }
 
     @Override
     public String getTooltip(int row, int column) {
-        return column == COLUMN_IMAGE ? getText(row, column) : "";
+        switch (columns.get(column)) {
+            case IMAGE:
+                return controller.getImage(row).map(String::valueOf).orElse("");
+            case WRITE_PROTECT:
+                return controller.getImage(row).isPresent()
+                        ? "The image cannot be changed; the computer gets an error when it writes" : "Mount an image first";
+            default:
+                return "";
+        }
     }
 
     @Override
@@ -87,25 +92,46 @@ final class DriveTableModel implements TableModel {
         if (controller.getImage(row).isEmpty()) {
             styles.add(Style.MUTED);
         }
-        if (isNumeric(column)) {
-            styles.add(Style.MONOSPACE);
-        }
         return styles;
     }
 
     @Override
     public boolean isEditable(int row, int column) {
-        return controller.isGeometryEditable() && (column == COLUMN_SECTOR_SIZE || column == COLUMN_SECTORS_PER_TRACK);
+        return isToggle(column) && controller.getImage(row).isPresent();
     }
 
     @Override
     public void setText(int row, int column, String text) {
-        int value = Numbers.parseInt(text.trim());
-        if (column == COLUMN_SECTOR_SIZE) {
-            controller.setGeometry(row, value, controller.getSectorsPerTrack(row));
-        } else {
-            controller.setGeometry(row, controller.getSectorSize(row), value);
+        if (!isToggle(column)) {
+            throw new IllegalArgumentException("The cell cannot be edited");
         }
-        settings.saveGeometry(controller, row);
+        onProtect.protect(row, Boolean.parseBoolean(text));
+    }
+
+    /**
+     * @param row disk of the MITS controller
+     * @return true if it is a removable cartridge, false if it is a fixed disk
+     */
+    static boolean isRemovable(int row) {
+        return row % 2 == 0;
+    }
+
+    interface ProtectAction {
+        void protect(int drive, boolean on);
+    }
+
+    private enum Column {
+        DRIVE("Drive", 5),
+        DISK("Disk", 10),
+        IMAGE("Image", 0),
+        WRITE_PROTECT("Write protect", 13);
+
+        private final String name;
+        private final int length;
+
+        Column(String name, int length) {
+            this.name = name;
+            this.length = length;
+        }
     }
 }

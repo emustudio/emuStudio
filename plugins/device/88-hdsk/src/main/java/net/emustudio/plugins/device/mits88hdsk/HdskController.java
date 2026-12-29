@@ -154,7 +154,7 @@ final class HdskController implements DeviceContext<Byte>, DriveController {
             throw new IOException("Drive " + getDriveName(drive) + " has a different image");
         }
         if (!HdskCpmFormat.supportsSimhGeometry(disk.getSectorSize(), disk.getSectorsPerTrack())) {
-            throw new IOException("CP/M files need " + HardDisk.DEFAULT_SECTOR_SIZE + " B sectors and "
+            throw new IOException("CP/M files need " + HardDisk.DEFAULT_SECTOR_SIZE + "-byte sectors and "
                     + HardDisk.DEFAULT_SECTORS_PER_TRACK + " sectors per track");
         }
         if (write && disk.isReadOnly()) {

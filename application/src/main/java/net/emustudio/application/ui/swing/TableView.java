@@ -37,6 +37,7 @@ import java.util.Set;
 final class TableView extends SwingView<TableWidget> {
     private static final Border PADDING = BorderFactory.createEmptyBorder(0, 4, 0, 4);
     private static final String OPEN = "emustudio.open";
+    private static final String TOGGLE = "emustudio.toggle";
     private static final int VISIBLE_ROWS = 12;
     private static final int FLEXIBLE_WIDTH = 160;
     private static final int PADDING_WIDTH = 12;
@@ -98,12 +99,32 @@ final class TableView extends SwingView<TableWidget> {
         table.getSelectionModel().addListSelectionListener(e -> selected(e.getValueIsAdjusting()));
         table.getColumnModel().getSelectionModel().addListSelectionListener(e -> selected(e.getValueIsAdjusting()));
         table.addMouseListener(new MouseAdapter() {
+            private int pressedRow = -1;
+            private int pressedColumn = -1;
+
+            @Override
+            public void mousePressed(MouseEvent e) {
+                boolean left = SwingUtilities.isLeftMouseButton(e);
+                pressedRow = left ? table.rowAtPoint(e.getPoint()) : -1;
+                pressedColumn = left ? table.columnAtPoint(e.getPoint()) : -1;
+            }
+
+            @Override
+            public void mouseReleased(MouseEvent e) {
+                int row = table.rowAtPoint(e.getPoint());
+                int column = modelColumn(table.columnAtPoint(e.getPoint()));
+                if (row >= 0 && row == pressedRow && column >= 0 && column == modelColumn(pressedColumn)
+                        && SwingUtilities.isLeftMouseButton(e) && isToggleEnabled(row, column)) {
+                    toggle(row, column);
+                }
+            }
+
             @Override
             public void mouseClicked(MouseEvent e) {
                 int row = table.rowAtPoint(e.getPoint());
                 int column = table.columnAtPoint(e.getPoint());
                 if (e.getClickCount() == 2 && SwingUtilities.isLeftMouseButton(e) && row >= 0 && column >= 0
-                        && !table.isCellEditable(row, column)) {
+                        && !table.isCellEditable(row, column) && !widget.isToggle(modelColumn(column))) {
                     widget.userOpened(row, modelColumn(column));
                 }
             }
@@ -145,6 +166,31 @@ final class TableView extends SwingView<TableWidget> {
                 }
             }
         });
+        table.getInputMap(JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT)
+                .put(KeyStroke.getKeyStroke(KeyEvent.VK_SPACE, 0), TOGGLE);
+        table.getActionMap().put(TOGGLE, new AbstractAction() {
+            @Override
+            public boolean isEnabled() {
+                // otherwise Space starts editing of the cell
+                return !table.isEditing() && isShownEnabled()
+                        && widget.findToggle(table.getSelectedRow(), selectedColumn()) >= 0;
+            }
+
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                int row = table.getSelectedRow();
+                toggle(row, widget.findToggle(row, selectedColumn()));
+            }
+        });
+    }
+
+    private void toggle(int row, int modelColumn) {
+        adapter.setValueAt(widget.getToggledText(row, modelColumn), row, modelColumn);
+        table.repaint();
+    }
+
+    private boolean isToggleEnabled(int row, int modelColumn) {
+        return isShownEnabled() && widget.isToggle(modelColumn) && widget.isEditable(row, modelColumn);
     }
 
     @Override
@@ -392,7 +438,8 @@ final class TableView extends SwingView<TableWidget> {
 
         @Override
         public boolean isCellEditable(int row, int column) {
-            return isShownEnabled() && widget.isEditable(row, column);
+            // An editor would be closed by an update of the table before the user releases the mouse
+            return isShownEnabled() && widget.isEditable(row, column) && !widget.isToggle(column);
         }
 
         @Override
@@ -468,13 +515,22 @@ final class TableView extends SwingView<TableWidget> {
     }
 
     private int alignment(int viewColumn) {
-        if (grid) {
+        if (grid || widget.isToggle(modelColumn(viewColumn))) {
             return SwingConstants.CENTER;
         }
         return widget.isNumeric(modelColumn(viewColumn)) ? SwingConstants.TRAILING : SwingConstants.LEADING;
     }
 
     private final class StyledRenderer extends DefaultTableCellRenderer {
+        private final JCheckBox checkBox = new JCheckBox();
+
+        @Override
+        public void updateUI() {
+            super.updateUI();
+            if (checkBox != null) { // it is null when called from the constructor of the superclass
+                checkBox.updateUI();
+            }
+        }
 
         @Override
         public Component getTableCellRendererComponent(JTable table, Object value, boolean selected, boolean focused,
@@ -497,6 +553,15 @@ final class TableView extends SwingView<TableWidget> {
             if (!selected) {
                 setForeground(SwingStyles.foreground(table.getForeground(), style));
                 setBackground(background);
+            }
+            int modelColumn = modelColumn(column);
+            if (widget.isToggle(modelColumn)) {
+                checkBox.setHorizontalAlignment(CENTER);
+                checkBox.setOpaque(true);
+                checkBox.setBackground(getBackground());
+                checkBox.setSelected(Boolean.parseBoolean(String.valueOf(value)));
+                checkBox.setEnabled(isToggleEnabled(row, modelColumn));
+                return checkBox;
             }
             return this;
         }

@@ -9,6 +9,7 @@ import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.ui.Button;
 import net.emustudio.emulib.ui.Choice;
 import net.emustudio.emulib.ui.Dialogs;
+import net.emustudio.emulib.ui.Label;
 import net.emustudio.emulib.ui.ListBox;
 import net.emustudio.emulib.ui.Panel;
 import net.emustudio.emulib.ui.Progress;
@@ -66,7 +67,7 @@ public class TapePlayerWindow {
     private final Button eject;
     private final Button save;
     private final TextField tape;
-    private final TextField status;
+    private final Label status;
     private final Progress progress;
     private final TapeEventsModel eventsModel = new TapeEventsModel();
     private final Table eventsTable;
@@ -133,7 +134,7 @@ public class TapePlayerWindow {
                 .icon(icon("save"))
                 .tooltip("Save the table to a text file");
         tape = playerTab.textField("Tape").length(40).editable(false);
-        status = playerTab.textField("Status").length(10).editable(false);
+        status = playerTab.row("Status").label("").style(Style.BOLD);
         progress = playerTab.progress("Played");
         eventsTable = playerTab.table(eventsModel).wholeRows().grow();
 

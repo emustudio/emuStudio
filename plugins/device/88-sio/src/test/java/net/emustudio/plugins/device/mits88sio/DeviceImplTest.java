@@ -110,4 +110,11 @@ public class DeviceImplTest {
         replay(device);
         createDevice(device).initialize();
     }
+
+    @Test
+    public void testConnectedDeviceIsNamedByDescriptorInItsJar() {
+        assertEquals(Optional.of("Intel 8080 CPU"), DeviceImpl.findPluginTitle(Context8080.class));
+        assertEquals(Optional.empty(), DeviceImpl.findPluginTitle(TerminalStub.class));
+        assertEquals(Optional.empty(), DeviceImpl.findPluginTitle(String.class));
+    }
 }

@@ -26,6 +26,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
     static final String DATA_PORT = "data_port";
     static final String INPUT_FILE = "input_file";
     static final String OUTPUT_FILE = "output_file";
+    public static final String TAPE_DIRECTORY = "tape_directory";
 
     private final int statusPort;
     private final int dataPort;
@@ -78,6 +79,16 @@ public class DeviceImpl extends AbstractPlugin implements Device {
         }
     }
 
+    /**
+     * Finds a media file. A relative path starts in directory {@code media} of the emuStudio installation.
+     *
+     * @param path path from settings
+     * @return the same path if it is absolute, otherwise the path in {@code media}
+     */
+    public static Path inMedia(Path path) {
+        return Path.of(System.getProperty("emustudio.home", ""), "media").resolve(path);
+    }
+
     @Override
     public void reset() {
         tape.rewindReader();
@@ -108,7 +119,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
     @Override
     public void showGUI() {
         if (window == null) {
-            window = new TapeWindow(applicationApi.getGUI(), applicationApi.getDialogs(), getDescriptor().getTitle(), tape);
+            window = new TapeWindow(getDescriptor().getTitle(), applicationApi, settings, tape);
         }
         window.show();
     }

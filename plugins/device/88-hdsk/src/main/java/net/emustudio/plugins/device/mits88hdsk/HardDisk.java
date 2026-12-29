@@ -13,10 +13,10 @@ import java.util.List;
 /**
  * Raw disk image with the geometry set by the user. Sectors behind the end of the file are empty (E5h).
  */
-final class HardDisk implements AutoCloseable {
-    static final List<Integer> SECTOR_SIZES = List.of(128, 256, 512, 1024);
-    static final int MIN_SECTORS_PER_TRACK = 1;
-    static final int MAX_SECTORS_PER_TRACK = 255;
+public final class HardDisk implements AutoCloseable {
+    public static final List<Integer> SECTOR_SIZES = List.of(128, 256, 512, 1024);
+    public static final int MIN_SECTORS_PER_TRACK = 1;
+    public static final int MAX_SECTORS_PER_TRACK = 255;
     static final int DEFAULT_SECTOR_SIZE = 128;
     static final int DEFAULT_SECTORS_PER_TRACK = 32;
     static final int DEFAULT_TRACKS = 2048;

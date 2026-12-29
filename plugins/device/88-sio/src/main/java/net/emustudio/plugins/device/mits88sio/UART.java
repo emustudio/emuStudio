@@ -68,10 +68,6 @@ public class UART implements PassedCyclesListener {
         changeListener = Objects.requireNonNull(listener);
     }
 
-    public boolean isTerminalAttached() {
-        return terminal != null;
-    }
-
     /**
      * Clears the received byte and disables interrupts.
      */

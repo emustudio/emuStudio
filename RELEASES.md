@@ -126,13 +126,18 @@ IBM PC/XT, Space Invaders and Pentagon 128K need ROMs, which emuStudio does not 
 - altair8800-frontpanel: new device, front panel with lamps and switches; it works only with 8080-cpu
 - 88-floppy, 88-hdsk: upload, download and delete files of CP/M disk images, and create new images
 - 88-hdsk: the window of MITS controller groups disks by drive: a removable cartridge and a fixed disk
+- 88-hdsk: disks are write-protected by check boxes in the list; geometry and files of the selected disk are beside it
+- 88-hdsk: a read-only image file can be mounted; it is write-protected
 - 88-floppy: drives can be write-protected, and a compiled program can be saved to a CP/M disk image
 - 88-floppy, 88-hdsk: Settings show a row for each drive; clearing or replacing an image does not move other drives
 - 88-floppy: the window has two tabs, for drives with their files and for the controller
+- 88-floppy: drives are write-protected by check boxes in the list; settings and files of the selected drive are beside it
+- 88-floppy: bit 5 of the status register is 0 when interrupts are enabled
 - 88-floppy: the CP/M format of a drive is selected from a list of known formats
 - 88-floppy: CP/M disk formats are in `config/88-floppy/cpm-formats.yaml`; fix sector skew of the DeRamp formats
 - 88-floppy: format `cpm2-simh` is for 254-track disks; the format for 77-track disks is now `cpm2-simh-77`
 - 88-sio: can decode the control register of 88-2SIO, which CP/M needs for interrupts
+- 88-sio: the window has two tabs, for the status and for options, and names the connected device
 - simh-pseudo: attach, detach and reset PTP and PTR devices; set the CPU frequency; fix clock addresses
 
 ## ZX Spectrum devices

@@ -15,6 +15,7 @@ public final class GridModel implements TableModel {
     public final String[][] values = {{"r0", "a", "b"}, {"r1", "c", "d"}};
     public volatile Set<Style> style = Set.of();
     public volatile List<String> choices = List.of();
+    public volatile int toggleColumn = -1;
 
     @Override
     public int getRowCount() {
@@ -54,6 +55,11 @@ public final class GridModel implements TableModel {
     @Override
     public List<String> getChoices(int row, int column) {
         return choices;
+    }
+
+    @Override
+    public boolean isToggle(int column) {
+        return column == toggleColumn;
     }
 
     @Override

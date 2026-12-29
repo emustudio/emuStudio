@@ -30,3 +30,7 @@ settings:
     label: Tape in the punch
     description: Automation only. An existing file is overwritten.
     type: file
+  - name: tape_directory
+    label: Directory with tapes
+    description: The window shows its files
+    type: directory

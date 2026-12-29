@@ -421,6 +421,22 @@ public class TerminalDisplayTest {
     }
 
     @Test
+    public void testCheckBoxInCellIsChangedBySpace() throws Exception {
+        GridModel model = new GridModel();
+        model.toggleColumn = 2;
+        model.values[0][2] = "false";
+        Window window = windows.window("Drives");
+        window.table(model).wholeRows().select(0, 0);
+        window.show();
+        terminal.awaitText("[ ]");
+
+        terminal.type(" ");
+
+        terminal.awaitText("[x]");
+        assertEquals("true", model.values[0][2]);
+    }
+
+    @Test
     public void testEveryWidgetIsDrawnWithoutErrors() throws Exception {
         ch.qos.logback.classic.Logger logger = (ch.qos.logback.classic.Logger) LoggerFactory.getLogger(
                 org.slf4j.Logger.ROOT_LOGGER_NAME

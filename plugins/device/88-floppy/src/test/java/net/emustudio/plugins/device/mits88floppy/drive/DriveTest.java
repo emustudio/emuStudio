@@ -252,6 +252,23 @@ public class DriveTest {
     }
 
     @Test
+    public void testStatusShowsEnabledInterrupts() throws Exception {
+        drive.mount(image);
+        drive.select();
+        assertEquals(0xA5, drive.getPort1status() & 0xFF);
+
+        drive.writeToPort2(0x10);
+        assertEquals(0x85, drive.getPort1status() & 0xFF);
+        drive.deselect();
+        assertEquals(0xE7, drive.getPort1status() & 0xFF);
+        drive.select();
+        assertEquals(0x85, drive.getPort1status() & 0xFF);
+
+        drive.writeToPort2(0x20);
+        assertEquals(0xA5, drive.getPort1status() & 0xFF);
+    }
+
+    @Test
     public void testNextSectorDoesNothingWhenHeadIsNotLoaded() throws Exception {
         drive.mount(image);
         drive.select();

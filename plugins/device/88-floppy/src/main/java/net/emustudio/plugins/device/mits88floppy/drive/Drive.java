@@ -57,6 +57,7 @@ public class Drive {
     public static final byte ALIVE_DRIVE = (byte) 0b11100101;
     public static final byte SECTOR0 = (byte) 0b11000001;
     public static final int MASK_TRACK0 = 0b10111111;
+    public static final int MASK_INTERRUPTS = 0b11011111;
     public static final int MASK_HEAD_LOAD = 0b11111011;
     public static final int MASK_DATA_AVAILABLE = 0b01111111;
     private static final Logger LOGGER = LoggerFactory.getLogger(Drive.class);
@@ -244,6 +245,9 @@ public class Drive {
         if (track == 0) {
             port1status &= MASK_TRACK0;
         }
+        if (interruptsEnabled) {
+            port1status &= MASK_INTERRUPTS;
+        }
         if (type == ControllerType.MDS) {
             port1status &= MASK_HEAD_LOAD;
             port1status &= MASK_DATA_AVAILABLE;
@@ -316,9 +320,11 @@ public class Drive {
         }
         if ((value & 0x10) != 0) {
             interruptsEnabled = true;
+            port1status &= MASK_INTERRUPTS;
         }
         if ((value & 0x20) != 0) {
             interruptsEnabled = false;
+            port1status |= (byte) ~MASK_INTERRUPTS;
         }
         if ((value & 0x80) != 0) {
             // Write sequence start
