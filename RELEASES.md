@@ -88,6 +88,8 @@ emuStudio does not include ROMs of [Space Invaders](application/src/main/files/m
 - the dialogs for opening and viewing a virtual computer show settings of its plugins
 - the dialog for opening a virtual computer shows its description and a button for its user documentation; they are
   optional keys `description` and `documentationUrl` at the top of the computer configuration
+- the dialog for opening a virtual computer shows the description of each plugin, a button for its user documentation, and
+  why a plugin cannot be read
 
 ### Debugger
 

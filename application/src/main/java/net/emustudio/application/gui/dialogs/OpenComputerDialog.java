@@ -221,9 +221,9 @@ public final class OpenComputerDialog {
     }
 
     private void showSelected() {
-        Optional<ComputerConfig> selected = selectedComputer();
-        details.showComputer(selected.orElse(null));
-        preview.setSchema(selected.map(computer -> new Schema(computer, appSettings)).orElse(null));
+        Schema schema = selectedComputer().map(computer -> new Schema(computer, appSettings)).orElse(null);
+        details.showComputer(schema);
+        preview.setSchema(schema);
     }
 
     private Optional<ComputerConfig> selectedComputer() {
