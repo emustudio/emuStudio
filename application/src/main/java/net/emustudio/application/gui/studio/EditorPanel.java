@@ -24,12 +24,13 @@ import org.fife.ui.rtextarea.RTextArea;
 
 import javax.swing.*;
 import java.awt.BorderLayout;
+import java.awt.Component;
 import java.awt.Dimension;
+import java.awt.Graphics;
 import java.awt.GridBagLayout;
 import java.awt.event.ActionEvent;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
-import java.awt.event.HierarchyEvent;
 import java.awt.event.KeyEvent;
 import java.io.File;
 import java.nio.file.Files;
@@ -71,13 +72,6 @@ public class EditorPanel extends JPanel {
             .accelerator(KeyEvent.VK_F3, SHIFT_DOWN_MASK).mnemonic(KeyEvent.VK_S);
     final CompileAction compile;
 
-    private final JSplitPane splitSource;
-    private boolean dividerPlaced;
-
-    /**
-     * The compiler output gets a quarter of the height when the panel is shown for the first time; then the divider stays
-     * where the user moves it.
-     */
     public EditorPanel(Dialogs dialogs, GUI gui, TabbedEditor editor, VirtualComputer computer,
                        ProgramLoaders programLoaders) {
         super(new BorderLayout());
@@ -89,8 +83,8 @@ public class EditorPanel extends JPanel {
         editor.setIncludeOpener(this::openInclude);
         this.compile = new CompileAction(computer, programLoaders, dialogs, editor, compilerOutput);
 
-        splitSource = new JSplitPane(JSplitPane.VERTICAL_SPLIT, editor.getView(),
-                SwingContent.component(compilerOutput.getPanel()));
+        JSplitPane splitSource = new SourceSplitPane(
+                editor.getView(), SwingContent.component(compilerOutput.getPanel()));
         splitSource.setBorder(BorderFactory.createEmptyBorder(0, 10, 10, 10));
         splitSource.setOneTouchExpandable(true);
         splitSource.setResizeWeight(1);
@@ -106,31 +100,6 @@ public class EditorPanel extends JPanel {
 
         add(bars, BorderLayout.NORTH);
         add(splitSource, BorderLayout.CENTER);
-        addHierarchyListener(e -> {
-            if ((e.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0) {
-                placeDivider();
-            }
-        });
-        addComponentListener(new ComponentAdapter() {
-            @Override
-            public void componentResized(ComponentEvent e) {
-                placeDivider();
-            }
-        });
-    }
-
-    private void placeDivider() {
-        if (dividerPlaced || !isShowing() || getHeight() <= 0) {
-            return;
-        }
-        validate();
-        int height = splitSource.getHeight() - splitSource.getDividerSize();
-        if (height > 0) {
-            dividerPlaced = true;
-            splitSource.setDividerLocation(
-                    Math.max(0, height - Math.max(UIScale.scale(MIN_COMPILER_OUTPUT_HEIGHT), height / 4))
-            );
-        }
     }
 
     public void dispose() {
@@ -311,5 +280,35 @@ public class EditorPanel extends JPanel {
                 action, ActionEvent.ACTION_PERFORMED, (String) action.getValue(Action.ACTION_COMMAND_KEY)
         ))).icon(GuiUtils.icon(icon)).enabled(action.isEnabled());
         action.addPropertyChangeListener(e -> button.enabled(action.isEnabled()));
+    }
+
+    /**
+     * The compiler output gets a quarter of the initial height; then the divider stays where the user moves it.
+     * <p>
+     * Swing ignores the resize weight until the first painting, so if a window manager enlarges the new window, all the
+     * added height would go to the compiler output. Therefore, the divider is placed in every layout until then.
+     */
+    private static final class SourceSplitPane extends JSplitPane {
+        private boolean painted;
+
+        private SourceSplitPane(Component editor, Component compilerOutput) {
+            super(VERTICAL_SPLIT, editor, compilerOutput);
+        }
+
+        @Override
+        public void doLayout() {
+            int height = getHeight() - getDividerSize();
+            if (!painted && height > 0) {
+                int outputHeight = Math.max(UIScale.scale(MIN_COMPILER_OUTPUT_HEIGHT), height / 4);
+                setDividerLocation(Math.max(0, height - outputHeight));
+            }
+            super.doLayout();
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            super.paintComponent(g);
+            painted = true;
+        }
     }
 }
