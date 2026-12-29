@@ -83,6 +83,24 @@ public class CpuImplTest {
     }
 
     @Test
+    public void testSymbolsShowTapesAndKeepHeads() throws Exception {
+        fixture.load(List.of(), halt());
+        fixture.input.setSymbolAt(0, TapeSymbol.fromInt(-7));
+        fixture.input.setSymbolAt(1, TapeSymbol.fromString("x"));
+        fixture.input.moveRight();
+        fixture.output.setSymbolAt(0, TapeSymbol.fromInt(5));
+
+        Map<String, Symbol<?>> symbols = fixture.debugging.symbols;
+        assertEquals("-7", symbols.get("input").getText(number(0)));
+        assertEquals("x", symbols.get("input").getText(number(1)));
+        assertEquals("", symbols.get("input").getText(number(2)));
+        assertEquals("5", symbols.get("output").getText(number(0)));
+        assertEquals(1, symbols.get("input_pos").getNumber());
+        assertEquals(0, symbols.get("output_pos").getNumber());
+        assertEquals(1, fixture.input.getHeadPosition());
+    }
+
+    @Test
     public void testResetWritesProgramInputToInputTape() throws Exception {
         fixture.input.setSymbolAt(5, TapeSymbol.fromInt(99));
         fixture.storage.setSymbolAt(1, TapeSymbol.fromInt(1));

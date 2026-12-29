@@ -100,7 +100,7 @@ public class CpuImplTest {
         cpu.reset(4);
         cpu.step();
 
-        assertEquals(0x80000001L, symbols.get("acc").getNumber());
+        assertEquals(-0x7FFFFFFF, symbols.get("acc").getNumber());
         assertEquals(1, symbols.get("ci").getNumber());
         assertEquals(instruction(LDN, 3), symbols.get("pi").getNumber());
         assertEquals(0x7FFFFFFFL, symbols.get("line").getNumber(new Arguments(3)));

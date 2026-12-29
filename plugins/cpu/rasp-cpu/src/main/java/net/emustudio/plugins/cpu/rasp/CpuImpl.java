@@ -16,6 +16,7 @@ import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.plugin.cpu.Decoder;
 import net.emustudio.plugins.device.abstracttape.api.AbstractTapeContext;
 import net.emustudio.plugins.device.abstracttape.api.TapeSymbol;
+import net.emustudio.plugins.device.abstracttape.api.TapeSymbols;
 import net.emustudio.plugins.memory.rasp.api.RaspInstruction;
 import net.emustudio.plugins.memory.rasp.api.RaspMemoryContext;
 import net.jcip.annotations.ThreadSafe;
@@ -63,11 +64,13 @@ public class CpuImpl extends AbstractCPU {
         decoder = new DecoderImpl(memory);
 
         Debugging debugging = applicationApi.getDebugging();
-        debugging.register(Symbol.value("acc", "Accumulator (R0)", ValueType.number(32), () -> memory.peek(0)));
-        debugging.register(Symbol.function("mem", "Number in a memory cell", ValueType.number(32),
+        debugging.register(Symbol.value("acc", "Accumulator (R0)", ValueType.signed(32), () -> memory.peek(0)));
+        debugging.register(Symbol.function("mem", "Number in a memory cell", ValueType.signed(32),
                 List.of(ValueType.number(16)), arguments -> memory.peek((int) arguments.number(0))));
         debugging.register(Symbol.function("cells", "Numbers in the cells of the instruction at the address",
                 ValueType.TEXT, List.of(ValueType.number(16)), arguments -> peekCells((int) arguments.number(0))));
+        TapeSymbols.register(debugging, "input", input);
+        TapeSymbols.register(debugging, "output", output);
 
         debugging.clearDebugColumns();
         for (Map.Entry<String, String> column : Debugging.DEFAULT_DEBUG_COLUMNS) {
@@ -82,6 +85,8 @@ public class CpuImpl extends AbstractCPU {
 
         debugging.addStatusEntry("Registers", "R0", "sdec(acc, 32)");
         debugging.addStatusEntry("Registers", "IP", "dec(pc)");
+        debugging.addStatusEntry("Input / output", "Next input", "input(input_pos)");
+        debugging.addStatusEntry("Input / output", "Last output", "output(output_pos - 1)");
         debugging.addStatusEntry("CPU", "State", "state");
         debugging.addStatusEntry("CPU", "Next", "instr(pc)");
     }

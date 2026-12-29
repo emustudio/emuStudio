@@ -86,11 +86,11 @@ public class CpuImpl extends AbstractCPU {
         decoder = new DecoderImpl(memory);
 
         Debugging debugging = applicationApi.getDebugging();
-        debugging.register(Symbol.value("acc", "Accumulator (A)", ValueType.number(32), () -> a));
+        debugging.register(Symbol.value("acc", "Accumulator (A)", ValueType.signed(32), () -> a));
         debugging.register(Symbol.value("ci", "Control instruction (CI), the line of the current instruction",
                 ValueType.number(5), () -> ci));
         debugging.register(Symbol.value("pi", "Present instruction (PI)", ValueType.number(32), () -> pi));
-        debugging.register(Symbol.function("line", "Number in a line of the memory", ValueType.number(32),
+        debugging.register(Symbol.function("line", "Number in a line of the memory", ValueType.signed(32),
                 List.of(ValueType.number(5)), arguments -> peekLine((int) arguments.number(0))));
 
         debugging.clearDebugColumns();
@@ -103,7 +103,9 @@ public class CpuImpl extends AbstractCPU {
 
         debugging.addStatusEntry("Registers", "A", "sdec(acc, 32)");
         debugging.addStatusEntry("Registers", "A (hex)", "hex(acc, 32)");
+        debugging.addStatusEntry("Registers", "A (bin)", "bin(acc, 32)");
         debugging.addStatusEntry("Registers", "CI", "dec(ci)");
+        debugging.addStatusEntry("Registers", "CI (bin)", "bin(ci, 5)");
         debugging.addStatusEntry("Registers", "PI", "hex(pi, 32)");
         debugging.addStatusEntry("CPU", "State", "state");
         debugging.addStatusEntry("CPU", "Frequency", "freq");
