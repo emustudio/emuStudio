@@ -75,13 +75,16 @@ public final class DebuggerState implements AutoCloseable {
     @GuardedBy("this")
     private List<String> watches = List.of();
     @GuardedBy("this")
+    private boolean saving;
+    @GuardedBy("this")
     private boolean changed;
     @GuardedBy("this")
     private boolean closed;
 
-    private DebuggerState(Path file, AnnotationStore annotations) {
+    private DebuggerState(Path file, AnnotationStore annotations, boolean saving) {
         this.file = Objects.requireNonNull(file);
         this.annotations = Objects.requireNonNull(annotations);
+        this.saving = saving;
     }
 
     /**
@@ -91,13 +94,28 @@ public final class DebuggerState implements AutoCloseable {
      * @param file             file with the state; it does not have to exist
      * @param annotations      annotations of the computer
      * @param addressSpaceSize breakpoints and comments behind the last address are skipped
+     * @param saving           if false, the file is neither read nor changed, see {@link #setSaving(boolean)}
      * @return the state, which saves changes until it is closed
      */
-    public static DebuggerState open(Path file, AnnotationStore annotations, int addressSpaceSize) {
-        DebuggerState state = new DebuggerState(file, annotations);
-        state.load(addressSpaceSize);
+    public static DebuggerState open(Path file, AnnotationStore annotations, int addressSpaceSize, boolean saving) {
+        DebuggerState state = new DebuggerState(file, annotations, saving);
+        if (saving) {
+            state.load(addressSpaceSize);
+        }
         annotations.addListener(state.listener);
         return state;
+    }
+
+    /**
+     * Turns saving on or off. When it is turned on, the current state replaces the saved one.
+     *
+     * @param saving false to keep the file as it is
+     */
+    public synchronized void setSaving(boolean saving) {
+        if (this.saving != saving) {
+            this.saving = saving;
+            saveLater();
+        }
     }
 
     /**
@@ -144,7 +162,7 @@ public final class DebuggerState implements AutoCloseable {
     }
 
     private synchronized void saveLater() {
-        if (!changed && !closed) {
+        if (saving && !changed && !closed) {
             changed = true;
             worker.schedule(this::save, SAVE_DELAY_MILLIS, TimeUnit.MILLISECONDS);
         }

@@ -14,6 +14,7 @@ public class AppSettings extends BasicSettingsImpl {
     public final static String KEY_USE_SCHEMA_GRID = "useSchemaGrid";
     public final static String KEY_SCHEMA_GRID_GAP = "schemaGridGap";
     public final static String KEY_THEME = "theme";
+    public final static String KEY_SAVE_DEBUGGER_STATE = "saveDebuggerState";
 
     private final static int DEFAULT_GRID_GAP = 20;
 
@@ -61,6 +62,17 @@ public class AppSettings extends BasicSettingsImpl {
 
     public void setTheme(Theme theme) {
         setString(KEY_THEME, theme.name());
+    }
+
+    /**
+     * @return true if breakpoints, watches and annotations of each computer are saved and restored
+     */
+    public boolean isDebuggerStateSaved() {
+        return getBoolean(KEY_SAVE_DEBUGGER_STATE, true);
+    }
+
+    public void setDebuggerStateSaved(boolean saved) {
+        setBoolean(KEY_SAVE_DEBUGGER_STATE, saved);
     }
 
     public enum Theme {

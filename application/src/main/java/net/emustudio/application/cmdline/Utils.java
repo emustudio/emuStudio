@@ -181,12 +181,14 @@ public class Utils {
      *
      * @param computer    initialized computer
      * @param annotations annotations of the computer
+     * @param appSettings settings of the application, which can turn it off
      * @return saved state; close it before the computer
      */
-    static DebuggerState openDebuggerState(VirtualComputer computer, AnnotationStore annotations) {
+    static DebuggerState openDebuggerState(VirtualComputer computer, AnnotationStore annotations, AppSettings appSettings) {
         return DebuggerState.open(
                 ConfigFiles.getDebuggerStatePath(computer.getComputerConfig()), annotations,
-                computer.getCPU().map(CPU::getAddressSpaceSize).orElse(0)
+                computer.getCPU().map(CPU::getAddressSpaceSize).orElse(0),
+                appSettings.isDebuggerStateSaved()
         );
     }
 
@@ -236,7 +238,8 @@ public class Utils {
                                       SwingDisplay display) throws InterruptedException, InvocationTargetException {
         SwingUtilities.invokeAndWait(() -> {
             StudioFrame mainWindow = new StudioFrame(
-                    computer, controller, annotations, debugging, openDebuggerState(computer, annotations), programLoaders,
+                    computer, controller, annotations, debugging,
+                    openDebuggerState(computer, annotations, appSettings), programLoaders,
                     appSettings, dialogs, gui, inputFile
             );
             dialogs.setParent(mainWindow);

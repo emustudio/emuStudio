@@ -35,7 +35,7 @@ public class DebuggerStateTest {
     public void testChangesOfUserAreRestored() {
         String text = "Slučka \"main\"\n# second line \\ end";
         AnnotationStore annotations = new AnnotationStore();
-        try (DebuggerState state = DebuggerState.open(file, annotations, SIZE)) {
+        try (DebuggerState state = DebuggerState.open(file, annotations, SIZE, true)) {
             state.setWatches(List.of("hex(pc)", "a + \"x\""));
             annotations.setUserBreakpoint(0xFF, true);
             annotations.add(Annotation.ofUser(16, 32, Kind.COMMENT, text), new Color(0x0A64FF));
@@ -43,7 +43,7 @@ public class DebuggerStateTest {
         }
 
         AnnotationStore restored = new AnnotationStore();
-        try (DebuggerState state = DebuggerState.open(file, restored, SIZE)) {
+        try (DebuggerState state = DebuggerState.open(file, restored, SIZE, true)) {
             assertEquals(List.of("hex(pc)", "a + \"x\""), state.getWatches());
         }
 
@@ -59,7 +59,7 @@ public class DebuggerStateTest {
     @Test
     public void testAnnotationsOfPluginsAreNotSaved() {
         AnnotationStore annotations = new AnnotationStore();
-        try (DebuggerState ignored = DebuggerState.open(file, annotations, SIZE)) {
+        try (DebuggerState ignored = DebuggerState.open(file, annotations, SIZE, true)) {
             annotations.add(Annotation.ofPlugin(1, 0, 1, Kind.COMMENT, "plugin", null));
             annotations.add(Annotation.ofPlugin(1, 0, 1, Kind.BREAKPOINT, "", null));
         }
@@ -69,7 +69,7 @@ public class DebuggerStateTest {
     @Test
     public void testChangeIsSavedWithoutClosing() throws Exception {
         AnnotationStore annotations = new AnnotationStore();
-        try (DebuggerState ignored = DebuggerState.open(file, annotations, SIZE)) {
+        try (DebuggerState ignored = DebuggerState.open(file, annotations, SIZE, true)) {
             annotations.setUserBreakpoint(3, true);
             for (int i = 0; i < 100 && !Files.exists(file); i++) {
                 Thread.sleep(100);
@@ -81,12 +81,12 @@ public class DebuggerStateTest {
     @Test
     public void testFileIsDeletedWithLastItem() {
         AnnotationStore annotations = new AnnotationStore();
-        try (DebuggerState ignored = DebuggerState.open(file, annotations, SIZE)) {
+        try (DebuggerState ignored = DebuggerState.open(file, annotations, SIZE, true)) {
             annotations.setUserBreakpoint(3, true);
         }
         assertTrue(Files.exists(file));
 
-        try (DebuggerState ignored = DebuggerState.open(file, annotations, SIZE)) {
+        try (DebuggerState ignored = DebuggerState.open(file, annotations, SIZE, true)) {
             annotations.setUserBreakpoint(3, false);
         }
         assertFalse(Files.exists(file));
@@ -101,7 +101,7 @@ public class DebuggerStateTest {
                 + "[[annotations]]\naddress = 2\ntext = \"ok\"\n");
         AnnotationStore annotations = new AnnotationStore();
 
-        try (DebuggerState state = DebuggerState.open(file, annotations, SIZE)) {
+        try (DebuggerState state = DebuggerState.open(file, annotations, SIZE, true)) {
             assertEquals(List.of("a"), state.getWatches());
         }
 
@@ -116,7 +116,7 @@ public class DebuggerStateTest {
         write("watches = [");
         AnnotationStore annotations = new AnnotationStore();
 
-        try (DebuggerState state = DebuggerState.open(file, annotations, SIZE)) {
+        try (DebuggerState state = DebuggerState.open(file, annotations, SIZE, true)) {
             assertEquals(List.of(), state.getWatches());
             annotations.setUserBreakpoint(1, true);
         }
@@ -128,5 +128,26 @@ public class DebuggerStateTest {
     private void write(String content) throws IOException {
         Files.createDirectories(file.getParent());
         Files.writeString(file, content);
+    }
+
+    @Test
+    public void testNothingIsReadOrSavedUntilItIsTurnedOn() throws Exception {
+        AnnotationStore annotations = new AnnotationStore();
+        try (DebuggerState state = DebuggerState.open(file, annotations, SIZE, true)) {
+            state.setWatches(List.of("a"));
+        }
+        String saved = Files.readString(file);
+
+        try (DebuggerState state = DebuggerState.open(file, annotations, SIZE, false)) {
+            assertEquals(List.of(), state.getWatches());
+            state.setWatches(List.of("b"));
+        }
+        assertEquals(saved, Files.readString(file));
+
+        try (DebuggerState state = DebuggerState.open(file, annotations, SIZE, false)) {
+            state.setWatches(List.of("b"));
+            state.setSaving(true);
+        }
+        assertEquals("watches = [\"b\"]", Files.readString(file).trim());
     }
 }

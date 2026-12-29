@@ -137,7 +137,7 @@ final class TerminalMode {
         }
 
         PluginWindows appWindows = new PluginWindows(display);
-        DebuggerState debuggerState = openDebuggerState(computer, annotations);
+        DebuggerState debuggerState = openDebuggerState(computer, annotations, appSettings);
         MainScreen mainScreen = new MainScreen(
                 computer, controller, annotations, debugging, debuggerState, programLoaders, appSettings, dialogs, inputFile
         );

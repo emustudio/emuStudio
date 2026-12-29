@@ -208,7 +208,7 @@ public class MainScreenTest {
     private void build(Optional<Path> inputFile) {
         screen = new MainScreen(
                 computer, controller, annotations, debugging,
-                DebuggerState.open(ConfigFiles.getDebuggerStatePath(config), annotations, 0),
+                DebuggerState.open(ConfigFiles.getDebuggerStatePath(config), annotations, 0, true),
                 programLoaders, appSettings, dialogs, inputFile
         );
         window = (WindowWidget) windows.window("emuStudio");

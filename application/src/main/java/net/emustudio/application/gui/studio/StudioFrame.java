@@ -131,10 +131,7 @@ public class StudioFrame extends JFrame {
         menuBar.add(createEditMenu());
         menuBar.add(createViewMenu());
         menuBar.add(createMenu("Project", editorPanel.compile));
-        menuBar.add(createMenu("Emulation",
-                new GuiAction("View computer...", "computer.svg", this::viewComputer).mnemonic(KeyEvent.VK_V),
-                new GuiAction("Settings...", this::showSettings).mnemonic(KeyEvent.VK_S)
-        ));
+        menuBar.add(createEmulationMenu());
         menuBar.add(createMenu("Help",
                 new GuiAction("About...", "favicon.png", this::showAbout)
                         .mnemonic(KeyEvent.VK_A)
@@ -155,6 +152,23 @@ public class StudioFrame extends JFrame {
         );
         editor.extendEditingMenu(menu);
         tabbedPane.addChangeListener(e -> menu.setEnabled(tabbedPane.getSelectedComponent() == editorPanel));
+        return menu;
+    }
+
+    private JMenu createEmulationMenu() {
+        JMenu menu = createMenu("Emulation",
+                new GuiAction("View computer...", "computer.svg", this::viewComputer).mnemonic(KeyEvent.VK_V),
+                new GuiAction("Settings...", this::showSettings).mnemonic(KeyEvent.VK_S),
+                null
+        );
+        JCheckBoxMenuItem saved = new JCheckBoxMenuItem(
+                "Save breakpoints, watches and annotations", appSettings.isDebuggerStateSaved()
+        );
+        saved.addActionListener(e -> {
+            appSettings.setDebuggerStateSaved(saved.isSelected());
+            debuggerState.setSaving(saved.isSelected());
+        });
+        menu.add(saved);
         return menu;
     }
 
