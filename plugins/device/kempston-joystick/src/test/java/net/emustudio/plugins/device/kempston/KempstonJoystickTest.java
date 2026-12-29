@@ -24,7 +24,6 @@ import java.util.Optional;
 import static org.easymock.EasyMock.*;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 public class KempstonJoystickTest {
@@ -53,7 +52,7 @@ public class KempstonJoystickTest {
 
     @Test
     public void testKeysFromSettings() throws Exception {
-        createDevice(Map.of(DeviceImpl.UP_KEY, "q", DeviceImpl.FIRE_KEY, "Numpad 0")).initialize();
+        createDevice(Map.of(DeviceImpl.UP_KEY, Key.Code.Q, DeviceImpl.FIRE_KEY, Key.Code.NUMPAD_0)).initialize();
         assertFalse(press(Key.Code.UP, true));
         press(Key.Code.Q, true);
         press(Key.Code.NUMPAD_0, true);
@@ -61,10 +60,14 @@ public class KempstonJoystickTest {
     }
 
     @Test
-    public void testUnknownKeyIsReported() {
-        DeviceImpl device = createDevice(Map.of(DeviceImpl.LEFT_KEY, "nothing"));
-        PluginInitializationException e = assertThrows(PluginInitializationException.class, device::initialize);
-        assertTrue(e.getMessage(), e.getMessage().contains(DeviceImpl.LEFT_KEY));
+    public void testGamepadWorksOnlyWhileWindowHasFocus() {
+        KempstonJoystick joystick = new KempstonJoystick(Map.of(Key.Code.UP, KempstonJoystick.UP),
+                () -> KempstonJoystick.FIRE, () -> false);
+        assertEquals(0, joystick.getState());
+        joystick.focusGained();
+        assertEquals(KempstonJoystick.FIRE, joystick.getState());
+        joystick.focusLost();
+        assertEquals(0, joystick.getState());
     }
 
     @Test
@@ -95,7 +98,7 @@ public class KempstonJoystickTest {
         assertEquals(0, gamepadEvent(state, 1, 0, 0));
     }
 
-    private DeviceImpl createDevice(Map<String, String> settingValues) {
+    private DeviceImpl createDevice(Map<String, Key.Code> settingValues) {
         ZxSpectrumBus bus = createNiceMock(ZxSpectrumBus.class);
         expect(bus.attachDevice(eq(0x1F), capture(port))).andReturn(true);
         bus.setJoystickKeys(capture(keys));
@@ -110,7 +113,7 @@ public class KempstonJoystickTest {
         }
         expect(applicationApi.getContextPool()).andReturn(contextPool).anyTimes();
         expect(applicationApi.getRunMode()).andReturn(RunMode.CLI_AUTO).anyTimes();
-        expect(settings.getString(anyString()))
+        expect(settings.get(anyString(), eq(Key.Code.class)))
                 .andAnswer(() -> Optional.ofNullable(settingValues.get((String) getCurrentArgument(0)))).anyTimes();
         replay(bus, contextPool, applicationApi, settings);
         return new DeviceImpl(1, applicationApi, settings);
