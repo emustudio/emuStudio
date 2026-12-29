@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
 public class StatusPanelTest {
     private final DebuggingImpl debugging = new DebuggingImpl(new AnnotationStore());
@@ -44,6 +45,26 @@ public class StatusPanelTest {
 
             panel.setRunning(true);
             assertEquals(List.of("", "", ""), fields(panel));
+        });
+    }
+
+    @Test
+    public void testLabelsStayWholeAndAlignedWhenTheirTextGetsWider() throws Exception {
+        debugging.register(Symbol.value("a", "Register", ValueType.number(8), () -> value));
+        debugging.addStatusEntry("Registers", "A", "a");
+        debugging.addStatusEntry("Registers", "INTE", "a");
+        debugging.finishInitialization();
+
+        SwingUtilities.invokeAndWait(() -> {
+            StatusPanel panel = new StatusPanel(true, debugging.getStatusEntries(), null);
+            List<JLabel> labels = find(panel, JLabel.class);
+            // As on a screen with another scale
+            labels.forEach(label -> label.setFont(label.getFont().deriveFont(label.getFont().getSize() * 2f)));
+
+            JLabel widest = labels.get(1);
+            int textWidth = widest.getFontMetrics(widest.getFont()).stringWidth("INTE");
+            labels.forEach(label -> assertTrue(label.getPreferredSize().width >= textWidth));
+            assertEquals(labels.get(0).getPreferredSize().width, widest.getPreferredSize().width);
         });
     }
 

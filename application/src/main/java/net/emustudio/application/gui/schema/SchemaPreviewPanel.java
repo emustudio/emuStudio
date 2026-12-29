@@ -175,7 +175,7 @@ public class SchemaPreviewPanel extends JPanel implements Scrollable {
         super.paintComponent(g);
         if (schema != null) {
             Graphics2D graphics = (Graphics2D) g.create();
-            Rectangle bounds = measureSchema(graphics, false);
+            Rectangle bounds = measureSchema(graphics);
             drawSchema(graphics, bounds, getWidth(), getHeight(), getScale(bounds));
             graphics.dispose();
         }
@@ -194,7 +194,7 @@ public class SchemaPreviewPanel extends JPanel implements Scrollable {
             ).ifPresent(path -> {
                 lastImageFile = path.toFile();
 
-                Rectangle bounds = measureSchema(true);
+                Rectangle bounds = measureSchema();
                 BufferedImage bi = new BufferedImage(bounds.width, bounds.height, BufferedImage.TYPE_INT_RGB);
                 Graphics2D graphics = bi.createGraphics();
                 graphics.setColor(getBackground());
@@ -231,13 +231,9 @@ public class SchemaPreviewPanel extends JPanel implements Scrollable {
     }
 
     private Rectangle measureSchema() {
-        return measureSchema(false);
-    }
-
-    private Rectangle measureSchema(boolean wholeTitles) {
         Graphics2D measuring = new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB).createGraphics();
         try {
-            return measureSchema(measuring, wholeTitles);
+            return measureSchema(measuring);
         } finally {
             measuring.dispose();
         }
@@ -246,8 +242,8 @@ public class SchemaPreviewPanel extends JPanel implements Scrollable {
     /**
      * @return area of the schema with margins
      */
-    private Rectangle measureSchema(Graphics2D graphics, boolean wholeTitles) {
-        schema.measure(graphics, wholeTitles);
+    private Rectangle measureSchema(Graphics2D graphics) {
+        schema.measure(graphics);
         Rectangle bounds = new Rectangle(0, 0, -1, -1); // nothing is in it, not even a point
         schema.getAllElements().forEach(element -> bounds.add(element.getRectangle()));
         schema.getConnectionLines().stream()

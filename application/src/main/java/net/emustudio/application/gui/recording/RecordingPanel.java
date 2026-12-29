@@ -51,6 +51,7 @@ public final class RecordingPanel {
     private static final int LAST_PAGE = -1;
     private static final int PAGE_OF_STEP = -2;
     private static final long SELECT_LAST = Long.MAX_VALUE;
+    private static final int LONGEST_MESSAGE_LINE = 50;
 
     private final Recordings recordings;
     private final GUI gui;
@@ -129,7 +130,7 @@ public final class RecordingPanel {
         this.status = statusRow.label("");
         this.warning = statusRow.label("").style(Style.WARNING);
         this.failure = statusRow.label("").style(Style.ERROR);
-        this.message = panel.label("").style(Style.MUTED);
+        this.message = panel.label("").wrap(LONGEST_MESSAGE_LINE).style(Style.MUTED);
 
         this.content = panel.splitRow().ratio(0.6).grow();
         this.steps = content.first().table(stepsModel).wholeRows().style(Style.MONOSPACE).grow()

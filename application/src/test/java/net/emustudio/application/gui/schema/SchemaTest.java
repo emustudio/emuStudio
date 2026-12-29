@@ -291,24 +291,20 @@ public class SchemaTest {
     }
 
     @Test
-    public void testLongTitleIsCutInTheSchemaButWholeInItsImage() throws Exception {
+    public void testLongTitleIsBrokenIntoLines() {
         PluginDescriptor memory = PluginDescriptor.parse(
                 "type: device\npluginClass: test.Plugin\ntitle: SSEM memory (Williams\u2013Kilburn tube)\nversion: 1.0.0\n"
                         + "category: storage\n", "memory"
         );
         tapeComputer();
         Schema schema = new Schema(config, appSettings, (type, file) -> file.equals("cpu.jar") ? CPU : memory);
-        Path file = folder.getRoot().toPath().resolve("schema.png");
-        Dialogs dialogs = mock(Dialogs.class);
-        when(dialogs.saveFile(any(), any(), any())).thenReturn(Optional.of(file));
 
-        SwingUtilities.invokeAndWait(() -> new SchemaPreviewPanel(schema, dialogs).saveSchemaImage());
-
-        Rectangle whole = schema.getAllElements().get(1).getRectangle();
         measure(schema);
-        Rectangle cut = schema.getAllElements().get(1).getRectangle();
-        assertTrue(whole + " is not higher than " + cut, whole.height > cut.height);
-        assertTrue(whole + " is too wide", whole.width < cut.width * 1.3);
+
+        Rectangle shortTitle = schema.getAllElements().get(0).getRectangle();
+        Rectangle longTitle = schema.getAllElements().get(1).getRectangle();
+        assertTrue(longTitle + " is not higher than " + shortTitle, longTitle.height > shortTitle.height);
+        assertTrue(longTitle + " is too wide", longTitle.width < shortTitle.width * 1.3);
     }
 
     private Schema devices(Point... places) {

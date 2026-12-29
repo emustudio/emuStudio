@@ -150,23 +150,13 @@ public class Schema {
     }
 
     /**
-     * Measures all elements. It is needed before the schema is drawn. Long titles are cut.
+     * Measures all elements. It is needed before the schema is drawn.
      */
     void measure(Graphics2D graphics) {
-        measure(graphics, false);
-    }
-
-    /**
-     * Measures all elements.
-     *
-     * @param graphics    graphics
-     * @param wholeTitles whether to break long titles into more lines; otherwise they are cut
-     */
-    void measure(Graphics2D graphics, boolean wholeTitles) {
         configureText(graphics);
         for (Element element : getAllElements()) {
             element.setTitle(getDescriptor(element).map(PluginDescriptor::getTitle).orElse(null));
-            element.measure(graphics, wholeTitles);
+            element.measure(graphics);
         }
     }
 
