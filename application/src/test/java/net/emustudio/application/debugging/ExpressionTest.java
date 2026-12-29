@@ -18,6 +18,7 @@ import org.junit.Before;
 import org.junit.Test;
 
 import java.util.List;
+import java.util.Optional;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThrows;
@@ -61,6 +62,20 @@ public class ExpressionTest {
         ExpressionException e = assertThrows(ExpressionException.class, () -> debugging.compile(expression));
         assertEquals(message, e.getMessage());
         assertEquals(position, e.getPosition());
+    }
+
+    @Test
+    public void testFormatIsTheOutermostFunction() {
+        debugging.register(Symbol.value("a", "Register A", ValueType.number(8), () -> 5));
+        assertFormatted("bin(a + 1)", "a + 1", Format.BINARY);
+        assertFormatted("bin(a, 4 + 4)", "hex( a, 4 + 4 )", Format.BINARY);
+        assertFormatted("dec(len(a) + 1)", "hex(len(a) + 1, 8)", Format.DECIMAL);
+        assertFormatted("a", "chr(a)", Format.DEFAULT);
+        assertFormatted("flt(a)", "hex(a, 8)", Format.FLOAT);
+        assertFormatted("hex(hex(1) == hex(2))", "hex(1) == hex(2)", Format.HEXADECIMAL);
+        assertEquals(Optional.of(Format.SIGNED), debugging.compileOrInvalid("sdec(a)").getFormat());
+        assertEquals(Optional.empty(), debugging.compileOrInvalid("a +").getFormat());
+        assertEquals(Optional.empty(), debugging.compileOrInvalid("'text'").getFormat());
     }
 
     @Test
@@ -205,6 +220,8 @@ public class ExpressionTest {
         assertEquals(Numbers.formatBinary(0xFF, 8), eval("bin(a)"));
         assertEquals("A", eval("chr(65)"));
         assertEquals(".", eval("chr(1)"));
+        assertEquals("377o", eval("oct(255)"));
+        assertEquals("000377o", eval("oct(255, 16)"));
         assertEquals("1.5", eval("flt(0x3FC00000, 32)"));
         assertEquals("1.5", eval("flt(3FF8000000000000h)"));
         assertEquals("error: flt needs 32 or 64 bits, not 16", eval("flt(1, 8 + 8)"));
@@ -340,5 +357,9 @@ public class ExpressionTest {
         assertEquals("error: no CPU", noCpu.compile("label()").evaluate());
         assertEquals("", noCpu.compile("label(0)").evaluate());
         assertEquals("0x0005", noCpu.compile("hex(5, 16)").evaluate());
+    }
+
+    private void assertFormatted(String expected, String source, Format format) {
+        assertEquals(expected, debugging.compileOrInvalid(source).withFormat(format));
     }
 }

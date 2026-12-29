@@ -11,6 +11,7 @@ import net.jcip.annotations.Immutable;
 
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -72,6 +73,13 @@ abstract class Node {
     }
 
     abstract void collectNames(Set<String> names);
+
+    /**
+     * @return format of the value; empty if it is a text which cannot be formatted
+     */
+    Optional<Format> format() {
+        return isOnlyText() ? Optional.empty() : Optional.of(Format.DEFAULT);
+    }
 
     /**
      * @return whole bytes which the value needs, at least one
@@ -575,18 +583,33 @@ abstract class Node {
     static final class BuiltinCall extends Node {
         private final Builtin builtin;
         private final List<Node> arguments;
+        private final List<String> argumentSources;
         private final Machine machine;
 
-        BuiltinCall(int position, Builtin builtin, List<Node> arguments, Machine machine) {
+        BuiltinCall(int position, Builtin builtin, List<Node> arguments, List<String> argumentSources,
+                    Machine machine) {
             super(position);
             this.builtin = Objects.requireNonNull(builtin);
             this.arguments = List.copyOf(arguments);
+            this.argumentSources = List.copyOf(argumentSources);
             this.machine = Objects.requireNonNull(machine);
         }
 
         @Override
         boolean isText() {
             return builtin.text;
+        }
+
+        @Override
+        Optional<Format> format() {
+            return Format.of(builtin).or(super::format);
+        }
+
+        /**
+         * @return source of each argument, in their order
+         */
+        List<String> argumentSources() {
+            return argumentSources;
         }
 
         @Override
@@ -649,6 +672,11 @@ abstract class Node {
                     return arguments.get(0).isSigned() ? Long.toString(value) : Long.toUnsignedString(value);
                 case SDEC:
                     return Numbers.formatSigned(value, bits(scope, value));
+                case OCT: {
+                    int bits = bits(scope, value);
+                    String digits = Long.toOctalString(ValueType.number(bits).truncate(value));
+                    return "0".repeat(Math.max(0, (bits + 2) / 3 - digits.length())) + digits + "o";
+                }
                 case BIN:
                     return Numbers.formatBinary(value, bits(scope, value));
                 case CHR:

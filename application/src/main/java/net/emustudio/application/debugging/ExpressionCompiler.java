@@ -149,20 +149,21 @@ final class ExpressionCompiler {
 
     private Node call(Token name) throws ExpressionException {
         List<Node> arguments = new ArrayList<>();
+        List<String> sources = new ArrayList<>();
         if (isOperator("(")) {
             advance();
             if (!isOperator(")")) {
-                arguments.add(expression());
+                addArgument(arguments, sources);
                 while (isOperator(",")) {
                     advance();
-                    arguments.add(expression());
+                    addArgument(arguments, sources);
                 }
             }
             expect(")");
         }
         Optional<Builtin> builtin = Builtin.byName(name.text);
         if (builtin.isPresent()) {
-            return builtinCall(name, builtin.get(), arguments);
+            return builtinCall(name, builtin.get(), arguments, sources);
         }
         Symbol<?> symbol = symbols.get(name.text);
         if (symbol == null) {
@@ -188,7 +189,14 @@ final class ExpressionCompiler {
         return new Node.SymbolCall(name.position, symbol, arguments);
     }
 
-    private Node builtinCall(Token name, Builtin builtin, List<Node> arguments) throws ExpressionException {
+    private void addArgument(List<Node> arguments, List<String> sources) throws ExpressionException {
+        int start = token.position;
+        arguments.add(expression());
+        sources.add(source.substring(start, token.position).strip());
+    }
+
+    private Node builtinCall(Token name, Builtin builtin, List<Node> arguments, List<String> sources)
+            throws ExpressionException {
         int min = builtin.minArguments();
         int max = builtin.maxArguments();
         if (arguments.size() < min || arguments.size() > max) {
@@ -214,7 +222,7 @@ final class ExpressionCompiler {
                 throw new ExpressionException("bits must be " + allowed, arguments.get(1).position);
             }
         }
-        return new Node.BuiltinCall(name.position, builtin, arguments, machine);
+        return new Node.BuiltinCall(name.position, builtin, arguments, sources, machine);
     }
 
     private static String count(int arguments) {

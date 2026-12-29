@@ -4,8 +4,11 @@ package net.emustudio.application.debugging.view;
 
 import net.emustudio.application.debugging.DebuggingImpl;
 import net.emustudio.application.debugging.Evaluation;
+import net.emustudio.application.debugging.Format;
 import net.emustudio.application.debugging.Watch;
+import net.emustudio.application.gui.GuiUtils;
 import net.emustudio.emulib.ui.Button;
+import net.emustudio.emulib.ui.Choice;
 import net.emustudio.emulib.ui.Container;
 import net.emustudio.emulib.ui.Panel;
 import net.emustudio.emulib.ui.Style;
@@ -16,9 +19,11 @@ import net.jcip.annotations.Immutable;
 import net.jcip.annotations.ThreadSafe;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.function.Consumer;
@@ -46,6 +51,9 @@ public final class WatchesView {
     private volatile Snapshot snapshot = new Snapshot(List.of(), false);
     private TextField field;
     private Table table;
+    private Choice<Format> format;
+    private Button up;
+    private Button down;
     private Button remove;
 
     /**
@@ -69,8 +77,19 @@ public final class WatchesView {
         Panel row = container.row();
         field = row.textField("").grow().tooltip("Expression, e.g. hex(pc) or a + 1; Enter adds it");
         field.onEnter(this::add);
-        remove = row.button("Remove", this::removeSelected).tooltip("Removes the selected watch").enabled(false);
-        table = container.table(new Model()).grow().tooltip("Edit an expression to change it; empty removes it");
+        table = container.table(new Model()).grow().tooltip("Edit an expression to change it; empty removes it")
+                .onSelect((selectedRow, column) -> updateControls());
+        Panel selected = container.row();
+        format = selected.choice("Format", List.of(Format.values()))
+                .tooltip("Format of the selected watch")
+                .onChange(this::changeFormat);
+        up = selected.button("Up", () -> moveSelected(-1)).icon(GuiUtils.icon("move-up.svg"))
+                .tooltip("Move the selected watch up");
+        down = selected.button("Down", () -> moveSelected(1)).icon(GuiUtils.icon("move-down.svg"))
+                .tooltip("Move the selected watch down");
+        remove = selected.button("Remove", this::removeSelected).icon(GuiUtils.icon("remove.svg"))
+                .tooltip("Remove the selected watch");
+        updateControls();
         worker.execute(() -> {
             saved.forEach(source -> watches.add(newWatch(source)));
             publish();
@@ -117,16 +136,36 @@ public final class WatchesView {
         });
     }
 
-    private void removeSelected() {
-        Snapshot shown = snapshot;
+    private Optional<Watch> getSelected() {
+        List<Watch> shown = snapshot.watches;
         int row = table.getSelectedRow();
-        if (row >= 0 && row < shown.watches.size()) {
-            Watch watch = shown.watches.get(row);
-            worker.execute(() -> {
-                watches.remove(watch);
+        return (row >= 0 && row < shown.size()) ? Optional.of(shown.get(row)) : Optional.empty();
+    }
+
+    private void removeSelected() {
+        getSelected().ifPresent(watch -> worker.execute(() -> {
+            watches.remove(watch);
+            changed();
+        }));
+    }
+
+    private void moveSelected(int offset) {
+        getSelected().ifPresent(watch -> worker.execute(() -> {
+            int from = watches.indexOf(watch);
+            int to = from + offset;
+            if (from >= 0 && to >= 0 && to < watches.size()) {
+                Collections.swap(watches, from, to);
                 changed();
-            });
-        }
+                table.select(to, Math.max(0, table.getSelectedColumn()));
+                updateControls();
+            }
+        }));
+    }
+
+    private void changeFormat(Format newFormat) {
+        getSelected()
+                .filter(watch -> watch.getExpression().getFormat().isPresent())
+                .ifPresent(watch -> change(watch, watch.getExpression().withFormat(newFormat)));
     }
 
     private void change(Watch old, String text) {
@@ -160,8 +199,18 @@ public final class WatchesView {
 
     private void publish() {
         snapshot = new Snapshot(watches, running);
-        remove.enabled(!watches.isEmpty());
         table.update();
+        updateControls();
+    }
+
+    private void updateControls() {
+        Optional<Watch> selected = getSelected();
+        Optional<Format> selectedFormat = selected.flatMap(watch -> watch.getExpression().getFormat());
+        format.select(selectedFormat.orElse(Format.DEFAULT)).enabled(selectedFormat.isPresent());
+        int row = table.getSelectedRow();
+        up.enabled(selected.isPresent() && row > 0);
+        down.enabled(selected.isPresent() && row < snapshot.watches.size() - 1);
+        remove.enabled(selected.isPresent());
     }
 
     @Immutable

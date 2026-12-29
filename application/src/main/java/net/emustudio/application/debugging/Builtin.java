@@ -25,6 +25,7 @@ enum Builtin {
     HEX("hex", "x, bits", true, "hexadecimal number; bits of the widest used symbol if bits is missing"),
     DEC("dec", "x", true, "decimal number"),
     SDEC("sdec", "x, bits", true, "decimal number read as signed"),
+    OCT("oct", "x, bits", true, "octal digits"),
     BIN("bin", "x, bits", true, "binary digits"),
     CHR("chr", "x", true, "character with the code x"),
     FLT("flt", "x, bits", true, "floating-point number with 32 or 64 bits");
@@ -55,6 +56,7 @@ enum Builtin {
         switch (this) {
             case HEX:
             case SDEC:
+            case OCT:
             case BIN:
             case FLT:
             case DEC:
