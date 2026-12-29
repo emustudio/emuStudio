@@ -8,6 +8,7 @@ import net.emustudio.emulib.ui.Image;
 import net.emustudio.emulib.ui.KeyEvent;
 import net.emustudio.emulib.ui.Lamp;
 import net.emustudio.emulib.ui.PixelScreen;
+import net.emustudio.emulib.ui.Slider;
 import net.emustudio.emulib.ui.Toolbar;
 import net.emustudio.emulib.ui.Window;
 import net.emustudio.plugins.device.pcvideo.api.XtKeyboardContext;
@@ -15,13 +16,16 @@ import net.emustudio.plugins.device.pcvideo.api.XtKeyboardContext;
 import java.net.URL;
 import java.util.Arrays;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 
 /**
- * Window with the screen, which passes keys to the keyboard. It shows either the original monitor with working knobs and
- * a toolbar below it, or only the screen with a toolbar above it.
+ * Window with the screen, which passes keys to the keyboard. It shows either pictures of the original monitor with working
+ * knobs and of the keyboard, or only the screen and buttons. The user switches it in the toolbar.
  */
 final class DisplayWindow {
     private static final int REFRESH_MILLIS = 33;
@@ -32,44 +36,64 @@ final class DisplayWindow {
 
     private final PcVideo video;
     private final XtKeyboardContext keyboard; // null if there is none
-    private final KeyboardView keyboardView; // null if there is no keyboard
+    private final KeyboardView keyboardPicture; // null if there is no keyboard
+    private final KeyboardView keyboardButtons; // shown instead of the picture; null if there is no keyboard
     private final Window window;
+    private final URL monitorPicture;
+    private final Image monitor;
     private final PixelScreen screen;
+    private final Slider contrastSlider; // shown instead of the knobs
+    private final Slider brightnessSlider;
     private final int[] pixels;
     private final int[] levels = new int[256];
     private volatile int contrast = CENTER;
     private volatile int brightness = CENTER;
     private volatile boolean powered = true;
+    private volatile boolean noArtwork;
+    private boolean keyboardShown; // UI thread only
     private ScheduledExecutorService refreshing; // null if the window is closed
 
-    DisplayWindow(String title, GUI gui, PcVideo video, XtKeyboardContext keyboard, boolean artwork) {
+    /**
+     * @param noArtwork       true if pictures are hidden at first
+     * @param noArtworkChange called when the user hides or shows the pictures
+     */
+    DisplayWindow(String title, GUI gui, PcVideo video, XtKeyboardContext keyboard, boolean noArtwork,
+                  Consumer<Boolean> noArtworkChange) {
         this.video = Objects.requireNonNull(video);
         this.keyboard = keyboard;
+        this.noArtwork = noArtwork;
         this.pixels = new int[video.width() * video.height()];
         this.window = gui.window(title);
+        this.monitorPicture = resource(video.isMonochrome() ? "ibm-5151-monitor.png" : "ibm-5153-monitor.png");
+        this.monitor = window.image(monitorPicture).grow();
+        this.screen = addScreen();
 
-        Toolbar toolbar = artwork ? null : window.toolbar();
-        this.screen = artwork
-                ? addMonitor() : window.pixelScreen(video.width(), video.height()).grow();
+        Toolbar toolbar = window.toolbar();
+        if (keyboard != null) {
+            toolbar.toggle("Keyboard").icon(resource("keyboard.svg")).tooltip("Show the keyboard of the IBM PC/XT")
+                    .onChange(this::showKeyboard);
+        }
+        toolbar.toggle("No artwork").icon(resource("no-artwork.svg")).on(noArtwork)
+                .tooltip("Shows only the screen, without pictures of the monitor and the keyboard")
+                .onChange(on -> {
+                    setNoArtwork(on);
+                    noArtworkChange.accept(on);
+                });
+        this.contrastSlider = toolbar.slider("Contrast", 0, 100).icon(resource("contrast.svg")).tooltip("Contrast");
+        this.brightnessSlider = toolbar.slider("Brightness", 0, 100).icon(resource("brightness.svg"))
+                .tooltip("Brightness");
+        addMonitorControls();
+
         if (keyboard == null) {
-            keyboardView = null;
+            keyboardPicture = null;
+            keyboardButtons = null;
         } else {
-            if (artwork) {
-                addKeyboardToggle(window.toolbar());
-                keyboardView = new KeyboardPicture(window, keyboard, monitorWidth());
-            } else {
-                addKeyboardToggle(toolbar);
-                keyboardView = new KeyboardButtons(window.row(), keyboard, screen::focus);
-            }
+            keyboardPicture = new KeyboardPicture(window, keyboard, monitorWidth());
+            keyboardButtons = new KeyboardButtons(window.row(), keyboard, screen::focus);
             screen.onKey(this::keyChanged).onFocus(this::focusChanged);
             window.onKey(this::keyChanged).onFocus(this::focusChanged);
         }
-        if (!artwork) {
-            toolbar.slider("Contrast", 0, 100).icon(resource("contrast.svg")).value(CENTER).tooltip("Contrast")
-                    .onChange(value -> contrast = value);
-            toolbar.slider("Brightness", 0, 100).icon(resource("brightness.svg")).value(CENTER).tooltip("Brightness")
-                    .onChange(value -> brightness = value);
-        }
+        showMonitor();
         window.onClose(this::closed);
     }
 
@@ -91,26 +115,23 @@ final class DisplayWindow {
         return DisplayWindow.class.getResource(name);
     }
 
-    private void addKeyboardToggle(Toolbar toolbar) {
-        toolbar.toggle("Keyboard").icon(resource("keyboard.svg")).tooltip("Show the keyboard of the IBM PC/XT")
-                .onChange(this::showKeyboard);
+    private PixelScreen addScreen() {
+        Area area = video.isMonochrome()
+                ? Area.rectangle(202, 178, 864, 648) : Area.rectangle(198, 148, 912, 684);
+        return monitor.pixelScreen(area, video.width(), video.height());
     }
 
-    private PixelScreen addMonitor() {
-        boolean monochrome = video.isMonochrome();
-        Image monitor = window.image(resource(monochrome ? "ibm-5151-monitor.png" : "ibm-5153-monitor.png")).grow();
-        if (monochrome) {
-            addLevels(monitor, 1267, 639, 756);
+    private void addMonitorControls() {
+        if (video.isMonochrome()) {
+            addLevels(1267, 639, 756);
         } else {
             Lamp lamp = monitor.lamp(Area.circle(1306, 498, 10), "Power").on(true);
             monitor.toggle(Area.circle(1310, 579, KNOB_RADIUS), "Power").on(true).onChange(on -> {
                 powered = on;
                 lamp.on(on);
             });
-            addLevels(monitor, 1310, 686, 796);
+            addLevels(1310, 686, 796);
         }
-        Area area = monochrome ? Area.rectangle(202, 178, 864, 648) : Area.rectangle(198, 148, 912, 684);
-        return monitor.pixelScreen(area, video.width(), video.height());
     }
 
     /**
@@ -121,18 +142,63 @@ final class DisplayWindow {
         return (int) Math.ceil(scale * video.width());
     }
 
-    private void addLevels(Image monitor, int x, int contrastY, int brightnessY) {
-        monitor.slider(Area.circle(x, contrastY, KNOB_RADIUS), "Contrast (drag or scroll)", 0, 100).value(CENTER)
-                .onChange(value -> contrast = value);
-        monitor.slider(Area.circle(x, brightnessY, KNOB_RADIUS), "Brightness (drag or scroll)", 0, 100).value(CENTER)
-                .onChange(value -> brightness = value);
+    private void addLevels(int x, int contrastY, int brightnessY) {
+        Slider contrastKnob = monitor.slider(
+                Area.circle(x, contrastY, KNOB_RADIUS), "Contrast (drag or scroll)", 0, 100);
+        Slider brightnessKnob = monitor.slider(
+                Area.circle(x, brightnessY, KNOB_RADIUS), "Brightness (drag or scroll)", 0, 100);
+        connect(contrastKnob, contrastSlider, value -> contrast = value);
+        connect(brightnessKnob, brightnessSlider, value -> brightness = value);
+    }
+
+    /**
+     * Lets a knob of the monitor and a slider in the toolbar change the same level.
+     */
+    private static void connect(Slider knob, Slider slider, IntConsumer level) {
+        knob.value(CENTER).onChange(value -> {
+            slider.value(value);
+            level.accept(value);
+        });
+        slider.value(CENTER).onChange(value -> {
+            knob.value(value);
+            level.accept(value);
+        });
+    }
+
+    private void setNoArtwork(boolean on) {
+        if (keyboard != null) {
+            releaseKeys(); // the other keyboard does not know about them
+            // Hidden before the monitor changes, because each change also changes the size of the window
+            shownKeyboard().visible(false);
+        }
+        noArtwork = on;
+        showMonitor();
+        if (keyboard != null) {
+            shownKeyboard().visible(keyboardShown);
+        }
+        screen.focus();
+    }
+
+    private void showMonitor() {
+        if (noArtwork) {
+            monitor.noImage();
+        } else {
+            monitor.image(monitorPicture);
+        }
+        contrastSlider.visible(noArtwork);
+        brightnessSlider.visible(noArtwork);
+    }
+
+    private KeyboardView shownKeyboard() {
+        return noArtwork ? keyboardButtons : keyboardPicture;
     }
 
     private void showKeyboard(boolean visible) {
         if (!visible) {
             releaseKeys();
         }
-        keyboardView.visible(visible);
+        keyboardShown = visible;
+        shownKeyboard().visible(visible);
         screen.focus();
     }
 
@@ -146,8 +212,15 @@ final class DisplayWindow {
 
     private void releaseKeys() {
         keyboard.releaseKeys();
-        keyboardView.clearModifiers();
-        keyboardView.showHostKeys(keyboard.getHostKeys());
+        keyboardPicture.clearModifiers();
+        keyboardButtons.clearModifiers();
+        showHostKeys();
+    }
+
+    private void showHostKeys() {
+        Set<Integer> scanCodes = keyboard.getHostKeys();
+        keyboardPicture.showHostKeys(scanCodes);
+        keyboardButtons.showHostKeys(scanCodes);
     }
 
     private void refresh() {
@@ -156,7 +229,7 @@ final class DisplayWindow {
         } catch (InterruptedException e) {
             return; // the window was closed
         }
-        if (powered) {
+        if (powered || noArtwork) { // the power knob is only in the picture
             video.draw(pixels);
             adjustLevels();
         } else {
@@ -182,14 +255,14 @@ final class DisplayWindow {
 
     private boolean keyChanged(KeyEvent event) {
         boolean used = keyboard.keyChanged(event);
-        keyboardView.showHostKeys(keyboard.getHostKeys());
+        showHostKeys();
         return used;
     }
 
     private void focusChanged(boolean focused) {
         if (!focused) {
             keyboard.focusLost();
-            keyboardView.showHostKeys(keyboard.getHostKeys());
+            showHostKeys();
         }
     }
 }

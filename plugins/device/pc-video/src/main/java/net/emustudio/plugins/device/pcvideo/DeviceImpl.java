@@ -86,9 +86,9 @@ public class DeviceImpl extends AbstractPlugin implements Device {
             return;
         }
         if (window == null) {
-            boolean artwork = !settings.getBoolean(NO_ARTWORK).orElse(false);
             window = new DisplayWindow(
-                    getDescriptor().getTitle() + " - " + adapter, applicationApi.getGUI(), video, keyboard, artwork
+                    getDescriptor().getTitle() + " - " + adapter, applicationApi.getGUI(), video, keyboard,
+                    settings.getBoolean(NO_ARTWORK).orElse(false), on -> settings.set(NO_ARTWORK, on)
             );
         }
         window.show();
