@@ -504,6 +504,16 @@ public class TerminalDisplayTest {
     }
 
     @Test
+    public void testTextAreaAfterHiddenWidgetShowsItsFirstText() throws Exception {
+        Window window = windows.window("Plugin");
+        window.label("Hidden").visible(false);
+        window.textArea().text("Printed line");
+        window.show();
+
+        terminal.awaitText("Printed line");
+    }
+
+    @Test
     public void testLastRowIsVisibleForAnyNumberOfLinesLeftForGrowingRows() throws Exception {
         for (int lines = 0; lines < 3; lines++) {
             String last = "Last" + lines;

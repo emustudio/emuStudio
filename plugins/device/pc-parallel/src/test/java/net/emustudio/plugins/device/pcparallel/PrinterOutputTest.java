@@ -58,4 +58,11 @@ public class PrinterOutputTest {
             graphics.dispose();
         }
     }
+
+    @Test
+    public void screenTextKeepsLinesAndLeavesOutControlCodes() {
+        byte[] bytes = {'A', '\r', '\n', 27, 'B', '\r', 'C', '\n', 'D', '\f', '\t', (byte) 0xC4, 0};
+
+        assertEquals("A\nB\nC\nD\n\t\u2500", PrinterOutput.screenText(bytes, false));
+    }
 }
