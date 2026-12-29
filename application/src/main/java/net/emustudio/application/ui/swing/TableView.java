@@ -25,6 +25,7 @@ import java.awt.event.MouseEvent;
 import java.awt.event.MouseWheelEvent;
 import java.util.Arrays;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -57,6 +58,12 @@ final class TableView extends SwingView<TableWidget> {
             int column = columnAtPoint(e.getPoint());
             String tooltip = (row < 0 || column < 0) ? "" : widget.getTooltip(row, modelColumn(column));
             return tooltip.isEmpty() ? scroll.getToolTipText() : Parts.text(tooltip);
+        }
+
+        @Override
+        public TableCellEditor getCellEditor(int row, int column) {
+            List<String> choices = widget.getChoices(row, modelColumn(column));
+            return choices.isEmpty() ? super.getCellEditor(row, column) : choiceEditor(choices);
         }
 
         @Override
@@ -129,6 +136,9 @@ final class TableView extends SwingView<TableWidget> {
                     Component editor = table.getEditorComponent();
                     if (editor != null) {
                         editor.requestFocusInWindow();
+                        if (editor instanceof JComboBox && editor.isShowing()) {
+                            ((JComboBox<?>) editor).showPopup();
+                        }
                     }
                 } else {
                     widget.userOpened(row, column);
@@ -316,6 +326,13 @@ final class TableView extends SwingView<TableWidget> {
         }
     }
 
+    private TableCellEditor choiceEditor(List<String> choices) {
+        JComboBox<String> combo = new JComboBox<>(choices.toArray(new String[0]));
+        combo.setSelectedIndex(-1); // stays so if the text of the cell is not one of the choices
+        combo.setFont(table.getFont());
+        return new DefaultCellEditor(combo);
+    }
+
     private int modelColumn(int viewColumn) {
         return (viewColumn < 0) ? viewColumn : table.convertColumnIndexToModel(viewColumn);
     }
@@ -380,6 +397,9 @@ final class TableView extends SwingView<TableWidget> {
 
         @Override
         public void setValueAt(Object value, int row, int column) {
+            if (value == null) {
+                return; // nothing was chosen
+            }
             try {
                 widget.userEdited(row, column, String.valueOf(value));
                 table.repaint(table.getCellRect(row, column, true));

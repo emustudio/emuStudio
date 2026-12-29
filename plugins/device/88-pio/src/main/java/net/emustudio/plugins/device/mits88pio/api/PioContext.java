@@ -91,6 +91,13 @@ public interface PioContext extends DeviceContext<Byte> {
     interface Peripheral {
 
         /**
+         * Returns the title of the device. The window of the board shows it.
+         *
+         * @return the title, e.g. "MITS 88-HDSK"; always the same
+         */
+        String getTitle();
+
+        /**
          * The CPU wrote the data or the data direction register of a channel.
          *
          * @param channel    channel

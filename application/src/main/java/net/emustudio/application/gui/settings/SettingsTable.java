@@ -38,7 +38,9 @@ public final class SettingsTable extends JPanel {
         public Component prepareRenderer(TableCellRenderer renderer, int row, int column) {
             Component cell = super.prepareRenderer(renderer, row, column);
             if (cell instanceof JComponent) {
-                ((JComponent) cell).setToolTipText(SettingValues.format(getValueAt(row, column)));
+                String text = SettingValues.format(getValueAt(row, column));
+                ((JComponent) cell).setToolTipText(convertColumnIndexToModel(column) == VALUE
+                        ? text : model.settings.get(row).getDescription().orElse(text));
             }
             return cell;
         }

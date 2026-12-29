@@ -21,7 +21,8 @@ requires:
 
 settings:
   - name: option_rom
-    label: Option ROM of the adapter; without it, the adapter is not installed
+    label: Option ROM of the adapter
+    description: Without it, the adapter is not installed
     type: file
     extensions: [bin, rom]
   - name: image_0

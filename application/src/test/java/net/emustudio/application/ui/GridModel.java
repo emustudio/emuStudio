@@ -5,6 +5,7 @@ package net.emustudio.application.ui;
 import net.emustudio.emulib.ui.Style;
 import net.emustudio.emulib.ui.TableModel;
 
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -13,6 +14,7 @@ import java.util.Set;
 public final class GridModel implements TableModel {
     public final String[][] values = {{"r0", "a", "b"}, {"r1", "c", "d"}};
     public volatile Set<Style> style = Set.of();
+    public volatile List<String> choices = List.of();
 
     @Override
     public int getRowCount() {
@@ -47,6 +49,11 @@ public final class GridModel implements TableModel {
     @Override
     public boolean isEditable(int row, int column) {
         return column > 0;
+    }
+
+    @Override
+    public List<String> getChoices(int row, int column) {
+        return choices;
     }
 
     @Override

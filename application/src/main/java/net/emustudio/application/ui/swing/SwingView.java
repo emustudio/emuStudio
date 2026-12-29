@@ -250,6 +250,15 @@ abstract class SwingView<W extends AbstractWidget<?>> implements View {
         return false;
     }
 
+    /**
+     * Returns where the text of the component starts, so that a text below it can start at the same place.
+     *
+     * @return distance from the left side of the component in pixels
+     */
+    int textIndent() {
+        return 0;
+    }
+
     private static void setTooltip(JComponent component, String tooltip) {
         if (!java.util.Objects.equals(component.getToolTipText(), tooltip)) {
             component.setToolTipText(tooltip);

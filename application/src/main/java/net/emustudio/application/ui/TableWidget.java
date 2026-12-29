@@ -8,6 +8,7 @@ import net.emustudio.emulib.ui.TableModel;
 import net.jcip.annotations.GuardedBy;
 import net.jcip.annotations.ThreadSafe;
 
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
@@ -175,6 +176,17 @@ public final class TableWidget extends AbstractWidget<Table> implements Table {
 
     public boolean isEditable(int row, int column) {
         return Callbacks.get(getWindow(), () -> model.isEditable(row, column), false);
+    }
+
+    /**
+     * Returns texts from which the user chooses the content of an editable cell.
+     *
+     * @param row    row
+     * @param column column
+     * @return texts to choose from; empty if the user types the text
+     */
+    public List<String> getChoices(int row, int column) {
+        return Callbacks.get(getWindow(), () -> model.getChoices(row, column), List.of());
     }
 
     /**

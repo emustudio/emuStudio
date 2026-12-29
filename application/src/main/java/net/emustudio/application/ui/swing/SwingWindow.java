@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.ui.swing;
 
+import com.formdev.flatlaf.util.UIScale;
 
 import javax.swing.*;
 import java.awt.*;
@@ -21,6 +22,7 @@ import java.util.stream.Collectors;
  */
 final class SwingWindow {
     private static final String CLOSE = "emustudio.close";
+    private static final int TITLE_BUTTONS_WIDTH = 100;
 
     private final boolean modal;
     private final Window window;
@@ -119,9 +121,21 @@ final class SwingWindow {
         if (bounds != null) {
             window.setBounds(bounds.x, bounds.y, bounds.width, bounds.height + headerHeight());
         } else {
+            window.setSize(Math.max(window.getWidth(), titleWidth()), window.getHeight());
             window.setLocationRelativeTo(window.getOwner());
         }
         window.setVisible(true);
+    }
+
+    /**
+     * Estimates the width which shows the whole title. The window manager draws the title in a font which Java does not
+     * know, so this counts with a monospaced one, which is wider than most of the others.
+     */
+    private int titleWidth() {
+        String title = (window instanceof Dialog) ? ((Dialog) window).getTitle() : ((Frame) window).getTitle();
+        Font font = new Font(Font.MONOSPACED, Font.BOLD, UIManager.getFont("Label.font").getSize());
+        int width = rootPane.getFontMetrics(font).stringWidth(title) + UIScale.scale(TITLE_BUTTONS_WIDTH);
+        return Math.min(width, GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds().width);
     }
 
     /**

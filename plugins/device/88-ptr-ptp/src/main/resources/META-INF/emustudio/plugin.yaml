@@ -23,8 +23,10 @@ settings:
     type: integer
     default: 0x13
   - name: input_file
-    label: Tape in the reader (automation only)
+    label: Tape in the reader
+    description: Automation only
     type: file
   - name: output_file
-    label: Tape in the punch (automation only; an existing file is overwritten)
+    label: Tape in the punch
+    description: Automation only. An existing file is overwritten.
     type: file

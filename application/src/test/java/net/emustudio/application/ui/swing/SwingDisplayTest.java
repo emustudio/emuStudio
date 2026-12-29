@@ -124,6 +124,23 @@ public class SwingDisplayTest {
     }
 
     @Test
+    public void testDialogIsWideEnoughForItsTitle() throws Exception {
+        String title = "Add to a list with a title much longer than the content";
+        Window dialog = windows.dialog(title);
+        dialog.button("OK", dialog::close);
+        Thread thread = new Thread(dialog::show);
+        thread.start();
+        java.awt.Window shown = await(title);
+
+        OnSwing.run(() -> {
+            Font font = UIManager.getFont("Label.font");
+            assertTrue(shown.getWidth() > shown.getFontMetrics(font).stringWidth(title));
+        });
+        dialog.close();
+        thread.join();
+    }
+
+    @Test
     public void testWindowWhichIsNotClosableStaysOpen() throws Exception {
         Window window = windows.window("Loading").closable(false);
         window.show();

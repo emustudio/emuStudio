@@ -46,11 +46,11 @@ public class DriveTableModelTest {
     public void testFormatIsChosenByGeometryUnlessSelected() {
         assertEquals("cpm2-simh (auto)", model.getText(0, COLUMN_CPM_FORMAT));
 
-        model.setText(0, COLUMN_CPM_FORMAT, " cpm1-simh ");
+        model.setText(0, COLUMN_CPM_FORMAT, "cpm1-simh");
         assertEquals("cpm1-simh", model.getText(0, COLUMN_CPM_FORMAT));
         assertEquals(List.of("cpm1-simh"), settings.values.get(FloppySettings.CPM_FORMATS));
 
-        model.setText(0, COLUMN_CPM_FORMAT, "");
+        model.setText(0, COLUMN_CPM_FORMAT, "cpm2-simh (auto)");
         assertEquals("cpm2-simh (auto)", model.getText(0, COLUMN_CPM_FORMAT));
     }
 
@@ -66,7 +66,7 @@ public class DriveTableModelTest {
             model.setText(0, COLUMN_CPM_FORMAT, "unknown");
             fail("Unknown format must be rejected");
         } catch (IllegalArgumentException e) {
-            assertTrue(e.getMessage().contains("cpm2-simh"));
+            assertTrue(e.getMessage().contains("unknown"));
         }
     }
 
@@ -78,9 +78,8 @@ public class DriveTableModelTest {
         });
         assertTrue(model.getStyle(1, COLUMN_CPM_FORMAT).contains(Style.ERROR));
         assertFalse(model.getStyle(0, COLUMN_CPM_FORMAT).contains(Style.ERROR));
-        assertTrue(model.getTooltip(1, COLUMN_CPM_FORMAT).contains("not known"));
-        assertEquals("", model.getTooltip(0, COLUMN_CPM_FORMAT));
-        assertEquals("", model.getText(0, COLUMN_CPM_FORMAT));
+        assertEquals("none (auto)", model.getText(0, COLUMN_CPM_FORMAT));
+        assertEquals(List.of("none (auto)"), model.getChoices(1, COLUMN_CPM_FORMAT));
     }
 
     @Test
@@ -94,8 +93,13 @@ public class DriveTableModelTest {
     }
 
     @Test
-    public void testFormatTooltipListsKnownFormats() {
-        assertTrue(model.getTooltip(0, COLUMN_CPM_FORMAT).contains("cpm3-altair8-deramp"));
+    public void testFormatIsChosenFromAutomaticAndKnownFormats() {
+        model.setText(0, COLUMN_CPM_FORMAT, "cpm1-simh");
+
+        List<String> choices = model.getChoices(0, COLUMN_CPM_FORMAT);
+        assertEquals("cpm2-simh (auto)", choices.get(0));
+        assertTrue(choices.containsAll(List.of("cpm1-simh", "cpm2-simh", "cpm3-altair8-deramp")));
+        assertEquals(List.of(), model.getChoices(0, COLUMN_SECTOR_SIZE));
     }
 
     @Test
@@ -104,7 +108,7 @@ public class DriveTableModelTest {
         model.setText(2, COLUMN_SECTORS_PER_TRACK, "26");
         assertEquals(128, controller.getDrive(2).getSectorSize());
         assertEquals(26, controller.getDrive(2).getSectorsPerTrack());
-        assertEquals("", model.getText(2, COLUMN_CPM_FORMAT));
+        assertEquals("none (auto)", model.getText(2, COLUMN_CPM_FORMAT));
         assertTrue(model.getStyle(2, COLUMN_DRIVE).contains(Style.MUTED));
     }
 

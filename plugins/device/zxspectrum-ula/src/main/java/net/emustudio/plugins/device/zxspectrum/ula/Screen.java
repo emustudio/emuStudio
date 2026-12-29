@@ -150,11 +150,14 @@ public class Screen {
     }
 
     /**
-     * Sets the widget which shows the picture.
+     * Sets the widget which shows the picture. The widget gets the size of the picture, which is larger with a keyboard.
      *
-     * @param target widget
+     * @param target widget, or null if there is none
      */
-    public void attach(PixelScreen target) {
+    public synchronized void attach(PixelScreen target) {
+        if (target != null && target != this.target) {
+            resize(target);
+        }
         this.target = target;
     }
 
@@ -174,9 +177,15 @@ public class Screen {
         this.overlaidPixels = overlay == null ? null : new int[width * zoom * height * zoom];
         PixelScreen current = target;
         if (current != null) {
-            current.resize(width * zoom, height * zoom);
+            resize(current);
         }
         show();
+    }
+
+    @GuardedBy("this")
+    private void resize(PixelScreen target) {
+        int zoom = overlay == null ? 1 : overlay.getZoom(width);
+        target.resize(width * zoom, height * zoom);
     }
 
     /**

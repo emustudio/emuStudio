@@ -30,8 +30,10 @@ settings:
     choices: [TERMINAL, FILES, LOOPBACK]
     default: TERMINAL
   - name: input_file
-    label: File with bytes to receive (mode FILES)
+    label: File with bytes to receive
+    description: Mode FILES only
     type: file
   - name: output_file
-    label: File for transmitted bytes (mode FILES)
+    label: File for transmitted bytes
+    description: Mode FILES only
     type: file

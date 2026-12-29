@@ -21,22 +21,28 @@ settings:
     choices: [automatic, spectrum, amstrad, timex, custom]
     default: automatic
   - name: select_port
-    label: Port which selects a register (hexadecimal, custom ports)
+    label: Port which selects a register
+    description: Hexadecimal, custom ports only
     type: string
   - name: data_port
-    label: Port which writes the register (hexadecimal, custom ports)
+    label: Port which writes the register
+    description: Hexadecimal, custom ports only
     type: string
   - name: read_ports
-    label: Ports which read the register (hexadecimal, custom ports)
+    label: Ports which read the register
+    description: Hexadecimal, custom ports only
     type: list
     itemType: string
   - name: port_mask
-    label: Decoded address bits (hexadecimal, custom ports)
+    label: Decoded address bits
+    description: Hexadecimal, custom ports only
     type: string
   - name: audio_file
-    label: Audio output file (.wav) used instead of the speakers
+    label: Audio output file
+    description: A .wav file used instead of the speakers
     type: file
     extensions: [wav]
   - name: io_port_a_input
-    label: Input of the port A of the chip (0 - 255)
+    label: Input of the port A of the chip
+    description: 0 - 255
     type: integer

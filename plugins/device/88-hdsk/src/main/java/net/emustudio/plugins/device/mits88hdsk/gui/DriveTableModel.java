@@ -106,6 +106,6 @@ final class DriveTableModel implements TableModel {
         } else {
             controller.setGeometry(row, controller.getSectorSize(row), value);
         }
-        settings.save(controller, row);
+        settings.saveGeometry(controller, row);
     }
 }

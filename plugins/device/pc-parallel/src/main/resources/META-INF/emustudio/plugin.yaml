@@ -16,23 +16,27 @@ requires:
 
 settings:
   - name: enabled_3bc
-    label: Printer port 3BCh (LPT1 of the monochrome card) is installed
+    label: Printer port 3BCh is installed
+    description: LPT1 of the monochrome card
     type: boolean
     default: true
   - name: output_file_3bc
-    label: File for bytes printed to port 3BCh (they are appended)
+    label: File for bytes printed to port 3BCh
+    description: Bytes are appended to the file
     type: file
   - name: enabled_378
     label: Printer port 378h is installed
     type: boolean
     default: true
   - name: output_file_378
-    label: File for bytes printed to port 378h (they are appended)
+    label: File for bytes printed to port 378h
+    description: Bytes are appended to the file
     type: file
   - name: enabled_278
     label: Printer port 278h is installed
     type: boolean
     default: true
   - name: output_file_278
-    label: File for bytes printed to port 278h (they are appended)
+    label: File for bytes printed to port 278h
+    description: Bytes are appended to the file
     type: file

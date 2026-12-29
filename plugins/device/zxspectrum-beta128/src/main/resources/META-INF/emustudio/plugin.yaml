@@ -16,11 +16,13 @@ requires:
 
 settings:
   - name: rom_file
-    label: TR-DOS ROM file (16384 bytes)
+    label: TR-DOS ROM file
+    description: 16384 bytes
     type: file
     default: zx-spectrum/trdos.rom
     extensions: [rom, bin]
   - name: image
-    label: Disk image (.trd) mounted at start
+    label: Disk image mounted at start
+    description: A .trd file
     type: file
     extensions: [trd]

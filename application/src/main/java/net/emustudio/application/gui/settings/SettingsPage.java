@@ -20,7 +20,8 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Settings of one plugin. Each declared setting has a widget; invalid input is explained under it.
+ * Settings of one plugin. Each declared setting has a widget with its description under it; invalid input is
+ * explained there too.
  * <p>
  * The page shows the stored value, or the declared default if there is none. Saving writes the values of all
  * settings, so the defaults are stored too. An empty widget removes the value.
@@ -100,7 +101,8 @@ final class SettingsPage {
         boolean found = false;
         for (PluginSetting setting : declared.values()) {
             String name = setting.getName();
-            String text = String.join(" ", pluginText, setting.getLabel(), name).toLowerCase(Locale.ROOT);
+            String text = String.join(" ", pluginText, setting.getLabel(), setting.getDescription().orElse(""), name)
+                    .toLowerCase(Locale.ROOT);
             boolean matches = words.stream().allMatch(text::contains);
             fields.get(name).setVisible(matches);
             errors.get(name).visible(matches && getError(name).isPresent());

@@ -14,6 +14,7 @@ requires: []
 
 settings:
   - name: volume
-    label: Volume (0 - 100 %)
+    label: Volume (%)
+    description: 0 - 100
     type: integer
     default: 100

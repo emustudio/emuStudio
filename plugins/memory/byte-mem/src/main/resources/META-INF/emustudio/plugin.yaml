@@ -24,11 +24,13 @@ settings:
     choices: [64, 1024]
     default: 64
   - name: banks
-    label: Number of banks (1 - 256)
+    label: Number of banks
+    description: 1 - 256
     type: integer
     default: 1
   - name: common_boundary
-    label: Common boundary (first address shared by all banks)
+    label: Common boundary
+    description: First address shared by all banks
     type: integer
     default: 0
   - name: images
@@ -37,11 +39,13 @@ settings:
     itemType: file
     extensions: [hex, bin, com, out, rom, tap, tzx]
   - name: image_addresses
-    label: Addresses of binary images (in the order of images)
+    label: Addresses of binary images
+    description: In the order of images
     type: list
     itemType: integer
   - name: image_banks
-    label: Banks of images (in the order of images)
+    label: Banks of images
+    description: In the order of images
     type: list
     itemType: integer
   - name: rom_starts
@@ -49,6 +53,7 @@ settings:
     type: list
     itemType: integer
   - name: rom_ends
-    label: Last addresses of ROM ranges (in the order of first addresses)
+    label: Last addresses of ROM ranges
+    description: In the order of first addresses
     type: list
     itemType: integer

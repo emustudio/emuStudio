@@ -23,10 +23,13 @@ import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 /**
  * Edits the value of one setting. The widget depends on the setting type.
@@ -35,6 +38,7 @@ abstract class SettingField {
     private static final int LABEL_LENGTH = 36;
 
     private final List<Runnable> changeListeners = new ArrayList<>();
+    private Optional<Label> description = Optional.empty();
 
     /**
      * Adds a widget for a setting to a container.
@@ -46,10 +50,23 @@ abstract class SettingField {
      * @return new field
      */
     static SettingField create(Container<?> container, PluginSetting setting, GUI gui, Dialogs dialogs) {
+        if (!setting.getItemLabels().isEmpty()) {
+            return new LabeledListField(container, setting, gui, dialogs);
+        }
         if (setting.getType() == PluginSetting.Type.LIST) {
             return new ListField(container, setting, gui, dialogs);
         }
-        return createItem(container, setting.getLabel(), setting, true, dialogs);
+        SettingField field = createItem(container, setting.getLabel(), setting, true, dialogs);
+        field.description = describe(container, setting);
+        return field;
+    }
+
+    /**
+     * Explains a setting below the last widget of a container.
+     */
+    private static Optional<Label> describe(Container<?> container, PluginSetting setting) {
+        return setting.getDescription().map(text -> ((LabelWidget) container.label(text)).explainAbove()
+                .wrap(SettingsPage.LINE_LENGTH).style(Style.MUTED));
     }
 
     /**
@@ -96,7 +113,15 @@ abstract class SettingField {
     /**
      * Shows or hides the widget with its label.
      */
-    abstract void setVisible(boolean visible);
+    abstract void showWidget(boolean visible);
+
+    /**
+     * Shows or hides the setting.
+     */
+    void setVisible(boolean visible) {
+        showWidget(visible);
+        description.ifPresent(label -> label.visible(visible));
+    }
 
     /**
      * @param listener called when the user changes the value
@@ -107,6 +132,44 @@ abstract class SettingField {
 
     protected void fireChanged() {
         changeListeners.forEach(Runnable::run);
+    }
+
+    /**
+     * Asks for one item of a list.
+     *
+     * @param title      window title
+     * @param initial    value to edit, or null
+     * @param emptyValue returned if the user leaves the value empty; if null, the user must enter a value
+     * @return new value; empty if the user cancelled the window
+     */
+    private static Optional<Object> readItem(String title, PluginSetting setting, Object initial, Object emptyValue,
+                                             GUI gui, Dialogs dialogs) {
+        Window window = gui.dialog(title);
+        SettingField editor = createItem(window, "Value", setting, false, dialogs);
+        describe(window, setting);
+        editor.setValue(initial);
+        Label error = window.label("").style(Style.ERROR);
+        editor.addChangeListener(() -> error.text(""));
+
+        List<Object> result = new ArrayList<>();
+        Panel buttons = window.row();
+        buttons.label("").grow();
+        buttons.button("OK", () -> {
+            try {
+                Object value = Optional.ofNullable(editor.getValue()).orElse(emptyValue);
+                if (value == null) {
+                    error.text("Enter a value");
+                } else {
+                    result.add(value);
+                    window.close();
+                }
+            } catch (IllegalArgumentException e) {
+                error.text(e.getMessage());
+            }
+        }).primary();
+        buttons.button("Cancel", window::close);
+        window.show();
+        return result.stream().findFirst();
     }
 
     /**
@@ -154,7 +217,7 @@ abstract class SettingField {
         }
 
         @Override
-        void setVisible(boolean visible) {
+        void showWidget(boolean visible) {
             text.visible(visible);
         }
     }
@@ -192,7 +255,7 @@ abstract class SettingField {
         }
 
         @Override
-        void setVisible(boolean visible) {
+        void showWidget(boolean visible) {
             row.visible(visible);
         }
 
@@ -250,7 +313,7 @@ abstract class SettingField {
         }
 
         @Override
-        void setVisible(boolean visible) {
+        void showWidget(boolean visible) {
             toggle.visible(visible);
         }
     }
@@ -290,7 +353,7 @@ abstract class SettingField {
         }
 
         @Override
-        void setVisible(boolean visible) {
+        void showWidget(boolean visible) {
             choice.visible(visible);
         }
     }
@@ -317,6 +380,7 @@ abstract class SettingField {
 
             this.content = container.column().grow();
             content.label(setting.getLabel() + ":").wrap(SettingsPage.LINE_LENGTH);
+            describe(content, setting);
             this.list = content.listBox(items).grow()
                     .format(item -> SettingValues.format(item.value))
                     .onSelect(item -> updateButtons())
@@ -344,7 +408,7 @@ abstract class SettingField {
         }
 
         @Override
-        void setVisible(boolean visible) {
+        void showWidget(boolean visible) {
             content.visible(visible);
         }
 
@@ -404,31 +468,8 @@ abstract class SettingField {
         }
 
         private Optional<Object> readItem(Object initial) {
-            Window window = gui.dialog((initial == null ? "Add to " : "Edit in ") + setting.getLabel());
-            SettingField editor = SettingField.createItem(window, "Value", setting, false, dialogs);
-            editor.setValue(initial);
-            Label error = window.label("").style(Style.ERROR);
-            editor.addChangeListener(() -> error.text(""));
-
-            List<Object> result = new ArrayList<>();
-            Panel buttons = window.row();
-            buttons.label("").grow();
-            buttons.button("OK", () -> {
-                try {
-                    Object value = editor.getValue();
-                    if (value == null) {
-                        error.text("Enter a value");
-                    } else {
-                        result.add(value);
-                        window.close();
-                    }
-                } catch (IllegalArgumentException e) {
-                    error.text(e.getMessage());
-                }
-            }).primary();
-            buttons.button("Cancel", window::close);
-            window.show();
-            return result.stream().findFirst();
+            String title = (initial == null ? "Add to " : "Edit in ") + setting.getLabel();
+            return SettingField.readItem(title, setting, initial, null, gui, dialogs);
         }
 
         private void updateButtons() {
@@ -448,6 +489,138 @@ abstract class SettingField {
             Item(Object value) {
                 this.value = value;
             }
+        }
+    }
+
+    /**
+     * List with a row for each declared label, such as a disk drive. Clearing or replacing a value does not move the
+     * other ones.
+     */
+    static final class LabeledListField extends SettingField {
+        private final PluginSetting setting;
+        private final Object emptyValue;
+        private final GUI gui;
+        private final Dialogs dialogs;
+        private final Panel content;
+        private final ListBox<Integer> list;
+        private final Button edit;
+        private final Button clear;
+        private final Button up;
+        private final Button down;
+        private final List<Object> values = new ArrayList<>(); // at least one for each label
+
+        LabeledListField(Container<?> container, PluginSetting setting, GUI gui, Dialogs dialogs) {
+            this.setting = setting;
+            this.emptyValue = SettingValues.emptyItem(setting.getItemType());
+            this.gui = Objects.requireNonNull(gui);
+            this.dialogs = Objects.requireNonNull(dialogs);
+
+            this.content = container.column().grow();
+            content.label(setting.getLabel() + ":").wrap(SettingsPage.LINE_LENGTH);
+            describe(content, setting);
+            this.list = content.listBox(List.<Integer>of()).grow()
+                    .format(this::format)
+                    .itemStyle(row -> isEmpty(row) ? Set.of(Style.MUTED) : Set.of())
+                    .onSelect(row -> updateButtons())
+                    .onOpen(row -> editSelected());
+            Panel buttons = content.row();
+            this.edit = buttons.button("Edit…", this::editSelected);
+            this.clear = buttons.button("Clear", this::clearSelected);
+            this.up = buttons.button("Move up", () -> moveSelected(-1));
+            this.down = buttons.button("Move down", () -> moveSelected(1));
+            setValue(null);
+        }
+
+        @Override
+        Object getValue() {
+            int size = values.size();
+            while (size > 0 && isEmpty(size - 1)) {
+                size--;
+            }
+            return List.copyOf(values.subList(0, size));
+        }
+
+        @Override
+        void setValue(Object value) {
+            values.clear();
+            if (value != null) {
+                values.addAll((List<?>) value);
+            }
+            while (values.size() < setting.getItemLabels().size()) {
+                values.add(emptyValue);
+            }
+            list.items(IntStream.range(0, values.size()).boxed().collect(Collectors.toUnmodifiableList()));
+            updateButtons();
+        }
+
+        @Override
+        void showWidget(boolean visible) {
+            content.visible(visible);
+        }
+
+        ListBox<Integer> getList() {
+            return list;
+        }
+
+        void select(int row) {
+            list.select(row);
+            updateButtons();
+        }
+
+        void setSelected(Object value) {
+            list.getSelected().ifPresent(row -> {
+                values.set(row, value);
+                changed(row);
+            });
+        }
+
+        void clearSelected() {
+            setSelected(emptyValue);
+        }
+
+        /**
+         * Swaps the value with the one above or below it.
+         */
+        void moveSelected(int offset) {
+            list.getSelected().map(row -> row + offset).filter(row -> row >= 0 && row < values.size()).ifPresent(row -> {
+                Collections.swap(values, row - offset, row);
+                changed(row);
+            });
+        }
+
+        private void editSelected() {
+            list.getSelected().ifPresent(row -> {
+                Object initial = isEmpty(row) ? null : values.get(row);
+                SettingField.readItem(getLabel(row) + " - " + setting.getLabel(), setting, initial, emptyValue, gui, dialogs)
+                        .ifPresent(this::setSelected);
+            });
+        }
+
+        private void changed(int row) {
+            select(row); // draws the values again
+            fireChanged();
+        }
+
+        private String format(int row) {
+            return getLabel(row) + ": " + (isEmpty(row) ? "" : SettingValues.format(values.get(row)));
+        }
+
+        // The stored list can be longer than the labels; the plugin decides if that is an error
+        private String getLabel(int row) {
+            List<String> labels = setting.getItemLabels();
+            return row < labels.size() ? labels.get(row) : "Item " + (row + 1);
+        }
+
+        private boolean isEmpty(int row) {
+            return emptyValue.equals(values.get(row));
+        }
+
+        private void updateButtons() {
+            int row = list.getSelected().orElse(-1);
+            edit.enabled(row >= 0);
+            clear.enabled(row >= 0 && !isEmpty(row));
+            up.enabled(row > 0);
+            down.enabled(row >= 0 && row < values.size() - 1);
         }
     }
 }

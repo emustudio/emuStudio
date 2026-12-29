@@ -353,6 +353,20 @@ public class DeviceImplTest {
     }
 
     @Test
+    public void testKeyboardVisibleFromSettingsEnlargesPicture() throws Exception {
+        device = new DeviceImpl(0L, createApi(RunMode.GUI), createSettings(BORDER, 40));
+        device.initialize();
+
+        device.showGUI();
+        assertEquals(3 * (256 + 2 * BORDER), pixelScreen.width);
+        pixelScreen.keyListener.focusLost();
+
+        windowClosed.getValue().run();
+        device.showGUI();
+        assertEquals(3 * (256 + 2 * BORDER), pixelScreen.width);
+    }
+
+    @Test
     public void testOpacityChangesKeyboardAndIsSavedWhenWindowCloses() throws Exception {
         createDevice(RunMode.GUI);
         device.showGUI();

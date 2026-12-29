@@ -82,6 +82,11 @@ final class MhdskController implements PioContext.Peripheral, DriveController {
     }
 
     @Override
+    public String getTitle() {
+        return "MITS 88-HDSK";
+    }
+
+    @Override
     public void outputChanged(int channel, int data, int outputMask) {
         // Data changes are irrelevant until a handshake strobe arrives; see controlOutputChanged.
     }

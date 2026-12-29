@@ -70,6 +70,11 @@ public class PioBoardTest {
         List<String> edges = new ArrayList<>();
         board.attachPeripheral(new PioContext.Peripheral() {
             @Override
+            public String getTitle() {
+                return "test";
+            }
+
+            @Override
             public void outputChanged(int channel, int data, int mask) {
             }
 
@@ -104,6 +109,11 @@ public class PioBoardTest {
         PioBoard board = new PioBoard(0xA0, 1);
         List<Boolean> edges = new ArrayList<>();
         board.attachPeripheral(new PioContext.Peripheral() {
+            @Override
+            public String getTitle() {
+                return "test";
+            }
+
             @Override
             public void outputChanged(int c, int d, int m) {
             }

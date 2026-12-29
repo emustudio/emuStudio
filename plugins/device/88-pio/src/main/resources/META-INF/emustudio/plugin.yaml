@@ -23,15 +23,18 @@ settings:
     choices: [88-4PIO, 88-PIO]
     default: 88-4PIO
   - name: base_port
-    label: First CPU port (88-4PIO a multiple of 16, default A0h; 88-PIO an even number, default 04h)
+    label: First CPU port
+    description: '88-4PIO: a multiple of 16, default A0h. 88-PIO: an even number, default 04h.'
     type: integer
   - name: pia_count
-    label: Number of 6820 chips (88-4PIO only)
+    label: Number of 6820 chips
+    description: 88-4PIO only
     type: integer
     choices: [1, 2, 3, 4]
     default: 2
   - name: interrupt_vector
-    label: Interrupt vector (RST 0 - 7)
+    label: Interrupt vector
+    description: RST 0 - 7
     type: integer
     choices: [0, 1, 2, 3, 4, 5, 6, 7]
     default: 7

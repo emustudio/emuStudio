@@ -15,7 +15,7 @@ import java.util.Optional;
 
 /**
  * Settings of the floppy disk controller. Settings of drives are lists; the item at index 0 belongs to drive A, at index 1 to drive B, and
- * so on. A missing item means the default.
+ * so on. A missing item means the default, and so does an empty text or path, {@code false}, and {@code 0}.
  */
 @ThreadSafe
 public class FloppySettings {
@@ -39,6 +39,8 @@ public class FloppySettings {
     public static final int MAX_SECTORS_PER_TRACK = 32; // the status port has 5 bits for the sector number
 
     static final Path DEFAULT_CPM_FORMAT_CATALOG = Path.of("config", "88-floppy", "cpm-formats.yaml");
+
+    private static final Path NO_IMAGE = Path.of("");
 
     private final PluginSettings settings;
     private final ControllerType controllerType;
@@ -153,11 +155,7 @@ public class FloppySettings {
      */
     public synchronized void setImage(int drive, Path image) {
         images[drive] = isBlank(image) ? null : image;
-        List<Path> list = new ArrayList<>();
-        for (int i = 0; i <= lastIndex(images); i++) {
-            list.add(images[i] == null ? Path.of("") : images[i]);
-        }
-        settings.set(IMAGES, list);
+        saveItem(IMAGES, Path.class, drive, images[drive], NO_IMAGE);
     }
 
     public synchronized boolean isReadOnly(int drive) {
@@ -166,11 +164,7 @@ public class FloppySettings {
 
     public synchronized void setReadOnly(int drive, boolean readOnly) {
         this.readOnly[drive] = readOnly ? true : null;
-        List<Boolean> list = new ArrayList<>();
-        for (int i = 0; i <= lastIndex(this.readOnly); i++) {
-            list.add(isReadOnly(i));
-        }
-        settings.set(READ_ONLY, list);
+        saveItem(READ_ONLY, Boolean.class, drive, readOnly, false);
     }
 
     public synchronized int getSectorSize(int drive) {
@@ -187,8 +181,8 @@ public class FloppySettings {
         checkGeometry(sectorSize, sectorsPerTrack);
         this.sectorSizes[drive] = sectorSize;
         this.sectorsPerTrack[drive] = sectorsPerTrack;
-        settings.set(SECTOR_SIZES, toList(sectorSizes, DEFAULT_SECTOR_SIZE));
-        settings.set(SECTORS_PER_TRACK, toList(this.sectorsPerTrack, DEFAULT_SECTORS_PER_TRACK));
+        saveItem(SECTOR_SIZES, Long.class, drive, (long) sectorSize, (long) DEFAULT_SECTOR_SIZE);
+        saveItem(SECTORS_PER_TRACK, Long.class, drive, (long) sectorsPerTrack, (long) DEFAULT_SECTORS_PER_TRACK);
     }
 
     /**
@@ -201,11 +195,7 @@ public class FloppySettings {
 
     public synchronized void setCpmFormat(int drive, String format) {
         cpmFormats[drive] = (format == null || format.isBlank()) ? null : format.trim();
-        List<String> list = new ArrayList<>();
-        for (int i = 0; i <= lastIndex(cpmFormats); i++) {
-            list.add(cpmFormats[i] == null ? "" : cpmFormats[i]);
-        }
-        settings.set(CPM_FORMATS, list);
+        saveItem(CPM_FORMATS, String.class, drive, cpmFormats[drive], "");
     }
 
     public static void checkGeometry(int sectorSize, int sectorsPerTrack) {
@@ -252,6 +242,9 @@ public class FloppySettings {
         List<Long> list = readList(name, Long.class);
         for (int i = 0; i < list.size(); i++) {
             long value = list.get(i);
+            if (value == 0) {
+                continue;
+            }
             if (value < 1 || value > max) {
                 throw new PluginInitializationException("Items of setting " + name + " must be 1 - " + max
                         + ", but drive " + (char) ('A' + i) + " has " + value);
@@ -260,27 +253,20 @@ public class FloppySettings {
         }
     }
 
-    private static List<Long> toList(int[] values, int defaultValue) {
-        int last = -1;
-        for (int i = 0; i < values.length; i++) {
-            if (values[i] != defaultValue) {
-                last = i;
-            }
+    /**
+     * Saves a value of one drive. Values of other drives stay as they are stored, because the user could have changed them
+     * in the Settings dialog since the computer was opened.
+     */
+    private <T> void saveItem(String name, Class<T> itemType, int drive, T value, T defaultValue) {
+        List<T> items = new ArrayList<>(settings.getList(name, itemType).orElse(List.of()));
+        while (items.size() <= drive) {
+            items.add(defaultValue);
         }
-        List<Long> list = new ArrayList<>();
-        for (int i = 0; i <= last; i++) {
-            list.add((long) values[i]);
+        items.set(drive, value == null ? defaultValue : value);
+        while (!items.isEmpty() && items.get(items.size() - 1).equals(defaultValue)) {
+            items.remove(items.size() - 1);
         }
-        return list;
-    }
-
-    private static int lastIndex(Object[] values) {
-        for (int i = values.length - 1; i >= 0; i--) {
-            if (values[i] != null) {
-                return i;
-            }
-        }
-        return -1;
+        settings.set(name, items);
     }
 
     private static boolean isBlank(Path path) {

@@ -94,6 +94,46 @@ public class DeviceImplTest {
         createDevice(null).initialize();
     }
 
+    @Test
+    public void testZeroGeometryOfADriveMeansTheDefault() throws PluginInitializationException {
+        settings.with(FloppySettings.SECTOR_SIZES, List.of(0L, 128L)).with(FloppySettings.SECTORS_PER_TRACK, List.of(0L, 26L));
+
+        FloppySettings floppySettings = new FloppySettings(settings);
+
+        assertEquals(FloppySettings.DEFAULT_SECTOR_SIZE, floppySettings.getSectorSize(0));
+        assertEquals(FloppySettings.DEFAULT_SECTORS_PER_TRACK, floppySettings.getSectorsPerTrack(0));
+        assertEquals(128, floppySettings.getSectorSize(1));
+        assertEquals(26, floppySettings.getSectorsPerTrack(1));
+    }
+
+    @Test
+    public void testChangeOfADriveKeepsValuesStoredForOtherDrivesSinceTheStart() throws PluginInitializationException {
+        Path a = Path.of("a.dsk");
+        Path b = Path.of("b.dsk");
+        Path c = Path.of("c.dsk");
+        settings.with(FloppySettings.IMAGES, List.of(a));
+        FloppySettings floppySettings = new FloppySettings(settings);
+        // the Settings dialog
+        settings.with(FloppySettings.IMAGES, List.of(b))
+                .with(FloppySettings.READ_ONLY, List.of(true))
+                .with(FloppySettings.SECTOR_SIZES, List.of(128L))
+                .with(FloppySettings.CPM_FORMATS, List.of("x"));
+
+        floppySettings.setImage(2, c);
+        floppySettings.setReadOnly(2, true);
+        floppySettings.setGeometry(2, 256, 16);
+        floppySettings.setCpmFormat(2, "y");
+
+        assertEquals(List.of(b, Path.of(""), c), settings.values.get(FloppySettings.IMAGES));
+        assertEquals(List.of(true, false, true), settings.values.get(FloppySettings.READ_ONLY));
+        assertEquals(List.of(128L, 137L, 256L), settings.values.get(FloppySettings.SECTOR_SIZES));
+        assertEquals(List.of(32L, 32L, 16L), settings.values.get(FloppySettings.SECTORS_PER_TRACK));
+        assertEquals(List.of("x", "", "y"), settings.values.get(FloppySettings.CPM_FORMATS));
+
+        floppySettings.setImage(2, null);
+        assertEquals(List.of(b), settings.values.get(FloppySettings.IMAGES));
+    }
+
     @Test(expected = PluginInitializationException.class)
     public void testUnknownControllerFailsInitialization() throws PluginInitializationException {
         settings.with(FloppySettings.CONTROLLER_TYPE, "unknown");

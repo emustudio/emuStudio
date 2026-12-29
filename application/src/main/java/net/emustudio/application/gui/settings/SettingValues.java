@@ -130,6 +130,27 @@ final class SettingValues {
         }
     }
 
+    /**
+     * Returns the value stored for a cleared item of a list with labels, see {@link PluginSetting#getItemLabels()}.
+     */
+    static Object emptyItem(PluginSetting.Type type) {
+        switch (type) {
+            case STRING:
+                return "";
+            case INTEGER:
+                return 0L;
+            case FLOAT:
+                return 0.0;
+            case BOOLEAN:
+                return false;
+            case FILE:
+            case DIRECTORY:
+                return Path.of("");
+            default:
+                throw new IllegalArgumentException("Type " + type + " has no empty value");
+        }
+    }
+
     static boolean isTemporal(PluginSetting.Type type) {
         return example(type).isPresent();
     }

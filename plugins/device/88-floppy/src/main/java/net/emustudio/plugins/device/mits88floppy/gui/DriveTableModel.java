@@ -12,6 +12,7 @@ import net.emustudio.plugins.device.mits88floppy.drive.DiskController;
 import net.emustudio.plugins.device.mits88floppy.drive.Drive;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
@@ -20,7 +21,7 @@ import java.util.Set;
 import java.util.function.Function;
 
 /**
- * One row per drive. The CP/M format can be edited, and also the geometry if the controller is 88-DCDD.
+ * One row per drive. The CP/M format can be selected, and the geometry edited if the controller is 88-DCDD.
  */
 public class DriveTableModel implements TableModel {
     static final int COLUMN_DRIVE = 0;
@@ -108,19 +109,7 @@ public class DriveTableModel implements TableModel {
 
     @Override
     public String getTooltip(int row, int column) {
-        Drive drive = controller.getDrive(row);
-        if (column == COLUMN_IMAGE) {
-            return getImageText(drive, Function.identity());
-        }
-        if (column == COLUMN_CPM_FORMAT) {
-            List<String> ids = catalog.getIds();
-            String known = ids.isEmpty() ? "" : "Known CP/M formats: " + String.join(", ", ids)
-                    + ". Leave it empty to use the first format with the geometry of the drive.";
-            return isFormatUnknown(drive)
-                    ? ("This CP/M format is not known; its files cannot be accessed. " + known).trim()
-                    : known;
-        }
-        return "";
+        return (column == COLUMN_IMAGE) ? getImageText(controller.getDrive(row), Function.identity()) : "";
     }
 
     @Override
@@ -152,6 +141,17 @@ public class DriveTableModel implements TableModel {
     }
 
     @Override
+    public List<String> getChoices(int row, int column) {
+        if (column != COLUMN_CPM_FORMAT) {
+            return List.of();
+        }
+        List<String> choices = new ArrayList<>();
+        choices.add(getAutomaticFormatText(controller.getDrive(row)));
+        choices.addAll(catalog.getIds());
+        return choices;
+    }
+
+    @Override
     public void setText(int row, int column, String text) {
         Drive drive = controller.getDrive(row);
         switch (column) {
@@ -175,24 +175,24 @@ public class DriveTableModel implements TableModel {
     }
 
     private void setFormat(Drive drive, String text) {
-        if (text.equals(getFormatText(drive).trim())) {
+        if (text.equals(getFormatText(drive))) {
             return;
         }
-        if (!text.isEmpty() && catalog.find(text).isEmpty()) {
-            throw new IllegalArgumentException("Unknown CP/M format; use one of " + String.join(", ", catalog.getIds())
-                    + ", or leave it empty to use the first format with the geometry of the drive");
+        boolean automatic = text.equals(getAutomaticFormatText(drive));
+        if (!automatic && catalog.find(text).isEmpty()) {
+            throw new IllegalArgumentException("Unknown CP/M format: " + text);
         }
-        settings.setCpmFormat(drive.getIndex(), text);
+        settings.setCpmFormat(drive.getIndex(), automatic ? "" : text);
     }
 
     private String getFormatText(Drive drive) {
-        Optional<String> selected = settings.getCpmFormat(drive.getIndex());
-        if (selected.isPresent()) {
-            return selected.get();
-        }
+        return settings.getCpmFormat(drive.getIndex()).orElseGet(() -> getAutomaticFormatText(drive));
+    }
+
+    private String getAutomaticFormatText(Drive drive) {
         return catalog.find(Optional.empty(), drive.getSectorSize(), drive.getSectorsPerTrack())
-                .map(format -> format.id + AUTO)
-                .orElse("");
+                .map(format -> format.id)
+                .orElse("none") + AUTO;
     }
 
     private boolean isFormatUnknown(Drive drive) {

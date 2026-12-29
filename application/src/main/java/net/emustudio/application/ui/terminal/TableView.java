@@ -8,13 +8,16 @@ import com.googlecode.lanterna.input.KeyStroke;
 import net.emustudio.application.ui.TableWidget;
 import net.emustudio.emulib.ui.Style;
 
+import java.util.List;
 import java.util.Set;
 
 /**
  * Table of a plugin model. The model is read again when the plugin calls {@link TableWidget#update()}.
- * Enter edits an editable cell in a dialog, or opens the cell.
+ * Enter edits an editable cell in a dialog, which offers choices of the cell if it has some, or opens the cell.
  */
 class TableView extends TerminalView<TableWidget> {
+    private static final int VISIBLE_CHOICES = 10;
+
     private final Grid grid;
     private long updates = -1;
     private long selections = -1;
@@ -117,9 +120,12 @@ class TableView extends TerminalView<TableWidget> {
             return;
         }
         String name = widget.getColumnName(column);
-        String text = new InputDialog(
-                name.isEmpty() ? "Edit" : "Edit " + name, "", widget.getText(row, column), 30, null
-        ).showDialog(gui);
+        String title = name.isEmpty() ? "Edit" : "Edit " + name;
+        String oldText = widget.getText(row, column);
+        List<String> choices = widget.getChoices(row, column);
+        String text = choices.isEmpty()
+                ? new InputDialog(title, "", oldText, 30, null).showDialog(gui)
+                : new ChoiceDialog<>(title, "", choices, Math.max(0, choices.indexOf(oldText)), VISIBLE_CHOICES).showDialog(gui);
         if (text == null || isDisposed()) {
             return;
         }

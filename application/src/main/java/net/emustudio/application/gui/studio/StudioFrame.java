@@ -131,7 +131,7 @@ public class StudioFrame extends JFrame {
                 new GuiAction("Settings...", this::showSettings).mnemonic(KeyEvent.VK_S)
         ));
         menuBar.add(createMenu("Help",
-                new GuiAction("About...", "favicon.png", () -> AboutDialog.show(gui))
+                new GuiAction("About...", "favicon.png", this::showAbout)
                         .mnemonic(KeyEvent.VK_A)
         ));
         return menuBar;
@@ -204,6 +204,10 @@ public class StudioFrame extends JFrame {
 
     private void viewComputer() {
         new ViewComputerDialog(gui, computer, appSettings, dialogs).show();
+    }
+
+    private void showAbout() {
+        AboutDialog.show(gui, dialogs, computer.getComputerConfig().getName());
     }
 
     /**

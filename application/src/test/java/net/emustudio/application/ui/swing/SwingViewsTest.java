@@ -8,6 +8,7 @@ import ch.qos.logback.core.read.ListAppender;
 import net.emustudio.application.Palette;
 import net.emustudio.application.ui.Display;
 import net.emustudio.application.ui.GridModel;
+import net.emustudio.application.ui.LabelWidget;
 import net.emustudio.application.ui.PluginWindows;
 import net.emustudio.application.ui.SplitWidget;
 import net.emustudio.application.ui.WindowWidget;
@@ -84,6 +85,33 @@ public class SwingViewsTest {
             assertEquals(0, layout.getConstraints(note).gridx);
             assertEquals(2, layout.getConstraints(note).gridwidth);
             assertSame(field, name.getLabelFor());
+        });
+    }
+
+    @Test
+    public void testExplanationIsCloseToTheWidgetAboveAndStartsAtItsText() throws Exception {
+        Panel column = window.column().gap(20);
+        column.textField("Name");
+        ((LabelWidget) column.label("About name")).explainAbove();
+        column.toggle("Enabled");
+        ((LabelWidget) column.label("About enabled")).explainAbove();
+        JPanel panel = draw();
+
+        OnSwing.run(() -> {
+            JTextField field = OnSwing.findOne(panel, JTextField.class);
+            GridBagLayout layout = (GridBagLayout) field.getParent().getLayout();
+            JCheckBox toggle = OnSwing.findOne(panel, JCheckBox.class);
+            Insets aboutName = layout.getConstraints(label(panel, "About name")).insets;
+            Insets aboutToggle = layout.getConstraints(label(panel, "About enabled")).insets;
+
+            assertEquals(20, layout.getConstraints(toggle).insets.top);
+            assertTrue(aboutName.top < 6);
+            assertEquals(0, aboutName.left);
+            assertTrue(aboutToggle.top < 6);
+            int textWidth = toggle.getFontMetrics(toggle.getFont()).stringWidth("Enabled");
+            assertEquals(
+                    toggle.getPreferredSize().width - textWidth - toggle.getInsets().right, aboutToggle.left, 1
+            );
         });
     }
 
@@ -596,6 +624,42 @@ public class SwingViewsTest {
 
         table.select(0, 2);
         OnSwing.await("selected value", () -> values(panel).getSelectedRow() == 0 && values(panel).getSelectedColumn() == 1);
+    }
+
+    @Test
+    public void testCellWithChoicesIsEditedInComboBox() throws Exception {
+        GridModel model = new GridModel();
+        model.choices = List.of("a", "x");
+        window.table(model).style(Style.MONOSPACE);
+        JPanel panel = draw();
+
+        OnSwing.run(() -> {
+            JTable values = values(panel);
+            assertTrue(values.editCellAt(0, 0));
+            JComboBox<?> combo = (JComboBox<?>) values.getEditorComponent();
+            assertFalse(combo.isEditable());
+            assertEquals("a", combo.getSelectedItem());
+
+            combo.setSelectedItem("x");
+            assertFalse(values.isEditing());
+        });
+        assertEquals("x", model.values[0][1]);
+    }
+
+    @Test
+    public void testTextWhichIsNotAmongChoicesIsKeptUntilUserChooses() throws Exception {
+        GridModel model = new GridModel();
+        model.choices = List.of("x", "y");
+        window.table(model).style(Style.MONOSPACE);
+        JPanel panel = draw();
+
+        OnSwing.run(() -> {
+            JTable values = values(panel);
+            assertTrue(values.editCellAt(0, 0));
+            assertNull(((JComboBox<?>) values.getEditorComponent()).getSelectedItem());
+            values.getCellEditor().stopCellEditing();
+        });
+        assertEquals("a", model.values[0][1]);
     }
 
     @Test

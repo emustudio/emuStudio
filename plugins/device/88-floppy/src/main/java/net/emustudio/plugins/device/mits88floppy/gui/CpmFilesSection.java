@@ -81,7 +81,7 @@ final class CpmFilesSection {
         if (!drive.isMounted()) {
             text = name + " has no image";
         } else if (format.isEmpty()) {
-            text = name + " has no known CP/M format; enter one in the column \"CP/M format\"";
+            text = name + " has no known CP/M format; select one in the column \"CP/M format\"";
         } else {
             try {
                 entries = new CpmFiles(drive, format.get()).list();
@@ -91,7 +91,7 @@ final class CpmFilesSection {
             } catch (IOException | IllegalArgumentException e) {
                 boolean automatic = settings.getCpmFormat(drive.getIndex()).isEmpty();
                 text = name + " cannot be read in the " + (automatic ? "automatic" : "selected") + " CP/M format "
-                        + format.get().id + "; enter another one in the column \"CP/M format\"";
+                        + format.get().id + "; select another one in the column \"CP/M format\"";
                 cause = String.valueOf(e.getMessage());
             }
         }

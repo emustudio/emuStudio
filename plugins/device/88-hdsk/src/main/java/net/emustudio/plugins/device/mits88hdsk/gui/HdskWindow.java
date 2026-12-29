@@ -156,12 +156,12 @@ public final class HdskWindow {
 
     private void mount(int row) {
         dialogs.openFile("Mount disk image to drive " + controller.getDriveName(row), getDirectory(row), IMAGE_TYPES)
-                .ifPresent(image -> attach(row, image, false));
+                .ifPresent(image -> attach(row, image));
     }
 
     private void unmount() {
         if (run("Cannot unmount the image", () -> controller.detach(drive))) {
-            settings.save(controller, drive);
+            settings.saveImage(controller, drive);
         }
         selectDrive(drive);
     }
@@ -171,21 +171,26 @@ public final class HdskWindow {
         dialogs.saveFile("New disk image", getDirectory(row), IMAGE_TYPES).ifPresent(image -> {
             directory = image.toAbsolutePath().getParent();
             if (run("Cannot create " + image, () -> action.run(image))) {
-                attach(row, image, false);
+                attach(row, image);
             }
         });
     }
 
-    private void attach(int row, Path image, boolean readOnly) {
+    private void attach(int row, Path image) {
         directory = image.toAbsolutePath().getParent();
-        if (run("Cannot mount " + image, () -> controller.attach(row, image, readOnly))) {
-            settings.save(controller, row);
+        if (run("Cannot mount " + image, () -> controller.attach(row, image, false))) {
+            settings.saveImage(controller, row);
         }
         selectDrive(row);
     }
 
     private void setReadOnly(boolean on) {
-        controller.getImage(drive).ifPresent(image -> attach(drive, image, on));
+        controller.getImage(drive).ifPresent(image -> {
+            if (run("Cannot mount " + image, () -> controller.attach(drive, image, on))) {
+                settings.saveReadOnly(controller, drive);
+            }
+        });
+        selectDrive(drive);
     }
 
     private void upload() {

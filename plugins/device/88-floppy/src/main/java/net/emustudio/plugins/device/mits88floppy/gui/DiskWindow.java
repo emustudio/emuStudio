@@ -21,7 +21,6 @@ import net.emustudio.emulib.ui.TextField;
 import net.emustudio.emulib.ui.Toggle;
 import net.emustudio.emulib.ui.Toolbar;
 import net.emustudio.emulib.ui.Window;
-import net.emustudio.plugins.device.mits88floppy.ControllerType;
 import net.emustudio.plugins.device.mits88floppy.CpmFormatCatalog;
 import net.emustudio.plugins.device.mits88floppy.FloppySettings;
 import net.emustudio.plugins.device.mits88floppy.drive.DiskController;
@@ -101,11 +100,7 @@ public class DiskWindow {
         this.table = drives.table(new DriveTableModel(controller, settings, catalog, () -> selectDrive(selectedDrive)))
                 .wholeRows()
                 .select(selectedDrive, DriveTableModel.COLUMN_DRIVE)
-                .grow()
-                .tooltip((controller.getType() == ControllerType.DCDD
-                        ? "Sector size, sectors per track and CP/M format can be edited."
-                        : "CP/M format can be edited.") + " An empty CP/M format means "
-                        + "the first format with the geometry of the drive; the formats are used only to access files on the image.");
+                .grow();
         table.onSelect((row, column) -> selectDrive(row));
         table.onOpen((row, column) -> mount(row));
         writeProtection = drives.toggle("Write protection of the selected drive")
@@ -210,7 +205,7 @@ public class DiskWindow {
         Optional<CpmFormat> format = cpmFiles.getFormat();
         if (format.isEmpty()) {
             dialogs.showError("Drive " + controller.getDrive(row).getLetter()
-                    + " has no known CP/M format; enter one in the column \"CP/M format\"", TITLE_CREATE);
+                    + " has no known CP/M format; select one in the column \"CP/M format\"", TITLE_CREATE);
             return;
         }
         dialogs.saveFile(TITLE_CREATE + " (" + format.get().id + ")", getDirectory(row), IMAGE_TYPES).ifPresent(image -> {

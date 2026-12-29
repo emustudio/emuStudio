@@ -7,6 +7,7 @@ import net.jcip.annotations.GuardedBy;
 import net.jcip.annotations.ThreadSafe;
 
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * MITS 88-4PIO board with one to four Motorola 6820 chips. The board places the control register of each side at an even
@@ -201,8 +202,13 @@ public final class PioBoard implements PioContext {
         return pias[channel / 2].getInput(channel & 1);
     }
 
-    public synchronized boolean isPeripheralAttached() {
-        return peripheral != null;
+    /**
+     * Returns the title of the attached device.
+     *
+     * @return the title, or empty if no device is attached
+     */
+    public synchronized Optional<String> getPeripheralTitle() {
+        return Optional.ofNullable(peripheral).map(Peripheral::getTitle);
     }
 
     public synchronized void reset() {

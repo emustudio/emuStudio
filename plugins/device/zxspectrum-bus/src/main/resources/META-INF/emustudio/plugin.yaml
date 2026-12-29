@@ -48,12 +48,14 @@ settings:
       - DIDAKTIK_GAMA_89
     default: ZX_SPECTRUM_48K
   - name: roms
-    label: ROM pages (files of 16 kB, in the order of pages)
+    label: ROM pages
+    description: Files of 16 kB, in the order of pages
     type: list
     itemType: file
     extensions: [rom, bin]
   - name: timing
-    label: Timing of the ULA (late - it reads the screen one cycle later)
+    label: Timing of the ULA
+    description: Late ULA reads the screen one cycle later
     type: string
     choices: [model, early, late]
     default: model

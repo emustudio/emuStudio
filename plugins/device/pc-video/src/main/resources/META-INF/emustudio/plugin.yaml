@@ -25,5 +25,6 @@ settings:
     choices: [CGA, MDA]
     default: CGA
   - name: output_file
-    label: File to which automation saves the text of the screen
+    label: Output file
+    description: Automation saves the text of the screen to it
     type: file

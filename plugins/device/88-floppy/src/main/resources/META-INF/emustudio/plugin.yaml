@@ -17,35 +17,44 @@ requires:
 
 settings:
   - name: controller_type
-    label: Controller (DCDD has 8" drives, MDS has 5.25" minidisk drives)
+    label: Controller
+    description: DCDD has 8" drives, MDS has 5.25" minidisk drives
     type: string
     choices: [DCDD, MDS]
     default: DCDD
   - name: images
-    label: Disk images mounted at start (drive A, B, ...; empty = no image)
+    label: Disk images mounted at start
     type: list
     itemType: file
     extensions: [dsk]
+    itemLabels: [Drive A, Drive B, Drive C, Drive D, Drive E, Drive F, Drive G, Drive H, Drive I, Drive J, Drive K, Drive L, Drive M, Drive N, Drive O, Drive P]
     default: []
   - name: read_only
-    label: Write-protected drives (drive A, B, ...; missing = not protected)
+    label: Write-protected drives
     type: list
     itemType: boolean
+    itemLabels: [Drive A, Drive B, Drive C, Drive D, Drive E, Drive F, Drive G, Drive H, Drive I, Drive J, Drive K, Drive L, Drive M, Drive N, Drive O, Drive P]
     default: []
   - name: sector_sizes
-    label: Sector sizes in bytes (DCDD controller; drive A, B, ...; missing = 137)
+    label: Sector sizes in bytes
+    description: DCDD controller only. An empty value means 137.
     type: list
     itemType: integer
+    itemLabels: [Drive A, Drive B, Drive C, Drive D, Drive E, Drive F, Drive G, Drive H, Drive I, Drive J, Drive K, Drive L, Drive M, Drive N, Drive O, Drive P]
     default: []
   - name: sectors_per_track
-    label: Sectors per track, 1 - 32 (DCDD controller; drive A, B, ...; missing = 32)
+    label: Sectors per track
+    description: 1 - 32, DCDD controller only. An empty value means 32.
     type: list
     itemType: integer
+    itemLabels: [Drive A, Drive B, Drive C, Drive D, Drive E, Drive F, Drive G, Drive H, Drive I, Drive J, Drive K, Drive L, Drive M, Drive N, Drive O, Drive P]
     default: []
   - name: cpm_formats
-    label: CP/M formats for access to files (drive A, B, ...; empty = first format with the drive geometry)
+    label: CP/M formats for access to files
+    description: An empty value means the first format with the drive geometry
     type: list
     itemType: string
+    itemLabels: [Drive A, Drive B, Drive C, Drive D, Drive E, Drive F, Drive G, Drive H, Drive I, Drive J, Drive K, Drive L, Drive M, Drive N, Drive O, Drive P]
     default: []
   - name: cpm_format_catalog
     label: File with CP/M formats
@@ -53,15 +62,18 @@ settings:
     extensions: [yaml]
     default: config/88-floppy/cpm-formats.yaml
   - name: status_port
-    label: CPU port of the status register (port 1)
+    label: CPU port of the status register
+    description: Port 1 of the controller
     type: integer
     default: 0x08
   - name: control_port
-    label: CPU port of the control register (port 2)
+    label: CPU port of the control register
+    description: Port 2 of the controller
     type: integer
     default: 0x09
   - name: data_port
-    label: CPU port of the data register (port 3)
+    label: CPU port of the data register
+    description: Port 3 of the controller
     type: integer
     default: 0x0A
   - name: interrupts_supported
@@ -69,7 +81,8 @@ settings:
     type: boolean
     default: true
   - name: interrupt_vector
-    label: Interrupt vector (RST 0 - 7)
+    label: Interrupt vector
+    description: RST 0 - 7
     type: integer
     choices: [0, 1, 2, 3, 4, 5, 6, 7]
     default: 7

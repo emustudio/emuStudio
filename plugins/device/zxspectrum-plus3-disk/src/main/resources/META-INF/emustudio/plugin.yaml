@@ -16,6 +16,7 @@ requires:
 
 settings:
   - name: image
-    label: Disk image (.dsk) mounted at start
+    label: Disk image mounted at start
+    description: A .dsk or .edsk file
     type: file
     extensions: [dsk, edsk]

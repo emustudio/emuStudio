@@ -6,10 +6,12 @@ import com.electronwill.nightconfig.core.Config;
 import net.emustudio.application.settings.PluginSettingsImpl;
 import net.emustudio.application.ui.ChoiceWidget;
 import net.emustudio.application.ui.Display;
+import net.emustudio.application.ui.ListBoxWidget;
 import net.emustudio.application.ui.NoGuiDialogsImpl;
 import net.emustudio.application.ui.PluginWindows;
 import net.emustudio.application.ui.TextFieldWidget;
 import net.emustudio.application.ui.ToggleWidget;
+import net.emustudio.emulib.plugin.PluginDescriptor;
 import net.emustudio.emulib.ui.Choice;
 import net.emustudio.emulib.ui.GUI;
 import net.emustudio.emulib.ui.TextField;
@@ -23,11 +25,22 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 import static net.emustudio.application.settings.PluginSettingsImplTest.DESCRIPTOR;
 import static org.junit.Assert.*;
 
 public class SettingsPageTest {
+    private static final PluginDescriptor DRIVES = PluginDescriptor.parse(
+            "type: cpu\npluginClass: test.Plugin\ntitle: Test\nversion: 1.0.0\nsettings:\n"
+                    + "  - {name: images, label: Images, type: list, itemType: file, "
+                    + "itemLabels: [Drive A, Drive B, Drive C, Drive D]}\n"
+                    + "  - {name: sizes, label: Sizes, type: list, itemType: integer, "
+                    + "itemLabels: [Drive A, Drive B, Drive C, Drive D]}\n",
+            "test"
+    );
+
+    private final PluginSettingsImpl drives = new PluginSettingsImpl(DRIVES, Config.inMemory());
     private final Config config = Config.inMemory();
     private final PluginSettingsImpl settings = new PluginSettingsImpl(DESCRIPTOR, config);
 
@@ -138,9 +151,64 @@ public class SettingsPageTest {
         assertEquals("value", config.get("old"));
     }
 
+    @Test
+    public void testClearingOrReplacingADriveKeepsTheOtherDrives() {
+        drives.set("images", List.of(Path.of("a.dsk"), Path.of("b.dsk"), Path.of("c.dsk")));
+        SettingsPage page = createPage(DRIVES, drives);
+        SettingField.LabeledListField images = (SettingField.LabeledListField) page.getField("images");
+        assertEquals(List.of("Drive A: a.dsk", "Drive B: b.dsk", "Drive C: c.dsk", "Drive D: "), rows(images));
+
+        images.select(0);
+        images.clearSelected();
+        images.select(1);
+        images.setSelected(Path.of("new.dsk"));
+
+        assertEquals(List.of("Drive A: ", "Drive B: new.dsk", "Drive C: c.dsk", "Drive D: "), rows(images));
+        page.save();
+        assertEquals(
+                Optional.of(List.of(Path.of(""), Path.of("new.dsk"), Path.of("c.dsk"))), drives.getList("images", Path.class)
+        );
+    }
+
+    @Test
+    public void testDriveAfterEmptyOnesIsSetAndMoved() {
+        SettingsPage page = createPage(DRIVES, drives);
+        SettingField.LabeledListField sizes = (SettingField.LabeledListField) page.getField("sizes");
+
+        sizes.select(3);
+        sizes.setSelected(256L);
+        sizes.moveSelected(1);
+        sizes.moveSelected(-1);
+        page.save();
+
+        assertEquals(Optional.of(List.of(0L, 0L, 256L)), drives.getList("sizes", Long.class));
+        assertEquals(Optional.of(List.of()), drives.getList("images", Path.class));
+    }
+
+    @Test
+    public void testItemsWithoutLabelAreKept() {
+        List<Long> stored = List.of(1L, 2L, 3L, 4L, 5L);
+        drives.set("sizes", stored);
+
+        SettingsPage page = createPage(DRIVES, drives);
+
+        assertEquals("Item 5: 5", rows((SettingField.LabeledListField) page.getField("sizes")).get(4));
+        page.save();
+        assertEquals(Optional.of(stored), drives.getList("sizes", Long.class));
+    }
+
+    private static List<String> rows(SettingField.LabeledListField field) {
+        ListBoxWidget<Integer> list = (ListBoxWidget<Integer>) field.getList();
+        return list.getItems().stream().map(list::format).collect(Collectors.toList());
+    }
+
     private SettingsPage createPage() {
+        return createPage(DESCRIPTOR, settings);
+    }
+
+    private static SettingsPage createPage(PluginDescriptor descriptor, PluginSettingsImpl settings) {
         GUI gui = new PluginWindows(Display.NONE);
-        return new SettingsPage(gui.panel(), DESCRIPTOR, settings, gui, new NoGuiDialogsImpl());
+        return new SettingsPage(gui.panel(), descriptor, settings, gui, new NoGuiDialogsImpl());
     }
 
     private static TextField text(SettingsPage page, String name) {

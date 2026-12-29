@@ -22,14 +22,17 @@ settings:
     choices: [0, 16, 32, 48]
     default: 32
   - name: keyboard_transparency
-    label: Transparency of the keyboard picture (0 - 100 %, 100 = hidden)
+    label: Transparency of the keyboard picture (%)
+    description: 0 - 100, where 100 hides the picture
     type: integer
     default: 100
   - name: audio_file
-    label: Audio file (.wav) written instead of playing the sound
+    label: Audio file
+    description: A .wav file written instead of playing the sound
     type: file
     extensions: [wav]
   - name: screen_file
-    label: Screen file (.scr) written when emuStudio exits
+    label: Screen file
+    description: A .scr file written when emuStudio exits
     type: file
     extensions: [scr]

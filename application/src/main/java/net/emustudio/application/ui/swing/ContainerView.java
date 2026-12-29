@@ -4,6 +4,7 @@ package net.emustudio.application.ui.swing;
 
 import net.emustudio.application.ui.AbstractContainer;
 import net.emustudio.application.ui.AbstractWidget;
+import net.emustudio.application.ui.LabelWidget;
 import net.emustudio.application.ui.PanelWidget;
 import net.emustudio.application.ui.SectionWidget;
 
@@ -25,6 +26,7 @@ import java.util.Objects;
 class ContainerView extends SwingView<AbstractContainer<?>> {
     static final int GAP = 6;
     private static final int LABEL_GAP = 8;
+    private static final int EXPLANATION_GAP = 2;
     private static final int TILE_GAP = 4;
 
     private final ContentLayout layout = new ContentLayout();
@@ -232,6 +234,7 @@ class ContainerView extends SwingView<AbstractContainer<?>> {
         int row = 0;
         int column = 0;
         int index = 0;
+        SwingView<?> previous = null;
         for (SwingView<?> view : children) {
             boolean grow = view.widget.isGrow() && view.widget.isVisible();
             grows |= grow;
@@ -265,6 +268,10 @@ class ContainerView extends SwingView<AbstractContainer<?>> {
             if (view.label() == null && kind != PanelWidget.Layout.ROW) {
                 c.gridwidth = 2;
             }
+            if (previous != null && isExplanation(view)) {
+                c.insets.top = EXPLANATION_GAP;
+                c.insets.left = previous.textIndent();
+            }
             c.anchor = GridBagConstraints.LINE_START;
             switch (kind) {
                 case ROW:
@@ -284,6 +291,7 @@ class ContainerView extends SwingView<AbstractContainer<?>> {
             column = controlX + 1;
             row++;
             index++;
+            previous = view;
         }
 
         GridBagConstraints c;
@@ -296,6 +304,11 @@ class ContainerView extends SwingView<AbstractContainer<?>> {
             c.weighty = grows ? 0 : 1;
         }
         put(filler, c);
+    }
+
+    private boolean isExplanation(SwingView<?> view) {
+        boolean below = kind == PanelWidget.Layout.COLUMN || kind == PanelWidget.Layout.SCROLL;
+        return below && view.widget instanceof LabelWidget && ((LabelWidget) view.widget).isExplanation();
     }
 
     private int top(int y) {

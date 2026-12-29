@@ -31,7 +31,7 @@ public class SettingsDialogTest extends AbstractSwingTest {
     private static final PluginDescriptor MEMORY = descriptor(
             "memory",
             "{name: size, label: Memory size, type: integer, default: 16}",
-            "{name: banks, label: Banks, type: integer}"
+            "{name: banks, label: Banks, description: At most 256, type: integer}"
     );
 
     private final PluginSettingsImpl memorySettings = new PluginSettingsImpl(MEMORY, Config.inMemory());
@@ -57,6 +57,19 @@ public class SettingsDialogTest extends AbstractSwingTest {
         setText(search(dialog), "ram bank");
 
         await("one setting of the page", () -> isShown(dialog, "Banks:") && !isShown(dialog, "Memory size:"));
+    }
+
+    @Test
+    public void testDescriptionIsFoundAndHiddenWithItsSetting() throws Exception {
+        JDialog dialog = show();
+        await("description", () -> isShown(dialog, "At most 256"));
+
+        setText(search(dialog), "memory size");
+        await("only the memory size", () -> isShown(dialog, "Memory size:") && !isShown(dialog, "At most 256"));
+
+        setText(search(dialog), "at most");
+        await("setting with the description", () -> isShown(dialog, "Banks:") && isShown(dialog, "At most 256"));
+        assertFalse(isShown(dialog, "Memory size:"));
     }
 
     @Test

@@ -19,13 +19,16 @@ requires:
 
 settings:
   - name: input_file
-    label: Tape image (.tap, .tzx) played in automation
+    label: Tape image
+    description: A .tap or .tzx file played in automation
     type: file
     extensions: [tap, tzx]
   - name: automation_events
-    label: Steps performed in automation instead of the tape image, e.g. DELAY:2
+    label: Automation steps
+    description: Performed in automation instead of the tape image, e.g. DELAY:2
     type: list
     itemType: string
   - name: tape_directory
-    label: Directory with tape images shown in the window
+    label: Directory with tape images
+    description: The window shows its files
     type: directory

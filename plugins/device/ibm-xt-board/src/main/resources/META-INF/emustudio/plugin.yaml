@@ -45,7 +45,8 @@ requires:
 
 settings:
   - name: firmware
-    label: ROM with BIOS (8, 16, 32, 40 or 64 KiB)
+    label: ROM with BIOS
+    description: 8, 16, 32, 40 or 64 KiB
     type: file
     extensions: [bin, rom]
     default: ibm-pc-xt/xt-bios.bin

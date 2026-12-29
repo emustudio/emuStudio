@@ -32,7 +32,8 @@ IBM PC/XT, Space Invaders and Pentagon 128K need ROMs, which emuStudio does not 
 ## Application
 
 - new look (FlatLaf) with a light and a dark theme, see View -> Theme; SVG icons, sharp on HiDPI screens
-- Settings dialog for all plugins of the virtual computer, grouped by their type, with search
+- Settings dialog for all plugins of the virtual computer, grouped by their type, with search; explanations are in gray
+  below the settings
 - loading a compiled program can be repeated and does not reset the virtual computer
 - loading a program to the memory pauses the running virtual computer
 - Compile saves all changed files, so that included files are up to date
@@ -41,6 +42,8 @@ IBM PC/XT, Space Invaders and Pentagon 128K need ROMs, which emuStudio does not 
   opening; emuStudio shows an error. Automation still fails
 - emuStudio starts from any directory; `--config-dir` and `--plugins-dir`, or `EMUSTUDIO_CONFIG_DIR` and
   `EMUSTUDIO_PLUGINS_DIR`, select other directories with configurations and plugins
+- the About dialog shows the open computer, Java and the system, and can copy them for a bug report; it has links to the
+  documentation, the issue tracker and the license
 - installers for Windows and macOS, a Flatpak and a portable archive for Linux; all include Java
 - fix: wrong size of windows and position of menus in tiling window managers on Linux (e.g. Sway)
 
@@ -122,7 +125,9 @@ IBM PC/XT, Space Invaders and Pentagon 128K need ROMs, which emuStudio does not 
 - altair8800-frontpanel: new device, front panel with lamps and switches; it works only with 8080-cpu
 - 88-floppy, 88-hdsk: upload, download and delete files of CP/M disk images, and create new images
 - 88-floppy: drives can be write-protected, and a compiled program can be saved to a CP/M disk image
+- 88-floppy, 88-hdsk: Settings show a row for each drive; clearing or replacing an image does not move other drives
 - 88-floppy: the window has two tabs, for drives with their files and for the controller
+- 88-floppy: the CP/M format of a drive is selected from a list of known formats
 - 88-floppy: CP/M disk formats are in `config/88-floppy/cpm-formats.yaml`; fix sector skew of the DeRamp formats
 - 88-floppy: format `cpm2-simh` is for 254-track disks; the format for 77-track disks is now `cpm2-simh-77`
 - 88-sio: can decode the control register of 88-2SIO, which CP/M needs for interrupts

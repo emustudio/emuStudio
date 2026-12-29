@@ -404,6 +404,23 @@ public class TerminalDisplayTest {
     }
 
     @Test
+    public void testCellWithChoicesIsEditedInList() throws Exception {
+        GridModel model = new GridModel();
+        model.choices = List.of("a", "chosen");
+        Window window = windows.window("Memory");
+        window.table(model).style(Style.MONOSPACE).select(0, 1);
+        window.show();
+        terminal.awaitText("C2");
+
+        terminal.press(new KeyStroke(KeyType.Enter));
+        terminal.awaitText("Edit C1");
+        terminal.press(new KeyStroke(KeyType.ArrowDown));
+        terminal.press(new KeyStroke(KeyType.Enter));
+
+        VirtualTerminal.await(() -> model.values[0][1].equals("chosen"));
+    }
+
+    @Test
     public void testEveryWidgetIsDrawnWithoutErrors() throws Exception {
         ch.qos.logback.classic.Logger logger = (ch.qos.logback.classic.Logger) LoggerFactory.getLogger(
                 org.slf4j.Logger.ROOT_LOGGER_NAME

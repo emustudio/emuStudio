@@ -38,6 +38,13 @@ final class ToggleView extends SwingView<ToggleWidget> {
     }
 
     @Override
+    int textIndent() {
+        Icon box = UIManager.getIcon("CheckBox.icon");
+        return (widget.isButton() || box == null)
+                ? 0 : button.getInsets().left + box.getIconWidth() + button.getIconTextGap();
+    }
+
+    @Override
     void update() {
         if (widget.isButton()) {
             updateIcons();

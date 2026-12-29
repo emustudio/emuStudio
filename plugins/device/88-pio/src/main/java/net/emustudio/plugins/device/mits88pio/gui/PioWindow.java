@@ -76,7 +76,7 @@ public final class PioWindow {
 
     public static PioWindow of(GUI gui, PioBoard board, PioSettings settings) {
         Window window = gui.window("MITS 88-4PIO");
-        Lamp attached = showConnection(window, settings, board.getPortCount()).lamp("Device attached");
+        TextField device = showConnection(window, settings, board.getPortCount()).textField("Device").editable(false);
 
         List<Integer> channels = IntStream.range(0, board.getChannelCount()).boxed().collect(Collectors.toList());
         Choice<Integer> channelChoice = window.choice("Channel", channels)
@@ -98,7 +98,7 @@ public final class PioWindow {
         PioWindow pioWindow = new PioWindow(window, () -> {
             int channel = channelChoice.getSelected().orElse(0);
             int value = board.getControl(channel);
-            attached.on(board.isPeripheralAttached());
+            device.text(board.getPeripheralTitle().orElse("none"));
             controlValue.text(formatValue(value));
             c1.on((value & 0x80) != 0);
             c2.on((value & 0x40) != 0);

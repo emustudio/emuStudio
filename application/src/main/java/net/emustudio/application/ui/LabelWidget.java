@@ -19,6 +19,8 @@ public final class LabelWidget extends AbstractWidget<Label> implements Label {
     private int longestLine;
     @GuardedBy("this")
     private boolean centered;
+    @GuardedBy("this")
+    private boolean explanation;
 
     LabelWidget(AbstractWidget<?> parent, String text) {
         super(Objects.requireNonNull(parent));
@@ -58,6 +60,24 @@ public final class LabelWidget extends AbstractWidget<Label> implements Label {
 
     public synchronized boolean isCentered() {
         return centered;
+    }
+
+    /**
+     * Places the label close to the widget above it, because it explains that widget. Below a check box, it starts at the
+     * same place as the text of the check box.
+     *
+     * @return this
+     */
+    public LabelWidget explainAbove() {
+        synchronized (this) {
+            this.explanation = true;
+        }
+        layoutChanged();
+        return this;
+    }
+
+    public synchronized boolean isExplanation() {
+        return explanation;
     }
 
     /**

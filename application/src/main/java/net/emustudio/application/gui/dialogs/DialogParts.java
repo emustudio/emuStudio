@@ -163,10 +163,16 @@ final class DialogParts {
         return button;
     }
 
+    static void openDocumentation(URI url, Dialogs dialogs) {
+        openWebPage(url, "User documentation", dialogs);
+    }
+
     /**
      * Opens a web page in the browser. If that is not possible, shows its address.
+     *
+     * @param title what is on the page
      */
-    static void openDocumentation(URI url, Dialogs dialogs) {
+    static void openWebPage(URI url, String title, Dialogs dialogs) {
         new SwingWorker<Void, Void>() {
             @Override
             protected Void doInBackground() throws IOException {
@@ -180,7 +186,7 @@ final class DialogParts {
                     get();
                 } catch (ExecutionException e) {
                     LOGGER.warn("Could not open {}", url, e.getCause());
-                    dialogs.showInfo("Open this address in a web browser:\n" + url, "User documentation");
+                    dialogs.showInfo("Open this address in a web browser:\n" + url, title);
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                 }

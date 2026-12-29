@@ -13,11 +13,13 @@ provides:
 
 settings:
   - name: input_file
-    label: Input file (- means the console in automation, otherwise the keyboard)
+    label: Input file
+    description: The value - means the console in automation, otherwise the keyboard
     type: file
     default: "-"
   - name: output_file
-    label: Output file (- means the console in automation, otherwise only the screen)
+    label: Output file
+    description: The value - means the console in automation, otherwise only the screen
     type: file
     default: "-"
   - name: columns

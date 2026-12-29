@@ -31,7 +31,6 @@ import static org.easymock.EasyMock.newCapture;
 import static org.easymock.EasyMock.replay;
 import static org.easymock.EasyMock.verify;
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
@@ -55,8 +54,8 @@ public class DeviceImplTest {
         Path image = temporary.newFile("a.dsk").toPath();
         settings.with(HdskSettings.IMAGES, List.of(Path.of(""), image))
                 .with(HdskSettings.READ_ONLY, List.of(false, true))
-                .with(HdskSettings.SECTOR_SIZES, List.of(128L, 512L))
-                .with(HdskSettings.SECTORS_PER_TRACK, List.of(32L, 64L));
+                .with(HdskSettings.SECTOR_SIZES, List.of(0L, 512L))
+                .with(HdskSettings.SECTORS_PER_TRACK, List.of(0L, 64L));
         expectSimhContexts();
         Capture<DeviceContext<Byte>> attached = newCapture();
         expect(cpu.attachDevice(eq(0xFD), capture(attached))).andReturn(true);
@@ -68,6 +67,8 @@ public class DeviceImplTest {
         assertEquals(Optional.empty(), controller.getImage(0));
         assertEquals(Optional.of(image), controller.getImage(1));
         assertTrue(controller.isReadOnly(1));
+        assertEquals(HardDisk.DEFAULT_SECTOR_SIZE, controller.getSectorSize(0));
+        assertEquals(HardDisk.DEFAULT_SECTORS_PER_TRACK, controller.getSectorsPerTrack(0));
         assertEquals(512, controller.getSectorSize(1));
         assertEquals(64, controller.getSectorsPerTrack(1));
 
@@ -103,9 +104,9 @@ public class DeviceImplTest {
 
         DeviceImpl device = createDevice();
         device.initialize();
-        assertTrue(pio.isPeripheralAttached());
+        assertEquals(Optional.of("MITS 88-HDSK"), pio.getPeripheralTitle());
         device.destroy();
-        assertFalse(pio.isPeripheralAttached());
+        assertEquals(Optional.empty(), pio.getPeripheralTitle());
         verify(cpu, pool);
     }
 
@@ -121,7 +122,7 @@ public class DeviceImplTest {
             assertThrows(PluginInitializationException.class, device::initialize);
             device.destroy();
 
-            assertTrue(pio.isPeripheralAttached());
+            assertEquals(Optional.of("MITS 88-HDSK"), pio.getPeripheralTitle());
         }
     }
 
@@ -148,7 +149,7 @@ public class DeviceImplTest {
             assertEquals(Optional.of(absolute), hdskSettings.getImage(1));
             try (HdskController controller = new HdskController(null)) {
                 controller.attach(0, image, true);
-                hdskSettings.save(controller, 0);
+                hdskSettings.saveImage(controller, 0);
             }
             assertEquals(List.of(relative, absolute), settings.values.get(HdskSettings.IMAGES));
             assertEquals(List.of(true), settings.values.get(HdskSettings.READ_ONLY));
@@ -169,12 +170,19 @@ public class DeviceImplTest {
         try (HdskController controller = new HdskController(null)) {
             HdskSettings hdskSettings = new HdskSettings(settings);
             controller.attach(2, image, true);
-            hdskSettings.save(controller, 2);
+            hdskSettings.saveImage(controller, 2);
             assertEquals(List.of(missing, Path.of(""), image), settings.values.get(HdskSettings.IMAGES));
             assertEquals(List.of(false, false, true), settings.values.get(HdskSettings.READ_ONLY));
 
+            Path fromDialog = Path.of("from-settings-dialog.dsk");
+            settings.with(HdskSettings.IMAGES, List.of(missing, Path.of(""), fromDialog));
+            controller.attach(2, image, false);
+            hdskSettings.saveReadOnly(controller, 2);
+            assertEquals(List.of(missing, Path.of(""), fromDialog), settings.values.get(HdskSettings.IMAGES));
+            assertEquals(List.of(), settings.values.get(HdskSettings.READ_ONLY));
+
             controller.detach(2);
-            hdskSettings.save(controller, 2);
+            hdskSettings.saveImage(controller, 2);
             assertEquals(List.of(missing), settings.values.get(HdskSettings.IMAGES));
         }
     }
