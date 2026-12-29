@@ -23,7 +23,7 @@ final class DriveTableModel implements TableModel {
     private static final int COLUMN_TRACKS = 4;
 
     private static final String[] COLUMNS = {"Drive", "Image", "Sector size", "Sectors/track", "Tracks"};
-    private static final int[] COLUMN_LENGTHS = {11, 0, 11, 13, 6};
+    private static final int[] COLUMN_LENGTHS = {6, 0, 11, 13, 6};
 
     private final DriveController controller;
     private final HdskSettings settings;

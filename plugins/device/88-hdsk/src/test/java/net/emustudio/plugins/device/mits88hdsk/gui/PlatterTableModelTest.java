@@ -28,8 +28,8 @@ public class PlatterTableModelTest {
         replay(controller);
         PlatterTableModel model = new PlatterTableModel(controller);
 
-        assertEquals(List.of("1", "Removable cartridge", "0-1", "no image"), getRow(model, 2));
-        assertEquals(List.of("", "Fixed disk", "2-3", "programs.dsk (read-only)"), getRow(model, 3));
+        assertEquals(List.of("1", "Removable cartridge", "0-1", "no image", ""), getRow(model, 2));
+        assertEquals(List.of("", "Fixed disk", "2-3", "programs.dsk", "read-only"), getRow(model, 3));
         assertEquals("", model.getTooltip(2, 3));
         assertEquals(image.toString(), model.getTooltip(3, 3));
     }

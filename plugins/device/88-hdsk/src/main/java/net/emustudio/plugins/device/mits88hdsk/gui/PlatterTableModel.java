@@ -17,9 +17,10 @@ final class PlatterTableModel implements TableModel {
     private static final int COLUMN_DISK = 1;
     private static final int COLUMN_HEADS = 2;
     private static final int COLUMN_IMAGE = 3;
+    private static final int COLUMN_ACCESS = 4;
 
-    private static final String[] COLUMNS = {"Drive", "Disk", "Heads", "Image"};
-    private static final int[] COLUMN_LENGTHS = {6, 20, 6, 0};
+    private static final String[] COLUMNS = {"Drive", "Disk", "Heads", "Image", "Access"};
+    private static final int[] COLUMN_LENGTHS = {6, 19, 6, 28, 0};
 
     private final DriveController controller;
 
@@ -58,9 +59,9 @@ final class PlatterTableModel implements TableModel {
             case COLUMN_HEADS:
                 return removable ? "0-1" : "2-3";
             case COLUMN_IMAGE:
-                return controller.getImage(row)
-                        .map(image -> image.getFileName() + (controller.isReadOnly(row) ? " (read-only)" : ""))
-                        .orElse("no image");
+                return controller.getImage(row).map(image -> image.getFileName().toString()).orElse("no image");
+            case COLUMN_ACCESS:
+                return controller.getImage(row).isPresent() && controller.isReadOnly(row) ? "read-only" : "";
             default:
                 throw new IllegalArgumentException("No column " + column);
         }

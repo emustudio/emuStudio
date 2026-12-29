@@ -71,8 +71,10 @@ public final class HdskWindow {
                 .icon(HdskWindow.class.getResource("icons/unmount.svg"))
                 .tooltip("Unmount the image from the selected drive");
         toolbar.button("New image...", () -> create(controller::createImage))
+                .icon(HdskWindow.class.getResource("icons/new-blank-disk.svg"))
                 .tooltip("Create an empty image and mount it to the selected drive");
         toolbar.button("New CP/M image...", () -> create(image -> DriveIO.format(image, controller.getCpmFormat())))
+                .icon(HdskWindow.class.getResource("icons/new-disk.svg"))
                 .tooltip("Create an image with an empty CP/M file system and mount it to the selected drive");
 
         Split split = window.splitColumn();
@@ -110,7 +112,7 @@ public final class HdskWindow {
         refresh = buttons.button("Refresh", this::refreshFiles)
                 .icon(HdskWindow.class.getResource("icons/cpm-refresh.svg"))
                 .tooltip("Read the files again. The list does not follow changes made by the computer.");
-        activity = window.label("").style(Style.MUTED);
+        activity = window.label(getActivity()).style(Style.MUTED);
 
         controller.setChangeListener(this::update);
     }
@@ -124,8 +126,12 @@ public final class HdskWindow {
     private void update() {
         if (window.isOpen()) {
             table.update();
-            activity.text("Last operation: " + controller.getActivity());
+            activity.text(getActivity());
         }
+    }
+
+    private String getActivity() {
+        return "Last operation: " + controller.getActivity();
     }
 
     private void selectDrive(int row) {
