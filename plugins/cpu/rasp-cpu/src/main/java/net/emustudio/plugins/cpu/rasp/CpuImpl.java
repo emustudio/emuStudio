@@ -14,6 +14,7 @@ import net.emustudio.emulib.plugin.cpu.AbstractCPU;
 import net.emustudio.emulib.plugin.cpu.AbstractCPUContext;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.plugin.cpu.Decoder;
+import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.device.abstracttape.api.AbstractTapeContext;
 import net.emustudio.plugins.device.abstracttape.api.TapeSymbol;
 import net.emustudio.plugins.device.abstracttape.api.TapeSymbols;
@@ -41,6 +42,7 @@ public class CpuImpl extends AbstractCPU {
     private volatile int ip;
 
     private RaspMemoryContext memory;
+    private MemoryContext<Integer> dataMemory; // the same memory, but it reports reads
     private AbstractTapeContext input;
     private AbstractTapeContext output;
     private volatile Decoder decoder;
@@ -54,6 +56,7 @@ public class CpuImpl extends AbstractCPU {
     public void initialize() throws PluginInitializationException {
         ContextPool pool = applicationApi.getContextPool();
         memory = pool.getOrThrow(RaspMemoryContext.class);
+        dataMemory = observeReads(memory);
         input = pool.getOrThrow(AbstractTapeContext.class, INPUT);
         output = pool.getOrThrow(AbstractTapeContext.class, OUTPUT);
         if (input == output) {
@@ -124,51 +127,51 @@ public class CpuImpl extends AbstractCPU {
                 write(operand);
                 break;
             case WRITE:
-                write(memory.read(operand));
+                write(dataMemory.read(operand));
                 break;
             case LOAD_CONSTANT:
                 memory.write(0, operand);
                 break;
             case LOAD:
-                memory.write(0, memory.read(operand));
+                memory.write(0, dataMemory.read(operand));
                 break;
             case STORE:
-                memory.write(operand, memory.read(0));
+                memory.write(operand, dataMemory.read(0));
                 break;
             case ADD_CONSTANT:
-                memory.write(0, memory.read(0) + operand);
+                memory.write(0, dataMemory.read(0) + operand);
                 break;
             case ADD:
-                memory.write(0, memory.read(0) + memory.read(operand));
+                memory.write(0, dataMemory.read(0) + dataMemory.read(operand));
                 break;
             case SUB_CONSTANT:
-                memory.write(0, memory.read(0) - operand);
+                memory.write(0, dataMemory.read(0) - operand);
                 break;
             case SUB:
-                memory.write(0, memory.read(0) - memory.read(operand));
+                memory.write(0, dataMemory.read(0) - dataMemory.read(operand));
                 break;
             case MUL_CONSTANT:
-                memory.write(0, memory.read(0) * operand);
+                memory.write(0, dataMemory.read(0) * operand);
                 break;
             case MUL:
-                memory.write(0, memory.read(0) * memory.read(operand));
+                memory.write(0, dataMemory.read(0) * dataMemory.read(operand));
                 break;
             case DIV_CONSTANT:
-                memory.write(0, memory.read(0) / operand);
+                memory.write(0, dataMemory.read(0) / operand);
                 break;
             case DIV:
-                memory.write(0, memory.read(0) / memory.read(operand));
+                memory.write(0, dataMemory.read(0) / dataMemory.read(operand));
                 break;
             case JMP:
                 next = operand;
                 break;
             case JZ:
-                if (memory.read(0) == 0) {
+                if (dataMemory.read(0) == 0) {
                     next = operand;
                 }
                 break;
             case JGTZ:
-                if (memory.read(0) > 0) {
+                if (dataMemory.read(0) > 0) {
                     next = operand;
                 }
                 break;

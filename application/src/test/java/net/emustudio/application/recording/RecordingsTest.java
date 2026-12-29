@@ -48,6 +48,7 @@ public class RecordingsTest {
     private static final byte HALT = 0x76; // hlt
     private static final byte LOAD = 0x3E; // mvi a, n
     private static final byte STORE = 0x32; // sta nn
+    private static final byte LOAD_FROM = 0x3A; // lda nn
     private static final byte JUMP = (byte) 0xC3; // jmp nn
 
     private static final RecordingHeader TEST_HEADER = new RecordingHeader("Test computer", 16, List.of());
@@ -86,13 +87,25 @@ public class RecordingsTest {
         assertEquals(Set.of("a", "psw"), changes(recording, steps.get(0).getChanges()).keySet());
         assertEquals(HALT, (long) changes(recording, steps.get(0).getChanges()).get("a"));
         assertEquals("sta 2h", steps.get(1).getInstruction());
-        assertEquals(List.of(Step.Write.cell(2, Value.number(HALT, 8))), steps.get(1).getWrites());
+        assertEquals(List.of(Step.Access.cell(2, Value.number(HALT, 8))), steps.get(1).getWrites());
         assertEquals(2, steps.get(2).getNextAddress());
         assertEquals("hlt", steps.get(3).getInstruction());
         assertEquals(CPU.RunState.STATE_STOPPED_NORMAL, steps.get(3).getState());
         assertFalse(steps.get(3).isDiscontinuous());
         assertEquals(OptionalLong.of(1), recording.findPreviousWrite(2, 4));
         assertEquals(OptionalLong.empty(), recording.findPreviousWrite(1, 4));
+    }
+
+    @Test
+    public void testReadsOfDataAreRecordedWithoutReadsOfInstructions() throws Exception {
+        startComputer(UnaryOperator.identity(), LOAD_FROM, (byte) 4, (byte) 0, HALT, (byte) 0x55);
+        Recording recording = recordings.start(RecordingOptions.last(100));
+
+        run();
+
+        List<Step> steps = recording.getPage(0).getSteps();
+        assertEquals(List.of(Step.Access.cell(4, Value.number(0x55, 8))), steps.get(0).getReads());
+        assertEquals(List.of(), steps.get(1).getReads());
     }
 
     @Test
@@ -325,7 +338,8 @@ public class RecordingsTest {
     private static void addSteps(Recording recording, int count) {
         for (int i = 0; i < count; i++) {
             recording.add(new Step(recording.getEndIndex(), 0, "nop", null, 0, 4, CPU.RunState.STATE_STOPPED_BREAK, false,
-                    Step.RegisterChanges.NONE, Step.RegisterChanges.NONE, List.of(), List.of(), List.of()), new long[0]);
+                    Step.RegisterChanges.NONE, Step.RegisterChanges.NONE, List.of(), List.of(), List.of(), List.of()),
+                    new long[0]);
         }
     }
 

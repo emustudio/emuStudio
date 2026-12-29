@@ -126,6 +126,10 @@ final class CpuFixture {
         }
 
         @Override
+        public void read(int address, Object value) {
+        }
+
+        @Override
         public void input(String source, int address, Object value) {
             transfers.add("input " + source + "[" + address + "]=" + value);
         }

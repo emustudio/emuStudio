@@ -223,7 +223,7 @@ public class CpuImplTest {
         fixture.cpu.step();
         fixture.cpu.step();
 
-        assertEquals(List.of("input input[0]=8", "output output[0]=8"), transfers.transfers);
+        assertEquals(List.of("input input[0]=8", "read 1=8", "output output[0]=8"), transfers.transfers);
     }
 
     @Test

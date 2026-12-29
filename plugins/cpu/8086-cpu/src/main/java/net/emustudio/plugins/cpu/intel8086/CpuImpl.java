@@ -45,6 +45,8 @@ public final class CpuImpl extends AbstractCPU {
     private final Context8086Impl context = new Context8086Impl(this);
     private volatile EmulatorEngine engine;
     private volatile Decoder decoder;
+    private MemoryContext<Byte> memory;
+    private MemoryContext<Byte> observedMemory; // the same memory, but it reports reads
 
     public CpuImpl(long pluginId, ApplicationApi applicationApi, PluginSettings settings) {
         super(pluginId, applicationApi, settings);
@@ -58,7 +60,7 @@ public final class CpuImpl extends AbstractCPU {
     public void initialize() throws PluginInitializationException {
         boolean narrowBus = !settings.getString(SETTING_MODEL).orElse(MODEL_8088).equals(MODEL_8086);
         ContextPool contextPool = applicationApi.getContextPool();
-        MemoryContext<Byte> memory = contextPool.getOrThrow(MemoryContext.class);
+        memory = contextPool.getOrThrow(MemoryContext.class);
         checkSize(memory);
         Context8086.Bus bus = contextPool.get(Context8086.Bus.class).orElse(OPEN_BUS);
 
@@ -74,6 +76,8 @@ public final class CpuImpl extends AbstractCPU {
                 reportOutput("port", port, (byte) value);
             }
         };
+        observedMemory = observeReads(memory);
+        newEngine.dataMemory = memory;
         newEngine.reset();
         engine = newEngine;
         decoder = limitLength(memory, new DecoderImpl(memory));
@@ -192,6 +196,11 @@ public final class CpuImpl extends AbstractCPU {
     @Override
     protected RunState stepInternal() {
         EmulatorEngine current = engine;
+        current.dataMemory = observedMemory;
+        return executeInstruction(current);
+    }
+
+    private RunState executeInstruction(EmulatorEngine current) {
         if (current.stopped()) {
             return RunState.STATE_STOPPED_NORMAL;
         }
@@ -206,15 +215,17 @@ public final class CpuImpl extends AbstractCPU {
 
     /**
      * A halted or waiting CPU, and a repeated string instruction, need more steps at one address. A breakpoint at that
-     * address must stop the CPU only once, so it is not checked during such steps.
+     * address must stop the CPU only once, so it is not checked during such steps. Reads are observed only in single
+     * steps, and checking that at every read slows the CPU down.
      */
     @Override
     protected RunState runInternal() {
         EmulatorEngine current = engine;
+        current.dataMemory = memory;
         RunState state;
         int address;
         do {
-            state = stepInternal();
+            state = executeInstruction(current);
             boolean continues = current.halted || current.isWaiting() || current.isRepeating();
             address = continues ? ADDRESS_SPACE : current.address();
         } while (state == RunState.STATE_RUNNING && canContinue(address));

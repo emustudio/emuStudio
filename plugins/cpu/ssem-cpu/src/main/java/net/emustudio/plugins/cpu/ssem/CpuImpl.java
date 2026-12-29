@@ -69,6 +69,7 @@ public class CpuImpl extends AbstractCPU {
     private volatile int pi;
 
     private MemoryContext<Byte> memory;
+    private MemoryContext<Byte> dataMemory; // the same memory, but it reports reads
     private volatile Decoder decoder;
 
     private final RunStateListener runStateListener = this::runStateChanged;
@@ -83,6 +84,7 @@ public class CpuImpl extends AbstractCPU {
     @SuppressWarnings("unchecked")
     public void initialize() throws PluginInitializationException {
         memory = applicationApi.getContextPool().getOrThrow(MemoryContext.class);
+        dataMemory = observeReads(memory);
         decoder = new DecoderImpl(memory);
 
         Debugging debugging = applicationApi.getDebugging();
@@ -120,24 +122,24 @@ public class CpuImpl extends AbstractCPU {
     protected RunState stepInternal() {
         int current = (ci + 1) & LINE_MASK;
         ci = current;
-        int instruction = readLine(current);
+        int instruction = readLine(memory, current);
         pi = instruction;
         addCycles(CYCLES_PER_INSTRUCTION);
 
         int line = instruction & LINE_MASK;
         switch ((instruction >>> 13) & 7) {
             case FUNCTION_JMP:
-                return jump(current, readLine(line));
+                return jump(current, readLine(dataMemory, line));
             case FUNCTION_JRP:
-                return jump(current, current + readLine(line));
+                return jump(current, current + readLine(dataMemory, line));
             case FUNCTION_LDN:
-                a = -readLine(line);
+                a = -readLine(dataMemory, line);
                 return RunState.STATE_RUNNING;
             case FUNCTION_STO:
                 writeLine(line, a);
                 return RunState.STATE_RUNNING;
             case FUNCTION_SUB:
-                a -= readLine(line);
+                a -= readLine(dataMemory, line);
                 return RunState.STATE_RUNNING;
             case FUNCTION_CMP:
                 if (a < 0) {
@@ -231,7 +233,7 @@ public class CpuImpl extends AbstractCPU {
         });
     }
 
-    private int readLine(int line) {
+    private static int readLine(MemoryContext<Byte> memory, int line) {
         return Numbers.readInt(memory.read(line * 4, 4), Numbers.Strategy.REVERSE_BITS);
     }
 

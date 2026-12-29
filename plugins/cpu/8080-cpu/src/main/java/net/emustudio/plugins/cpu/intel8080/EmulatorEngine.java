@@ -45,6 +45,7 @@ public class EmulatorEngine {
 
     private final CpuImpl cpu;
     private MemoryContext<Byte> memory;
+    private MemoryContext<Byte> dataMemory; // the same memory, but it can report reads
 
     // The instruction of the interrupting device (up to 3 bytes) and INTERRUPT_PENDING, or 0
     // (a field with a VarHandle, because step() reads it before every instruction)
@@ -67,6 +68,10 @@ public class EmulatorEngine {
 
     void setMemory(MemoryContext<Byte> memory) {
         this.memory = memory;
+    }
+
+    void setDataMemory(MemoryContext<Byte> dataMemory) {
+        this.dataMemory = dataMemory;
     }
 
     /**
@@ -122,7 +127,7 @@ public class EmulatorEngine {
             }
         }
 
-        lastOpcode = readByte(PC);
+        lastOpcode = fetchByte();
         MethodHandle instruction = DISPATCH_TABLE[lastOpcode];
         if (instruction == null) {
             runState = RunState.STATE_STOPPED_BAD_INSTR;
@@ -249,8 +254,16 @@ public class EmulatorEngine {
         }
     }
 
+    private int fetchByte() {
+        return memory.read(PC) & 0xFF;
+    }
+
+    private int fetchWord() {
+        return fetchByte() | (memory.read((PC + 1) & 0xFFFF) & 0xFF) << 8;
+    }
+
     private int readByte(int address) {
-        return memory.read(address) & 0xFF;
+        return dataMemory.read(address) & 0xFF;
     }
 
     private int readWord(int address) {
@@ -309,7 +322,7 @@ public class EmulatorEngine {
     }
 
     public int I_SHLD() {
-        int DAR = readWord(PC);
+        int DAR = fetchWord();
         PC = (PC + 2) & 0xFFFF;
         writeWord(DAR, (regs[REG_H] << 8) | regs[REG_L]);
         return 16;
@@ -344,7 +357,7 @@ public class EmulatorEngine {
     }
 
     public int I_LHLD() {
-        int DAR = readWord(PC);
+        int DAR = fetchWord();
         PC = (PC + 2) & 0xFFFF;
         regs[REG_L] = readByte(DAR);
         regs[REG_H] = readByte((DAR + 1) & 0xFFFF);
@@ -358,7 +371,7 @@ public class EmulatorEngine {
     }
 
     public int I_STA() {
-        int DAR = readWord(PC);
+        int DAR = fetchWord();
         PC = (PC + 2) & 0xFFFF;
         memory.write(DAR, (byte) regs[REG_A]);
         return 13;
@@ -370,7 +383,7 @@ public class EmulatorEngine {
     }
 
     public int I_LDA() {
-        int DAR = readWord(PC);
+        int DAR = fetchWord();
         PC = (PC + 2) & 0xFFFF;
         regs[REG_A] = readByte(DAR);
         return 13;
@@ -391,13 +404,13 @@ public class EmulatorEngine {
     }
 
     public int I_JMP() {
-        PC = readWord(PC);
+        PC = fetchWord();
         return 10;
     }
 
     public int I_ADI() {
         int DAR = regs[REG_A];
-        int diff = readByte(PC);
+        int diff = fetchByte();
         PC = (PC + 1) & 0xFFFF;
         regs[REG_A] += diff;
 
@@ -417,13 +430,13 @@ public class EmulatorEngine {
     public int I_CALL() {
         SP = (SP - 2) & 0xFFFF;
         writeWord(SP, (PC + 2) & 0xFFFF);
-        PC = readWord(PC);
+        PC = fetchWord();
         return 17;
     }
 
     public int I_ACI() {
         int X = regs[REG_A];
-        int diff = readByte(PC);
+        int diff = fetchByte();
         PC = (PC + 1) & 0xFFFF;
         if ((flags & FLAG_C) == FLAG_C) {
             diff++;
@@ -438,7 +451,7 @@ public class EmulatorEngine {
     }
 
     public int I_OUT() {
-        int DAR = readByte(PC);
+        int DAR = fetchByte();
         PC = (PC + 1) & 0xFFFF;
         cpu.writePort(DAR, (byte) regs[REG_A]);
         return 10;
@@ -446,7 +459,7 @@ public class EmulatorEngine {
 
     public int I_SUI() {
         int DAR = regs[REG_A];
-        int diff = readByte(PC);
+        int diff = fetchByte();
         PC = (PC + 1) & 0xFFFF;
         regs[REG_A] -= diff;
 
@@ -458,7 +471,7 @@ public class EmulatorEngine {
     }
 
     public int I_IN() {
-        int DAR = readByte(PC);
+        int DAR = fetchByte();
         PC = (PC + 1) & 0xFFFF;
         regs[REG_A] = cpu.readPort(DAR);
         return 10;
@@ -466,7 +479,7 @@ public class EmulatorEngine {
 
     public int I_SBI() {
         int DAR = regs[REG_A];
-        int diff = readByte(PC);
+        int diff = fetchByte();
         PC = (PC + 1) & 0xFFFF;
         if ((flags & FLAG_C) != 0) {
             diff++;
@@ -489,7 +502,7 @@ public class EmulatorEngine {
     }
 
     public int I_ANI() {
-        regs[REG_A] &= readByte(PC);
+        regs[REG_A] &= fetchByte();
         PC = (PC + 1) & 0xFFFF;
         flags = EmulatorTables.SIGN_ZERO_PARITY_TABLE[regs[REG_A]];
         return 7;
@@ -511,7 +524,7 @@ public class EmulatorEngine {
     }
 
     public int I_XRI() {
-        regs[REG_A] ^= readByte(PC);
+        regs[REG_A] ^= fetchByte();
         PC = (PC + 1) & 0xFFFF;
         flags = EmulatorTables.SIGN_ZERO_PARITY_TABLE[regs[REG_A]];
         return 7;
@@ -523,7 +536,7 @@ public class EmulatorEngine {
     }
 
     public int I_ORI() {
-        regs[REG_A] |= readByte(PC);
+        regs[REG_A] |= fetchByte();
         PC = (PC + 1) & 0xFFFF;
         flags = EmulatorTables.SIGN_ZERO_PARITY_TABLE[regs[REG_A]];
         return 7;
@@ -543,7 +556,7 @@ public class EmulatorEngine {
     public int I_CPI() {
         int X = regs[REG_A];
         int DAR = regs[REG_A] & 0xFF;
-        int diff = readByte(PC);
+        int diff = fetchByte();
         PC = (PC + 1) & 0xFFFF;
         DAR -= diff;
 
@@ -563,7 +576,7 @@ public class EmulatorEngine {
     }
 
     public int I_MVI() {
-        putreg((lastOpcode >>> 3) & 0x07, readByte(PC));
+        putreg((lastOpcode >>> 3) & 0x07, fetchByte());
         PC = (PC + 1) & 0xFFFF;
         if (((lastOpcode >>> 3) & 0x07) == 6) {
             return 10;
@@ -573,7 +586,7 @@ public class EmulatorEngine {
     }
 
     public int I_LXI() {
-        putpair((lastOpcode >>> 4) & 0x03, readWord(PC));
+        putpair((lastOpcode >>> 4) & 0x03, fetchWord());
         PC = (PC + 2) & 0xFFFF;
         return 10;
     }
@@ -604,7 +617,7 @@ public class EmulatorEngine {
     public int I_JMP_COND() {
         int index = (lastOpcode >>> 3) & 0x07;
         if ((flags & CONDITION[index]) == CONDITION_VALUES[index]) {
-            PC = readWord(PC);
+            PC = fetchWord();
         } else {
             PC = (PC + 2) & 0xFFFF;
         }
@@ -614,7 +627,7 @@ public class EmulatorEngine {
     public int I_CALL_COND() {
         int index = (lastOpcode >>> 3) & 0x07;
         if ((flags & CONDITION[index]) == CONDITION_VALUES[index]) {
-            int DAR = readWord(PC);
+            int DAR = fetchWord();
             SP = (SP - 2) & 0xFFFF;
             writeWord(SP, (PC + 2) & 0xFFFF);
             PC = DAR;

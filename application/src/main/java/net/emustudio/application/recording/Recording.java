@@ -223,7 +223,7 @@ public final class Recording {
             }
             List<Step> steps = page.getSteps();
             for (int i = (int) Math.min(steps.size() - 1, index - page.getFirstIndex()); i >= 0; i--) {
-                for (Step.Write write : steps.get(i).getWrites()) {
+                for (Step.Access write : steps.get(i).getWrites()) {
                     if (write.contains(address)) {
                         return OptionalLong.of(steps.get(i).getIndex());
                     }

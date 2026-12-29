@@ -155,7 +155,7 @@ public final class RecordingPanel {
                 .tooltip("Find the latest earlier instruction which wrote to the memory at an address");
         this.state = content.second().table(stateModel).wholeRows().style(Style.MONOSPACE).grow()
                 .onOpen((row, column) -> {
-                    if (row < stateModel.getRowCount() && stateModel.getRow(row).writeAddress >= 0) {
+                    if (row < stateModel.getRowCount() && stateModel.getRow(row).memoryAddress >= 0) {
                         findPreviousWrite();
                     }
                 });
@@ -512,8 +512,8 @@ public final class RecordingPanel {
         long before = page.getSteps().get(stepsModel.getRow(row).first).getIndex();
         int stateRow = state.getSelectedRow();
         int address;
-        if (stateRow >= 0 && stateRow < stateModel.getRowCount() && stateModel.getRow(stateRow).writeAddress >= 0) {
-            address = stateModel.getRow(stateRow).writeAddress;
+        if (stateRow >= 0 && stateRow < stateModel.getRowCount() && stateModel.getRow(stateRow).memoryAddress >= 0) {
+            address = stateModel.getRow(stateRow).memoryAddress;
         } else {
             Optional<String> text = dialogs.readString(
                     "Address of the memory:", "Find previous write", lastAddress

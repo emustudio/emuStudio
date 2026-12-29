@@ -21,7 +21,7 @@ final class StepsModel implements TableModel {
     static final int COLUMN_ADDRESS = 1;
     static final int COLUMN_INSTRUCTION = 2;
     static final int COLUMN_CHANGES = 3;
-    private static final String[] COLUMNS = {"#", "Address", "Instruction", "Changes"};
+    private static final String[] COLUMNS = {"#", "Address", "Instruction", "Reads and changes"};
     private static final int MAX_PERIOD = 16;
     private static final int MIN_REPEATS = 3;
 

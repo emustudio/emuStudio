@@ -61,6 +61,11 @@ public final class StepObservers {
         }
 
         @Override
+        public void read(int address, Object value) {
+            forEach(observer -> observer.read(address, value));
+        }
+
+        @Override
         public void input(String source, int address, Object value) {
             forEach(observer -> observer.input(source, address, value));
         }

@@ -25,6 +25,7 @@ final class PageCodec {
     private static final int INPUTS = 1 << 7;
     private static final int OUTPUTS = 1 << 8;
     private static final int DISCONTINUOUS = 1 << 9;
+    private static final int READS = 1 << 10;
 
     private PageCodec() {
     }
@@ -59,11 +60,12 @@ final class PageCodec {
                 CPU.RunState state = (flags & STATE) != 0 ? runState(reader.readString()) : CPU.RunState.STATE_RUNNING;
                 Step.RegisterChanges gap = (flags & GAP) != 0 ? reader.readChanges(registers) : Step.RegisterChanges.NONE;
                 Step.RegisterChanges changes = (flags & CHANGES) != 0 ? reader.readChanges(registers) : Step.RegisterChanges.NONE;
-                List<Step.Write> writes = (flags & WRITES) != 0 ? reader.readWrites() : List.of();
+                List<Step.Access> reads = (flags & READS) != 0 ? reader.readAccesses() : List.of();
+                List<Step.Access> writes = (flags & WRITES) != 0 ? reader.readAccesses() : List.of();
                 List<Step.Transfer> inputs = (flags & INPUTS) != 0 ? reader.readTransfers() : List.of();
                 List<Step.Transfer> outputs = (flags & OUTPUTS) != 0 ? reader.readTransfers() : List.of();
                 steps.add(new Step(page.getFirstIndex() + i, address, instruction, interrupt, nextAddress, cycles, state,
-                        (flags & DISCONTINUOUS) != 0, gap, changes, writes, inputs, outputs));
+                        (flags & DISCONTINUOUS) != 0, gap, changes, reads, writes, inputs, outputs));
                 previousNext = nextAddress & 0xFFFFFFFFL;
             }
             if (!reader.isAtEnd()) {
@@ -139,6 +141,9 @@ final class PageCodec {
             if (!step.getChanges().isEmpty()) {
                 flags |= CHANGES;
             }
+            if (!step.getReads().isEmpty()) {
+                flags |= READS;
+            }
             if (!step.getWrites().isEmpty()) {
                 flags |= WRITES;
             }
@@ -173,13 +178,11 @@ final class PageCodec {
             if ((flags & CHANGES) != 0) {
                 writeChanges(step.getChanges());
             }
+            if ((flags & READS) != 0) {
+                writeAccesses(step.getReads());
+            }
             if ((flags & WRITES) != 0) {
-                writeInt(step.getWrites().size());
-                for (Step.Write write : step.getWrites()) {
-                    writeInt(write.getFrom());
-                    writeInt(write.getTo() - write.getFrom());
-                    write.getValue().ifPresent(this::writeValue);
-                }
+                writeAccesses(step.getWrites());
             }
             if ((flags & INPUTS) != 0) {
                 writeTransfers(step.getInputs());
@@ -205,6 +208,15 @@ final class PageCodec {
                 writeInt(changes.register(i) - previous);
                 writeLong(changes.value(i));
                 previous = changes.register(i);
+            }
+        }
+
+        private void writeAccesses(List<Step.Access> accesses) {
+            writeInt(accesses.size());
+            for (Step.Access access : accesses) {
+                writeInt(access.getFrom());
+                writeInt(access.getTo() - access.getFrom());
+                access.getValue().ifPresent(this::writeValue);
             }
         }
 
@@ -346,15 +358,15 @@ final class PageCodec {
             return new Step.RegisterChanges(indexes, values);
         }
 
-        List<Step.Write> readWrites() throws IOException {
+        List<Step.Access> readAccesses() throws IOException {
             int count = readCount();
-            List<Step.Write> writes = new ArrayList<>(count);
+            List<Step.Access> accesses = new ArrayList<>(count);
             for (int i = 0; i < count; i++) {
                 int from = readInt();
                 int length = readInt();
-                writes.add(length == 0 ? Step.Write.cell(from, readValue()) : Step.Write.range(from, from + length));
+                accesses.add(length == 0 ? Step.Access.cell(from, readValue()) : Step.Access.range(from, from + length));
             }
-            return writes;
+            return accesses;
         }
 
         List<Step.Transfer> readTransfers() throws IOException {
