@@ -85,9 +85,12 @@ final class PrinterOutput {
 
     /**
      * Converts printed bytes to text for the screen. A form feed starts a new line, other control codes are left out.
+     *
+     * @param afterReturn true if the byte before these was CR. Its new line is already shown, so LF does not add another
      */
-    static String screenText(byte[] bytes) {
-        return new String(bytes, DOS_CHARSET)
+    static String screenText(byte[] bytes, boolean afterReturn) {
+        int start = (afterReturn && bytes.length > 0 && bytes[0] == '\n') ? 1 : 0;
+        return new String(bytes, start, bytes.length - start, DOS_CHARSET)
                 .replaceAll("\\r\\n?|\\f", "\n")
                 .replaceAll("[\\p{Cntrl}&&[^\\n\\t]]", "");
     }

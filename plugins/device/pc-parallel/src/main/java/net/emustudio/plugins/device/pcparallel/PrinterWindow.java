@@ -24,7 +24,6 @@ import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -67,6 +66,7 @@ final class PrinterWindow {
     private String shownHint; // null if the preview shows the output
     private int shownStart;
     private int shownEnd;
+    private boolean shownReturn; // the last shown byte is CR
 
     PrinterWindow(String title, ApplicationApi applicationApi, Map<DeviceImpl.Port, PrinterCapture> captures) {
         this.applicationApi = Objects.requireNonNull(applicationApi);
@@ -203,11 +203,7 @@ final class PrinterWindow {
                 && size - shownStart <= 2 * PREVIEW_BYTES;
         int start = appending ? shownEnd : Math.max(0, size - PREVIEW_BYTES);
         byte[] bytes = capture.snapshotFrom(start);
-        int length = bytes.length;
-        if (length > 0 && bytes[length - 1] == '\r') {
-            length--; // LF can follow, and both are a single new line
-        }
-        String text = PrinterOutput.screenText(Arrays.copyOf(bytes, length));
+        String text = PrinterOutput.screenText(bytes, appending && shownReturn);
         if (appending) {
             if (!text.isEmpty()) {
                 preview.append(text);
@@ -218,7 +214,10 @@ final class PrinterWindow {
             shownHint = null;
             shownStart = start;
         }
-        shownEnd = start + length;
+        shownEnd = start + bytes.length;
+        if (bytes.length > 0) {
+            shownReturn = bytes[bytes.length - 1] == '\r';
+        }
     }
 
     private void showProblem(PrinterCapture capture) {
@@ -236,9 +235,12 @@ final class PrinterWindow {
     }
 
     private void save() {
+        DeviceImpl.Port source = selected;
         applicationApi.getDialogs().saveFile(TITLE_SAVE, null, FILE_TYPES).ifPresent(path -> {
-            byte[] bytes = captures.get(selected).snapshot();
-            runInBackground(TITLE_SAVE, "Saving...", "Saved to " + path, "Cannot save " + path, () -> {
+            byte[] bytes = captures.get(source).snapshot();
+            String name = dosName(source);
+            runInBackground(TITLE_SAVE, "Saving " + name + "...", name + " saved to " + path,
+                    "Cannot save " + name + " to " + path, () -> {
                 checkNotCaptured(path);
                 Files.write(path, bytes);
             });
@@ -254,18 +256,20 @@ final class PrinterWindow {
     }
 
     private void printText() {
+        DeviceImpl.Port source = selected;
         PrinterJob job = PrinterJob.getPrinterJob();
         if (job.getPrintService() == null) {
             applicationApi.getDialogs().showError("This computer has no printer.", TITLE_PRINT);
             return;
         }
-        job.setPrintable(PrinterOutput.text(captures.get(selected).snapshot()));
+        job.setPrintable(PrinterOutput.text(captures.get(source).snapshot()));
         if (job.printDialog()) {
-            print(job.getPrintService().getName(), job::print);
+            print(source, job.getPrintService().getName(), job::print);
         }
     }
 
     private void sendRaw() {
+        DeviceImpl.Port source = selected;
         List<PrintService> queues = List.of(PrinterOutput.rawQueues());
         Dialogs dialogs = applicationApi.getDialogs();
         if (queues.isEmpty()) {
@@ -275,14 +279,15 @@ final class PrinterWindow {
         Optional<PrintService> queue =
                 dialogs.choose("Printer", TITLE_PRINT, queues, queues.get(0), PrintService::getName);
         queue.ifPresent(service -> {
-            byte[] bytes = captures.get(selected).snapshot();
-            print(service.getName(), () -> PrinterOutput.sendRaw(service, bytes));
+            byte[] bytes = captures.get(source).snapshot();
+            print(source, service.getName(), () -> PrinterOutput.sendRaw(service, bytes));
         });
     }
 
-    private void print(String printer, Action action) {
-        runInBackground(TITLE_PRINT, "Sending to " + printer + "...", "Sent to " + printer,
-                "Cannot print on " + printer, action);
+    private void print(DeviceImpl.Port source, String printer, Action action) {
+        String name = dosName(source);
+        runInBackground(TITLE_PRINT, "Sending " + name + " to " + printer + "...", name + " sent to " + printer,
+                "Cannot print " + name + " on " + printer, action);
     }
 
     private void clear() {
@@ -306,6 +311,7 @@ final class PrinterWindow {
         refresh();
     }
 
+    // The user can select another port meanwhile, so the messages must name the port
     private void runInBackground(String title, String progress, String success, String error, Action action) {
         running = true;
         result.text(progress);
