@@ -21,9 +21,13 @@ import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AccessDeniedException;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.FileTime;
+import java.nio.file.attribute.PosixFileAttributeView;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -240,7 +244,7 @@ final class SourceEditor {
         String content = text.getText();
         Charset used = charset.newEncoder().canEncode(content) ? charset : StandardCharsets.UTF_8;
         try {
-            Files.write(target, content.getBytes(used));
+            replaceFile(target, content.getBytes(used));
         } catch (IOException e) {
             LOGGER.error("Could not save file {}", target, e);
             dialogs.showError("Could not save the file: " + e, "Save file");
@@ -251,6 +255,36 @@ final class SourceEditor {
         fileTime = readFileTime(target);
         text.setSaved();
         return true;
+    }
+
+    /**
+     * Writes a file next to the target and then replaces the target, so a failed write does not damage it.
+     */
+    private static void replaceFile(Path target, byte[] content) throws IOException {
+        boolean exists = Files.exists(target);
+        // A symbolic link must stay, only the file it leads to is replaced
+        Path replaced = exists ? target.toRealPath() : target.toAbsolutePath();
+        if (exists && !Files.isWritable(replaced)) {
+            throw new AccessDeniedException(target.toString());
+        }
+        // Not Files.createTempFile: its owner-only permissions would stay on the saved file
+        Path temporary = replaced.resolveSibling(
+                "." + replaced.getFileName() + "." + Long.toHexString(System.nanoTime()) + ".tmp"
+        );
+        try {
+            Files.createFile(temporary);
+            if (exists && Files.getFileStore(replaced).supportsFileAttributeView(PosixFileAttributeView.class)) {
+                Files.setPosixFilePermissions(temporary, Files.getPosixFilePermissions(replaced));
+            }
+            Files.write(temporary, content);
+            try {
+                Files.move(temporary, replaced, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException e) {
+                Files.move(temporary, replaced, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(temporary);
+        }
     }
 
     /**

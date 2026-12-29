@@ -49,18 +49,23 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
+import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
+import static org.junit.Assume.assumeTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
@@ -294,6 +299,54 @@ public class MainScreenTest {
     }
 
     @Test
+    public void testSavingReplacesTheFileInsteadOfWritingOverIt() throws Exception {
+        Path file = source("hlt");
+        byte[] original = Files.readAllBytes(file);
+        // The link keeps the original content only if the file was not written over
+        Path previous = Files.createLink(file.resolveSibling("previous"), file);
+        build(Optional.of(file));
+        List<String> files = fileNames(file.getParent());
+
+        editor().insert("nop ");
+        button("Save").userPressed();
+
+        assertEquals(List.of("nop hlt"), Files.readAllLines(file));
+        assertArrayEquals(original, Files.readAllBytes(previous));
+        assertEquals(files, fileNames(file.getParent()));
+    }
+
+    @Test
+    public void testSavingKeepsSymbolicLinkAndPermissions() throws Exception {
+        Path file = source("hlt");
+        assumeTrue(Files.getFileStore(file).supportsFileAttributeView("posix"));
+        Set<PosixFilePermission> permissions = PosixFilePermissions.fromString("rwx------");
+        Files.setPosixFilePermissions(file, permissions);
+        Path link = Files.createSymbolicLink(file.resolveSibling("link.asm"), file);
+        build(Optional.of(link));
+
+        editor().insert("nop ");
+        button("Save").userPressed();
+
+        assertTrue(Files.isSymbolicLink(link));
+        assertEquals(List.of("nop hlt"), Files.readAllLines(file));
+        assertEquals(permissions, Files.getPosixFilePermissions(file));
+    }
+
+    @Test
+    public void testReadOnlyFileIsNotReplaced() throws Exception {
+        Path file = source("hlt");
+        byte[] original = Files.readAllBytes(file);
+        assumeTrue(file.toFile().setReadOnly() && !Files.isWritable(file));
+        build(Optional.of(file));
+
+        editor().insert("nop ");
+        button("Save").userPressed();
+
+        assertArrayEquals(original, Files.readAllBytes(file));
+        verify(dialogs).showError(contains("Could not save the file"), anyString());
+    }
+
+    @Test
     public void testQuitAsksWhenTheTextIsNotSaved() {
         build(Optional.empty());
         window.show();
@@ -384,6 +437,12 @@ public class MainScreenTest {
         Path file = folder.getRoot().toPath().resolve("program.asm");
         Files.write(file, List.of(lines));
         return file;
+    }
+
+    private static List<String> fileNames(Path directory) throws IOException {
+        try (Stream<Path> files = Files.list(directory)) {
+            return files.map(file -> file.getFileName().toString()).sorted().collect(Collectors.toList());
+        }
     }
 
     private ButtonWidget button(String text) {
