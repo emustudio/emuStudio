@@ -18,16 +18,15 @@ import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.nio.channels.Channels;
+import java.nio.channels.SeekableByteChannel;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.AccessDeniedException;
-import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.FileTime;
-import java.nio.file.attribute.PosixFileAttributeView;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -244,9 +243,12 @@ final class SourceEditor {
         String content = text.getText();
         Charset used = charset.newEncoder().canEncode(content) ? charset : StandardCharsets.UTF_8;
         try {
-            replaceFile(target, content.getBytes(used));
+            write(target, content.getBytes(used));
         } catch (IOException e) {
             LOGGER.error("Could not save file {}", target, e);
+            if (target.equals(file)) {
+                fileTime = readFileTime(target); // putting the original content back changed the time
+            }
             dialogs.showError("Could not save the file: " + e, "Save file");
             return false;
         }
@@ -258,33 +260,41 @@ final class SourceEditor {
     }
 
     /**
-     * Writes a file next to the target and then replaces the target, so a failed write does not damage it.
+     * Writes into the existing file instead of replacing it, so its owner, permissions and links stay.
      */
-    private static void replaceFile(Path target, byte[] content) throws IOException {
-        boolean exists = Files.exists(target);
-        // A symbolic link must stay, only the file it leads to is replaced
-        Path replaced = exists ? target.toRealPath() : target.toAbsolutePath();
-        if (exists && !Files.isWritable(replaced)) {
-            throw new AccessDeniedException(target.toString());
+    private static void write(Path target, byte[] content) throws IOException {
+        try (SeekableByteChannel channel = Files.newByteChannel(
+                target, StandardOpenOption.READ, StandardOpenOption.WRITE, StandardOpenOption.CREATE
+        )) {
+            overwrite(channel, content);
         }
-        // Not Files.createTempFile: its owner-only permissions would stay on the saved file
-        Path temporary = replaced.resolveSibling(
-                "." + replaced.getFileName() + "." + Long.toHexString(System.nanoTime()) + ".tmp"
-        );
+    }
+
+    /**
+     * Overwrites the whole file. If it fails (e.g. the disk is full), the original content is put back.
+     */
+    static void overwrite(SeekableByteChannel channel, byte[] content) throws IOException {
+        byte[] original = Channels.newInputStream(channel).readAllBytes();
         try {
-            Files.createFile(temporary);
-            if (exists && Files.getFileStore(replaced).supportsFileAttributeView(PosixFileAttributeView.class)) {
-                Files.setPosixFilePermissions(temporary, Files.getPosixFilePermissions(replaced));
-            }
-            Files.write(temporary, content);
+            writeAll(channel, content);
+        } catch (IOException e) {
             try {
-                Files.move(temporary, replaced, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-            } catch (AtomicMoveNotSupportedException e) {
-                Files.move(temporary, replaced, StandardCopyOption.REPLACE_EXISTING);
+                writeAll(channel, original);
+            } catch (IOException notRestored) {
+                e.addSuppressed(notRestored);
             }
-        } finally {
-            Files.deleteIfExists(temporary);
+            throw e;
         }
+    }
+
+    private static void writeAll(SeekableByteChannel channel, byte[] content) throws IOException {
+        channel.position(0);
+        ByteBuffer buffer = ByteBuffer.wrap(content);
+        while (buffer.hasRemaining()) {
+            channel.write(buffer);
+        }
+        // Not before writing: the original content needs no new disk space to be put back
+        channel.truncate(content.length);
     }
 
     /**

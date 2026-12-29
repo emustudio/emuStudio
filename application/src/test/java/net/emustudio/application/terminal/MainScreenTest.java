@@ -46,6 +46,8 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.channels.SeekableByteChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
@@ -58,11 +60,14 @@ import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
-import java.util.stream.Stream;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static java.nio.file.StandardOpenOption.READ;
+import static java.nio.file.StandardOpenOption.WRITE;
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.junit.Assume.assumeTrue;
@@ -299,20 +304,39 @@ public class MainScreenTest {
     }
 
     @Test
-    public void testSavingReplacesTheFileInsteadOfWritingOverIt() throws Exception {
+    public void testSavingKeepsTheSameFile() throws Exception {
         Path file = source("hlt");
-        byte[] original = Files.readAllBytes(file);
-        // The link keeps the original content only if the file was not written over
-        Path previous = Files.createLink(file.resolveSibling("previous"), file);
+        // The link sees the new content only if the file was not replaced; a new file would lose the owner and ACL
+        Path sameFile = Files.createLink(file.resolveSibling("same"), file);
         build(Optional.of(file));
-        List<String> files = fileNames(file.getParent());
 
         editor().insert("nop ");
         button("Save").userPressed();
 
-        assertEquals(List.of("nop hlt"), Files.readAllLines(file));
-        assertArrayEquals(original, Files.readAllBytes(previous));
-        assertEquals(files, fileNames(file.getParent()));
+        assertEquals(List.of("nop hlt"), Files.readAllLines(sameFile));
+    }
+
+    @Test
+    public void testShorterContentLeavesNothingFromTheOriginal() throws Exception {
+        Path file = source("mvi a, 5");
+
+        try (SeekableByteChannel channel = Files.newByteChannel(file, READ, WRITE)) {
+            SourceEditor.overwrite(channel, "hlt".getBytes(UTF_8));
+        }
+
+        assertEquals("hlt", Files.readString(file));
+    }
+
+    @Test
+    public void testOriginalContentIsPutBackWhenDiskGetsFull() throws Exception {
+        Path file = source("hlt");
+        byte[] original = Files.readAllBytes(file);
+
+        try (SeekableByteChannel channel = new FullDiskChannel(Files.newByteChannel(file, READ, WRITE), 6)) {
+            assertThrows(IOException.class, () -> SourceEditor.overwrite(channel, "nop\nnop\nnop".getBytes(UTF_8)));
+        }
+
+        assertArrayEquals(original, Files.readAllBytes(file));
     }
 
     @Test
@@ -437,12 +461,6 @@ public class MainScreenTest {
         Path file = folder.getRoot().toPath().resolve("program.asm");
         Files.write(file, List.of(lines));
         return file;
-    }
-
-    private static List<String> fileNames(Path directory) throws IOException {
-        try (Stream<Path> files = Files.list(directory)) {
-            return files.map(file -> file.getFileName().toString()).sorted().collect(Collectors.toList());
-        }
     }
 
     private ButtonWidget button(String text) {
@@ -574,6 +592,68 @@ public class MainScreenTest {
 
         @Override
         public void sync() {
+        }
+    }
+
+    /**
+     * File on a disk with no space for more bytes than the capacity.
+     */
+    private static final class FullDiskChannel implements SeekableByteChannel {
+        private final SeekableByteChannel channel;
+        private final int capacity;
+
+        private FullDiskChannel(SeekableByteChannel channel, int capacity) {
+            this.channel = channel;
+            this.capacity = capacity;
+        }
+
+        @Override
+        public int write(ByteBuffer source) throws IOException {
+            int free = capacity - (int) channel.position();
+            if (free <= 0) {
+                throw new IOException("No space left on device");
+            }
+            ByteBuffer fitting = source.slice().limit(Math.min(free, source.remaining()));
+            int written = channel.write(fitting);
+            source.position(source.position() + written);
+            return written;
+        }
+
+        @Override
+        public int read(ByteBuffer target) throws IOException {
+            return channel.read(target);
+        }
+
+        @Override
+        public long position() throws IOException {
+            return channel.position();
+        }
+
+        @Override
+        public SeekableByteChannel position(long position) throws IOException {
+            channel.position(position);
+            return this;
+        }
+
+        @Override
+        public long size() throws IOException {
+            return channel.size();
+        }
+
+        @Override
+        public SeekableByteChannel truncate(long size) throws IOException {
+            channel.truncate(size);
+            return this;
+        }
+
+        @Override
+        public boolean isOpen() {
+            return channel.isOpen();
+        }
+
+        @Override
+        public void close() throws IOException {
+            channel.close();
         }
     }
 }
