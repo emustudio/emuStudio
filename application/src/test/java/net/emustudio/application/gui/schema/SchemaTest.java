@@ -281,6 +281,65 @@ public class SchemaTest {
     }
 
     @Test
+    public void testNarrowedNodeWithLongTitlePushesTheNodeBelow() {
+        config.setDevices(List.of(
+                PluginConfig.create("long", PluginDescriptor.Type.DEVICE, "Long", "long.jar", SchemaPoint.of(300, 100), Config.inMemory()),
+                PluginConfig.create("below", PluginDescriptor.Type.DEVICE, "Below", "tape.jar", SchemaPoint.of(140, 200), Config.inMemory())
+        ));
+        config.getDevices().get(0).setSchemaSize(500, 0);
+        PluginDescriptor longTitle = PluginDescriptor.parse(
+                "type: device\npluginClass: test.Plugin\ntitle: One two three four five six seven eight nine ten eleven\n"
+                        + "version: 1.0.0\ncategory: storage\n", "long"
+        );
+        Schema schema = new Schema(config, appSettings, (type, file) -> file.equals("long.jar") ? longTitle : TAPE);
+        measure(schema);
+        Element narrowed = schema.getAllElements().get(0);
+        Element below = schema.getAllElements().get(1);
+        Rectangle original = narrowed.getRectangle();
+        assertFalse(original.intersects(below.getRectangle()));
+
+        schema.resizeElement(narrowed, Element.Border.RIGHT, new Point(original.x, 100));
+
+        Rectangle resized = narrowed.getRectangle();
+        assertEquals(original.getLocation(), resized.getLocation());
+        assertTrue(resized + " does not reach the node below", resized.getMaxY() > 200 - below.getHeight() / 2.0);
+        assertEquals("pushed only down", 140, below.getX());
+        assertTrue(resized.getMaxY() < below.getRectangle().y);
+
+        measure(schema);
+        assertEquals("repaint does not change the size", resized, narrowed.getRectangle());
+    }
+
+    @Test
+    public void testLongTitlesOfSavedSchemaMakeRoomForThemselves() {
+        PluginDescriptor longTitle = PluginDescriptor.parse(
+                "type: device\npluginClass: test.Plugin\ntitle: One two three four five six seven eight nine ten eleven\n"
+                        + "version: 1.0.0\ncategory: storage\n", "long"
+        );
+        List<PluginConfig> devices = new ArrayList<>();
+        // boxes with one line are 54 pixels high
+        for (Point place : List.of(new Point(300, 200), new Point(300, 260), new Point(300, 320), new Point(600, 260))) {
+            devices.add(PluginConfig.create(
+                    "device" + devices.size(), PluginDescriptor.Type.DEVICE, "Device",
+                    place.y == 320 || place.x == 600 ? "tape.jar" : "long.jar", SchemaPoint.of(place.x, place.y), Config.inMemory()
+            ));
+        }
+        config.setDevices(devices);
+        Schema schema = new Schema(config, appSettings, (type, file) -> file.equals("long.jar") ? longTitle : TAPE);
+
+        measure(schema);
+
+        List<Element> nodes = schema.getAllElements();
+        assertTrue(nodes.get(0).getRectangle().getMaxY() < nodes.get(1).getRectangle().y);
+        assertTrue(nodes.get(1).getRectangle().getMaxY() < nodes.get(2).getRectangle().y);
+        assertEquals("a node out of the way stays", new Point(600, 260), location(nodes.get(3)));
+
+        List<Rectangle> places = nodes.stream().map(Element::getRectangle).collect(Collectors.toList());
+        measure(schema);
+        assertEquals("repaint moves nothing", places, nodes.stream().map(Element::getRectangle).collect(Collectors.toList()));
+    }
+
+    @Test
     public void testWindowOptionsAreSavedWithTheSchema() {
         Schema schema = devices(new Point(100, 100));
 
@@ -291,24 +350,20 @@ public class SchemaTest {
     }
 
     @Test
-    public void testLongTitleIsCutInTheSchemaButWholeInItsImage() throws Exception {
+    public void testLongTitleIsBrokenIntoLines() {
         PluginDescriptor memory = PluginDescriptor.parse(
                 "type: device\npluginClass: test.Plugin\ntitle: SSEM memory (Williams\u2013Kilburn tube)\nversion: 1.0.0\n"
                         + "category: storage\n", "memory"
         );
         tapeComputer();
         Schema schema = new Schema(config, appSettings, (type, file) -> file.equals("cpu.jar") ? CPU : memory);
-        Path file = folder.getRoot().toPath().resolve("schema.png");
-        Dialogs dialogs = mock(Dialogs.class);
-        when(dialogs.saveFile(any(), any(), any())).thenReturn(Optional.of(file));
 
-        SwingUtilities.invokeAndWait(() -> new SchemaPreviewPanel(schema, dialogs).saveSchemaImage());
-
-        Rectangle whole = schema.getAllElements().get(1).getRectangle();
         measure(schema);
-        Rectangle cut = schema.getAllElements().get(1).getRectangle();
-        assertTrue(whole + " is not higher than " + cut, whole.height > cut.height);
-        assertTrue(whole + " is too wide", whole.width < cut.width * 1.3);
+
+        Rectangle shortTitle = schema.getAllElements().get(0).getRectangle();
+        Rectangle longTitle = schema.getAllElements().get(1).getRectangle();
+        assertTrue(longTitle + " is not higher than " + shortTitle, longTitle.height > shortTitle.height);
+        assertTrue(longTitle + " is too wide", longTitle.width < shortTitle.width * 1.3);
     }
 
     private Schema devices(Point... places) {

@@ -150,23 +150,30 @@ public class Schema {
     }
 
     /**
-     * Measures all elements. It is needed before the schema is drawn. Long titles are cut.
+     * Measures all elements. It is needed before the schema is drawn. Elements covered by lines of a long title are pushed
+     * aside.
      */
     void measure(Graphics2D graphics) {
-        measure(graphics, false);
-    }
-
-    /**
-     * Measures all elements.
-     *
-     * @param graphics    graphics
-     * @param wholeTitles whether to break long titles into more lines; otherwise they are cut
-     */
-    void measure(Graphics2D graphics, boolean wholeTitles) {
         configureText(graphics);
         for (Element element : getAllElements()) {
             element.setTitle(getDescriptor(element).map(PluginDescriptor::getTitle).orElse(null));
-            element.measure(graphics, wholeTitles);
+            element.measure(graphics);
+        }
+        getAllElements().stream().filter(element -> element.getTitleGrowth() > 0).forEach(this::makeRoomForTitle);
+    }
+
+    /**
+     * Pushes elements covered by the top and bottom part of an element, by which it grew because of its title.
+     */
+    private void makeRoomForTitle(Element element) {
+        int growth = (element.getTitleGrowth() + 1) / 2; // on each side
+        for (Element.Border border : List.of(Element.Border.TOP, Element.Border.BOTTOM)) {
+            Rectangle grown = pushBounds(element, false, border.getDirection());
+            grown.x += grown.width - growth;
+            grown.width = growth;
+            pushElements(
+                    List.of(element), new ArrayList<>(List.of(new SweptArea(grown, grown))), false, border.getDirection()
+            );
         }
     }
 
@@ -379,6 +386,7 @@ public class Schema {
         change(
                 List.of(element), e -> e.resize(border, newLocation), border.isHorizontal(), border.getDirection()
         );
+        change(List.of(element), Element::growToContent, false, Element.Border.BOTTOM.getDirection());
     }
 
     private void change(List<Element> moved, Consumer<Element> change, boolean horizontal, int direction) {

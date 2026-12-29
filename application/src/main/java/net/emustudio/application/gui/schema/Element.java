@@ -58,12 +58,14 @@ public class Element {
     private int leftX;
     private int topY;
 
+    private FontMetrics titleMetrics;
+    private FontMetrics fileMetrics;
     private int contentHeight;
+    private int singleLineHeight; // minimum height if the title had just one line
     private int titleBaseline;
     private int fileBaseline;
 
     private String title;
-    private boolean wholeTitle;
     private boolean available = true;
 
     /**
@@ -96,7 +98,7 @@ public class Element {
      */
     public void draw(Graphics2D g, boolean preview) {
         if (!wasMeasured) {
-            measure(g, false);
+            measure(g);
         }
         SchemaPalette palette = SchemaPalette.current();
         g.setPaint(palette.nodePaint(pluginType, topY, getBottomY()));
@@ -143,10 +145,6 @@ public class Element {
 
     private List<String> getTitleLines(FontMetrics metrics) {
         int space = getWidth() - 2 * PADDING;
-        return wholeTitle ? wrapTitle(metrics, space) : List.of(cutTitle(metrics, space));
-    }
-
-    private List<String> wrapTitle(FontMetrics metrics, int space) {
         List<String> lines = new ArrayList<>();
         String line = "";
         for (String word : title.split(" ")) {
@@ -160,17 +158,6 @@ public class Element {
         }
         lines.add(line);
         return lines;
-    }
-
-    private String cutTitle(FontMetrics metrics, int space) {
-        if (metrics.stringWidth(title) <= space) {
-            return title;
-        }
-        int end = title.length();
-        while (end > 0 && metrics.stringWidth(title.substring(0, end) + "\u2026") > space) {
-            end = title.offsetByCodePoints(end, -1);
-        }
-        return title.substring(0, end).stripTrailing() + "\u2026";
     }
 
     public void move(P newLocation) {
@@ -219,6 +206,19 @@ public class Element {
         updateBounds();
     }
 
+    /**
+     * Moves the bottom border down if the title needs more lines after the width changed. It is assumed that the element
+     * is measured already.
+     */
+    void growToContent() {
+        measureContent();
+        if (minHeight > getHeight()) {
+            config.setSchemaSize(getWidth(), minHeight);
+            schemaPoint = P.of(getX(), topY + minHeight / 2);
+            updateBounds();
+        }
+    }
+
     private void updateBounds() {
         width = Math.max(minWidth, config.getSchemaWidth());
         height = Math.max(minHeight, config.getSchemaHeight());
@@ -230,33 +230,40 @@ public class Element {
      * Perform a measurement of the box, based on given graphics. Before the element can be drawn, it has to be measured
      * out. It means, that the width and height are computed (based on font sizes that depend on the Graphics object).
      *
-     * @param g          Graphics object
-     * @param wholeTitle whether to break a long title into more lines; otherwise it is cut
+     * @param g Graphics object
      */
-    void measure(Graphics g, boolean wholeTitle) {
-        this.wholeTitle = wholeTitle;
-        FontMetrics titleMetrics = g.getFontMetrics(TITLE_FONT);
-        FontMetrics fileMetrics = g.getFontMetrics(FILE_FONT);
+    void measure(Graphics g) {
+        titleMetrics = g.getFontMetrics(TITLE_FONT);
+        fileMetrics = g.getFontMetrics(FILE_FONT);
 
-        // a longer title of the plugin is cut or broken into lines, so it does not break the layout of the computer
+        // a longer title of the plugin is broken into lines, so it does not break the layout of the computer
         int titleWidth = Math.max(
                 titleMetrics.stringWidth(available ? pluginName : title),
                 Math.min(titleMetrics.stringWidth(title), MAX_TITLE_WIDTH)
         );
-        if (wholeTitle) {
-            titleWidth = Math.max(titleWidth, Stream.of(title.split(" ")).mapToInt(titleMetrics::stringWidth).max().orElse(0));
-        }
+        titleWidth = Math.max(titleWidth, Stream.of(title.split(" ")).mapToInt(titleMetrics::stringWidth).max().orElse(0));
         int contentWidth = Math.max(titleWidth, fileMetrics.stringWidth(getIdentifier()));
         minWidth = Math.max(MIN_WIDTH, contentWidth + 2 * PADDING);
         updateBounds(); // lines of the title depend on the width
+        measureContent();
+        updateBounds();
+        wasMeasured = true;
+    }
 
+    private void measureContent() {
         int titleHeight = getTitleLines(titleMetrics).size() * titleMetrics.getHeight();
         contentHeight = titleHeight + fileMetrics.getHeight();
         titleBaseline = titleMetrics.getAscent();
         fileBaseline = titleHeight + fileMetrics.getAscent();
         minHeight = Math.max(MIN_HEIGHT, contentHeight + PADDING);
-        updateBounds();
-        wasMeasured = true;
+        singleLineHeight = Math.max(MIN_HEIGHT, titleMetrics.getHeight() + fileMetrics.getHeight() + PADDING);
+    }
+
+    /**
+     * @return by how much the element is higher than its saved size, because its title has more lines
+     */
+    int getTitleGrowth() {
+        return getHeight() - Math.max(singleLineHeight, config.getSchemaHeight());
     }
 
     public int getWidth() {

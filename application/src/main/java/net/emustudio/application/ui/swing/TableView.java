@@ -23,9 +23,11 @@ import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseWheelEvent;
+import java.awt.geom.AffineTransform;
 import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -53,6 +55,12 @@ final class TableView extends SwingView<TableWidget> {
 
     private final Adapter adapter = new Adapter();
     private final JTable table = new JTable(adapter) {
+        @Override
+        public void addNotify() {
+            super.addNotify();
+            sizeColumnsForScreen();
+        }
+
         @Override
         public String getToolTipText(MouseEvent e) {
             int row = rowAtPoint(e.getPoint());
@@ -84,6 +92,7 @@ final class TableView extends SwingView<TableWidget> {
     private final JTable rowHeader = new JTable(new RowTitles());
     private final JScrollPane scroll = new JScrollPane(table);
     private Font sizedFont;
+    private AffineTransform sizedScale;
     private long updates = -1;
     private long selections = -1;
 
@@ -98,6 +107,11 @@ final class TableView extends SwingView<TableWidget> {
         table.setDefaultRenderer(Object.class, new StyledRenderer());
         table.setSurrendersFocusOnKeystroke(true);
         table.putClientProperty("terminateEditOnFocusLost", Boolean.TRUE);
+        table.addPropertyChangeListener("graphicsConfiguration", e -> {
+            if (table.isDisplayable()) {
+                SwingUtilities.invokeLater(this::sizeColumnsForScreen); // the window is on another screen
+            }
+        });
 
         table.getSelectionModel().addListSelectionListener(e -> selected(e.getValueIsAdjusting()));
         table.getColumnModel().getSelectionModel().addListSelectionListener(e -> selected(e.getValueIsAdjusting()));
@@ -280,8 +294,34 @@ final class TableView extends SwingView<TableWidget> {
         select(widget.getSelectedRow(), widget.getSelectedColumn(), false);
     }
 
+    /**
+     * Sizes the columns again if the scale of the screen changed. Widths of texts depend on it, and it is not known until
+     * the table is in a window.
+     */
+    private void sizeColumnsForScreen() {
+        if (sizedFont != null && !Objects.equals(sizedScale, getScale())) {
+            sizeColumns();
+        }
+    }
+
+    private AffineTransform getScale() {
+        GraphicsConfiguration screen = table.getGraphicsConfiguration();
+        return (screen == null) ? null : screen.getDefaultTransform();
+    }
+
+    private int getHeaderWidth(int view, String name) {
+        CellRendererPane pane = new CellRendererPane();
+        header.add(pane); // the renderer must be in the window to measure the text for the screen
+        Component cell = header.getDefaultRenderer().getTableCellRendererComponent(table, name, false, false, -1, view);
+        pane.add(cell);
+        int width = cell.getPreferredSize().width;
+        header.remove(pane);
+        return width;
+    }
+
     private void sizeColumns() {
         sizedFont = table.getFont();
+        sizedScale = getScale();
         header.setFont(grid ? sizedFont : UIManager.getFont("TableHeader.font"));
         FontMetrics metrics = table.getFontMetrics(sizedFont);
         int charWidth = metrics.charWidth('0');
@@ -296,10 +336,7 @@ final class TableView extends SwingView<TableWidget> {
                 column.setPreferredWidth(columnWidth);
                 width += columnWidth;
             } else if (lengths[i] > 0) {
-                int headerWidth = header.getDefaultRenderer()
-                        .getTableCellRendererComponent(table, names[i], false, false, -1, view)
-                        .getPreferredSize().width;
-                int columnWidth = Math.max(lengths[i] * charWidth + PADDING_WIDTH, headerWidth);
+                int columnWidth = Math.max(lengths[i] * charWidth + PADDING_WIDTH, getHeaderWidth(view, names[i]));
                 column.setMinWidth(columnWidth);
                 column.setMaxWidth(columnWidth);
                 column.setPreferredWidth(columnWidth);
