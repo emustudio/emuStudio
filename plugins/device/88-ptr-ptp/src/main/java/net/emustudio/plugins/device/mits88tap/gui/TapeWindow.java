@@ -47,18 +47,18 @@ public final class TapeWindow {
     private final Dialogs dialogs;
     private final Window window;
 
-    private final TextField directoryField;
+    private final Label directoryLabel;
     private final ListBox<Path> tapes;
     private final Label emptyHint;
     private final Button loadSelected;
 
     private final Button rewind;
     private final Button ejectReader;
-    private final TextField readerFile;
+    private final Label readerFile;
     private final Progress readerProgress;
 
     private final Button ejectPunch;
-    private final TextField punchFile;
+    private final Label punchFile;
     private final TextField punchedCount;
 
     private Path directory; // UI thread only
@@ -82,7 +82,7 @@ public final class TapeWindow {
         Split split = window.splitRow().ratio(0.5).grow();
         Section available = split.first().section("Available tapes").grow();
         Panel directoryRow = available.row();
-        directoryField = directoryRow.textField("").length(24).editable(false).grow();
+        directoryLabel = directoryRow.label("").shorten().grow();
         directoryRow.button("Browse...", this::chooseDirectory).icon(icon("open-file"));
         tapes = available.listBox(List.<Path>of())
                 .format(path -> path.getFileName().toString())
@@ -107,7 +107,7 @@ public final class TapeWindow {
         ejectReader = readerToolbar.button("Eject", tape::detachReader)
                 .icon(icon("eject"))
                 .tooltip("Take the tape out of the reader");
-        readerFile = reader.textField("Tape").editable(false);
+        readerFile = reader.row("Tape").label("").shorten().grow();
         readerProgress = reader.progress("Read");
 
         Section punch = split.second().section("Punch");
@@ -118,7 +118,7 @@ public final class TapeWindow {
         ejectPunch = punchToolbar.button("Eject", tape::detachPunch)
                 .icon(icon("eject"))
                 .tooltip("Take the tape out of the punch and close the file");
-        punchFile = punch.textField("Tape").editable(false);
+        punchFile = punch.row("Tape").label("").shorten().grow();
         punchedCount = punch.textField("Size").length(12).editable(false);
 
         showDirectory();
@@ -155,8 +155,8 @@ public final class TapeWindow {
         ejectPunch.enabled(punch.isPresent());
     }
 
-    private static void showTape(TextField field, Optional<Path> path) {
-        field.text(path.map(Path::getFileName).map(Path::toString).orElse(NO_TAPE))
+    private static void showTape(Label label, Optional<Path> path) {
+        label.text(path.map(Path::getFileName).map(Path::toString).orElse(NO_TAPE))
                 .tooltip(path.map(Path::toString).orElse(""));
     }
 
@@ -169,7 +169,7 @@ public final class TapeWindow {
     }
 
     private void showDirectory() {
-        directoryField.text(directory.toString()).tooltip(directory.toString());
+        directoryLabel.text(directory.toString()).tooltip(directory.toString());
         List<Path> found = List.of();
         String hint = "No paper tapes in this directory";
         try (Stream<Path> files = Files.list(directory)) {

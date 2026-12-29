@@ -5,12 +5,13 @@ package net.emustudio.plugins.device.mits88hdsk;
 import net.emustudio.emulib.io.cpmfs.entry.CpmFile;
 
 import java.io.IOException;
-import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
@@ -40,44 +41,78 @@ public final class CpmFiles {
     }
 
     /**
-     * Copies a host file to the disk, for the user 0.
+     * Copies host files to the disk, for the user 0.
      *
-     * @param hostFile file of the host; its name must be a CP/M name
-     * @throws IOException if the file exists on the disk, or it does not fit
+     * @param hostFiles files of the host; their names must be CP/M names
+     * @throws IOException if a file exists on the disk, or the files do not fit; no file is copied then
      */
-    public void upload(Path hostFile) throws IOException {
-        String name = hostFile.getFileName().toString().toUpperCase(Locale.ENGLISH);
-        checkName(name);
-        if (Files.size(hostFile) > controller.getCpmFormat().imageSize()) {
-            throw new IOException("The file is bigger than the disk: " + hostFile);
+    public void upload(List<Path> hostFiles) throws IOException {
+        Map<String, byte[]> contents = new LinkedHashMap<>();
+        for (Path hostFile : hostFiles) {
+            String name = hostFile.getFileName().toString().toUpperCase(Locale.ENGLISH);
+            checkName(name);
+            if (Files.size(hostFile) > controller.getCpmFormat().imageSize()) {
+                throw new IOException("The file is bigger than the disk: " + hostFile);
+            }
+            if (contents.put(name, Files.readAllBytes(hostFile)) != null) {
+                throw new IOException("More files have the CP/M name " + name);
+            }
         }
-        byte[] content = Files.readAllBytes(hostFile);
         controller.accessCpm(drive, image, true, fileSystem -> {
-            fileSystem.writeUserZeroFile(name, content);
+            for (Map.Entry<String, byte[]> file : contents.entrySet()) {
+                fileSystem.writeUserZeroFile(file.getKey(), file.getValue());
+            }
             return null;
         });
     }
 
     /**
-     * Copies a file from the disk to the host.
+     * Copies files from the disk to a directory of the host. Files of the user 0 are saved right there, files of other
+     * users in the subdirectory {@code user-N}. An existing host file is not overwritten. If a file cannot be saved, the
+     * others are saved anyway.
      *
-     * @param entry    file on the disk
-     * @param hostFile new file of the host
-     * @throws IOException if the host file exists or cannot be written
+     * @param entries   files on the disk
+     * @param directory directory of the host
+     * @return files which were not saved, with the reasons; empty if all were saved
      */
-    public void download(Entry entry, Path hostFile) throws IOException {
-        byte[] content = controller.accessCpm(drive, image, false,
-                fileSystem -> fileSystem.readFileBytes(entry.user, entry.name));
-        try {
-            Files.write(hostFile, content, CREATE_NEW, WRITE);
-        } catch (FileAlreadyExistsException e) {
-            throw new IOException("The file already exists: " + hostFile, e);
+    public Map<Entry, Exception> download(List<Entry> entries, Path directory) {
+        Map<Entry, Exception> failures = new LinkedHashMap<>();
+        for (Entry entry : entries) {
+            try {
+                download(entry, directory);
+            } catch (IOException | IllegalArgumentException e) {
+                failures.put(entry, e);
+            }
         }
+        return failures;
     }
 
-    public void delete(Entry entry) throws IOException {
+    private void download(Entry entry, Path directory) throws IOException {
+        // the name comes from the disk, and must not lead out of the directory
+        checkName(entry.name);
+        if (entry.name.contains("/") || entry.name.contains("\\")) {
+            throw new IOException("The host cannot have a file with this name");
+        }
+        byte[] content = controller.accessCpm(drive, image, false,
+                fileSystem -> fileSystem.readFileBytes(entry.user, entry.name));
+        Path target = directory;
+        if (entry.user != 0) {
+            target = Files.createDirectories(directory.resolve("user-" + entry.user));
+        }
+        Files.write(target.resolve(entry.name), content, CREATE_NEW, WRITE);
+    }
+
+    /**
+     * Deletes files from the disk.
+     *
+     * @param entries files on the disk
+     * @throws IOException if a file cannot be deleted; no file is deleted then
+     */
+    public void delete(List<Entry> entries) throws IOException {
         controller.accessCpm(drive, image, true, fileSystem -> {
-            fileSystem.removeFile(entry.user, entry.name);
+            for (Entry entry : entries) {
+                fileSystem.removeFile(entry.user, entry.name);
+            }
             return null;
         });
     }

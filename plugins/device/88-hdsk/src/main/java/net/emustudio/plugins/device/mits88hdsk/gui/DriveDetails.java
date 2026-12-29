@@ -18,7 +18,6 @@ import java.util.Objects;
  * the field loses the focus, and at that time another drive can be selected already.
  */
 final class DriveDetails {
-    private static final int LONGEST_PATH = 60;
     private static final String GEOMETRY_TOOLTIP = "The number of tracks follows from the size of the image";
 
     private final Panel panel;
@@ -44,7 +43,7 @@ final class DriveDetails {
         this.onEdit = Objects.requireNonNull(onEdit);
 
         panel.label("Drive " + controller.getDriveName(drive)).style(Style.BOLD);
-        image = panel.label("").style(Style.MUTED);
+        image = panel.label("").style(Style.MUTED).shorten();
         if (controller.isGeometryEditable()) {
             Panel sectorSize = panel.row("Sector size");
             Choice<Integer> size = sectorSize.choice("", HardDisk.SECTOR_SIZES)
@@ -72,7 +71,7 @@ final class DriveDetails {
 
     void update() {
         String path = controller.getImage(drive).map(String::valueOf).orElse("");
-        image.text(path.isEmpty() ? "No image" : shorten(path)).tooltip(path);
+        image.text(path.isEmpty() ? "No image" : path).tooltip(path);
         updateTracks();
     }
 
@@ -82,13 +81,6 @@ final class DriveDetails {
      */
     void updateTracks() {
         tracks.text(String.valueOf(controller.getTracks(drive)));
-    }
-
-    /**
-     * Keeps the end of a path, because the window would be as wide as the longest one.
-     */
-    static String shorten(String path) {
-        return (path.length() <= LONGEST_PATH) ? path : "…" + path.substring(path.length() - LONGEST_PATH + 1);
     }
 
     private void setGeometry(int sectorSize, int sectorsPerTrack) {
