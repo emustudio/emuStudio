@@ -46,19 +46,23 @@ requires:
 settings:
   - name: firmware
     label: ROM with BIOS
-    description: 8, 16, 32, 40 or 64 KiB
+    description: 8, 16, 32, 40 or 64 KiB. Used after a reset.
     type: file
     extensions: [bin, rom]
     default: ibm-pc-xt/xt-bios.bin
   - name: ram_kb
     label: Conventional RAM [KiB]
+    description: Used after a reset
     type: integer
     choices: [64, 128, 192, 256, 320, 384, 448, 512, 576, 640]
     default: 640
   - name: input_file
     label: File with keys typed after start
+    description: Used after a reset
     type: file
   - name: input_delay_ms
     label: Delay before the first typed key [ms]
+    description: Used after a reset
     type: integer
+    min: 0
     default: 2500

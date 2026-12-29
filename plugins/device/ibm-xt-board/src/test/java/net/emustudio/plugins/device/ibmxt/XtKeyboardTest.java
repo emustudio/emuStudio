@@ -294,6 +294,47 @@ public class XtKeyboardTest {
     }
 
     @Test
+    public void shiftKeysHaveTheirOwnCodes() {
+        press(SHIFT);
+        pressRight(SHIFT);
+        assertScanCodes(0x2a, 0x36);
+        release(SHIFT);
+        assertScanCodes(0xaa);
+        releaseRight(SHIFT);
+        assertScanCodes(0xb6);
+    }
+
+    @Test
+    public void releasesAnXtKeyAfterTheLastOfTwoHostKeys() {
+        press(CTRL);
+        pressRight(CTRL);
+        press(ENTER);
+        press(NUMPAD_ENTER);
+        press(ALT);
+        press(ALT_GRAPH);
+        assertScanCodes(0x1d, 0x1c, 0x38);
+        release(CTRL);
+        release(NUMPAD_ENTER);
+        release(ALT);
+        assertScanCodes();
+        releaseRight(CTRL);
+        release(ENTER);
+        release(ALT_GRAPH);
+        assertScanCodes(0x9d, 0x9c, 0xb8);
+    }
+
+    @Test
+    public void lostFocusReleasesTwoHostKeysOnce() {
+        press(CTRL);
+        pressRight(CTRL);
+        assertScanCodes(0x1d);
+
+        keyboard.focusLost();
+
+        assertScanCodes(0x9d);
+    }
+
+    @Test
     public void ignoresHostAndOverlayInputWhileDisconnected() {
         keyboard.connect(null, 0);
 
@@ -358,6 +399,14 @@ public class XtKeyboardTest {
 
     private boolean release(Key.Code key) {
         return keyboard.keyChanged(new KeyEvent(Key.of(key), KeyEvent.NO_CHARACTER, false));
+    }
+
+    private void pressRight(Key.Code key) {
+        keyboard.keyChanged(new KeyEvent(Key.of(key), KeyEvent.NO_CHARACTER, true, true));
+    }
+
+    private void releaseRight(Key.Code key) {
+        keyboard.keyChanged(new KeyEvent(Key.of(key), KeyEvent.NO_CHARACTER, false, true));
     }
 
     private static void assertScanCodes(List<Key.Code> keys, int... scans) {

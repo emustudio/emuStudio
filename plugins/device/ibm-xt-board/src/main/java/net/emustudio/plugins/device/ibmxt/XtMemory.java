@@ -29,12 +29,19 @@ final class XtMemory extends AbstractMemoryContext<Byte> {
 
     void attach(MemoryContext<Byte> backing, int ramKiB, VideoContext video, byte[] firmware, byte[] fixedRom) {
         this.backing = Objects.requireNonNull(backing);
-        this.ramEnd = ramKiB * 1024;
         this.videoStart = video.memoryAddress();
         this.videoEnd = videoStart + video.memorySize();
-        this.firmware = firmware;
         this.fixedRom = fixedRom;
         backing.addMemoryListener(backingListener);
+        configure(ramKiB, firmware);
+    }
+
+    /**
+     * Changes the size of the conventional RAM and the BIOS.
+     */
+    void configure(int ramKiB, byte[] firmware) {
+        this.ramEnd = ramKiB * 1024;
+        this.firmware = firmware;
         notifyMemoryChanged(0, SIZE - 1);
     }
 
@@ -43,6 +50,10 @@ final class XtMemory extends AbstractMemoryContext<Byte> {
      */
     void detach() {
         if (backing != null) backing.removeMemoryListener(backingListener);
+    }
+
+    byte[] firmware() {
+        return firmware;
     }
 
     int conventionalRamKiB() {
@@ -98,6 +109,7 @@ final class XtMemory extends AbstractMemoryContext<Byte> {
     }
 
     private byte readRom(int address) {
+        byte[] firmware = this.firmware; // another thread can change it
         int firmwareStart = SIZE - firmware.length;
         if (address >= firmwareStart) return firmware[address - firmwareStart];
         if (address >= FIXED_ROM && address < FIXED_ROM + fixedRom.length) return fixedRom[address - FIXED_ROM];

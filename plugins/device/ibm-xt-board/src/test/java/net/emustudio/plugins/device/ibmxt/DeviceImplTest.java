@@ -131,6 +131,46 @@ public class DeviceImplTest {
     }
 
     @Test
+    public void changedSettingsAreUsedAfterReset() throws Exception {
+        runMode = RunMode.GUI;
+        expect(backing.read(0x1ffff)).andStubReturn((byte) 0x35);
+        DeviceImpl device = createDevice();
+        device.initialize();
+
+        settings.put("ram_kb", 64);
+        settings.put("firmware", createBios(8192, 0x77));
+        settings.put("input_file", Files.writeString(files.newFile("keys.txt").toPath(), "a"));
+        settings.put("input_delay_ms", 3);
+        assertEquals(0x35, read(0x1ffff));
+        assertEquals(0x31, read(0xfe000));
+        device.reset();
+
+        assertEquals(0xff, read(0x1ffff));
+        assertEquals(0x01, bus.getValue().readPort(0x62) & 0x0f);
+        assertEquals(0x77, read(0xfe000));
+        assertTypedAtThirtyCycles();
+    }
+
+    @Test
+    public void wrongBiosKeepsThePreviousOneAndIsReportedOnce() throws Exception {
+        runMode = RunMode.GUI;
+        dialogs.showError(contains("must have 8"), anyString());
+        replay(dialogs);
+        DeviceImpl device = createDevice();
+        device.initialize();
+
+        settings.put("firmware", createBios(100, 0x77));
+        device.reset();
+        device.reset();
+        assertEquals(0x31, read(0xfe000));
+        verify(dialogs);
+
+        settings.put("firmware", createBios(8192, 0x78));
+        device.reset();
+        assertEquals(0x78, read(0xfe000));
+    }
+
+    @Test
     public void rejectsMemorySmallerThanOneMebibyte() throws Exception {
         expect(backing.peek(0xfffff)).andThrow(new IndexOutOfBoundsException());
 
