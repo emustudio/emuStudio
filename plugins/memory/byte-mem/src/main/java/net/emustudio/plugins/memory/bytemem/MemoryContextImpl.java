@@ -20,6 +20,7 @@ import java.util.List;
 @ThreadSafe
 public class MemoryContextImpl extends AbstractMemoryContext<Byte> implements ByteMemoryContext {
     public static final int DEFAULT_SIZE = 0x10000;
+    public static final int MAX_SIZE = 0x1000000;
     public static final int MAX_BANKS = 256;
 
     private final int size;
@@ -45,23 +46,24 @@ public class MemoryContextImpl extends AbstractMemoryContext<Byte> implements By
     /**
      * Creates the memory.
      *
-     * @param size           number of addresses, a power of 2 from 65536
+     * @param size           number of addresses (1 - 16777216)
      * @param banksCount     number of banks (1 - 256)
      * @param commonBoundary first address common to all banks (0 - size)
      * @throws IllegalArgumentException if a parameter is out of range
      */
     public MemoryContextImpl(int size, int banksCount, int commonBoundary) {
-        if (size < DEFAULT_SIZE || Integer.bitCount(size) != 1) {
-            throw new IllegalArgumentException("Size must be a power of 2 from " + DEFAULT_SIZE + ", but it is " + size);
+        if (size < 1 || size > MAX_SIZE) {
+            throw new IllegalArgumentException("Size must be from 1 to " + MAX_SIZE + ", but it is " + size);
         }
         if (banksCount < 1 || banksCount > MAX_BANKS) {
             throw new IllegalArgumentException("Number of banks must be from 1 to " + MAX_BANKS + ", but it is " + banksCount);
         }
         if (commonBoundary < 0 || commonBoundary > size) {
-            throw new IllegalArgumentException("Common boundary must be from 0 to " + size + ", but it is " + commonBoundary);
+            throw new IllegalArgumentException("Common boundary must be from 0 to the size of the memory ("
+                    + Numbers.formatHex(size, 32) + "), but it is " + Numbers.formatHex(commonBoundary, 32));
         }
         this.size = size;
-        this.rom = new long[size / 64];
+        this.rom = new long[(size + 63) / 64];
         this.boundary = commonBoundary;
         this.banks = new byte[banksCount][];
         this.banks[0] = new byte[size];
@@ -91,7 +93,7 @@ public class MemoryContextImpl extends AbstractMemoryContext<Byte> implements By
 
     @Override
     public void write(int address, Byte value) {
-        if ((rom[address >>> 6] & (1L << address)) != 0) {
+        if (isRom(address)) {
             return;
         }
         if (address < boundary) {
@@ -298,10 +300,11 @@ public class MemoryContextImpl extends AbstractMemoryContext<Byte> implements By
     }
 
     /**
-     * @return number of bits of an address
+     * @return number of bits of an address: at least 16, or 20 if the memory is larger than 64 kB, because the CPU can use
+     * more addresses than the memory has
      */
     public int getAddressBits() {
-        return Integer.numberOfTrailingZeros(size);
+        return Math.max((size > DEFAULT_SIZE) ? 20 : 16, 32 - Integer.numberOfLeadingZeros(size - 1));
     }
 
     /**

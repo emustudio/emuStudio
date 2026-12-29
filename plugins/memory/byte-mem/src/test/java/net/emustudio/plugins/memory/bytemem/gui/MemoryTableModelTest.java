@@ -62,6 +62,23 @@ public class MemoryTableModelTest {
     }
 
     @Test
+    public void testLastPageEndsWithMemory() {
+        MemoryTableModel small = new MemoryTableModel(new MemoryContextImpl(0x112, 1, 0), annotations, Optional.empty());
+
+        assertEquals(2, small.getPageCount());
+        small.setPage(1);
+
+        assertEquals("0110", small.getText(1, 0));
+        assertEquals("00", small.getText(1, 2));
+        assertTrue(small.isEditable(1, 2));
+        assertEquals("", small.getText(1, 3));
+        assertEquals(Set.of(), small.getStyle(1, 3));
+        assertEquals("", small.getTooltip(1, 3));
+        assertFalse(small.isEditable(1, 3));
+        assertEquals("", small.getText(2, 0));
+    }
+
+    @Test
     public void testAddressesOfLargeMemoryHaveFiveDigits() {
         MemoryTableModel large = new MemoryTableModel(new MemoryContextImpl(1024 * 1024, 1, 0), annotations, Optional.empty());
 

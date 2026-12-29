@@ -169,12 +169,13 @@ public class MemoryImage {
             for (int address = 0; address < cells.length; address += TEXT_LINE) {
                 line.setLength(0);
                 line.append(Numbers.formatHexDigits(address, memory.getAddressBits())).append(": ");
-                for (int i = 0; i < TEXT_LINE; i++) {
-                    line.append(Numbers.formatHexDigits(cells[address + i], 8)).append(' ');
+                int end = Math.min(address + TEXT_LINE, cells.length);
+                for (int i = address; i < address + TEXT_LINE; i++) {
+                    line.append(i < end ? Numbers.formatHexDigits(cells[i], 8) : "  ").append(' ');
                 }
                 line.append(' ');
-                for (int i = 0; i < TEXT_LINE; i++) {
-                    line.append(Numbers.formatChar(cells[address + i]));
+                for (int i = address; i < end; i++) {
+                    line.append(Numbers.formatChar(cells[i]));
                 }
                 writer.write(line.append('\n').toString());
             }

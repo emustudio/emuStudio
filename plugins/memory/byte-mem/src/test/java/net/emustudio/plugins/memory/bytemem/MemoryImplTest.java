@@ -103,6 +103,35 @@ public class MemoryImplTest {
     }
 
     @Test
+    public void testSizeIsFromSettings() throws Exception {
+        assertEquals(0x10000, createContext().getSize());
+
+        settings.values.put(MemoryImpl.SETTING_SIZE, "48K");
+        assertEquals(0xC000, createContext().getSize());
+    }
+
+    @Test
+    public void testSizeIsNumberWithOptionalUnit() {
+        assertEquals(1024 * 1024, MemoryImpl.parseSize("1M"));
+        assertEquals(16 * 1024 * 1024, MemoryImpl.parseSize("16 m"));
+        assertEquals(48 * 1024, MemoryImpl.parseSize(" 48k "));
+        assertEquals(32 * 1024, MemoryImpl.parseSize("0x20K"));
+        assertEquals(1, MemoryImpl.parseSize("1"));
+        assertEquals(0x4000, MemoryImpl.parseSize("4000h"));
+        assertEquals(5, MemoryImpl.parseSize("101b"));
+        assertEquals(1000, MemoryImpl.parseSize("1000d"));
+    }
+
+    @Test
+    public void testWrongSizeIsRejected() {
+        for (String size : new String[]{"", "K", "0", "-1", "17M", "0x1000001", "64KB", "1.5M", "0x7FFFFFFFFFFFFFFFK"}) {
+            IllegalArgumentException e = assertThrows(size, IllegalArgumentException.class,
+                    () -> MemoryImpl.parseSize(size));
+            assertTrue(e.getMessage(), e.getMessage().endsWith("but it is '" + size + "'"));
+        }
+    }
+
+    @Test
     public void testRomRangesAreFromSettings() throws Exception {
         settings.values.put(MemoryImpl.SETTING_ROM_STARTS, List.of(0xF800L, 0x0000L));
         settings.values.put(MemoryImpl.SETTING_ROM_ENDS, List.of(0xFFFFL, 0x00FFL));
@@ -113,6 +142,22 @@ public class MemoryImplTest {
         assertEquals(List.of(new AddressRange(0, 0xFF), new AddressRange(0xF800, 0xFFFF)),
                 context.getReadOnlyRanges());
         assertEquals(0, (byte) context.read(0xF900));
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    public void testSavedRomRangesAreUsedByNextComputer() throws Exception {
+        Capture<ByteMemoryContext> context = newCapture();
+        ContextPool pool = createNiceMock(ContextPool.class);
+        pool.register(same(ByteMemoryContext.class), capture(context));
+        replay(pool);
+        MemoryImpl memory = createMemory(pool);
+        List<AddressRange> ranges = List.of(new AddressRange(0, 0xFF), new AddressRange(0xF800, 0xFFFF));
+        ranges.forEach(range -> ((MemoryContextImpl) context.getValue()).setReadOnly(range, true));
+
+        assertEquals(List.of(), createContext().getReadOnlyRanges());
+        memory.saveRomRanges();
+        assertEquals(ranges, createContext().getReadOnlyRanges());
     }
 
     @Test

@@ -21,7 +21,7 @@ id = "b328217a-a415-4967-853b-57adf1bfab9b"
 type = "MEMORY"
 
 [MEMORY.settings]
-size_kb = 1024
+size = "1M"
 
 [CPU]
 schemaPoint = "280,80"
