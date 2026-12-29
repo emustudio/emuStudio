@@ -8,20 +8,45 @@ import net.emustudio.emulib.ui.Style;
 import javax.swing.*;
 import javax.swing.border.Border;
 import java.awt.Component;
+import java.awt.Dimension;
+import java.awt.Point;
+import java.awt.Rectangle;
+import java.awt.datatransfer.StringSelection;
+import java.awt.datatransfer.Transferable;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 final class ListBoxView extends SwingView<ListBoxWidget<?>> {
     private static final Border PADDING = BorderFactory.createEmptyBorder(1, 4, 1, 4);
     private static final String OPEN = "emustudio.open";
     private static final int MAX_VISIBLE_ROWS = 8;
     private static final int EMPTY_VISIBLE_ROWS = 4;
+    private static final int MAX_WIDTH = 60;
 
-    private final JList<Object> list = new JList<>();
+    private final JList<Object> list = new JList<>() {
+        @Override
+        public boolean getScrollableTracksViewportWidth() {
+            return true; // longer items are shortened
+        }
+
+        @Override
+        public Dimension getPreferredScrollableViewportSize() {
+            Dimension size = super.getPreferredScrollableViewportSize();
+            size.width = Math.min(size.width, MAX_WIDTH * getFontMetrics(getFont()).charWidth('0'));
+            return size;
+        }
+
+        @Override
+        public String getToolTipText(MouseEvent e) {
+            String tooltip = super.getToolTipText(e);
+            return (tooltip == null || tooltip.isEmpty()) ? textIfShortened(e.getPoint()) : tooltip;
+        }
+    };
     private final JScrollPane scroll = new JScrollPane(list);
     private List<?> items;
     private long selections = -1;
@@ -30,10 +55,9 @@ final class ListBoxView extends SwingView<ListBoxWidget<?>> {
     ListBoxView(ListBoxWidget<?> widget, FrameScheduler scheduler) {
         super(widget, scheduler);
         ListBoxWidget<Object> listBox = (ListBoxWidget<Object>) widget;
-        list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         int count = widget.getItems().size();
         list.setVisibleRowCount((count == 0) ? EMPTY_VISIBLE_ROWS : Math.max(2, Math.min(count, MAX_VISIBLE_ROWS)));
-        list.setCellRenderer(new DefaultListCellRenderer() {
+        list.setCellRenderer(new ItemRenderer() {
             @Override
             public Component getListCellRendererComponent(JList<?> l, Object value, int index, boolean selected,
                                                           boolean focused) {
@@ -52,7 +76,20 @@ final class ListBoxView extends SwingView<ListBoxWidget<?>> {
         });
         list.addListSelectionListener(e -> {
             if (!isUpdating() && !e.getValueIsAdjusting()) {
-                widget.userSelected(list.getSelectedIndex());
+                widget.userSelected(list.getSelectedIndices());
+            }
+        });
+        list.setTransferHandler(new TransferHandler() {
+            @Override
+            public int getSourceActions(JComponent c) {
+                return COPY;
+            }
+
+            @Override
+            protected Transferable createTransferable(JComponent c) {
+                return new StringSelection(
+                        list.getSelectedValuesList().stream().map(listBox::format).collect(Collectors.joining("\n"))
+                );
             }
         });
         list.addMouseListener(new MouseAdapter() {
@@ -107,8 +144,21 @@ final class ListBoxView extends SwingView<ListBoxWidget<?>> {
         return true;
     }
 
+    private String textIfShortened(Point point) {
+        int index = list.locationToIndex(point);
+        Rectangle bounds = (index < 0) ? null : list.getCellBounds(index, index);
+        if (bounds == null || !bounds.contains(point)) {
+            return null;
+        }
+        Component item = list.getCellRenderer()
+                .getListCellRendererComponent(list, list.getModel().getElementAt(index), index, false, false);
+        return (item.getPreferredSize().width > bounds.width) ? Parts.text(((JLabel) item).getText()) : null;
+    }
+
     @Override
     void update() {
+        list.setSelectionMode(widget.isMultiSelect()
+                ? ListSelectionModel.MULTIPLE_INTERVAL_SELECTION : ListSelectionModel.SINGLE_SELECTION);
         List<?> newItems = widget.getItems();
         boolean changed = !newItems.equals(items);
         if (changed) {
@@ -118,12 +168,10 @@ final class ListBoxView extends SwingView<ListBoxWidget<?>> {
         long newSelections = widget.getSelections();
         if (changed || newSelections != selections) {
             selections = newSelections;
-            int index = widget.getSelectedIndex();
-            if (index < 0) {
-                list.clearSelection();
-            } else {
-                list.setSelectedIndex(index);
-                list.ensureIndexIsVisible(index);
+            int[] indexes = widget.getSelectedIndexes().stream().mapToInt(Integer::intValue).toArray();
+            list.setSelectedIndices(indexes);
+            if (indexes.length > 0) {
+                list.ensureIndexIsVisible(indexes[0]);
             }
         }
         list.repaint();

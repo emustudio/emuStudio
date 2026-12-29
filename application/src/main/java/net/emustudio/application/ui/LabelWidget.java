@@ -20,6 +20,8 @@ public final class LabelWidget extends AbstractWidget<Label> implements Label {
     @GuardedBy("this")
     private boolean centered;
     @GuardedBy("this")
+    private boolean shortened;
+    @GuardedBy("this")
     private boolean explanation;
 
     LabelWidget(AbstractWidget<?> parent, String text) {
@@ -47,6 +49,19 @@ public final class LabelWidget extends AbstractWidget<Label> implements Label {
         }
         changed();
         return this;
+    }
+
+    @Override
+    public Label shorten() {
+        synchronized (this) {
+            this.shortened = true;
+        }
+        layoutChanged();
+        return this;
+    }
+
+    public synchronized boolean isShortened() {
+        return shortened;
     }
 
     @Override

@@ -10,12 +10,14 @@ import net.emustudio.emulib.ui.Style;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.TreeSet;
 
 class ListBoxView extends TerminalView<ListBoxWidget<?>> {
     private final Grid grid;
     private List<Object> items = List.of();
     private List<String> shown = List.of();
     private long selections = -1;
+    private final Set<Integer> marked = new TreeSet<>(); // if there are more selected items
 
     ListBoxView(ListBoxWidget<?> widget, TerminalScheduler scheduler) {
         super(widget, scheduler);
@@ -42,7 +44,7 @@ class ListBoxView extends TerminalView<ListBoxWidget<?>> {
 
             @Override
             public String getText(int row, int column) {
-                return shown.get(row);
+                return marked.isEmpty() ? shown.get(row) : (marked.contains(row) ? "* " : "  ") + shown.get(row);
             }
 
             @Override
@@ -50,8 +52,25 @@ class ListBoxView extends TerminalView<ListBoxWidget<?>> {
                 return list().getItemStyle(items.get(row));
             }
         });
-        grid.onSelect((row, column) -> widget.userSelected(row));
+        grid.onSelect((row, column) -> {
+            if (marked.isEmpty()) {
+                widget.userSelected(row);
+            }
+        });
+        grid.onToggle((row, column) -> toggle(row), (row, column) -> widget.isMultiSelect());
         grid.onOpen((row, column) -> widget.userOpened(row), (row, column) -> widget.hasOpenAction());
+    }
+
+    private void toggle(int row) {
+        if (!marked.remove(row)) {
+            marked.add(row);
+        }
+        if (marked.isEmpty()) {
+            widget.userSelected(row);
+        } else {
+            widget.userSelected(marked.stream().mapToInt(Integer::intValue).toArray());
+        }
+        grid.invalidate();
     }
 
     @Override
@@ -102,6 +121,11 @@ class ListBoxView extends TerminalView<ListBoxWidget<?>> {
         }
         long newSelections = widget.getSelections();
         if (reload || newSelections != selections) {
+            List<Integer> selected = widget.getSelectedIndexes();
+            marked.clear();
+            if (selected.size() > 1) {
+                marked.addAll(selected);
+            }
             grid.select(widget.getSelectedIndex(), 0, newSelections != selections);
             selections = newSelections;
         }

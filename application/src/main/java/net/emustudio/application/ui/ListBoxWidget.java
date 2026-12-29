@@ -8,6 +8,8 @@ import net.jcip.annotations.GuardedBy;
 import net.jcip.annotations.ThreadSafe;
 
 import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -25,13 +27,14 @@ public final class ListBoxWidget<T> extends AbstractWidget<ListBox<T>> implement
     private volatile Function<? super T, Set<Style>> itemStyle = item -> Set.of();
     private volatile Function<? super T, String> itemTooltip = item -> "";
     private volatile boolean openOnClick;
+    private volatile boolean multiSelect;
     private volatile Consumer<? super T> onSelect;
     private volatile Consumer<? super T> onOpen;
 
     @GuardedBy("this")
     private List<T> items;
     @GuardedBy("this")
-    private int selected = -1;
+    private List<Integer> selected = List.of(); // indexes from the lowest one
     @GuardedBy("this")
     private long selections;
 
@@ -44,7 +47,12 @@ public final class ListBoxWidget<T> extends AbstractWidget<ListBox<T>> implement
     public ListBox<T> items(List<T> items) {
         List<T> newItems = List.copyOf(items);
         synchronized (this) {
-            this.selected = (selected >= 0) ? newItems.indexOf(this.items.get(selected)) : -1;
+            this.selected = selected.stream()
+                    .map(index -> newItems.indexOf(this.items.get(index)))
+                    .filter(index -> index >= 0)
+                    .distinct()
+                    .sorted()
+                    .collect(Collectors.toUnmodifiableList());
             this.items = newItems;
         }
         changed();
@@ -98,7 +106,7 @@ public final class ListBoxWidget<T> extends AbstractWidget<ListBox<T>> implement
             if (index < 0) {
                 throw new IllegalArgumentException("The item is not among the items: " + item);
             }
-            selected = index;
+            selected = List.of(index);
             selections++;
         }
         changed();
@@ -107,7 +115,23 @@ public final class ListBoxWidget<T> extends AbstractWidget<ListBox<T>> implement
 
     @Override
     public synchronized Optional<T> getSelected() {
-        return (selected >= 0) ? Optional.of(items.get(selected)) : Optional.empty();
+        return selected.isEmpty() ? Optional.empty() : Optional.of(items.get(selected.get(0)));
+    }
+
+    @Override
+    public ListBox<T> multiSelect() {
+        this.multiSelect = true;
+        changed();
+        return this;
+    }
+
+    public boolean isMultiSelect() {
+        return multiSelect;
+    }
+
+    @Override
+    public synchronized List<T> getAllSelected() {
+        return selected.stream().map(items::get).collect(Collectors.toUnmodifiableList());
     }
 
     @Override
@@ -127,9 +151,16 @@ public final class ListBoxWidget<T> extends AbstractWidget<ListBox<T>> implement
     }
 
     /**
-     * @return index of the selected item; -1 if nothing is selected
+     * @return index of the first selected item; -1 if nothing is selected
      */
     public synchronized int getSelectedIndex() {
+        return selected.isEmpty() ? -1 : selected.get(0);
+    }
+
+    /**
+     * @return indexes of selected items from the lowest one
+     */
+    public synchronized List<Integer> getSelectedIndexes() {
         return selected;
     }
 
@@ -164,21 +195,27 @@ public final class ListBoxWidget<T> extends AbstractWidget<ListBox<T>> implement
     }
 
     /**
-     * The user selected an item.
+     * The user selected items.
      *
-     * @param index index of the item; -1 if the user cleared the selection
+     * @param indexes indexes of all selected items; nothing if the user cleared the selection
      */
-    public void userSelected(int index) {
+    public void userSelected(int... indexes) {
         T item;
         synchronized (this) {
-            if (index >= items.size() || index == selected) {
+            int count = items.size();
+            List<Integer> newSelected = IntStream.of(indexes)
+                    .filter(index -> index >= 0 && index < count)
+                    .sorted()
+                    .boxed()
+                    .collect(Collectors.toUnmodifiableList());
+            if (newSelected.equals(selected)) {
                 return;
             }
-            selected = Math.max(-1, index);
-            if (selected < 0) {
+            selected = newSelected;
+            if (selected.isEmpty()) {
                 return;
             }
-            item = items.get(selected);
+            item = items.get(selected.get(0));
         }
         Consumer<? super T> action = onSelect;
         if (action != null) {

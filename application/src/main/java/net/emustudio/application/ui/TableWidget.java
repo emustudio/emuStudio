@@ -106,6 +106,13 @@ public final class TableWidget extends AbstractWidget<Table> implements Table {
     }
 
     /**
+     * @return true if the plugin wants to know which cell is selected
+     */
+    public boolean hasSelectAction() {
+        return onSelect != null;
+    }
+
+    /**
      * Counts calls of {@link #update()}; a view reads the model again when it changes.
      *
      * @return number of updates

@@ -16,6 +16,7 @@ import net.emustudio.emulib.ui.Choice;
 import net.emustudio.emulib.ui.ComboField;
 import net.emustudio.emulib.ui.Label;
 import net.emustudio.emulib.ui.Lamp;
+import net.emustudio.emulib.ui.ListBox;
 import net.emustudio.emulib.ui.NumberField;
 import net.emustudio.emulib.ui.Panel;
 import net.emustudio.emulib.ui.Section;
@@ -36,6 +37,8 @@ import org.slf4j.LoggerFactory;
 import javax.imageio.ImageIO;
 import javax.swing.*;
 import java.awt.*;
+import java.awt.datatransfer.Clipboard;
+import java.awt.datatransfer.DataFlavor;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.io.File;
@@ -423,6 +426,41 @@ public class SwingViewsTest {
             panel.setSize(width + 50, panel.getPreferredSize().height);
             layout(panel);
             assertEquals(width, scroll.getWidth());
+        });
+    }
+
+    @Test
+    public void testMoreItemsCanBeSelectedAndCopied() throws Exception {
+        ListBox<String> files = window.listBox(List.of("a", "b", "c")).format(name -> name + ".com").multiSelect();
+        JPanel panel = draw();
+        JList<?> list = OnSwing.call(() -> OnSwing.findOne(panel, JList.class));
+
+        OnSwing.run(() -> list.setSelectedIndices(new int[]{0, 2}));
+        assertEquals(List.of("a", "c"), files.getAllSelected());
+        Clipboard clipboard = new Clipboard("test");
+        OnSwing.run(() -> list.getTransferHandler().exportToClipboard(list, clipboard, TransferHandler.COPY));
+        assertEquals("a.com\nc.com", clipboard.getData(DataFlavor.stringFlavor));
+
+        files.items(List.of("b", "c", "d", "a"));
+        assertEquals(List.of("c", "a"), files.getAllSelected());
+        OnSwing.run(() -> { // the scheduler has drawn the new items
+        });
+    }
+
+    @Test
+    public void testLongItemDoesNotMakeListWider() throws Exception {
+        String name = "very long name of a file ".repeat(20);
+        window.listBox(List.of(name)).grow();
+        JPanel panel = draw();
+
+        OnSwing.run(() -> {
+            JList<?> list = OnSwing.findOne(panel, JList.class);
+            assertTrue(list.getPreferredScrollableViewportSize().width < list.getPreferredSize().width / 2);
+            panel.setSize(200, 100);
+            layout(panel);
+            Rectangle cell = list.getCellBounds(0, 0);
+            assertEquals(list.getParent().getWidth(), cell.width);
+            assertEquals(name, list.getToolTipText(mouse(list, MouseEvent.MOUSE_MOVED, cell)));
         });
     }
 

@@ -5,12 +5,19 @@ package net.emustudio.application.ui.swing;
 import net.emustudio.application.ui.ChoiceWidget;
 
 import javax.swing.*;
-import java.awt.*;
+import java.awt.Component;
+import java.awt.event.MouseEvent;
 import java.util.List;
 
 final class ChoiceView extends SwingView<ChoiceWidget<?>> {
     private final JLabel label;
-    private final JComboBox<Object> combo = new JComboBox<>();
+    private final JComboBox<Object> combo = new JComboBox<>() {
+        @Override
+        public String getToolTipText(MouseEvent e) {
+            String tooltip = super.getToolTipText(e);
+            return (tooltip == null && getWidth() < getPreferredSize().width) ? getSelectedText() : tooltip;
+        }
+    };
     private List<?> items = List.of();
 
     @SuppressWarnings("unchecked")
@@ -24,7 +31,7 @@ final class ChoiceView extends SwingView<ChoiceWidget<?>> {
             combo.setFocusable(false);
         }
         ChoiceWidget<Object> choice = (ChoiceWidget<Object>) widget;
-        combo.setRenderer(new DefaultListCellRenderer() {
+        combo.setRenderer(new ItemRenderer() {
             @Override
             public Component getListCellRendererComponent(JList<?> list, Object value, int index, boolean selected,
                                                           boolean focused) {
@@ -38,6 +45,7 @@ final class ChoiceView extends SwingView<ChoiceWidget<?>> {
                 return this;
             }
         });
+        ToolTipManager.sharedInstance().registerComponent(combo);
         combo.addActionListener(e -> {
             if (!isUpdating()) {
                 widget.userSelected(combo.getSelectedIndex());
@@ -53,6 +61,12 @@ final class ChoiceView extends SwingView<ChoiceWidget<?>> {
     @Override
     JLabel label() {
         return label;
+    }
+
+    @SuppressWarnings("unchecked")
+    private String getSelectedText() {
+        Object selected = combo.getSelectedItem();
+        return (selected == null) ? null : Parts.text(((ChoiceWidget<Object>) widget).format(selected));
     }
 
     @Override
