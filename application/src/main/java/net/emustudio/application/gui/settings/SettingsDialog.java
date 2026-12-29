@@ -126,7 +126,7 @@ public final class SettingsDialog {
             panels.add(panel);
         }
 
-        window.label("Changes take effect when the computer is opened next time.").style(Style.MUTED);
+        window.label("Most changes take effect when the computer is opened next time.").style(Style.MUTED);
         Panel buttons = window.row();
         buttons.label("").grow();
         this.saveButton = buttons.button("Save", this::saveAndClose).primary();
