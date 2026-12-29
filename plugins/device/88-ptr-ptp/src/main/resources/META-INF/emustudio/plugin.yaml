@@ -14,14 +14,6 @@ requires:
     label: CPU
 
 settings:
-  - name: status_port
-    label: CPU port of the status
-    type: integer
-    default: 0x12
-  - name: data_port
-    label: CPU port of the data
-    type: integer
-    default: 0x13
   - name: input_file
     label: Tape in the reader
     description: Automation only
@@ -34,3 +26,19 @@ settings:
     label: Directory with tapes
     description: The window shows its files
     type: directory
+  - name: status_port
+    label: CPU port of the status
+    type: integer
+    min: 0
+    max: 0xFF
+    format: hex
+    section: Connection with CPU
+    default: 0x12
+  - name: data_port
+    label: CPU port of the data
+    type: integer
+    min: 0
+    max: 0xFF
+    format: hex
+    section: Connection with CPU
+    default: 0x13

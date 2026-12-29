@@ -15,6 +15,9 @@ import java.util.function.IntSupplier;
 
 /**
  * Joystick in the Kempston interface, controlled by keys and by a gamepad.
+ * <p>
+ * The gamepad works only while a window sends its keys to the joystick and has the focus, so it does not play when the
+ * user works with another application.
  */
 @ThreadSafe
 public class KempstonJoystick implements PortDevice, KeyListener {
@@ -29,6 +32,7 @@ public class KempstonJoystick implements PortDevice, KeyListener {
     private final IntSupplier gamepad;
     private final BooleanSupplier disabled;
     private volatile int pressed; // written by UI thread only
+    private volatile boolean gamepadUsed;
 
     /**
      * Creates the joystick.
@@ -49,7 +53,7 @@ public class KempstonJoystick implements PortDevice, KeyListener {
      * @return bits as in the port of the joystick
      */
     public int getState() {
-        return pressed | gamepad.getAsInt();
+        return gamepadUsed ? pressed | gamepad.getAsInt() : pressed;
     }
 
     /**
@@ -77,8 +81,14 @@ public class KempstonJoystick implements PortDevice, KeyListener {
     }
 
     @Override
+    public void focusGained() {
+        gamepadUsed = true;
+    }
+
+    @Override
     public void focusLost() {
         pressed = 0;
+        gamepadUsed = false;
     }
 
     @Override

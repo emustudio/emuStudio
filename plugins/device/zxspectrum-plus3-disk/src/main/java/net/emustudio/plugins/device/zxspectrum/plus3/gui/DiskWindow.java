@@ -6,6 +6,7 @@ import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.ui.Button;
 import net.emustudio.emulib.ui.Key;
+import net.emustudio.emulib.ui.Label;
 import net.emustudio.emulib.ui.Lamp;
 import net.emustudio.emulib.ui.Panel;
 import net.emustudio.emulib.ui.Section;
@@ -34,7 +35,7 @@ public class DiskWindow {
     private final Consumer<Path> onImageChange;
     private final Window window;
     private final Button unmount;
-    private final TextField image;
+    private final Label image;
     private final TextField format;
     private final TextField cylinder;
     private final Lamp motor;
@@ -64,8 +65,8 @@ public class DiskWindow {
                 .tooltip("Unmount the disk image");
 
         Section drive = window.section("Drive A");
-        image = drive.textField("Image").length(40).editable(false);
-        format = drive.textField("Format").length(30).editable(false);
+        image = drive.row("Image").label("").shorten().grow();
+        format = drive.textField("Format").length(40).editable(false);
         Panel activity = drive.row();
         cylinder = activity.textField("Cylinder").length(4).editable(false);
         motor = activity.lamp("Motor");
@@ -83,7 +84,8 @@ public class DiskWindow {
 
     private void update() {
         DskImage mounted = controller.getImage();
-        image.text(mounted == null ? "" : mounted.path.toString());
+        image.text(mounted == null ? "none" : mounted.path.getFileName().toString())
+                .tooltip(mounted == null ? "" : mounted.path.toString());
         format.text(mounted == null ? "Empty"
                 : (mounted.extended ? "Extended DSK" : "Standard DSK") + ", write-protected");
         unmount.enabled(mounted != null);

@@ -11,7 +11,6 @@ import net.emustudio.emulib.ui.Lamp;
 import net.emustudio.emulib.ui.Panel;
 import net.emustudio.emulib.ui.Section;
 import net.emustudio.emulib.ui.Style;
-import net.emustudio.emulib.ui.TextField;
 import net.emustudio.emulib.ui.Toggle;
 import net.emustudio.emulib.ui.Window;
 
@@ -88,7 +87,7 @@ final class DrivesWindow {
     private final class DriveSection {
         private final DiskDrive drive;
         private final int index;
-        private final TextField image;
+        private final Label image;
         private final Button unmount;
         private final Toggle readOnly;
         private final Lamp active;
@@ -98,8 +97,8 @@ final class DrivesWindow {
             this.drive = drive;
             this.index = index;
             Section section = window.section(drive.name);
-            Panel media = section.row();
-            image = media.textField("Image").length(40).editable(false);
+            Panel media = section.row("Image");
+            image = media.label("").shorten().grow();
             media.button("Mount...", this::mount).tooltip("Mount a raw image of 5, 10, 15 or 25 MB");
             unmount = media.button("Unmount", () -> select(null, drive.isReadOnly()));
             Panel state = section.row();
@@ -127,7 +126,8 @@ final class DrivesWindow {
 
         void update(FixedDiskController.Status status) {
             Path mounted = drive.mountedImage();
-            image.text(mounted == null ? "" : mounted.toString());
+            image.text(mounted == null ? "none" : mounted.getFileName().toString())
+                    .tooltip(mounted == null ? "" : mounted.toString());
             unmount.enabled(mounted != null);
             readOnly.on(drive.isReadOnly());
             active.on(status.busy && status.selectedDrive == index);
