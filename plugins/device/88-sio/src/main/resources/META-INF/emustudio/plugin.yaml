@@ -17,17 +17,6 @@ requires:
     optional: true
 
 settings:
-  - name: status_ports
-    label: CPU ports of the status channel
-    description: Writing to these ports controls the board
-    type: list
-    itemType: integer
-    default: [0x10, 0x14, 0x16, 0x18]
-  - name: data_ports
-    label: CPU ports of the data channel
-    type: list
-    itemType: integer
-    default: [0x11, 0x15, 0x17, 0x19]
   - name: use_2sio_control_register
     label: Decode control writes as the 88-2SIO
     description: Bit 7 enables input interrupts, bits 6-5 = 01 enable output interrupts
@@ -57,19 +46,43 @@ settings:
     type: string
     choices: [unchanged, backspace, delete, underscore]
     default: unchanged
+  - name: status_ports
+    label: CPU ports of the status channel
+    description: Reading tells if data are ready, writing controls the board. The channel can have more ports.
+    type: list
+    itemType: integer
+    min: 0
+    max: 0xFF
+    format: hex
+    section: Connection with CPU
+    default: [0x10, 0x14, 0x16, 0x18]
+  - name: data_ports
+    label: CPU ports of the data channel
+    description: Data of the device. A port cannot be in both lists, and no other device can use it.
+    type: list
+    itemType: integer
+    min: 0
+    max: 0xFF
+    format: hex
+    section: Connection with CPU
+    default: [0x11, 0x15, 0x17, 0x19]
   - name: interrupts_supported
     label: Interrupts supported
+    description: The program must also enable them in the control register
     type: boolean
+    section: Interrupts
     default: true
   - name: input_interrupt_vector
     label: Input interrupt vector
-    description: RST 0 - 7
+    description: RST 0 - 7, when the board receives data from the device
     type: integer
     choices: [0, 1, 2, 3, 4, 5, 6, 7]
+    section: Interrupts
     default: 7
   - name: output_interrupt_vector
     label: Output interrupt vector
-    description: RST 0 - 7
+    description: RST 0 - 7, when the board receives data from the CPU
     type: integer
     choices: [0, 1, 2, 3, 4, 5, 6, 7]
+    section: Interrupts
     default: 7

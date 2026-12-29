@@ -17,6 +17,8 @@ import java.util.Optional;
 import static org.easymock.EasyMock.*;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
 
 public class DeviceImplTest {
     private Context8080 cpu;
@@ -95,6 +97,13 @@ public class DeviceImplTest {
     public void testPortOutOfRangeFailsInitialization() throws PluginInitializationException {
         settings.with(SioSettings.DATA_PORTS, List.of(0x100L));
         createDevice(terminal).initialize();
+    }
+
+    @Test
+    public void testPortOfBothChannelsIsReported() {
+        settings.with(SioSettings.STATUS_PORTS, List.of(0x10L, 0x12L)).with(SioSettings.DATA_PORTS, List.of(0x11L, 0x12L));
+        String message = assertThrows(PluginInitializationException.class, () -> new SioSettings(settings)).getMessage();
+        assertTrue(message, message.contains("0x12"));
     }
 
     @Test(expected = PluginInitializationException.class)
