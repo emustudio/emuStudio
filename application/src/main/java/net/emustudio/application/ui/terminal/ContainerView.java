@@ -35,6 +35,7 @@ class ContainerView extends TerminalView<AbstractContainer<?>> {
     private final PanelWidget.Layout kind;
     private final int columns;
     private List<TerminalView<?>> children = List.of();
+    private boolean starting; // a component placed before its first update has no theme yet, and cannot be drawn
     private List<Component> placed = List.of();
     private int placedColumns;
     private String shownTitle;
@@ -125,7 +126,9 @@ class ContainerView extends TerminalView<AbstractContainer<?>> {
 
     @Override
     void childVisibilityChanged() {
-        place();
+        if (!starting) {
+            place();
+        }
     }
 
     @Override
@@ -154,9 +157,11 @@ class ContainerView extends TerminalView<AbstractContainer<?>> {
         }
         old.values().forEach(TerminalView::dispose);
         children = List.copyOf(current);
+        starting = true;
         for (TerminalView<?> view : created) {
             view.start(this);
         }
+        starting = false;
         place();
     }
 
