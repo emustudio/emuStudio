@@ -384,16 +384,26 @@ final class TextScreenView extends SwingView<TextScreenWidget> {
                 }
             }
             if (!hidden && effects.contains(TextAttributes.Effect.UNDERLINE)) {
-                g.drawLine(x, baseline + 1, x + cellWidth - 1, baseline + 1);
+                g.fillRect(x, baseline + 1, cellWidth, 1);
             }
             if (!hidden && effects.contains(TextAttributes.Effect.STRIKETHROUGH)) {
                 int middle = baseline - ascent / 3;
-                g.drawLine(x, middle, x + cellWidth - 1, middle);
+                g.fillRect(x, middle, cellWidth, 1);
             }
             if (cursor && !focused) {
                 g.setColor(color(attributes.getForeground()));
-                g.drawRect(x, y, cellWidth - 1, cellHeight - 1);
+                paintOutline(g, x, y);
             }
+        }
+
+        /**
+         * Lines of {@code drawRect} would leave the cell on a scaled display, and stay there after the cursor moves.
+         */
+        private void paintOutline(Graphics2D g, int x, int y) {
+            g.fillRect(x, y, cellWidth, 1);
+            g.fillRect(x, y + cellHeight - 1, cellWidth, 1);
+            g.fillRect(x, y, 1, cellHeight);
+            g.fillRect(x + cellWidth - 1, y, 1, cellHeight);
         }
 
         /**

@@ -774,6 +774,41 @@ public class SwingViewsTest {
     }
 
     @Test
+    public void testLinesOfCellStayInsideItOnScaledDisplay() throws Exception {
+        TextAttributes red = TextAttributes.DEFAULT.withForeground(0xFF0000)
+                .withEffects(TextAttributes.Effect.UNDERLINE, TextAttributes.Effect.STRIKETHROUGH);
+        TextScreen screen = window.textScreen(3, 3);
+        screen.put(1, 1, ' ', red);
+        screen.cursor(1, 1);
+        JPanel panel = draw();
+
+        OnSwing.run(() -> {
+            JComponent component = OnSwing.find(panel, JComponent.class).stream()
+                    .filter(c -> c instanceof SwingDisplay.KeyTarget).findFirst().orElseThrow();
+            Dimension size = component.getPreferredSize();
+            component.setSize(size);
+            BufferedImage drawn = new BufferedImage(2 * size.width, 2 * size.height, BufferedImage.TYPE_INT_RGB);
+            Graphics2D graphics = drawn.createGraphics();
+            graphics.scale(2, 2);
+            component.paint(graphics);
+            graphics.dispose();
+
+            Rectangle lines = new Rectangle(-1, -1);
+            for (int y = 0; y < drawn.getHeight(); y++) {
+                for (int x = 0; x < drawn.getWidth(); x++) {
+                    if (drawn.getRGB(x, y) == Color.RED.getRGB()) {
+                        lines.add(new Rectangle(x, y, 1, 1));
+                    }
+                }
+            }
+            // The text has a padding of 4 around 3 x 3 cells
+            int width = (size.width - 8) / 3;
+            int height = (size.height - 8) / 3;
+            assertEquals(new Rectangle(2 * (4 + width), 2 * (4 + height), 2 * width, 2 * height), lines);
+        });
+    }
+
+    @Test
     public void testTilesFillPanelEquallyAndHiddenOnesTakeNoPlace() throws Exception {
         Panel tiles = window.tiles(3).gap(4);
         for (String text : List.of("a", "hidden", "a much longer text", "c", "d")) {
