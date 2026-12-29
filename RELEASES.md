@@ -192,7 +192,7 @@ IBM PC/XT, Space Invaders and Pentagon 128K need ROMs, which emuStudio does not 
 - byte-mem: memory of any size up to 16 MB, see the setting `size`
 - byte-mem: find integers and floats in little or big endian, with the number of matches
 - byte-mem: ROM ranges changed in the window can be saved to the settings
-- byte-mem: labels and annotations color their cells; the label of the selected cell is shown below the memory
+- byte-mem: labels color their cells; the label of the selected cell is shown below the memory
 - ram-mem, rasp-mem, ssem-mem: a compiled program can be loaded at start, see the setting `image`; RASP and SSEM can load
   also input data, see `input_file` and `input_address`
 - byte-mem: load CODE files of ZX Spectrum tapes (TAP and TZX) to the addresses in their headers
