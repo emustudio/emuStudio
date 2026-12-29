@@ -154,6 +154,13 @@ public class DeviceImplTest {
         assertTrue(e.getMessage(), e.getMessage().contains("COM3"));
     }
 
+    @Test
+    public void connectedDeviceIsNamedByTheDescriptorInItsJar() {
+        assertEquals(Optional.of("8259A PIC"), DeviceImpl.findPluginTitle(PicContext.class));
+        assertEquals(Optional.empty(), DeviceImpl.findPluginTitle(DeviceImplTest.class));
+        assertEquals(Optional.empty(), DeviceImpl.findPluginTitle(String.class));
+    }
+
     private int receive() {
         uart.getValue().write(3, 0x83);
         uart.getValue().write(0, 1);

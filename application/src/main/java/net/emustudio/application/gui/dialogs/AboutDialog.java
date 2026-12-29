@@ -25,9 +25,18 @@ import static net.emustudio.application.Resources.getVersion;
 public final class AboutDialog {
     private static final String PURPOSE = "Emulator of historic and abstract computers";
     private static final String PURPOSE_IN_DIVE = "It's emulators all the way down.";
+    private static final String WARRANTY = "Free software under GNU GPL 3 or later, with absolutely no warranty.";
+    private static final Map<String, String> LINKS = new LinkedHashMap<>();
     private static final String LINK_STYLE = "buttonType: borderless; foreground: $Component.linkColor; margin: 2,4,2,4;"
             + " minimumWidth: 0";
     private static final int LINK_MARGIN = 4;
+
+    static {
+        LINKS.put("Website", "https://www.emustudio.net/");
+        LINKS.put("Documentation", "https://www.emustudio.net/documentation/user/");
+        LINKS.put("Report a problem", "https://github.com/emustudio/emuStudio/issues");
+        LINKS.put("License", "https://www.gnu.org/licenses/gpl-3.0.html");
+    }
 
     private AboutDialog() {
     }
@@ -45,6 +54,20 @@ public final class AboutDialog {
         window.show();
     }
 
+    /**
+     * Returns the same information as the dialog shows, for places which cannot show the dialog.
+     *
+     * @param computerName name of the open virtual computer
+     * @return text with several lines
+     */
+    public static String getText(String computerName) {
+        return PURPOSE + "\n\n" + toText(details(computerName)) + "\n"
+                + LINKS.entrySet().stream()
+                .map(link -> link.getKey() + ": " + link.getValue())
+                .collect(Collectors.joining("\n"))
+                + "\n\n" + getCopyright() + "\n" + WARRANTY;
+    }
+
     static JComponent createContent(Dialogs dialogs, String computerName) {
         JLabel name = styled(new JLabel("emuStudio"), "h1");
         JLabel purpose = new JLabel(PURPOSE);
@@ -56,8 +79,7 @@ public final class AboutDialog {
         info.add(createDetails(details(computerName)), row(16));
         info.add(createLinks(dialogs), row(12));
         info.add(styled(new JLabel(getCopyright()), "small"), row(12));
-        info.add(styled(new JLabel("Free software under GNU GPL 3 or later, with absolutely no warranty."), "small"),
-                row(2));
+        info.add(styled(new JLabel(WARRANTY), "small"), row(2));
 
         JPanel content = new JPanel(new GridBagLayout());
         content.setBorder(BorderFactory.createEmptyBorder(20, 20, 20, 24));
@@ -128,10 +150,7 @@ public final class AboutDialog {
     private static JComponent createLinks(Dialogs dialogs) {
         JPanel links = new JPanel(new FlowLayout(FlowLayout.LEADING, 0, 0));
         links.setBorder(BorderFactory.createEmptyBorder(0, -LINK_MARGIN, 0, 0));
-        links.add(createLink("Website", "https://www.emustudio.net/", dialogs));
-        links.add(createLink("Documentation", "https://www.emustudio.net/documentation/user/", dialogs));
-        links.add(createLink("Report a problem", "https://github.com/emustudio/emuStudio/issues", dialogs));
-        links.add(createLink("License", "https://www.gnu.org/licenses/gpl-3.0.html", dialogs));
+        LINKS.forEach((text, address) -> links.add(createLink(text, address, dialogs)));
         return links;
     }
 

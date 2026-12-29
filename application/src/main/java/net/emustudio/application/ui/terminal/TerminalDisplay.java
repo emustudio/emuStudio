@@ -148,6 +148,19 @@ public final class TerminalDisplay implements Display {
         }, true);
     }
 
+    /**
+     * Runs an action later in the UI thread. The action is ignored if the display is stopped.
+     *
+     * @param action action
+     */
+    public void invokeLater(Runnable action) {
+        try {
+            thread.invokeLater(action);
+        } catch (IllegalStateException e) {
+            LOGGER.debug("Action is ignored, the terminal is closed", e);
+        }
+    }
+
     @Override
     public void sync() {
         call(() -> null, null);

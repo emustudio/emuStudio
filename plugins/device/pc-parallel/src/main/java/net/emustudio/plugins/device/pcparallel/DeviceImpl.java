@@ -112,7 +112,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
 
     @Override
     public boolean isGuiSupported() {
-        return applicationApi.getRunMode().isGui() && !captures.isEmpty();
+        return !captures.isEmpty();
     }
 
     @Override

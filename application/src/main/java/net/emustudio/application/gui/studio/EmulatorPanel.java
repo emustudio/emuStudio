@@ -174,7 +174,7 @@ public class EmulatorPanel extends JPanel {
 
         BreakpointsWindow breakpoints = breakpointsSupported ? new BreakpointsWindow(
                 gui, annotations, owners, controller, dialogs, debugTableModel::formatAddress,
-                cpu.getAddressSpaceSize(), this::refresh
+                cpu.getAddressSpaceSize(), this::refresh, SwingUtilities::invokeLater
         ) : null;
         JComponent toolbar = embed(content -> buildDebugToolbar(content.toolbar(), breakpoints));
         JComponent annotationBar = (cpuContext == null) ? null : new AnnotationBar(

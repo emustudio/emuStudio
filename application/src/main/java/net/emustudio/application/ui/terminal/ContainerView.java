@@ -213,7 +213,7 @@ class ContainerView extends TerminalView<AbstractContainer<?>> {
             BasePane pane = panel.getBasePane();
             Interactable focus = (pane == null) ? null : pane.getFocusedInteractable();
             panel.removeAllComponents();
-            panel.setLayoutManager(margins(new GridLayout(gridColumns)));
+            panel.setLayoutManager(margins(new FittingGridLayout(gridColumns)));
             components.forEach(panel::addComponent);
             placed = List.copyOf(components);
             placedColumns = gridColumns;

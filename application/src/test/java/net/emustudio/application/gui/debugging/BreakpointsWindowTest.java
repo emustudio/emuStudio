@@ -51,7 +51,7 @@ public class BreakpointsWindowTest {
         SwingUtilities.invokeAndWait(() -> new BreakpointsWindow(
                 new PluginWindows(display), annotations, new AnnotationOwners(Map.of(7L, "Plugin")), controller, dialogs,
                 address -> String.format("%04X", address), 0x100, () -> {
-        }).show());
+        }, SwingUtilities::invokeLater).show());
         table = find(shown.get(0), TableWidget.class).get(0);
     }
 

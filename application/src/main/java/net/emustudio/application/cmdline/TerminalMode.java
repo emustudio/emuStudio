@@ -33,6 +33,7 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
@@ -48,6 +49,7 @@ import static net.emustudio.application.cmdline.Utils.showWindowsAtStartup;
  */
 final class TerminalMode {
     private static final Logger LOGGER = LoggerFactory.getLogger(TerminalMode.class);
+    private static final Path TTY = Path.of("/dev/tty");
     private static final Path LOG_FILE = Path.of("logs", "emuStudio.log");
 
     private TerminalMode() {
@@ -83,6 +85,7 @@ final class TerminalMode {
                     .createTerminal();
             Screen screen = new TerminalScreen(terminal);
             screen.startScreen();
+            releaseControlKeys();
             display = new TerminalDisplay(screen);
         } catch (IOException | RuntimeException e) {
             LOGGER.error("Could not open the terminal", e);
@@ -137,9 +140,11 @@ final class TerminalMode {
         }
 
         PluginWindows appWindows = new PluginWindows(display);
+        PluginWindows toolWindows = new PluginWindows(display);
         DebuggerState debuggerState = openDebuggerState(computer, annotations, appSettings);
         MainScreen mainScreen = new MainScreen(
-                computer, controller, annotations, debugging, debuggerState, programLoaders, appSettings, dialogs, inputFile
+                computer, controller, annotations, debugging, debuggerState, programLoaders, appSettings, dialogs, toolWindows,
+                display::invokeLater, inputFile
         );
         try {
             WindowWidget window = (WindowWidget) appWindows.window("emuStudio - " + computerConfig.get().getName());
@@ -150,11 +155,37 @@ final class TerminalMode {
         } finally {
             mainScreen.dispose();
             debuggerState.close();
+            toolWindows.closeAll();
             appWindows.closeAll();
             controller.close();
             computer.close();
         }
         return 0;
+    }
+
+    /**
+     * Gives emuStudio the keys which a Unix terminal uses for itself, e.g. Ctrl+S (stops the output) or Ctrl+Z (suspends
+     * the process). Lanterna restores the terminal on exit.
+     */
+    private static void releaseControlKeys() {
+        if (!Files.exists(TTY)) {
+            return;
+        }
+        try {
+            Process stty = new ProcessBuilder("stty", "-ixon", "-iexten", "susp", "undef", "quit", "undef")
+                    .redirectInput(TTY.toFile())
+                    .redirectErrorStream(true)
+                    .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                    .start();
+            int exitCode = stty.waitFor();
+            if (exitCode != 0) {
+                LOGGER.warn("Some keys with Ctrl may not work: stty ended with {}", exitCode);
+            }
+        } catch (IOException e) {
+            LOGGER.warn("Some keys with Ctrl may not work", e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     private static Optional<ComputerConfig> choose(TerminalDialogs dialogs) throws IOException {

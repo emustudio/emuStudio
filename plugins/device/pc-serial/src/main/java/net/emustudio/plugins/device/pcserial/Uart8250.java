@@ -16,11 +16,12 @@ final class Uart8250 implements XtExpansionContext.PortDevice {
     private static final int EMPTY = -1;
     private static final int DIVISOR_ACCESS = 0x80;
     private static final int LOOPBACK = 0x10;
-    private static final int OUT2 = 0x08;
-    private static final int NO_INTERRUPT = 1;
-    private static final int TRANSMITTER_INTERRUPT = 2;
-    private static final int RECEIVER_INTERRUPT = 4;
-    private static final int LINE_INTERRUPT = 6;
+    static final int OUT2 = 0x08;
+    static final int MODEM_INTERRUPT = 0;
+    static final int NO_INTERRUPT = 1;
+    static final int TRANSMITTER_INTERRUPT = 2;
+    static final int RECEIVER_INTERRUPT = 4;
+    static final int LINE_INTERRUPT = 6;
     private static final int OVERRUN = 2;
     private static final int INPUT_CAPACITY = 4096;
 
@@ -55,6 +56,13 @@ final class Uart8250 implements XtExpansionContext.PortDevice {
         externalModemStatus = connected.getAsBoolean() ? 0xb0 : 0;
     }
 
+    /**
+     * Reads the registers without the side effects which a read by the guest has.
+     */
+    synchronized Status snapshot() {
+        return new Status(this);
+    }
+
     synchronized void offerInput(int data) {
         if ((modemControl & LOOPBACK) != 0) return;
         if (loopbackInput.size() == INPUT_CAPACITY) {
@@ -85,9 +93,7 @@ final class Uart8250 implements XtExpansionContext.PortDevice {
             case 4:
                 return modemControl;
             case 5:
-                result = (receiver != EMPTY ? 1 : 0) | (overrun ? OVERRUN : 0)
-                        | (holding == EMPTY ? 0x20 : 0)
-                        | (holding == EMPTY && transmitter == EMPTY ? 0x40 : 0);
+                result = lineStatus();
                 overrun = false;
                 break;
             case 6:
@@ -190,6 +196,12 @@ final class Uart8250 implements XtExpansionContext.PortDevice {
         receiver = data;
     }
 
+    private int lineStatus() {
+        return (receiver != EMPTY ? 1 : 0) | (overrun ? OVERRUN : 0)
+                | (holding == EMPTY ? 0x20 : 0)
+                | (holding == EMPTY && transmitter == EMPTY ? 0x40 : 0);
+    }
+
     private int modemStatus() {
         if ((modemControl & LOOPBACK) == 0) return externalModemStatus;
         return ((modemControl & 1) << 5) | ((modemControl & 2) << 3)
@@ -206,7 +218,7 @@ final class Uart8250 implements XtExpansionContext.PortDevice {
         if ((interruptEnable & 4) != 0 && overrun) return LINE_INTERRUPT;
         if ((interruptEnable & 1) != 0 && receiver != EMPTY) return RECEIVER_INTERRUPT;
         if ((interruptEnable & 2) != 0 && transmitterInterrupt) return TRANSMITTER_INTERRUPT;
-        if ((interruptEnable & 8) != 0 && modemDelta != 0) return 0;
+        if ((interruptEnable & 8) != 0 && modemDelta != 0) return MODEM_INTERRUPT;
         return NO_INTERRUPT;
     }
 
@@ -214,5 +226,21 @@ final class Uart8250 implements XtExpansionContext.PortDevice {
         boolean asserted = (modemControl & OUT2) != 0 && interruptIdentification() != NO_INTERRUPT;
         if (asserted && !interruptRaised) raiseInterrupt.run();
         interruptRaised = asserted;
+    }
+
+    static final class Status {
+        final int divisor, interruptEnable, lineControl, modemControl, lineStatus, modemStatus, interrupt;
+        final boolean connected;
+
+        private Status(Uart8250 uart) {
+            divisor = uart.divisor;
+            interruptEnable = uart.interruptEnable;
+            lineControl = uart.lineControl;
+            modemControl = uart.modemControl;
+            lineStatus = uart.lineStatus();
+            modemStatus = uart.modemStatus() | uart.modemDelta;
+            interrupt = uart.interruptIdentification();
+            connected = uart.externalModemStatus != 0;
+        }
     }
 }

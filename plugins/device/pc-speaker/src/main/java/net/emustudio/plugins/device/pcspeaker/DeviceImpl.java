@@ -4,6 +4,7 @@ package net.emustudio.plugins.device.pcspeaker;
 
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.PluginSettings;
+import net.emustudio.emulib.application.RunMode;
 import net.emustudio.emulib.io.audio.AudioSink;
 import net.emustudio.emulib.plugin.AbstractPlugin;
 import net.emustudio.emulib.plugin.device.Device;
@@ -51,7 +52,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device, SpeakerC
 
     @Override
     public boolean isGuiSupported() {
-        return applicationApi.getRunMode().isGui();
+        return applicationApi.getRunMode() != RunMode.CLI_AUTO;
     }
 
     @Override

@@ -20,6 +20,7 @@ import net.emustudio.emulib.ui.KeyEvent;
 import net.emustudio.emulib.ui.KeyListener;
 import net.emustudio.emulib.ui.ListBox;
 import net.emustudio.emulib.ui.Panel;
+import net.emustudio.emulib.ui.Split;
 import net.emustudio.emulib.ui.Style;
 import net.emustudio.emulib.ui.Table;
 import net.emustudio.emulib.ui.TextAttributes;
@@ -44,6 +45,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -484,4 +486,41 @@ public class TerminalDisplayTest {
                 .collect(Collectors.toList());
     }
 
+
+    @Test
+    public void testLowTerminalKeepsButtonsAndShortensTheHighestList() throws Exception {
+        Window window = windows.window("Low");
+        window.toolbar().button("Above", () -> {
+        });
+        window.section("List").grow().listBox(IntStream.range(0, 100).boxed().collect(Collectors.toList()));
+        window.section("Second").listBox(IntStream.range(0, 100).boxed().collect(Collectors.toList()));
+        window.textArea().text("a\n".repeat(30)).grow();
+        window.button("Below", () -> {
+        });
+        window.show();
+
+        terminal.awaitText("Below");
+        assertTrue(terminal.text(), terminal.text().contains("Above"));
+    }
+
+    @Test
+    public void testLastRowIsVisibleForAnyNumberOfLinesLeftForGrowingRows() throws Exception {
+        for (int lines = 0; lines < 3; lines++) {
+            String last = "Last" + lines;
+            Window window = windows.window("Growing" + lines);
+            Split split = window.splitRow().grow();
+            IntStream.range(0, 20).forEach(i -> split.second().label("high"));
+            Panel panel = split.first();
+            panel.section("First").grow().label("one");
+            panel.section("Second").grow().label("two");
+            for (int i = 0; i < lines; i++) {
+                panel.label("line");
+            }
+            panel.button(last, () -> {
+            });
+            window.show();
+
+            terminal.awaitText(last);
+        }
+    }
 }

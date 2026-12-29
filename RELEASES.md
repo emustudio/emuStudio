@@ -59,7 +59,8 @@ emuStudio does not include ROMs of [Space Invaders](application/src/main/files/m
 
 ### Terminal and automation
 
-- `--no-gui` runs emuStudio in a terminal with a text user interface
+- `--no-gui` runs emuStudio in a terminal with a text user interface; it has a source editor, breakpoints, symbols,
+  settings and windows of all plugins which do not draw pixels
 - `automation --no-gui` connects standard input and output to the virtual computer
 - `automation --format FORMAT` selects the output file of the compiler, e.g. `bin`
 - `automation --set TARGET.KEY=VALUE` changes a plugin setting for one run
@@ -203,6 +204,7 @@ emuStudio does not include ROMs of [Space Invaders](application/src/main/files/m
 - pc-disk: new device, fixed disk adapter with two drives; it needs its own ROM
 - pc-floppy, pc-disk: the window has two tabs, for drives with their images and for registers of the controller
 - pc-serial, pc-parallel: new devices, serial ports COM1 and COM2, and three printer ports
+- pc-serial: the window shows speed, frame, pending interrupt and registers of the UART
 - pc-speaker: new device, PC speaker
 - i8087-coprocessor: new device, Intel 8087
 

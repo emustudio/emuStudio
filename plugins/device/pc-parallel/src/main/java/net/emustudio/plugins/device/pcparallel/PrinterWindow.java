@@ -41,7 +41,7 @@ final class PrinterWindow {
     private final Window window;
     private final Choice<DeviceImpl.Port> port;
     private final Label status;
-    private final List<Button> actions;
+    private final List<Button> actions = new ArrayList<>();
     private volatile DeviceImpl.Port selected;
     private volatile boolean running;
     private ScheduledExecutorService refreshing; // null if the window is closed
@@ -60,12 +60,15 @@ final class PrinterWindow {
         });
         status = window.label("");
         Panel buttons = window.row();
-        actions = List.of(
-                buttons.button("Save...", this::save),
-                buttons.button("Print text...", this::printText).tooltip("Print the bytes as DOS text (code page 437)"),
-                buttons.button("Send to a printer...", this::sendRaw)
-                        .tooltip("Send the original bytes, including the control codes, to a printer of this computer"),
-                buttons.button("Clear", this::clear));
+        actions.add(buttons.button("Save...", this::save));
+        if (applicationApi.getRunMode().isGui()) {
+            // The print dialog of Java needs a graphical interface
+            actions.add(buttons.button("Print text...", this::printText)
+                    .tooltip("Print the bytes as DOS text (code page 437)"));
+        }
+        actions.add(buttons.button("Send to a printer...", this::sendRaw)
+                .tooltip("Send the original bytes, including the control codes, to a printer of this computer"));
+        actions.add(buttons.button("Clear", this::clear));
         window.onClose(this::closed);
     }
 

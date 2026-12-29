@@ -112,4 +112,33 @@ public class Uart8250Test {
         assertEquals(1, uart.read(2));
         assertEquals(List.of(3), requests);
     }
+
+    @Test
+    public void snapshotDoesNotClearWhatAReadClears() {
+        var uart = new Uart8250(() -> {
+        }, data -> {
+        }, () -> -1, () -> true);
+        uart.write(3, 0x83);
+        uart.write(0, 1);
+        uart.write(3, 3);
+        uart.write(1, 0x0f);
+        uart.write(4, 0x10);
+        uart.write(4, 0);
+        uart.offerInput(0x01);
+        uart.offerInput(0x02);
+        uart.advance(1_000, 4_773);
+        uart.advance(1_000, 4_773);
+
+        uart.snapshot();
+        var status = uart.snapshot();
+
+        assertEquals(1, status.divisor);
+        assertEquals(0x63, status.lineStatus);
+        assertEquals(0xbb, status.modemStatus);
+        assertEquals(0x06, status.interrupt);
+        assertEquals(0x63, uart.read(5));
+        assertEquals(0xbb, uart.read(6));
+        assertEquals(0x02, uart.read(0));
+        assertEquals(0x02, uart.read(2));
+    }
 }

@@ -10,6 +10,11 @@ import net.emustudio.application.debugging.DebuggingImpl;
 import net.emustudio.application.debugging.view.StatusView;
 import net.emustudio.application.debugging.view.WatchesView;
 import net.emustudio.application.emulation.EmulationController;
+import net.emustudio.application.gui.debugging.BreakpointsWindow;
+import net.emustudio.application.gui.debugging.SymbolsWindow;
+import net.emustudio.application.gui.debugging.TargetFrequency;
+import net.emustudio.application.gui.dialogs.AboutDialog;
+import net.emustudio.application.gui.settings.SettingsWindow;
 import net.emustudio.application.naming.AnnotationOwners;
 import net.emustudio.application.ui.ExtendedDialogs;
 import net.emustudio.application.naming.PluginNames;
@@ -28,9 +33,11 @@ import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.emulib.plugin.memory.MemoryListener;
 import net.emustudio.emulib.ui.Button;
 import net.emustudio.emulib.ui.Container;
+import net.emustudio.emulib.ui.GUI;
 import net.emustudio.emulib.ui.Key;
 import net.emustudio.emulib.ui.Label;
 import net.emustudio.emulib.ui.Panel;
+import net.emustudio.emulib.ui.Section;
 import net.emustudio.emulib.ui.Split;
 import net.emustudio.emulib.ui.Style;
 import net.emustudio.emulib.ui.Tabs;
@@ -57,7 +64,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Content of the main window when emuStudio runs in a terminal: machine control, debugger listing, status of the CPU,
- * watches, compiling and loading a program, and the list of plugin windows.
+ * watches, editing, compiling and loading a program, and the list of plugin windows.
  * <p>
  * The screen is built only from the widgets of emuLib, so any renderer can show it. Listeners of the emulation only
  * post work to one background thread, which evaluates the listing, the status and the watches; tables show snapshots
@@ -82,7 +89,10 @@ public final class MainScreen {
     private final VirtualComputer computer;
     private final EmulationController controller;
     private final AnnotationStore annotations;
+    private final DebuggingImpl debugging;
     private final ExtendedDialogs dialogs;
+    private final GUI gui;
+    private final Executor uiThread;
     private final boolean hasInputFile;
     private final boolean hasCpu;
     private final CPUContext cpuContext;
@@ -92,10 +102,12 @@ public final class MainScreen {
             DaemonThreads.named("emuStudio main screen")
     );
     private final Executor tasks = this::post;
+    private final DebugListing debugListing;
     private final ListingView listing;
     private final StatusView status;
     private final WatchesView watches;
     private final ProgramView program;
+    private final TargetFrequency frequency; // null without a CPU
 
     private final AtomicBoolean built = new AtomicBoolean();
     private final AtomicBoolean disposed = new AtomicBoolean();
@@ -147,17 +159,22 @@ public final class MainScreen {
      * @param programLoaders where a compiled program can be loaded
      * @param appSettings    settings of the application
      * @param dialogs        dialogs of the terminal
-     * @param inputFile      source file to compile, if given on the command line
+     * @param gui            creates windows opened from the main one
+     * @param uiThread       runs actions later in the UI thread
+     * @param inputFile      source file to edit, if given on the command line
      */
     public MainScreen(VirtualComputer computer, EmulationController controller, AnnotationStore annotations,
                       DebuggingImpl debugging, DebuggerState debuggerState, ProgramLoaders programLoaders,
-                      AppSettings appSettings, ExtendedDialogs dialogs, Optional<Path> inputFile) {
+                      AppSettings appSettings, ExtendedDialogs dialogs, GUI gui, Executor uiThread,
+                      Optional<Path> inputFile) {
         this.computer = Objects.requireNonNull(computer);
         this.controller = Objects.requireNonNull(controller);
         this.annotations = Objects.requireNonNull(annotations);
         this.dialogs = Objects.requireNonNull(dialogs);
+        this.gui = Objects.requireNonNull(gui);
+        this.uiThread = Objects.requireNonNull(uiThread);
+        this.debugging = Objects.requireNonNull(debugging);
         this.hasInputFile = inputFile.isPresent();
-        Objects.requireNonNull(debugging);
         Objects.requireNonNull(appSettings);
 
         Optional<CPU> cpu = computer.getCPU();
@@ -169,7 +186,7 @@ public final class MainScreen {
                 .orElse(null);
 
         List<DebuggingImpl.Column> columns = debugging.getDebugColumns();
-        DebugListing debugListing = context
+        this.debugListing = context
                 .map(ctx -> new DebugListing(
                         cpu.get(), ctx, null, columns, annotations, new AnnotationOwners(computer)
                 ))
@@ -177,6 +194,7 @@ public final class MainScreen {
         this.listing = new ListingView(debugListing, annotations, dialogs, tasks);
         this.status = new StatusView(hasCpu, debugging.getStatusEntries());
         this.watches = new WatchesView(debugging, tasks, debuggerState.getWatches(), debuggerState::setWatches);
+        this.frequency = context.map(ctx -> new TargetFrequency(cpu.get(), ctx, dialogs)).orElse(null);
         this.program = new ProgramView(computer, programLoaders, dialogs, inputFile);
         this.memoryListener = (from, to) -> {
             listing.memoryChanged(from, to);
@@ -207,12 +225,16 @@ public final class MainScreen {
         reset = machineButton(toolbar, "Reset", "Reset the computer", RESET_KEY, controller::reset);
         toolbar.space();
         state = toolbar.label(hasCpu ? "" : "no CPU").style(Style.MUTED);
-        toolbar.button("Quit", window::close).shortcut(QUIT_KEY).tooltip(withKey("Quit emuStudio", QUIT_KEY));
+        toolbar.button("Quit", this::quit).shortcut(QUIT_KEY).tooltip(withKey("Quit emuStudio", QUIT_KEY));
         reset.enabled(hasCpu);
 
         Split split = window.splitRow().ratio(SPLIT_RATIO).grow();
         Tabs tabs = split.first().tabs().grow();
-        listing.build(tabs.tab("Debugger"));
+        Panel debuggerTab = tabs.tab("Debugger");
+        listing.build(debuggerTab);
+        if (hasCpu && computer.getCPU().filter(CPU::isBreakpointSupported).isPresent()) {
+            debuggerTab.button("Breakpoints", breakpointsWindow()::show).tooltip("Show all breakpoints");
+        }
         Panel programTab = tabs.tab("Program");
         program.build(programTab);
         if (computer.getCompiler().isPresent() && hasInputFile) {
@@ -221,9 +243,17 @@ public final class MainScreen {
         window.onKey(event -> event.isPressed() && program.shortcut(event.getKey(), () -> tabs.select(programTab)));
 
         Panel right = split.second();
-        status.build(right.section("CPU").grow());
-        watches.build(right.section("Watches").grow());
+        Section cpuSection = right.section("CPU").grow();
+        status.build(cpuSection);
+        if (frequency != null) {
+            Panel frequencyRow = cpuSection.row("Frequency");
+            frequencyRow.visible(frequency.build(frequencyRow));
+        }
+        watches.build(right.section("Watches").grow())
+                .button("Symbols", new SymbolsWindow(gui, debugging)::show)
+                .tooltip("Show names and functions which expressions can use");
         buildPluginWindows(right.section("Plugin windows"));
+        buildApplicationWindows(right.row());
 
         controller.addRunStateListener(runStateListener);
         if (cpuContext != null) {
@@ -232,7 +262,7 @@ public final class MainScreen {
         annotations.addListener(annotationListener);
         post(() -> updateRunState(controller.getRunState()));
         worker.scheduleWithFixedDelay(
-                status::refreshLive, StatusView.LIVE_REFRESH_MILLIS, StatusView.LIVE_REFRESH_MILLIS,
+                this::refreshLive, StatusView.LIVE_REFRESH_MILLIS, StatusView.LIVE_REFRESH_MILLIS,
                 TimeUnit.MILLISECONDS
         );
     }
@@ -295,6 +325,28 @@ public final class MainScreen {
                     .format(w -> w.title)
                     .tooltip("Enter shows the window")
                     .onOpen(this::show);
+        }
+    }
+
+    private void buildApplicationWindows(Container<?> container) {
+        container.button("Settings", () -> SettingsWindow.show(gui, computer, dialogs))
+                .tooltip("Settings of plugins");
+        container.button("Computer", () -> ComputerWindow.show(gui, computer))
+                .tooltip("Details about plugins of the computer");
+        String computerName = computer.getComputerConfig().getName();
+        container.button("About", () -> dialogs.showInfo(AboutDialog.getText(computerName), "About emuStudio"));
+    }
+
+    private BreakpointsWindow breakpointsWindow() {
+        return new BreakpointsWindow(
+                gui, annotations, new AnnotationOwners(computer), controller, dialogs, debugListing::formatAddress,
+                computer.getCPU().orElseThrow().getAddressSpaceSize(), () -> requestRefresh(true), uiThread
+        );
+    }
+
+    private void quit() {
+        if (program.confirmClose()) {
+            window.close();
         }
     }
 
@@ -368,6 +420,19 @@ public final class MainScreen {
         listing.refresh(followCurrent);
         status.refresh();
         watches.refresh();
+        refreshFrequency();
+    }
+
+    // worker thread only
+    private void refreshLive() {
+        status.refreshLive();
+        refreshFrequency();
+    }
+
+    private void refreshFrequency() {
+        if (frequency != null) {
+            uiThread.execute(frequency::refresh);
+        }
     }
 
     // worker thread only
