@@ -40,8 +40,8 @@ public class UlaWindow {
     private final VideoRecorder recorder;
     private final Window window;
     private final PixelScreen pixelScreen;
-    private final Toggle record;
-    private final KeyboardPicture keyboardPicture;
+    private final Toggle record; // null in a text terminal
+    private final KeyboardPicture keyboardPicture; // null in a text terminal
     private boolean joystickInterfaceUsed;
 
     /**
@@ -73,25 +73,30 @@ public class UlaWindow {
                 .onKey(this::keyChanged)
                 .onFocus(this::focusChanged);
 
+        boolean graphical = applicationApi.getRunMode().isGui();
         Toolbar toolbar = window.toolbar();
-        toolbar.toggle("Keyboard")
-                .icon(icon("keyboard"))
-                .tooltip("Show the keyboard of the ZX Spectrum")
-                .onChange(this::showKeyboard);
+        if (graphical) {
+            toolbar.toggle("Keyboard")
+                    .icon(icon("keyboard"))
+                    .tooltip("Show the keyboard of the ZX Spectrum")
+                    .onChange(this::showKeyboard);
+        }
         toolbar.slider("Volume", 0, Beeper.MAX_VOLUME)
                 .icon(icon("volume"))
                 .value(beeper.getVolume())
                 .tooltip("Volume of the speaker")
                 .onChange(beeper::setVolume);
-        this.record = toolbar.toggle("Record")
-                .icon(icon("record"), icon("stop"))
-                .tooltip("Record the picture and the sound to a video (.mp4)")
-                .onChange(this::setRecording);
+        this.record = graphical
+                ? toolbar.toggle("Record")
+                        .icon(icon("record"), icon("stop"))
+                        .tooltip("Record the picture and the sound to a video (.mp4)")
+                        .onChange(this::setRecording)
+                : null;
         if (profile.joystick != ModelProfile.Joystick.NONE || joystickInterface != null) {
             toolbar.separator();
             addJoystickControls(toolbar, profile);
         }
-        this.keyboardPicture = new KeyboardPicture(window, keyboard);
+        this.keyboardPicture = graphical ? new KeyboardPicture(window, keyboard) : null;
         window.onKey(this::keyChanged).onFocus(this::focusChanged).onClose(this::closed);
     }
 
@@ -162,8 +167,10 @@ public class UlaWindow {
     private void closed() {
         screen.attach(null);
         keyboard.releaseClicked();
-        record.on(false);
-        stopRecording();
+        if (record != null) {
+            record.on(false);
+            stopRecording();
+        }
     }
 
     private void setRecording(boolean on) {

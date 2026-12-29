@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ScheduledFuture;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
@@ -32,8 +33,9 @@ import java.util.stream.Stream;
  * <p>
  * Keys go first to a focused screen with a key listener, then to the focused widget if it uses the key, then to the
  * listener of the window, then to shortcuts of buttons, and at last they move the focus or close the window by Escape.
- * F12 is reserved for switching windows. A terminal does not tell when a key is released, so the release is generated
- * shortly after the last press.
+ * F12 is reserved for switching windows and F11 for showing only the focused screen. A terminal does not tell when a key
+ * is released, so the release is generated shortly after the last press. Presses and releases of Shift, Ctrl and Alt are
+ * generated for a screen, too.
  */
 final class TerminalWindow extends BasicWindow {
     static final long RELEASE_MILLIS = 100;
@@ -44,6 +46,9 @@ final class TerminalWindow extends BasicWindow {
     private final Runnable switchWindow;
     private final ContainerView content;
     private final Label hint = new Label("");
+    private final Panel root = new Panel(new LinearLayout(Direction.VERTICAL).setSpacing(0));
+    private final Set<Window.Hint> usualHints;
+    private ScreenView<?> fullScreen; // null if all widgets are shown
     private boolean closing;
 
     private Object pressedTarget;
@@ -64,17 +69,17 @@ final class TerminalWindow extends BasicWindow {
         this.switchWindow = switchWindow;
         this.content = new ContainerView(widget, scheduler);
         setCloseWindowWithEscape(false);
-        setHints(main
-                ? List.of(Window.Hint.FULL_SCREEN)
+        this.usualHints = main
+                ? Set.of(Window.Hint.FULL_SCREEN)
                 : widget.isModal()
-                ? List.of(Window.Hint.CENTERED, Window.Hint.FIT_TERMINAL_WINDOW, Window.Hint.MODAL)
-                : List.of(Window.Hint.CENTERED, Window.Hint.FIT_TERMINAL_WINDOW));
+                ? Set.of(Window.Hint.CENTERED, Window.Hint.FIT_TERMINAL_WINDOW, Window.Hint.MODAL)
+                : Set.of(Window.Hint.CENTERED, Window.Hint.FIT_TERMINAL_WINDOW);
+        setHints(usualHints);
 
-        Panel root = new Panel(new LinearLayout(Direction.VERTICAL).setSpacing(0));
         root.addComponent(content.component(), LinearLayout.createLayoutData(
                 LinearLayout.Alignment.Fill, LinearLayout.GrowPolicy.CanGrow
         ));
-        LabelView.apply(hint, java.util.Set.of(Style.MUTED));
+        LabelView.apply(hint, Set.of(Style.MUTED));
         hint.setVisible(false);
         root.addComponent(hint, LinearLayout.createLayoutData(LinearLayout.Alignment.Fill));
         setComponent(root);
@@ -96,12 +101,25 @@ final class TerminalWindow extends BasicWindow {
      * Shows the title and the hint of the focused widget. Focuses the first widget if nothing has the focus.
      */
     void refreshChrome() {
+        boolean fullScreenHidden = false;
+        if (fullScreen != null) {
+            if (!fullScreen.isDisposed() && fullScreen.isShownVisible()) {
+                return;
+            }
+            leaveFullScreen();
+            fullScreenHidden = true;
+        }
         Interactable focusedNow = getFocusedInteractable();
         if (focusedNow == null || focusedNow.getBasePane() != this) {
             Interactable first = ((Container) getComponent()).nextFocus(null);
             if (first != null) {
                 setFocusedInteractable(first);
             }
+        }
+        if (fullScreenHidden && focusedView() instanceof ScreenView) {
+            // The device replaced one screen by another
+            enterFullScreen((ScreenView<?>) focusedView());
+            return;
         }
         String title = widget.getTitle();
         if (!title.equals(getTitle())) {
@@ -138,8 +156,8 @@ final class TerminalWindow extends BasicWindow {
     void activated() {
         widget.userFocusGained();
         TerminalView<?> focused = focusedView();
-        if (focused instanceof TextScreenView) {
-            ((TextScreenView) focused).focusGained();
+        if (focused instanceof ScreenView) {
+            ((ScreenView<?>) focused).focusGained();
         }
     }
 
@@ -149,8 +167,8 @@ final class TerminalWindow extends BasicWindow {
     void deactivated() {
         releaseNow();
         TerminalView<?> focused = focusedView();
-        if (focused instanceof TextScreenView) {
-            ((TextScreenView) focused).focusLost();
+        if (focused instanceof ScreenView) {
+            ((ScreenView<?>) focused).focusLost();
         }
         widget.userFocusLost();
     }
@@ -185,13 +203,22 @@ final class TerminalWindow extends BasicWindow {
     }
 
     private boolean handle(KeyStroke key) {
-        if (key.getKeyType() == KeyType.F12 && !key.isCtrlDown() && !key.isAltDown() && !key.isShiftDown()) {
+        boolean plain = !key.isCtrlDown() && !key.isAltDown() && !key.isShiftDown();
+        if (plain && key.getKeyType() == KeyType.F12) {
             switchWindow.run();
             return true;
         }
-        Optional<KeyEvent> event = TerminalKeys.toEvent(key, true);
         TerminalView<?> focused = focusedView();
-        if (focused instanceof TextScreenView && ((TextScreenView) focused).hasKeyListener()) {
+        if (plain && key.getKeyType() == KeyType.F11 && focused instanceof ScreenView) {
+            if (fullScreen == null) {
+                enterFullScreen((ScreenView<?>) focused);
+            } else {
+                leaveFullScreen();
+            }
+            return true;
+        }
+        Optional<KeyEvent> event = TerminalKeys.toEvent(key, true);
+        if (focused instanceof ScreenView && ((ScreenView<?>) focused).hasKeyListener()) {
             if (event.isPresent() && press(focused, event.get())) {
                 return true;
             }
@@ -217,6 +244,25 @@ final class TerminalWindow extends BasicWindow {
         return false;
     }
 
+    private void enterFullScreen(ScreenView<?> screen) {
+        fullScreen = screen;
+        Interactable component = screen.enterFullScreen();
+        setHints(Set.of(Window.Hint.FULL_SCREEN, Window.Hint.NO_DECORATIONS));
+        setComponent(component);
+        setFocusedInteractable(component);
+    }
+
+    private void leaveFullScreen() {
+        ScreenView<?> screen = fullScreen;
+        fullScreen = null;
+        screen.leaveFullScreen();
+        setHints(usualHints);
+        setComponent(root);
+        if (!screen.isDisposed() && screen.isShownVisible()) {
+            setFocusedInteractable(screen.focused());
+        }
+    }
+
     /**
      * Gives a pressed key to a target, and releases it later.
      */
@@ -224,7 +270,14 @@ final class TerminalWindow extends BasicWindow {
         if (pressed != null && (target != pressedTarget || !pressed.getKey().equals(event.getKey()))) {
             releaseNow();
         }
+        List<KeyEvent> newModifiers = (pressed == null && target instanceof ScreenView)
+                ? modifiers(event.getKey(), true)
+                : List.of();
+        newModifiers.forEach(modifier -> send(target, modifier));
         if (!send(target, event)) {
+            if (!newModifiers.isEmpty()) {
+                modifiers(event.getKey(), false).forEach(modifier -> send(target, modifier));
+            }
             return false;
         }
         pressedTarget = target;
@@ -247,12 +300,33 @@ final class TerminalWindow extends BasicWindow {
             pressed = null;
             pressedTarget = null;
             send(target, released);
+            if (target instanceof ScreenView) {
+                modifiers(released.getKey(), false).forEach(modifier -> send(target, modifier));
+            }
         }
     }
 
+    /**
+     * Returns events of the keys which are held together with another key. A terminal does not report them, but devices
+     * with a keyboard matrix need them.
+     */
+    private static List<KeyEvent> modifiers(Key key, boolean pressed) {
+        List<KeyEvent> events = new ArrayList<>();
+        if (key.isShift()) {
+            events.add(new KeyEvent(Key.of(Key.Code.SHIFT), KeyEvent.NO_CHARACTER, pressed));
+        }
+        if (key.isCtrl()) {
+            events.add(new KeyEvent(Key.of(Key.Code.CTRL), KeyEvent.NO_CHARACTER, pressed));
+        }
+        if (key.isAlt()) {
+            events.add(new KeyEvent(Key.of(Key.Code.ALT), KeyEvent.NO_CHARACTER, pressed));
+        }
+        return events;
+    }
+
     private static boolean send(Object target, KeyEvent event) {
-        if (target instanceof TextScreenView) {
-            TextScreenView screen = (TextScreenView) target;
+        if (target instanceof ScreenView) {
+            ScreenView<?> screen = (ScreenView<?>) target;
             return !screen.isDisposed() && screen.keyChanged(event);
         }
         return ((WindowWidget) target).userKey(event);
@@ -309,6 +383,9 @@ final class TerminalWindow extends BasicWindow {
      * @return view; null if nothing has the focus
      */
     TerminalView<?> focusedView() {
+        if (fullScreen != null) {
+            return fullScreen;
+        }
         Interactable focused = getFocusedInteractable();
         if (focused == null) {
             return null;

@@ -78,9 +78,9 @@ prints the names and indexes. `--help` prints all options.
 #### Text user interface
 
 The text user interface needs a real terminal, and does not work on Windows yet. If you do not select a virtual
-computer, it asks for one. Plugins which draw pixels, such as graphical displays, cannot show their windows there. The
-schema editor and recording of videos need the graphical interface, too. The log goes to `logs/emuStudio.log` in the
-current directory.
+computer, it asks for one. Graphical displays are drawn by colored ASCII characters. Text on them is readable, but
+some lines are missing if the window is too small. The schema editor, recording of videos and keyboards on the screen
+need the graphical interface. The log goes to `logs/emuStudio.log` in the current directory.
 
 | Key      | Action                          |
 |----------|---------------------------------|
@@ -89,6 +89,7 @@ current directory.
 | `F6`     | pause                           |
 | `F7`     | step                            |
 | `F10`    | quit                            |
+| `F11`    | display over the whole terminal |
 | `F12`    | switch between windows          |
 | `Escape` | close a plugin window or dialog |
 

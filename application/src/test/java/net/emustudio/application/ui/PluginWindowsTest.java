@@ -227,7 +227,7 @@ public class PluginWindowsTest {
         }
 
         @Override
-        public boolean canShowPixels() {
+        public boolean canShowComponents() {
             return true;
         }
 

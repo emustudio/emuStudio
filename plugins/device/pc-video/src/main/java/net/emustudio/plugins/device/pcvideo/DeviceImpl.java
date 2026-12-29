@@ -4,6 +4,7 @@ package net.emustudio.plugins.device.pcvideo;
 
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.PluginSettings;
+import net.emustudio.emulib.application.RunMode;
 import net.emustudio.emulib.application.plugins.ContextPool;
 import net.emustudio.emulib.plugin.AbstractPlugin;
 import net.emustudio.emulib.plugin.PluginInitializationException;
@@ -32,6 +33,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
     private Path outputFile; // null if the text is not saved
     private XtKeyboardContext keyboard; // null if there is none
     private DisplayWindow window; // UI thread only
+    private TerminalDisplayWindow terminalWindow; // used in a text terminal instead of the other one
 
     public DeviceImpl(long pluginId, ApplicationApi applicationApi, PluginSettings settings) {
         super(pluginId, applicationApi, settings);
@@ -77,7 +79,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
 
     @Override
     public boolean isGuiSupported() {
-        return applicationApi.getRunMode().isGui();
+        return applicationApi.getRunMode() != RunMode.CLI_AUTO;
     }
 
     @Override
@@ -85,9 +87,17 @@ public class DeviceImpl extends AbstractPlugin implements Device {
         if (!isGuiSupported()) {
             return;
         }
+        String title = getDescriptor().getTitle() + " - " + adapter;
+        if (!applicationApi.getRunMode().isGui()) {
+            if (terminalWindow == null) {
+                terminalWindow = new TerminalDisplayWindow(title, applicationApi.getGUI(), video, keyboard);
+            }
+            terminalWindow.show();
+            return;
+        }
         if (window == null) {
             window = new DisplayWindow(
-                    getDescriptor().getTitle() + " - " + adapter, applicationApi.getGUI(), video, keyboard,
+                    title, applicationApi.getGUI(), video, keyboard,
                     settings.getBoolean(NO_ARTWORK).orElse(false), on -> settings.set(NO_ARTWORK, on)
             );
         }

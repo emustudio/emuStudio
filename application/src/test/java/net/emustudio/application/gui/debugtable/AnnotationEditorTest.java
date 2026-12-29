@@ -36,7 +36,7 @@ public class AnnotationEditorTest {
     public void setUp() {
         Display display = mock(Display.class);
         when(display.canShowWindows()).thenReturn(true);
-        when(display.canShowPixels()).thenReturn(true);
+        when(display.canShowComponents()).thenReturn(true);
         when(display.isUIThread()).thenReturn(true);
         doAnswer(call -> shown.add(call.getArgument(0))).when(display).show(any());
         editor = new AnnotationEditor(

@@ -28,7 +28,7 @@ import java.util.function.Supplier;
 
 /**
  * Shows windows in a text terminal, by Lanterna. All windows are drawn by one UI thread; F12 switches between them.
- * Terminals cannot show pixels.
+ * Pixel screens are shown as {@link AsciiArt}.
  */
 public final class TerminalDisplay implements Display {
     private static final Logger LOGGER = LoggerFactory.getLogger(TerminalDisplay.class);
@@ -92,7 +92,7 @@ public final class TerminalDisplay implements Display {
     }
 
     @Override
-    public boolean canShowPixels() {
+    public boolean canShowComponents() {
         return false;
     }
 

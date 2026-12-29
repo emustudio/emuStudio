@@ -4,6 +4,7 @@ package net.emustudio.plugins.device.kempston;
 
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.PluginSettings;
+import net.emustudio.emulib.application.RunMode;
 import net.emustudio.emulib.plugin.AbstractPlugin;
 import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.device.Device;
@@ -48,7 +49,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
         addKey(keys, RIGHT_KEY, Key.Code.RIGHT, KempstonJoystick.RIGHT);
         addKey(keys, FIRE_KEY, Key.Code.SPACE, KempstonJoystick.FIRE);
 
-        LinuxGamepad pad = applicationApi.getRunMode().isGui() && LinuxGamepad.isSupported()
+        LinuxGamepad pad = isGuiSupported() && LinuxGamepad.isSupported()
                 ? new LinuxGamepad(INPUT_DEVICES)
                 : null;
         gamepad = pad;
@@ -87,7 +88,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
 
     @Override
     public boolean isGuiSupported() {
-        return applicationApi.getRunMode().isGui();
+        return applicationApi.getRunMode() != RunMode.CLI_AUTO;
     }
 
     @Override
@@ -96,7 +97,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
             return;
         }
         if (window == null) {
-            window = new JoystickWindow(getDescriptor().getTitle(), applicationApi.getGUI(), joystick);
+            window = new JoystickWindow(getDescriptor().getTitle(), applicationApi, joystick);
         }
         window.show();
     }

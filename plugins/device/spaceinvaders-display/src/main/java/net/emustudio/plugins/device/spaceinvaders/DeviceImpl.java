@@ -4,6 +4,7 @@ package net.emustudio.plugins.device.spaceinvaders;
 
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.PluginSettings;
+import net.emustudio.emulib.application.RunMode;
 import net.emustudio.emulib.emulation.PassedCyclesListener;
 import net.emustudio.emulib.io.audio.AudioSink;
 import net.emustudio.emulib.io.audio.WavRecorder;
@@ -264,7 +265,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
 
     @Override
     public boolean isGuiSupported() {
-        return applicationApi.getRunMode().isGui();
+        return applicationApi.getRunMode() != RunMode.CLI_AUTO;
     }
 
     @Override

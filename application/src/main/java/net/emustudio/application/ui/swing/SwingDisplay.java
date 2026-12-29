@@ -71,7 +71,7 @@ public final class SwingDisplay implements Display {
     }
 
     @Override
-    public boolean canShowPixels() {
+    public boolean canShowComponents() {
         return true;
     }
 
