@@ -13,6 +13,7 @@ import org.junit.Test;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static net.emustudio.plugins.device.pcvideo.VideoTestMemory.videoMemory;
 import static org.junit.Assert.*;
@@ -89,6 +90,32 @@ public class TerminalDisplayWindowTest {
         setMode(video, 0x29, TEXT_100_ROWS);
 
         assertFalse(video.isTextMode());
+    }
+
+    @Test
+    public void sizeChangedDuringRefreshDoesNotMakeEmptyScreen() throws Exception {
+        PcVideo video = video(false, 0xb8000);
+        setMode(video, 0x29, TEXT_80);
+        TerminalDisplayWindow window = window(video);
+        AtomicBoolean finished = new AtomicBoolean();
+        Thread program = new Thread(() -> {
+            while (!finished.get()) {
+                for (int columns : new int[]{80, 0, 40, 0}) {
+                    writeCrtc(video, 0x3d0, 1, columns);
+                }
+            }
+        });
+        program.start();
+        try {
+            for (int i = 0; i < 5000; i++) {
+                window.refresh();
+                assertFalse(calls.stream().anyMatch(call -> call.startsWith("text.resize 0")));
+                calls.clear();
+            }
+        } finally {
+            finished.set(true);
+            program.join();
+        }
     }
 
     private void put(int index, int character, int attribute) {

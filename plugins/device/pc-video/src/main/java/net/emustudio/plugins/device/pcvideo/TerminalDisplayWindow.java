@@ -62,18 +62,16 @@ final class TerminalDisplayWindow {
      * Shows the current picture on the screen which is suitable for it.
      */
     void refresh() {
-        boolean textMode = video.isTextMode();
-        if (textMode) {
-            int newColumns = video.textColumns();
-            int newRows = video.textRows();
-            if (newColumns != columns || newRows != rows) {
-                columns = newColumns;
-                rows = newRows;
-                text.resize(columns, rows);
+        boolean textMode;
+        synchronized (video) { // a program can change the mode or the size at any time
+            textMode = video.isTextMode();
+            if (textMode) {
+                drawText();
+            } else {
+                video.draw(pixels);
             }
-            video.drawText(text);
-        } else {
-            video.draw(pixels);
+        }
+        if (!textMode) {
             graphics.draw(pixels);
         }
         if (textMode != textShown) {
@@ -82,6 +80,17 @@ final class TerminalDisplayWindow {
             graphics.visible(!textMode);
             focus();
         }
+    }
+
+    private void drawText() {
+        int newColumns = video.textColumns();
+        int newRows = video.textRows();
+        if (newColumns != columns || newRows != rows) {
+            columns = newColumns;
+            rows = newRows;
+            text.resize(columns, rows);
+        }
+        video.drawText(text);
     }
 
     private void focus() {
