@@ -45,6 +45,13 @@ final class PrinterCapture implements AutoCloseable {
         }
     }
 
+    /**
+     * Returns the output file, or null if the output is only in memory.
+     */
+    Path path() {
+        return path;
+    }
+
     synchronized boolean hasRoom() {
         return !closing && size < CAPACITY;
     }
@@ -75,6 +82,10 @@ final class PrinterCapture implements AutoCloseable {
 
     synchronized byte[] snapshot() {
         return Arrays.copyOf(bytes, size);
+    }
+
+    synchronized byte[] snapshotFrom(int offset) {
+        return Arrays.copyOfRange(bytes, Math.min(offset, size), size);
     }
 
     IOException failure() {

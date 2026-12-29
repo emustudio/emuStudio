@@ -205,6 +205,7 @@ emuStudio does not include ROMs of [Space Invaders](application/src/main/files/m
 - pc-floppy, pc-disk: the window has two tabs, for drives with their images and for registers of the controller
 - pc-serial, pc-parallel: new devices, serial ports COM1 and COM2, and three printer ports
 - pc-serial: the window shows speed, frame, pending interrupt and registers of the UART
+- pc-parallel: the window shows the printed text, which can be saved or printed
 - pc-speaker: new device, PC speaker
 - i8087-coprocessor: new device, Intel 8087
 
