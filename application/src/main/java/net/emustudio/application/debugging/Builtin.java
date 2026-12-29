@@ -23,8 +23,8 @@ enum Builtin {
     LABEL("label", "a", true, "labels at the address"),
     COMMENT("comment", "a", true, "comments at the address"),
     HEX("hex", "x, bits", true, "hexadecimal number; bits of the widest used symbol if bits is missing"),
-    DEC("dec", "x", true, "unsigned decimal number"),
-    SDEC("sdec", "x, bits", true, "signed decimal number"),
+    DEC("dec", "x", true, "decimal number"),
+    SDEC("sdec", "x, bits", true, "decimal number read as signed"),
     BIN("bin", "x, bits", true, "binary digits"),
     CHR("chr", "x", true, "character with the code x"),
     FLT("flt", "x, bits", true, "floating-point number with 32 or 64 bits");

@@ -68,12 +68,48 @@ public class DebuggingImpl implements Debugging {
     public synchronized void finishInitialization() {
         checkNotInitialized();
         initialized = true;
+        addWordsOfMemory();
         columns = columnSources.stream()
                 .map(c -> new Column(c.getKey(), compileOrInvalid(c.getValue())))
                 .collect(Collectors.toUnmodifiableList());
         statusEntries = statusSources.stream()
                 .map(s -> new StatusEntry(s[0], s[1], compileOrInvalid(s[2])))
                 .collect(Collectors.toUnmodifiableList());
+    }
+
+    /**
+     * Adds reads of 16-bit and 32-bit numbers to a memory of bytes.
+     */
+    @GuardedBy("this")
+    private void addWordsOfMemory() {
+        Symbol<?> memory = symbols.get("mem");
+        if (memory == null || !memory.getType().equals(ValueType.number(8))
+                || memory.getParameters().size() != 1 || !memory.getParameters().get(0).isNumber()) {
+            return;
+        }
+        for (int bytes : new int[]{2, 4}) {
+            for (boolean bigEndian : new boolean[]{false, true}) {
+                Symbol<Long> word = wordOfMemory(memory, bytes, bigEndian);
+                symbols.putIfAbsent(word.getName(), word);
+            }
+        }
+    }
+
+    private static Symbol<Long> wordOfMemory(Symbol<?> memory, int bytes, boolean bigEndian) {
+        ValueType<?> address = memory.getParameters().get(0);
+        int bits = 8 * bytes;
+        return Symbol.function(
+                "mem" + bits + (bigEndian ? "be" : ""),
+                bits + "-bit number at the address (" + (bigEndian ? "big" : "little") + " endian)",
+                ValueType.number(bits), List.of(address), arguments -> {
+                    long value = 0;
+                    for (int i = 0; i < bytes; i++) {
+                        long next = address.truncate(arguments.number(0) + (bigEndian ? i : bytes - 1 - i));
+                        value = (value << 8) | memory.getNumber(new AddressArgument(next));
+                    }
+                    return value;
+                }
+        );
     }
 
     @Override
@@ -191,6 +227,25 @@ public class DebuggingImpl implements Debugging {
             return String.format(Locale.ROOT, "%.2f MHz", kHz / 1_000);
         }
         return String.format(Locale.ROOT, "%.2f kHz", kHz);
+    }
+
+    @Immutable
+    private static final class AddressArgument implements Symbol.Arguments {
+        private final long address;
+
+        AddressArgument(long address) {
+            this.address = address;
+        }
+
+        @Override
+        public long number(int index) {
+            return address;
+        }
+
+        @Override
+        public String text(int index) {
+            throw new IllegalStateException("The address is a number");
+        }
     }
 
     @Immutable

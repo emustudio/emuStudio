@@ -28,6 +28,21 @@ abstract class Node {
     abstract boolean isText();
 
     /**
+     * @return true if the node is a text which cannot be read as a number. A text of a plugin can, because e.g. registers
+     * of the RAM machine hold both numbers and texts.
+     */
+    boolean isOnlyText() {
+        return isText();
+    }
+
+    /**
+     * @return true if the node is a number which can be negative
+     */
+    boolean isSigned() {
+        return false;
+    }
+
+    /**
      * @return number of bits of the widest number symbol used by the node; 0 if it uses none
      */
     int width() {
@@ -43,17 +58,20 @@ abstract class Node {
     }
 
     /**
-     * @return a text as it is, a number in hexadecimal digits
+     * @return a text as it is, a signed number in decimal digits, another number in hexadecimal digits
      */
     final String show(Scope scope) {
-        return isText() ? text(scope) : showNumber(number(scope), width());
+        return isText() ? text(scope) : showNumber(number(scope));
+    }
+
+    final String showNumber(long value) {
+        if (isSigned()) {
+            return Long.toString(value);
+        }
+        return Numbers.formatHex(value, (width() > 0) ? width() : minimalBits(value));
     }
 
     abstract void collectNames(Set<String> names);
-
-    static String showNumber(long value, int width) {
-        return Numbers.formatHex(value, (width > 0) ? width : minimalBits(value));
-    }
 
     /**
      * @return whole bytes which the value needs, at least one
@@ -120,6 +138,47 @@ abstract class Node {
         }
     }
 
+    /**
+     * Text of a plugin where a number is needed.
+     */
+    static final class TextAsNumber extends Node {
+        private final Node text;
+
+        TextAsNumber(Node text) {
+            super(text.position);
+            this.text = text;
+        }
+
+        @Override
+        boolean isText() {
+            return false;
+        }
+
+        @Override
+        boolean isSigned() {
+            return true;
+        }
+
+        @Override
+        long number(Scope scope) {
+            String value = text.text(scope);
+            try {
+                return parse(value);
+            } catch (NumberFormatException e) {
+                throw new EvaluationException("'" + value + "' is not a number");
+            }
+        }
+
+        static long parse(String text) {
+            return text.isBlank() ? 0 : Numbers.parseLong(text.trim());
+        }
+
+        @Override
+        void collectNames(Set<String> names) {
+            text.collectNames(names);
+        }
+    }
+
     static final class Unary extends Node {
         private final char operator;
         private final Node operand;
@@ -138,6 +197,11 @@ abstract class Node {
         @Override
         int width() {
             return (operator == '!') ? 1 : operand.width();
+        }
+
+        @Override
+        boolean isSigned() {
+            return operator != '!' && operand.isSigned();
         }
 
         @Override
@@ -162,7 +226,7 @@ abstract class Node {
     }
 
     /**
-     * Operators which take two numbers.
+     * Operators which take two numbers. The numbers are signed if one of them is.
      */
     static final class Binary extends Node {
         private final String operator;
@@ -202,6 +266,34 @@ abstract class Node {
         }
 
         @Override
+        boolean isSigned() {
+            switch (operator) {
+                case "<<":
+                case ">>":
+                    return left.isSigned();
+                case "<":
+                case "<=":
+                case ">":
+                case ">=":
+                case "==":
+                case "!=":
+                case "&&":
+                case "||":
+                    return false;
+                default:
+                    return hasSignedOperand();
+            }
+        }
+
+        private boolean hasSignedOperand() {
+            return left.isSigned() || right.isSigned();
+        }
+
+        private int compare(long a, long b) {
+            return hasSignedOperand() ? Long.compare(a, b) : Long.compareUnsigned(a, b);
+        }
+
+        @Override
         long number(Scope scope) {
             long a = left.number(scope);
             if (operator.equals("&&")) {
@@ -214,9 +306,9 @@ abstract class Node {
                 case "*":
                     return a * b;
                 case "/":
-                    return Long.divideUnsigned(a, nonZero(b));
+                    return hasSignedOperand() ? a / nonZero(b) : Long.divideUnsigned(a, nonZero(b));
                 case "%":
-                    return Long.remainderUnsigned(a, nonZero(b));
+                    return hasSignedOperand() ? a % nonZero(b) : Long.remainderUnsigned(a, nonZero(b));
                 case "+":
                     return a + b;
                 case "-":
@@ -224,15 +316,18 @@ abstract class Node {
                 case "<<":
                     return (Long.compareUnsigned(b, 64) < 0) ? a << b : 0;
                 case ">>":
+                    if (left.isSigned()) {
+                        return a >> ((Long.compareUnsigned(b, 64) < 0) ? b : 63);
+                    }
                     return (Long.compareUnsigned(b, 64) < 0) ? a >>> b : 0;
                 case "<":
-                    return bool(Long.compareUnsigned(a, b) < 0);
+                    return bool(compare(a, b) < 0);
                 case "<=":
-                    return bool(Long.compareUnsigned(a, b) <= 0);
+                    return bool(compare(a, b) <= 0);
                 case ">":
-                    return bool(Long.compareUnsigned(a, b) > 0);
+                    return bool(compare(a, b) > 0);
                 case ">=":
-                    return bool(Long.compareUnsigned(a, b) >= 0);
+                    return bool(compare(a, b) >= 0);
                 case "==":
                     return bool(a == b);
                 case "!=":
@@ -263,7 +358,8 @@ abstract class Node {
     }
 
     /**
-     * {@code ==} and {@code !=} of texts.
+     * {@code ==} and {@code !=} of texts, or of a text and a number. They are equal if the text is the number in any
+     * format.
      */
     static final class TextEquality extends Node {
         private final boolean equal;
@@ -289,7 +385,20 @@ abstract class Node {
 
         @Override
         long number(Scope scope) {
-            return bool(left.show(scope).equals(right.show(scope)) == equal);
+            return bool(areEqual(scope) == equal);
+        }
+
+        private boolean areEqual(Scope scope) {
+            if (left.isText() && right.isText()) {
+                return left.text(scope).equals(right.text(scope));
+            }
+            String text = (left.isText() ? left : right).text(scope);
+            long number = (left.isText() ? right : left).number(scope);
+            try {
+                return TextAsNumber.parse(text) == number;
+            } catch (NumberFormatException e) {
+                return false;
+            }
         }
 
         @Override
@@ -349,6 +458,11 @@ abstract class Node {
         }
 
         @Override
+        boolean isSigned() {
+            return yes.isSigned() || no.isSigned();
+        }
+
+        @Override
         long number(Scope scope) {
             return ((condition.number(scope) != 0) ? yes : no).number(scope);
         }
@@ -356,7 +470,7 @@ abstract class Node {
         @Override
         String text(Scope scope) {
             Node chosen = (condition.number(scope) != 0) ? yes : no;
-            return chosen.isText() ? chosen.text(scope) : showNumber(chosen.number(scope), width());
+            return chosen.isText() ? chosen.text(scope) : showNumber(chosen.number(scope));
         }
 
         @Override
@@ -383,6 +497,16 @@ abstract class Node {
         @Override
         boolean isText() {
             return !symbol.getType().isNumber();
+        }
+
+        @Override
+        boolean isOnlyText() {
+            return false;
+        }
+
+        @Override
+        boolean isSigned() {
+            return symbol.getType().isSigned();
         }
 
         @Override
@@ -522,7 +646,7 @@ abstract class Node {
                 case HEX:
                     return Numbers.formatHex(value, bits(scope, value));
                 case DEC:
-                    return Long.toUnsignedString(value);
+                    return arguments.get(0).isSigned() ? Long.toString(value) : Long.toUnsignedString(value);
                 case SDEC:
                     return Numbers.formatSigned(value, bits(scope, value));
                 case BIN:

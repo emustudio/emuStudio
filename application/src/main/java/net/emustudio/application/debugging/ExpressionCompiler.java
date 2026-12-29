@@ -72,10 +72,10 @@ final class ExpressionCompiler {
         Node yes = expression();
         expect(":");
         Node no = expression();
-        if (condition.isText()) {
+        if (condition.isOnlyText()) {
             throw new ExpressionException("the condition must be a number", condition.position);
         }
-        return new Node.Conditional(position, condition, yes, no);
+        return new Node.Conditional(position, asNumber(condition), yes, no);
     }
 
     private Node binary(int minPriority) throws ExpressionException {
@@ -92,18 +92,20 @@ final class ExpressionCompiler {
     }
 
     private Node combine(String operator, int position, Node left, Node right) throws ExpressionException {
-        if (left.isText() || right.isText()) {
-            switch (operator) {
-                case "+":
-                    return new Node.Concatenation(position, left, right);
-                case "==":
-                case "!=":
-                    return new Node.TextEquality(position, operator.equals("=="), left, right);
-                default:
-                    throw new ExpressionException("operator " + operator + " needs numbers, not texts", position);
-            }
+        if ((left.isText() || right.isText()) && (operator.equals("==") || operator.equals("!="))) {
+            return new Node.TextEquality(position, operator.equals("=="), left, right);
         }
-        return new Node.Binary(position, operator, left, right);
+        if (left.isOnlyText() || right.isOnlyText()) {
+            if (operator.equals("+")) {
+                return new Node.Concatenation(position, left, right);
+            }
+            throw new ExpressionException("operator " + operator + " needs numbers, not texts", position);
+        }
+        return new Node.Binary(position, operator, asNumber(left), asNumber(right));
+    }
+
+    private static Node asNumber(Node node) {
+        return node.isText() ? new Node.TextAsNumber(node) : node;
     }
 
     private Node unary() throws ExpressionException {
@@ -112,10 +114,10 @@ final class ExpressionCompiler {
             int position = token.position;
             advance();
             Node operand = unary();
-            if (operand.isText()) {
+            if (operand.isOnlyText()) {
                 throw new ExpressionException("operator " + operator + " needs a number, not a text", position);
             }
-            return new Node.Unary(position, operator, operand);
+            return new Node.Unary(position, operator, asNumber(operand));
         }
         return primary();
     }
@@ -174,9 +176,13 @@ final class ExpressionCompiler {
         }
         for (int i = 0; i < arguments.size(); i++) {
             Node argument = arguments.get(i);
-            if (argument.isText() == parameters.get(i).isNumber()) {
+            boolean number = parameters.get(i).isNumber();
+            if (number ? argument.isOnlyText() : !argument.isText()) {
                 throw new ExpressionException("argument " + (i + 1) + " of '" + name.text + "' must be a "
-                        + (parameters.get(i).isNumber() ? "number" : "text"), argument.position);
+                        + (number ? "number" : "text"), argument.position);
+            }
+            if (number) {
+                arguments.set(i, asNumber(argument));
             }
         }
         return new Node.SymbolCall(name.position, symbol, arguments);
@@ -193,11 +199,12 @@ final class ExpressionCompiler {
         }
         for (int i = 0; i < arguments.size(); i++) {
             Node argument = arguments.get(i);
-            if (argument.isText()) {
+            if (argument.isOnlyText()) {
                 throw new ExpressionException(
                         "argument " + (i + 1) + " of '" + name.text + "' must be a number", argument.position
                 );
             }
+            arguments.set(i, asNumber(argument));
         }
         if (builtin.hasBitsParameter() && arguments.size() == 2 && arguments.get(1) instanceof Node.NumberLiteral) {
             long bits = ((Node.NumberLiteral) arguments.get(1)).value;

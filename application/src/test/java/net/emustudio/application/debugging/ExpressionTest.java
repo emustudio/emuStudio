@@ -232,6 +232,58 @@ public class ExpressionTest {
     }
 
     @Test
+    public void testSignedSymbolMakesCalculationsSigned() throws ExpressionException {
+        debugging.register(Symbol.value("acc", "Accumulator", ValueType.signed(32), () -> 0xFFFFFFF6L));
+
+        assertEquals("-10", eval("acc"));
+        assertEquals("0x1", eval("acc < 0"));
+        assertEquals("0x0", eval("5 <= acc"));
+        assertEquals("0x1", eval("acc == -10"));
+        assertEquals("-5", eval("acc / 2"));
+        assertEquals("-1", eval("acc % 3"));
+        assertEquals("-1", eval("acc >> 64"));
+        assertEquals("10", eval("-acc"));
+        assertEquals("-10", eval("dec(acc)"));
+        assertEquals("0xFFFFFFF6", eval("hex(acc)"));
+        assertEquals("0x1", eval("-1 > pc"));
+    }
+
+    @Test
+    public void testTextOfPluginIsReadAsNumberWhereNeeded() throws ExpressionException {
+        List<String> registers = List.of("12", "-3", "", "'12'", "abc");
+        debugging.register(Symbol.function("r", "Register", ValueType.TEXT, List.of(ValueType.number(31)),
+                arguments -> registers.get((int) arguments.number(0))));
+
+        assertEquals("0x1", eval("r(0) > 10"));
+        assertEquals("0x1", eval("r(1) < r(0)"));
+        assertEquals("9", eval("r(0) + r(1)"));
+        assertEquals("0x0C", eval("hex(r(0))"));
+        assertEquals("-3", eval("+r(r(1) + 4)"));
+        assertEquals("no", eval("r(2) ? \"yes\" : \"no\""));
+        assertEquals("0x1", eval("r(0) == 12"));
+        assertEquals("0x1", eval("r(2) == 0"));
+        assertEquals("0x1", eval("r(3) != 12"));
+        assertEquals("0x1", eval("r(4) == \"abc\" && r(4) != 0"));
+        assertEquals("r0=12", eval("\"r0=\" + r(0)"));
+        assertEquals("error: 'abc' is not a number", eval("r(4) > 1"));
+    }
+
+    @Test
+    public void testWordsAreReadFromMemoryOfBytes() throws ExpressionException {
+        debugging.register(Symbol.function("mem", "Memory", ValueType.number(8), List.of(ValueType.number(16)),
+                args -> args.number(0) + 1));
+        debugging.register(Symbol.function("mem16", "Of the plugin", ValueType.number(16), List.of(ValueType.number(16)),
+                args -> 0xBEEF));
+        debugging.finishInitialization();
+
+        assertEquals("0xBEEF", eval("mem16(0)"));
+        assertEquals("0x1112", eval("mem16be(0x10)"));
+        assertEquals("0x14131211", eval("mem32(0x10)"));
+        assertEquals("0x11121314", eval("mem32be(0x10)"));
+        assertEquals("the address wraps", "0xFF000102", eval("mem32be(0xFFFE)"));
+    }
+
+    @Test
     public void testCompileSeesOnlyRegisteredSymbols() throws ExpressionException {
         assertCompileError("a", "unknown symbol 'a'", 0);
         debugging.register(Symbol.value("a", "Register A", ValueType.number(8), () -> 1));
