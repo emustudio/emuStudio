@@ -57,7 +57,7 @@ public final class AddressRange {
 
     @Override
     public String toString() {
-        int bits = to > 0xFFFF ? 20 : 16;
+        int bits = Math.max(to > 0xFFFF ? 20 : 16, 32 - Integer.numberOfLeadingZeros(to));
         return Numbers.formatHex(from, bits) + "-" + Numbers.formatHex(to, bits);
     }
 }

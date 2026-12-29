@@ -22,7 +22,8 @@ import java.util.stream.Collectors;
 /**
  * One page (256 cells) of one bank, as the CPU would see it if the bank was selected: 16 rows with 16 cells after the
  * address of the row. Cells show hexadecimal values or characters. Found cells, the current instruction, labels, ROM and
- * banked cells have their own background, in this order. ROM cells cannot be edited.
+ * banked cells have their own background, in this order. ROM cells cannot be edited. If the memory ends inside the last
+ * page, the rest of the page is empty.
  */
 @ThreadSafe
 public class MemoryTableModel implements TableModel {
@@ -145,7 +146,7 @@ public class MemoryTableModel implements TableModel {
      * @return number of pages in a bank
      */
     public int getPageCount() {
-        return memory.getSize() / CELLS_IN_PAGE;
+        return (memory.getSize() + CELLS_IN_PAGE - 1) / CELLS_IN_PAGE;
     }
 
     /**
@@ -206,6 +207,14 @@ public class MemoryTableModel implements TableModel {
 
     /**
      * @param address address
+     * @return true if the memory has the address
+     */
+    public boolean hasCell(int address) {
+        return address < memory.getSize();
+    }
+
+    /**
+     * @param address address
      * @return names of the labels of the address, separated by commas; empty if it has none
      */
     public String getLabels(int address) {
@@ -240,18 +249,23 @@ public class MemoryTableModel implements TableModel {
     @Override
     public String getText(int row, int column) {
         if (column == COLUMN_ADDRESS) {
-            return Numbers.formatHexDigits(address(row, 1), memory.getAddressBits());
+            int address = address(row, 1);
+            return hasCell(address) ? Numbers.formatHexDigits(address, memory.getAddressBits()) : "";
         }
-        byte value = getValue(address(row, column));
+        int address = address(row, column);
+        if (!hasCell(address)) {
+            return "";
+        }
+        byte value = getValue(address);
         return ascii ? Numbers.formatChar(value) : Numbers.formatHexDigits(value, 8);
     }
 
     @Override
     public Set<Style> getStyle(int row, int column) {
-        if (column == COLUMN_ADDRESS) {
+        int address = address(row, column);
+        if (column == COLUMN_ADDRESS || !hasCell(address)) {
             return CELL_STYLE;
         }
-        int address = address(row, column);
         long found = this.found;
         if (found >= 0 && address >= (found >>> 32) && address < (found >>> 32) + (int) found) {
             return FOUND_STYLE;
@@ -270,10 +284,10 @@ public class MemoryTableModel implements TableModel {
 
     @Override
     public String getTooltip(int row, int column) {
-        if (column == COLUMN_ADDRESS) {
+        int address = address(row, column);
+        if (column == COLUMN_ADDRESS || !hasCell(address)) {
             return "";
         }
-        int address = address(row, column);
         List<String> lines = new ArrayList<>();
         if (isCurrentInstruction(address)) {
             lines.add("Current instruction");
@@ -293,7 +307,8 @@ public class MemoryTableModel implements TableModel {
 
     @Override
     public boolean isEditable(int row, int column) {
-        return column != COLUMN_ADDRESS && !memory.isReadOnly(address(row, column));
+        int address = address(row, column);
+        return column != COLUMN_ADDRESS && hasCell(address) && !memory.isReadOnly(address);
     }
 
     @Override

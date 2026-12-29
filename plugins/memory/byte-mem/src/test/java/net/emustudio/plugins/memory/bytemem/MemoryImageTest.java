@@ -197,4 +197,19 @@ public class MemoryImageTest {
         assertEquals(0x1000, lines.size());
         assertEquals("0010: 48 65 6C 6C 6F 00 00 00 00 00 00 00 00 00 00 00  Hello...........", lines.get(1));
     }
+
+    @Test
+    public void testTextDumpEndsWithMemory() throws IOException {
+        MemoryContextImpl small = new MemoryContextImpl(18, 1, 0);
+        small.writeImage(0, 16, "Hi".getBytes(StandardCharsets.US_ASCII));
+        Path file = folder.getRoot().toPath().resolve("dump.txt");
+
+        new MemoryImage(small).dump(file, 0);
+
+        List<String> lines = Files.readAllLines(file);
+        assertEquals(2, lines.size());
+        assertEquals(lines.get(0).length() - 14, lines.get(1).length());
+        assertTrue(lines.get(1), lines.get(1).startsWith("0010: 48 69  "));
+        assertTrue(lines.get(1), lines.get(1).endsWith("  Hi"));
+    }
 }

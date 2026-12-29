@@ -25,7 +25,7 @@ import java.util.stream.IntStream;
 final class AddressDialog {
     private static final int ADDRESS_LENGTH = 10;
     private static final int LINE_LENGTH = 48;
-    private static final String ADDRESS_HELP = "For example 0x100 or 256";
+    private static final String ADDRESS_HELP = "For example 0x100, 100h or 256";
 
     private final GUI gui;
     private final MemoryContextImpl memory;

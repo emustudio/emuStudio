@@ -169,7 +169,7 @@ IBM PC/XT, Space Invaders and Pentagon 128K need ROMs, which emuStudio does not 
 
 ## Memories
 
-- byte-mem: memory of 1 MB, see the setting `size_kb`
+- byte-mem: memory of any size up to 16 MB, see the setting `size`
 - byte-mem: labels and annotations color their cells; the label of the selected cell is shown below the memory
 - byte-mem: load CODE files of ZX Spectrum tapes (TAP and TZX) to the addresses in their headers
 
