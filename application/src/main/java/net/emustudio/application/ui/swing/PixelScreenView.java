@@ -72,6 +72,11 @@ final class PixelScreenView extends SwingView<PixelScreenWidget> {
     }
 
     @Override
+    boolean isScaledPicture() {
+        return background != null;
+    }
+
+    @Override
     void update() {
         resized = false;
         long newFrame = widget.read(frame, this::pixels);

@@ -6,6 +6,7 @@ import com.electronwill.nightconfig.core.Config;
 import net.emustudio.application.settings.WindowOptions;
 import net.emustudio.application.ui.GridModel;
 import net.emustudio.application.ui.PluginWindows;
+import net.emustudio.emulib.ui.Image;
 import net.emustudio.emulib.ui.Key;
 import net.emustudio.emulib.ui.KeyEvent;
 import net.emustudio.emulib.ui.KeyListener;
@@ -275,6 +276,35 @@ public class SwingDisplayTest {
 
         keyboard.visible(false);
         OnSwing.await("the first size", () -> shown.getSize().equals(closed) && screen.getHeight() == 400);
+    }
+
+    @Test
+    public void testScaledScreenKeepsItsSizeWhenPictureBelowItIsShown() throws Exception {
+        showOwner();
+        File picture = temporaryFolder.newFile("case.png");
+        ImageIO.write(new BufferedImage(400, 200, BufferedImage.TYPE_INT_RGB), "png", picture);
+        URL url = picture.toURI().toURL();
+        Window window = windows.window("Computer");
+        window.pixelScreen(400, 200).background(url, 0, 0, 400, 200).grow();
+        Image keyboard = window.image(url).size(400, 200).grow().visible(false);
+        window.show();
+        java.awt.Window shown = await("Computer");
+        JComponent screen = OnSwing.call(() -> OnSwing.find(shown, JComponent.class).stream()
+                .filter(c -> c instanceof SwingDisplay.KeyTarget).findFirst().orElseThrow());
+        OnSwing.await("screen", () -> screen.getHeight() == 200);
+
+        OnSwing.run(() -> shown.setSize(shown.getWidth() + 200, shown.getHeight() + 100));
+        OnSwing.await("larger screen", () -> screen.getHeight() == 300);
+        int closed = OnSwing.call(shown::getHeight);
+
+        keyboard.visible(true);
+        OnSwing.await("larger window", () -> shown.getHeight() > closed + 300 && screen.getHeight() == 300);
+
+        Thread.sleep(600); // the window has settled, so it does not ignore the user, see SwingWindow
+        OnSwing.run(() -> shown.setSize(shown.getWidth(), shown.getHeight() - 200));
+        OnSwing.await("smaller pictures", () -> screen.getHeight() == 200);
+        keyboard.visible(false);
+        OnSwing.await("smaller window", () -> shown.getHeight() < closed && Math.abs(screen.getHeight() - 200) <= 3);
     }
 
     @Test

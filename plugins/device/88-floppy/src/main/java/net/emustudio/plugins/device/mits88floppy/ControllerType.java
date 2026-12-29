@@ -9,11 +9,11 @@ public enum ControllerType {
     /**
      * 88-DCDD with 8" drives. The geometry of each drive can be changed.
      */
-    DCDD(0xE7, 0xC1),
+    DCDD,
     /**
      * 88-MDS with 5.25" minidisk drives. The geometry is fixed. The head is loaded while the drive is selected.
      */
-    MDS(0xFF, 0xFF);
+    MDS;
 
     public static final int MINIDISK_TRACKS = 35;
     public static final int MINIDISK_SECTORS_PER_TRACK = 16;
@@ -21,16 +21,8 @@ public enum ControllerType {
     public static final int MINIDISK_IMAGE_SIZE = MINIDISK_TRACKS * MINIDISK_SECTORS_PER_TRACK * MINIDISK_SECTOR_SIZE;
 
     /**
-     * Status register 1 when no drive responds
+     * Both status registers when no drive responds. Boot loaders find out from bit 3 of register 1 that they must select
+     * a drive.
      */
-    public final byte noDriveStatus1;
-    /**
-     * Status register 2 when no drive is selected
-     */
-    public final byte noDriveStatus2;
-
-    ControllerType(int noDriveStatus1, int noDriveStatus2) {
-        this.noDriveStatus1 = (byte) noDriveStatus1;
-        this.noDriveStatus2 = (byte) noDriveStatus2;
-    }
+    public static final byte NO_DRIVE_STATUS = (byte) 0xFF;
 }

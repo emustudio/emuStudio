@@ -45,7 +45,7 @@ public class DriveTest {
         assertEquals(0, params.sector);
         assertEquals(0, params.sectorOffset);
         assertEquals(0, params.track);
-        assertEquals(0xE7, params.port1status);
+        assertEquals(0xFF, params.port1status);
         assertEquals(0xC1, params.port2status);
         assertFalse(drive.isMounted());
         assertEquals('A', drive.getLetter());
@@ -94,7 +94,7 @@ public class DriveTest {
         drive.umount();
         assertFalse(drive.isSelected());
         assertFalse(drive.isMounted());
-        assertEquals(0xE7, drive.getPort1status() & 0xFF);
+        assertEquals(0xFF, drive.getPort1status() & 0xFF);
     }
 
     @Test
@@ -117,7 +117,7 @@ public class DriveTest {
         drive.deselect();
 
         DriveParameters params = drive.getParameters();
-        assertEquals(0xE7, params.port1status);
+        assertEquals(0xFF, params.port1status);
         assertEquals(0xC1, params.port2status);
         assertTrue(drive.isMounted());
     }
@@ -260,7 +260,7 @@ public class DriveTest {
         drive.writeToPort2(0x10);
         assertEquals(0x85, drive.getPort1status() & 0xFF);
         drive.deselect();
-        assertEquals(0xE7, drive.getPort1status() & 0xFF);
+        assertEquals(0xFF, drive.getPort1status() & 0xFF);
         drive.select();
         assertEquals(0x85, drive.getPort1status() & 0xFF);
 
@@ -319,7 +319,7 @@ public class DriveTest {
         assertFalse(drive.isSelected());
         assertFalse(drive.isInterruptsEnabled());
         assertEquals(0, drive.getTrack());
-        assertEquals(0xE7, drive.getPort1status() & 0xFF);
+        assertEquals(0xFF, drive.getPort1status() & 0xFF);
     }
 
     @Test

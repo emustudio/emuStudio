@@ -16,6 +16,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import static net.emustudio.emulib.ui.Key.Code.*;
@@ -345,6 +346,23 @@ public class XtKeyboardTest {
         keyboard.connect(pic, 10);
 
         assertScanCodes();
+    }
+
+    @Test
+    public void hostKeysAreMakeCodesOfHeldKeys() {
+        pressRight(SHIFT);
+        press(ENTER);
+        press(NUMPAD_ENTER);
+        keyboard.setOverlayKey(0x1e, true);
+        assertEquals(Set.of(0x36, 0x1c), keyboard.getHostKeys());
+
+        release(ENTER);
+        assertEquals("The other Enter is still held", Set.of(0x36, 0x1c), keyboard.getHostKeys());
+        release(NUMPAD_ENTER);
+        assertEquals(Set.of(0x36), keyboard.getHostKeys());
+
+        keyboard.focusLost();
+        assertEquals(Set.of(), keyboard.getHostKeys());
     }
 
     @Test

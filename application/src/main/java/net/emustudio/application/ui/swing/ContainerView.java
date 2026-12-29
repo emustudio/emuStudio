@@ -231,13 +231,15 @@ class ContainerView extends SwingView<AbstractContainer<?>> {
             return;
         }
         boolean grows = false;
+        boolean onlyPicturesGrow = children.stream()
+                .filter(view -> view.widget.isGrow()).allMatch(SwingView::isScaledPicture);
         int row = 0;
         int column = 0;
         int index = 0;
         SwingView<?> previous = null;
         for (SwingView<?> view : children) {
-            boolean grow = view.widget.isGrow() && view.widget.isVisible();
-            grows |= grow;
+            boolean grow = view.widget.isGrow();
+            grows |= grow && view.widget.isVisible();
             int x;
             int y;
             switch (kind) {
@@ -283,6 +285,10 @@ class ContainerView extends SwingView<AbstractContainer<?>> {
                 default:
                     c.weightx = 1;
                     c.weighty = grow ? 1 : 0;
+                    if (grow && onlyPicturesGrow) {
+                        // Pictures are scaled equally, so those with the same width keep it
+                        c.weighty = view.component().getPreferredSize().height;
+                    }
                     c.fill = grow ? GridBagConstraints.BOTH
                             : (view.fillsWidth() ? GridBagConstraints.HORIZONTAL : GridBagConstraints.NONE);
                     break;

@@ -32,6 +32,11 @@ final class ImageView extends SwingView<ImageWidget> {
     }
 
     @Override
+    boolean isScaledPicture() {
+        return widget.getWidth() > 0;
+    }
+
+    @Override
     void update() {
         ImageIcon icon = SwingIcons.load(widget.getImage());
         if (icon != picture.getIcon()) {
@@ -57,6 +62,7 @@ final class ImageView extends SwingView<ImageWidget> {
         for (Component component : picture.getComponents()) {
             KeyButton button = (KeyButton) component;
             button.setSelected(widget.isLocked(button.key));
+            button.setPressedByProgram(widget.isPressed(button.key));
         }
     }
 
@@ -126,6 +132,7 @@ final class ImageView extends SwingView<ImageWidget> {
     private final class KeyButton extends JToggleButton {
         private final ImageWidget.Key key;
         private boolean down;
+        private boolean pressedByProgram;
 
         private KeyButton(ImageWidget.Key key) {
             this.key = key;
@@ -152,11 +159,18 @@ final class ImageView extends SwingView<ImageWidget> {
             }
         }
 
+        private void setPressedByProgram(boolean newPressed) {
+            if (newPressed != pressedByProgram) {
+                pressedByProgram = newPressed;
+                repaint();
+            }
+        }
+
         /**
          * @return picture with the state of the key; null for a key which nobody uses
          */
         private ImageIcon state() {
-            if (isSelected() || getModel().isPressed()) {
+            if (isSelected() || getModel().isPressed() || pressedByProgram) {
                 return pressed;
             }
             return getModel().isRollover() ? hovered : null;

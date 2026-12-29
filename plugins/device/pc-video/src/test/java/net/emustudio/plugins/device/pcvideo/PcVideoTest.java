@@ -6,6 +6,7 @@ import org.junit.Test;
 
 import java.awt.image.BufferedImage;
 import java.util.Arrays;
+import java.util.Random;
 
 import static net.emustudio.plugins.device.pcvideo.VideoTestMemory.videoMemory;
 import static org.junit.Assert.*;
@@ -19,7 +20,7 @@ public class PcVideoTest {
     private static final int WHITE = 0xffffffff;
 
     private static PcVideo attachedVideo(boolean monochrome, int address, byte[] vram) {
-        PcVideo video = new PcVideo(monochrome);
+        PcVideo video = new PcVideo(monochrome, false);
         video.attach(videoMemory(address, vram));
         video.reset();
         return video;
@@ -89,8 +90,8 @@ public class PcVideoTest {
 
     @Test
     public void adaptersClaimOnlyTheirOwnPortRanges() {
-        PcVideo cga = new PcVideo(false);
-        PcVideo mda = new PcVideo(true);
+        PcVideo cga = new PcVideo(false, false);
+        PcVideo mda = new PcVideo(true, false);
 
         for (PcVideo video : new PcVideo[]{cga, mda}) {
             int base = video.isMonochrome() ? MDA_BASE : CGA_BASE;
@@ -103,7 +104,7 @@ public class PcVideoTest {
 
     @Test
     public void mirroredCrtcPortsShareARegisterIndexAndMaskItToFiveBits() {
-        PcVideo video = new PcVideo(false);
+        PcVideo video = new PcVideo(false, false);
         video.reset();
         video.write(0x3d0, 0xf1); // Select register 17, the last implemented register.
         video.write(0x3d3, 0xa5);
@@ -121,7 +122,7 @@ public class PcVideoTest {
 
     @Test
     public void unsupportedRegisterAndPortAccessesLeaveCrtcDataIntact() {
-        PcVideo video = new PcVideo(true);
+        PcVideo video = new PcVideo(true, false);
         video.reset();
         writeCrtc(video, MDA_BASE, 17, 0x5a);
 
@@ -140,7 +141,7 @@ public class PcVideoTest {
 
     @Test
     public void cgaStatusMarksHorizontalAndVerticalBlankingAtTheirBoundaries() {
-        PcVideo video = new PcVideo(false);
+        PcVideo video = new PcVideo(false, false);
         video.setClockKhz(1_000); // 64 cycles per scanline and 262 scanlines per frame.
         video.reset();
 
@@ -174,7 +175,7 @@ public class PcVideoTest {
 
     @Test
     public void mdaStatusKeepsHorizontalBlankingSeparateDuringVerticalBlanking() {
-        PcVideo video = new PcVideo(true);
+        PcVideo video = new PcVideo(true, false);
         video.setClockKhz(1_000); // 54 cycles per scanline and 370 scanlines per frame.
         video.reset();
         video.advance(18_899);
@@ -569,6 +570,174 @@ public class PcVideoTest {
                 pixels(image, 0, 0, 10, 1));
         assertEquals(foreground, image.getRGB(639, 2));
         assertEquals(BLACK, image.getRGB(638, 2));
+    }
+
+    @Test
+    public void pictureStaysWhileBiosTurnsVideoOffToScroll() {
+        byte[] vram = new byte[16_384];
+        Arrays.fill(vram, 0, 4_000, (byte) 0x7f);
+        PcVideo video = attachedVideo(false, CGA_MEMORY, vram);
+        video.setClockKhz(1_000);
+        video.write(0x3d8, 0x2d);
+        int[] before = pixels(image(video), 0, 0, 640, 400);
+
+        video.write(0x3d8, 0x25);
+        Arrays.fill(vram, 0, 2_000, (byte) 0x1f);
+        advanceCgaFrames(video, 1);
+        int[] during = pixels(image(video), 0, 0, 640, 400);
+        video.write(0x3d8, 0x2d);
+        int[] after = pixels(image(video), 0, 0, 640, 400);
+
+        assertArrayEquals(before, during);
+        assertFalse(Arrays.equals(before, after));
+    }
+
+    private static PcVideo flickeringVideo(byte[] vram) {
+        PcVideo video = new PcVideo(false, true);
+        video.attach(videoMemory(CGA_MEMORY, vram));
+        video.reset();
+        video.setClockKhz(4_773); // 304 cycles per scanline
+        return video;
+    }
+
+    private static byte[] solidText() {
+        byte[] vram = new byte[16_384];
+        Arrays.fill(vram, 0, 4_000, (byte) 0x77);
+        return vram;
+    }
+
+    @Test
+    public void originalCgaHasDotClockTimingOfDisplayAndSync() {
+        PcVideo video = flickeringVideo(new byte[16_384]);
+
+        video.advance(213);
+        assertEquals("80th character", 0x00, (int) video.read(0x3da));
+        video.advance(1);
+        assertEquals("horizontal blanking", 0x01, (int) video.read(0x3da));
+        video.advance(304 - 214);
+        assertEquals("second scanline", 0x00, (int) video.read(0x3da));
+        video.advance(199 * 304);
+        assertEquals("below the picture", 0x01, (int) video.read(0x3da));
+        video.advance(24 * 304);
+        assertEquals("vertical sync", 0x09, (int) video.read(0x3da));
+        video.advance(16 * 304);
+        assertEquals("after vertical sync", 0x01, (int) video.read(0x3da));
+        video.advance(22 * 304);
+        assertEquals("next frame", 0x00, (int) video.read(0x3da));
+    }
+
+    @Test
+    public void originalCgaDelaysCpuUntilItsMemorySlot() {
+        PcVideo video = flickeringVideo(new byte[16_384]);
+        int[] waitStates = new int[16];
+        for (int i = 0; i < waitStates.length; i++) {
+            waitStates[i] = video.memoryWaitStates();
+            video.advance(1);
+        }
+
+        assertArrayEquals(new int[]{3, 8, 7, 6, 5, 4, 8, 7, 6, 5, 4, 8, 7, 6, 5, 4}, waitStates);
+        assertEquals(0, new PcVideo(false, false).memoryWaitStates());
+    }
+
+    @Test
+    public void flickerDarkensOnlyWhatTheBeamPassesWithVideoOff() {
+        PcVideo video = flickeringVideo(solidText());
+        video.write(0x3d8, 0x2d);
+        video.advance(50 * 304);
+
+        video.write(0x3d8, 0x25);
+        video.advance(100 * 304);
+        video.write(0x3d8, 0x2d);
+        video.advance(112 * 304);
+        BufferedImage flicker = image(video);
+        video.advance(262 * 304);
+        BufferedImage next = image(video);
+
+        assertSolidColor(flicker, 0, 0, 640, 100, 0xffaaaaaa);
+        assertSolidColor(flicker, 0, 100, 640, 200, BLACK);
+        assertSolidColor(flicker, 0, 300, 640, 100, 0xffaaaaaa);
+        assertSolidColor(next, 0, 0, 640, 400, 0xffaaaaaa);
+    }
+
+    @Test
+    public void memoryAccessShowsSnowOnlyInEightyColumnText() {
+        for (int mode : new int[]{0x2d, 0x2c}) {
+            PcVideo video = flickeringVideo(solidText());
+            video.write(0x3d8, mode);
+            video.advance(10 * 304);
+
+            video.memoryAccessed(0x44); // red on red
+            video.advance(252 * 304);
+            BufferedImage image = image(video);
+
+            boolean snow = mode == 0x2d;
+            assertSolidColor(image, 0, 20, 8, 2, snow ? 0xffaa0000 : 0xffaaaaaa);
+            assertSolidColor(image, 8, 20, 632, 2, 0xffaaaaaa);
+            assertSolidColor(image, 0, 22, 640, 378, 0xffaaaaaa);
+        }
+    }
+
+    @Test
+    public void memoryAccessDuringBlankingShowsNoSnow() {
+        PcVideo video = flickeringVideo(solidText());
+        video.write(0x3d8, 0x2d);
+        video.advance(10 * 304 + 230);
+
+        video.memoryAccessed(0x44);
+        video.advance(252 * 304 - 230);
+
+        assertSolidColor(image(video), 0, 0, 640, 400, 0xffaaaaaa);
+    }
+
+    @Test
+    public void beamDrawsTheSamePictureAsTheSmoothDisplay() {
+        byte[] vram = new byte[16_384];
+        new Random(1).nextBytes(vram);
+        for (int mode : new int[]{0x2d, 0x2c, 0x0d, 0x0a, 0x0e, 0x1a}) {
+            PcVideo smooth = attachedVideo(false, CGA_MEMORY, vram);
+            PcVideo beam = flickeringVideo(vram);
+            for (PcVideo video : new PcVideo[]{smooth, beam}) {
+                video.write(0x3d8, mode);
+                video.write(0x3d9, 0x3b);
+                setDisplayStart(video, CGA_BASE, 80);
+                writeCrtc(video, CGA_BASE, 10, 6);
+                writeCrtc(video, CGA_BASE, 11, 7);
+                writeCrtc(video, CGA_BASE, 15, 200);
+            }
+            beam.advance(2 * 262 * 304); // the display address applies to the second frame
+
+            assertArrayEquals("Mode " + Integer.toHexString(mode), pixels(image(smooth), 0, 0, 640, 400),
+                    pixels(image(beam), 0, 0, 640, 400));
+        }
+    }
+
+    @Test
+    public void pausedFlickeringDisplayShowsTheCurrentMemory() {
+        byte[] vram = new byte[16_384];
+        PcVideo video = flickeringVideo(vram);
+        video.write(0x3d8, 0x2d);
+        video.advance(262 * 304);
+        assertSolidColor(image(video), 0, 0, 640, 400, BLACK);
+
+        Arrays.fill(vram, 0, 4_000, (byte) 0x77);
+
+        assertSolidColor(image(video), 0, 0, 640, 400, 0xffaaaaaa);
+    }
+
+    @Test
+    public void pictureDisappearsWhenVideoStaysOff() {
+        byte[] vram = new byte[16_384];
+        Arrays.fill(vram, 0, 4_000, (byte) 0x7f);
+        PcVideo video = attachedVideo(false, CGA_MEMORY, vram);
+        video.setClockKhz(1_000);
+        video.write(0x3d8, 0x2d);
+
+        video.write(0x3d8, 0x25);
+        advanceCgaFrames(video, 2);
+        video.write(0x3d8, 0x25); // Does not prolong the picture
+        advanceCgaFrames(video, 2);
+
+        assertSolidColor(image(video), 0, 0, 640, 400, BLACK);
     }
 
     @Test

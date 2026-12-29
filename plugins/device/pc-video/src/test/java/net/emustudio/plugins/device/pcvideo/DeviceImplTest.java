@@ -72,6 +72,7 @@ public class DeviceImplTest {
         expect(api.getRunMode()).andStubReturn(runMode);
         PluginSettings settings = createMock(PluginSettings.class);
         expect(settings.getString("display")).andStubReturn(Optional.of(adapter));
+        expect(settings.getBoolean("cga_flicker")).andStubReturn(Optional.empty());
         expect(settings.getPath("output_file")).andStubReturn(Optional.ofNullable(output));
         replay(contexts, api, settings);
         return new DeviceImpl(0, api, settings);

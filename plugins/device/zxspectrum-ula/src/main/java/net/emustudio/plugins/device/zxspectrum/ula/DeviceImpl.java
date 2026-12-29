@@ -41,7 +41,6 @@ public class DeviceImpl extends AbstractPlugin implements Device {
     private static final Logger LOGGER = LoggerFactory.getLogger(DeviceImpl.class);
 
     public static final String BORDER_SIZE = "border_size";
-    public static final String KEYBOARD_TRANSPARENCY = "keyboard_transparency";
     public static final String AUDIO_FILE = "audio_file";
     public static final String SCREEN_FILE = "screen_file";
     public static final int DEFAULT_BORDER_SIZE = 32;
@@ -95,11 +94,6 @@ public class DeviceImpl extends AbstractPlugin implements Device {
         } catch (IllegalArgumentException e) {
             throw new PluginInitializationException(BORDER_SIZE + ": " + e.getMessage(), e);
         }
-        int transparency = getTransparency();
-        if (transparency < 0 || transparency > KeyboardOverlay.MAX_TRANSPARENCY) {
-            throw new PluginInitializationException(
-                    KEYBOARD_TRANSPARENCY + ": must be from 0 to " + KeyboardOverlay.MAX_TRANSPARENCY);
-        }
         joystick = new Joystick(newBus);
         beeper = new Beeper(newBus.getProfile(), openAudio(), () -> getFrequencyHz(newBus));
         recorder = new VideoRecorder(newBus.getProfile(), screen, beeper);
@@ -115,10 +109,6 @@ public class DeviceImpl extends AbstractPlugin implements Device {
         newBus.addCPUListener(cpuListener);
         newBus.addMemoryListener(memoryListener);
         newBus.addPassedCyclesListener(cyclesListener);
-    }
-
-    private int getTransparency() {
-        return settings.getInt(KEYBOARD_TRANSPARENCY).orElse(KeyboardOverlay.DEFAULT_TRANSPARENCY);
     }
 
     private AudioSink openAudio() throws PluginInitializationException {
@@ -220,8 +210,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
         }
         if (window == null) {
             window = new UlaWindow(getDescriptor().getTitle(), applicationApi, current.getProfile(), screen, keyboard,
-                    joystick, current.getJoystickKeys(), beeper, recorder, getTransparency(),
-                    percent -> settings.set(KEYBOARD_TRANSPARENCY, percent));
+                    joystick, current.getJoystickKeys(), beeper, recorder);
         }
         window.show();
     }

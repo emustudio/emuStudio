@@ -8,6 +8,7 @@ import net.emustudio.plugins.device.pcvideo.api.XtKeyboardContext;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Keyboard of the IBM PC/XT made of buttons. A click types a key; Ctrl, Shift and Alt stay pressed until the next click.
@@ -75,6 +76,11 @@ final class KeyboardButtons implements KeyboardView {
     @Override
     public void clearModifiers() {
         modifiers.forEach(modifier -> modifier.on(false));
+    }
+
+    @Override
+    public void showHostKeys(Set<Integer> scanCodes) {
+        // Buttons can look pressed only under the mouse
     }
 
     private void addKeys(Panel column, Object[][] rows) {

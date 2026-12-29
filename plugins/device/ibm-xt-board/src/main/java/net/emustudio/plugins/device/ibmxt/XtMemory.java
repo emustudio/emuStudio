@@ -23,12 +23,14 @@ final class XtMemory extends AbstractMemoryContext<Byte> {
 
     private final MemoryListener backingListener = this::notifyMemoryChanged;
     private MemoryContext<Byte> backing;
+    private VideoContext video;
     private int ramEnd;
     private int videoStart, videoEnd;
     private byte[] firmware = new byte[0], fixedRom = new byte[0];
 
     void attach(MemoryContext<Byte> backing, int ramKiB, VideoContext video, byte[] firmware, byte[] fixedRom) {
         this.backing = Objects.requireNonNull(backing);
+        this.video = video;
         this.videoStart = video.memoryAddress();
         this.videoEnd = videoStart + video.memorySize();
         this.fixedRom = fixedRom;
@@ -70,7 +72,10 @@ final class XtMemory extends AbstractMemoryContext<Byte> {
     @Override
     public Byte read(int address) {
         Objects.checkIndex(address, SIZE);
-        return isWritable(address) ? backing.read(address) : readRom(address);
+        if (!isVideo(address)) return isWritable(address) ? backing.read(address) : readRom(address);
+        Byte value = backing.read(address);
+        video.memoryAccessed(value & 0xff);
+        return value;
     }
 
     @Override
@@ -91,6 +96,7 @@ final class XtMemory extends AbstractMemoryContext<Byte> {
     public void write(int address, Byte value) {
         Objects.checkIndex(address, SIZE);
         if (isWritable(address)) backing.write(address, value);
+        if (isVideo(address)) video.memoryAccessed(value & 0xff);
     }
 
     @Override
@@ -105,7 +111,11 @@ final class XtMemory extends AbstractMemoryContext<Byte> {
     }
 
     private boolean isWritable(int address) {
-        return address < ramEnd || address >= videoStart && address < videoEnd;
+        return address < ramEnd || isVideo(address);
+    }
+
+    boolean isVideo(int address) {
+        return address >= videoStart && address < videoEnd;
     }
 
     private byte readRom(int address) {

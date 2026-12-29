@@ -29,6 +29,11 @@ settings:
     description: The window shows only the screen and buttons, without pictures of the monitor and the keyboard
     type: boolean
     default: false
+  - name: cga_flicker
+    label: CGA flicker and snow
+    description: The timing and picture of the original CGA. The screen flickers when BIOS scrolls text, and programs which write to the display memory can cause snow
+    type: boolean
+    default: false
   - name: output_file
     label: Output file
     description: Automation saves the text of the screen to it

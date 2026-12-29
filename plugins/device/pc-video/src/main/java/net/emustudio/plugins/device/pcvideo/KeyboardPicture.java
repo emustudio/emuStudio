@@ -12,21 +12,34 @@ import java.io.InputStreamReader;
 import java.io.UncheckedIOException;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Picture of the IBM PC/XT keyboard with working keys. Ctrl, Shift and Alt stay pressed until the next click.
  */
 final class KeyboardPicture implements KeyboardView {
-    private static final int WIDTH = 898;
-    private static final int HEIGHT = 280;
+    private static final int WIDTH = 888;
+    private static final int HEIGHT = 270;
     private static final int EXPORT_SCALE = 2; // pictures have twice as many pixels, for displays with high resolution
 
     private final Image picture;
+    private final Map<Integer, String> names = new HashMap<>(); // of keys by their make codes
 
-    KeyboardPicture(Container container, XtKeyboardContext keyboard) {
+    /**
+     * Adds the picture, which is hidden at first.
+     *
+     * @param container place for the picture
+     * @param keyboard  keyboard
+     * @param width     width of the picture
+     */
+    KeyboardPicture(Container container, XtKeyboardContext keyboard, int width) {
         picture = container.image(resource("keyboard.png"))
-                .size(WIDTH, HEIGHT)
+                .size(width, (int) Math.ceil((double) width * HEIGHT / WIDTH))
+                .grow()
                 .keyImages(resource("keyboard-hover.png"), resource("keyboard-pressed.png"));
         URL layout = resource("keyboard-keys.tsv");
         try (BufferedReader reader = new BufferedReader(
@@ -51,6 +64,11 @@ final class KeyboardPicture implements KeyboardView {
         picture.releaseKeys();
     }
 
+    @Override
+    public void showHostKeys(Set<Integer> scanCodes) {
+        picture.pressedKeys(scanCodes.stream().map(names::get).collect(Collectors.toSet()));
+    }
+
     /**
      * @param fields XT make code, 1 for a modifier, x, y, width, height, name
      */
@@ -61,6 +79,7 @@ final class KeyboardPicture implements KeyboardView {
         int width = Integer.parseInt(fields[4]) * EXPORT_SCALE;
         int height = Integer.parseInt(fields[5]) * EXPORT_SCALE;
         String name = fields[6];
+        names.put(scanCode, name);
         if (fields[1].equals("1")) {
             picture.lockingKey(name, x, y, width, height, down -> keyboard.setOverlayKey(scanCode, down));
         } else {

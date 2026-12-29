@@ -14,6 +14,7 @@ fontmapfile "+lm-ec.map";
 % Logical Swing coordinates. The artwork and key bounds use the same grid.
 boardWidth := 898;
 boardHeight := 280;
+margin := 5; % around the case; it is not exported
 keyLeft := 30;
 keyTop := 68;
 halfKeyPitch := 20;
@@ -155,7 +156,7 @@ vardef key(expr scan, col, row, cols, rows, dark, latch, first, second, name) =
   addto hovered also image(keycap(x,y,w,h,dark,1,first,second));
   addto pressed also image(keycap(x,y,w,h,dark,2,first,second));
   write decimal scan & tab & if latch: "1" else: "0" fi & tab
-    & decimal x & tab & decimal y & tab & decimal w & tab & decimal h & tab & name to keyFile;
+    & decimal(x-margin) & tab & decimal(y-margin) & tab & decimal w & tab & decimal h & tab & name to keyFile;
 enddef;
 
 vardef standardKey(expr scan, col, row, first, second) =
@@ -243,7 +244,8 @@ def keyboardFigure(expr number, artwork, filename) =
   outputtemplate := filename & "." & outputformat;
   beginfig(number);
     draw artwork;
-    setbounds currentpicture to rectangular(0,0,boardWidth,boardHeight);
+    setbounds currentpicture to rectangular(margin,margin,
+      boardWidth-2margin,boardHeight-2margin);
   endfig;
 enddef;
 

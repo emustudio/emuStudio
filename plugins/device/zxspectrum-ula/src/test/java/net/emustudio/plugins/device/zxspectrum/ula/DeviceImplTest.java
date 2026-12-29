@@ -13,10 +13,10 @@ import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.ui.Choice;
 import net.emustudio.emulib.ui.Dialogs;
 import net.emustudio.emulib.ui.GUI;
+import net.emustudio.emulib.ui.Image;
 import net.emustudio.emulib.ui.Key;
 import net.emustudio.emulib.ui.KeyEvent;
 import net.emustudio.emulib.ui.KeyListener;
-import net.emustudio.emulib.ui.Panel;
 import net.emustudio.emulib.ui.Slider;
 import net.emustudio.emulib.ui.Toggle;
 import net.emustudio.emulib.ui.Toolbar;
@@ -33,10 +33,10 @@ import org.junit.rules.TemporaryFolder;
 import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
@@ -48,6 +48,8 @@ import static org.junit.Assert.*;
 public class DeviceImplTest {
     private static final long TIMEOUT_MILLIS = 5000;
     private static final int BORDER = 16;
+    private static final String KEYBOARD_PICTURE = "Keyboard picture";
+    private static final String KEY = "Key "; // prefix of keys in the picture
     private static final ModelProfile MODEL = ModelProfile.PENTAGON_128K;
 
     @Rule
@@ -56,9 +58,10 @@ public class DeviceImplTest {
     private final BusStub bus = new BusStub(MODEL);
     private final Map<String, Consumer<Object>> onChange = new HashMap<>();
     private final Map<String, Boolean> on = new HashMap<>();
+    private int releasedKeys;
+    private Set<String> pressedKeys = Set.of();
     private PixelScreenStub pixelScreen;
     private Capture<Runnable> windowClosed;
-    private Integer savedTransparency; // null if it was not saved
     private Path audioFile;
     private Path screenFile;
     private Path videoFile;
@@ -79,15 +82,8 @@ public class DeviceImplTest {
     }
 
     private PluginSettings createSettings(int borderSize) {
-        return createSettings(borderSize, KeyboardOverlay.MAX_TRANSPARENCY);
-    }
-
-    private PluginSettings createSettings(int borderSize, int transparency) {
         PluginSettings settings = createMock(PluginSettings.class);
         expect(settings.getInt(DeviceImpl.BORDER_SIZE)).andReturn(Optional.of(borderSize)).anyTimes();
-        expect(settings.getInt(DeviceImpl.KEYBOARD_TRANSPARENCY)).andReturn(Optional.of(transparency)).anyTimes();
-        settings.set(DeviceImpl.KEYBOARD_TRANSPARENCY, 80);
-        expectLastCall().andAnswer(() -> savedTransparency = 80).anyTimes();
         expect(settings.getPath(DeviceImpl.AUDIO_FILE)).andReturn(Optional.of(audioFile)).anyTimes();
         expect(settings.getPath(DeviceImpl.SCREEN_FILE)).andReturn(Optional.of(screenFile)).anyTimes();
         replay(settings);
@@ -122,29 +118,24 @@ public class DeviceImplTest {
         expect(toolbar.slider(anyString(), eq(0), eq(100))).andAnswer(
                 () -> widget(Slider.class, (String) getCurrentArguments()[0])).anyTimes();
 
-        Panel keys = createNiceMock(Panel.class);
-        expect(keys.gap(anyInt())).andReturn(keys).anyTimes();
-        expect(keys.toggleButton(anyString())).andAnswer(
-                () -> widget(Toggle.class, (String) getCurrentArguments()[0])).anyTimes();
-
         windowClosed = newCapture();
         Window window = createNiceMock(Window.class);
         int width = 256 + 2 * BORDER;
         int height = 192 + 2 * BORDER;
         expect(window.toolbar()).andReturn(toolbar).once();
-        expect(window.tiles(10)).andReturn(keys).once();
+        expect(window.image(anyObject())).andAnswer(() -> widget(Image.class, KEYBOARD_PICTURE)).once();
         expect(window.pixelScreen(width, height)).andAnswer(() -> pixelScreen = new PixelScreenStub(width, height)).once();
         expect(window.onKey(anyObject(KeyListener.class))).andReturn(window).anyTimes();
         expect(window.onClose(capture(windowClosed))).andReturn(window).once();
 
         GUI gui = createMock(GUI.class);
         expect(gui.window(contains(MODEL.displayName))).andReturn(window).once();
-        replay(toolbar, keys, window, gui);
+        replay(toolbar, window, gui);
         return gui;
     }
 
     /**
-     * Creates a widget which returns itself from all setters and remembers its callback.
+     * Creates a widget which returns itself from all setters and remembers its callbacks.
      */
     @SuppressWarnings("unchecked")
     private <T> T widget(Class<T> type, String name) {
@@ -153,8 +144,14 @@ public class DeviceImplTest {
                 onChange.put(name, arguments[0] instanceof IntConsumer
                         ? value -> ((IntConsumer) arguments[0]).accept((Integer) value)
                         : (Consumer<Object>) arguments[0]);
-            } else if (method.getName().equals("on")) {
+            } else if (method.getName().equals("on") || method.getName().equals("visible")) {
                 on.put(name, (Boolean) arguments[0]);
+            } else if (method.getName().equals("key") || method.getName().equals("lockingKey")) {
+                onChange.put(KEY + arguments[0], (Consumer<Object>) arguments[5]);
+            } else if (method.getName().equals("releaseKeys")) {
+                releasedKeys++;
+            } else if (method.getName().equals("pressedKeys")) {
+                pressedKeys = (Set<String>) arguments[0];
             }
             return proxy;
         });
@@ -190,14 +187,6 @@ public class DeviceImplTest {
     public void testWrongBorderFails() throws Exception {
         for (int borderSize : new int[]{-8, 20, 56}) {
             device = new DeviceImpl(0L, createApi(RunMode.GUI), createSettings(borderSize));
-            assertThrows(PluginInitializationException.class, device::initialize);
-        }
-    }
-
-    @Test
-    public void testWrongTransparencyFails() throws Exception {
-        for (int transparency : new int[]{-1, 101}) {
-            device = new DeviceImpl(0L, createApi(RunMode.GUI), createSettings(BORDER, transparency));
             assertThrows(PluginInitializationException.class, device::initialize);
         }
     }
@@ -338,84 +327,56 @@ public class DeviceImplTest {
     }
 
     @Test
-    public void testClickedAndHostKeysAreReadAndHighlighted() throws Exception {
+    public void testKeyboardPictureHasEveryKeyOfTheMatrixOnce() throws Exception {
         createDevice(RunMode.GUI);
         device.showGUI();
-        String keyA = "A  STOP\nNEW";
-        String keyS = "S  NOT\nSAVE";
+        Map<String, Integer> expected = new HashMap<>(Map.of("Enter", Keyboard.ENTER, "Space", Keyboard.SPACE,
+                "Caps Shift", Keyboard.CAPS_SHIFT, "Symbol Shift", Keyboard.SYMBOL_SHIFT));
+        for (char c : "1234567890QWERTYUIOPASDFGHJKLZXCVBNM".toCharArray()) {
+            expected.put(String.valueOf(c), Keyboard.key(c));
+        }
 
-        onChange.get(keyA).accept(true);
+        assertEquals(40, onChange.keySet().stream().filter(name -> name.startsWith(KEY)).count());
+        for (Map.Entry<String, Integer> key : expected.entrySet()) {
+            onChange.get(KEY + key.getKey()).accept(true);
+            int halfRow = key.getValue() / Keyboard.KEYS_IN_HALF_ROW;
+            int bit = key.getValue() % Keyboard.KEYS_IN_HALF_ROW;
+            int address = (0xFF00 & ~(0x100 << halfRow)) | 0xFE;
+            assertEquals(key.getKey(), (byte) (0xBF & ~(1 << bit)), (byte) port().read(address));
+            onChange.get("Keyboard").accept(false); // releases it
+            assertEquals(key.getKey(), (byte) 0xBF, (byte) port().read(address));
+        }
+    }
+
+    @Test
+    public void testClickedAndHostKeysAreRead() throws Exception {
+        createDevice(RunMode.GUI);
+        device.showGUI();
+        assertFalse(on.get(KEYBOARD_PICTURE));
+        onChange.get("Keyboard").accept(true);
+        assertTrue(on.get(KEYBOARD_PICTURE));
+
+        onChange.get(KEY + "Caps Shift").accept(true);
+        onChange.get(KEY + "A").accept(true);
+        onChange.get(KEY + "A").accept(false);
         pixelScreen.keyListener.keyChanged(new KeyEvent(Key.of(Key.Code.S), 's', true));
+        assertEquals("The picture shows keys of the host", Set.of("S"), pressedKeys);
         assertEquals((byte) 0xBC, (byte) port().read(0xFDFE));
-        assertTrue(on.get(keyA));
-        assertTrue(on.get(keyS));
+        assertEquals((byte) 0xBE, (byte) port().read(0xFEFE));
+        assertEquals(0, releasedKeys);
 
         for (int i = 0; i < Keyboard.CLICK_FRAMES; i++) {
             bus.passCycles(MODEL.frameTstates);
         }
         assertEquals((byte) 0xBD, (byte) port().read(0xFDFE));
-        assertFalse(on.get(keyA));
-        assertTrue(on.get(keyS));
+        assertEquals((byte) 0xBF, (byte) port().read(0xFEFE));
+        assertEquals("The picture shows the released shift", 1, releasedKeys);
 
-        onChange.get("CAPS\nSHIFT").accept(true);
+        onChange.get(KEY + "Caps Shift").accept(true);
         assertEquals((byte) 0xBE, (byte) port().read(0xFEFE));
         windowClosed.getValue().run();
         assertEquals((byte) 0xBF, (byte) port().read(0xFEFE));
-    }
-
-    @Test
-    public void testKeyboardOverlayFollowsShifts() throws Exception {
-        createDevice(RunMode.GUI);
-        device.showGUI();
-        int[] picture = pixelScreen.pixels;
-
-        onChange.get("Keyboard").accept(60);
-        int[] labels = pixelScreen.pixels;
-        assertEquals("The picture is enlarged", 3 * (256 + 2 * BORDER), pixelScreen.width);
-        assertEquals(picture[0], pixelScreen.pixel(0, 0));
-        assertNotEquals(picture[0], pixelScreen.pixel(pixelScreen.width / 2, pixelScreen.height - 20));
-
-        Key shift = Key.of(Key.Code.SHIFT);
-        pixelScreen.keyListener.keyChanged(new KeyEvent(shift, KeyEvent.NO_CHARACTER, true));
-        int[] capsLabels = pixelScreen.pixels;
-        assertFalse(Arrays.equals(labels, capsLabels));
-        pixelScreen.keyListener.keyChanged(new KeyEvent(Key.of(Key.Code.CTRL), KeyEvent.NO_CHARACTER, true));
-        assertFalse(Arrays.equals(labels, pixelScreen.pixels));
-        assertFalse(Arrays.equals(capsLabels, pixelScreen.pixels));
-        pixelScreen.keyListener.focusLost();
-        assertArrayEquals(labels, pixelScreen.pixels);
-
-        onChange.get("Keyboard").accept(0);
-        assertArrayEquals(picture, pixelScreen.pixels);
-    }
-
-    @Test
-    public void testKeyboardVisibleFromSettingsEnlargesPicture() throws Exception {
-        device = new DeviceImpl(0L, createApi(RunMode.GUI), createSettings(BORDER, 40));
-        device.initialize();
-
-        device.showGUI();
-        assertEquals(3 * (256 + 2 * BORDER), pixelScreen.width);
-        pixelScreen.keyListener.focusLost();
-
-        windowClosed.getValue().run();
-        device.showGUI();
-        assertEquals(3 * (256 + 2 * BORDER), pixelScreen.width);
-    }
-
-    @Test
-    public void testOpacityChangesKeyboardAndIsSavedWhenWindowCloses() throws Exception {
-        createDevice(RunMode.GUI);
-        device.showGUI();
-
-        onChange.get("Keyboard").accept(60);
-        int[] keyboard = pixelScreen.pixels;
-        onChange.get("Keyboard").accept(20);
-        assertFalse(Arrays.equals(keyboard, pixelScreen.pixels));
-
-        assertNull("Not saved while the slider moves", savedTransparency);
-        windowClosed.getValue().run();
-        assertEquals(80, (int) savedTransparency);
+        assertEquals(2, releasedKeys);
     }
 
     @Test

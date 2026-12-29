@@ -437,6 +437,31 @@ public class EmulatorEngineTest {
     }
 
     @Test
+    public void memoryWaitStatesAreAddedToEachByteOfAn8088WordTransfer() {
+        List<Integer> addresses = new ArrayList<>();
+        int[] elapsed = new int[2];
+        for (int waitStates = 0; waitStates < 2; waitStates++) {
+            int delay = waitStates;
+            addresses.clear();
+            TestMemory memory = new TestMemory();
+            memory.load(0x100, 0xa3, 0xff, 0x04); // MOV [04FFh],AX
+            Clock clock = new Clock() {
+                @Override
+                public int memoryWaitStates(int address) {
+                    addresses.add(address);
+                    return address == 0x500 ? 6 * delay : 0;
+                }
+            };
+            EmulatorEngine cpu = start8088(memory, clock, 0x100);
+            cpu.dispatch();
+            elapsed[waitStates] = cpu.elapsed();
+        }
+
+        assertEquals(List.of(0x4ff, 0x500), addresses);
+        assertEquals(6, elapsed[1] - elapsed[0]);
+    }
+
+    @Test
     public void resetRomReadsIoAndServicesAnExternalInterruptOnBothModels() {
         for (boolean eightBitBus : new boolean[]{true, false}) {
             String model = eightBitBus ? "8088" : "8086";

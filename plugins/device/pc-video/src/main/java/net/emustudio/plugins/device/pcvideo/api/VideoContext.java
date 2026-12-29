@@ -66,4 +66,18 @@ public interface VideoContext extends DeviceContext<Integer> {
      * @param cycles number of elapsed motherboard cycles
      */
     void advance(int cycles);
+
+    /**
+     * Get the delay of a display memory access which starts now.
+     *
+     * @return number of wait states of the CPU
+     */
+    int memoryWaitStates();
+
+    /**
+     * The CPU or DMA read or wrote a byte of the display memory. It can disturb the picture.
+     *
+     * @param value the byte
+     */
+    void memoryAccessed(int value);
 }

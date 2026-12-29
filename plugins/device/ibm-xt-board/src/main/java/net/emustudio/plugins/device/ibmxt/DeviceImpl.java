@@ -270,6 +270,11 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
         }
 
         @Override
+        public int memoryWaitStates(int address) {
+            return bus.memoryWaitStates(address);
+        }
+
+        @Override
         public int acknowledgeInterrupt() {
             return bus.acknowledgeInterrupt();
         }

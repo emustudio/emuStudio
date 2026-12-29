@@ -54,6 +54,7 @@ emuStudio does not include ROMs of [Space Invaders](application/src/main/files/m
   documentation, the issue tracker and the license
 - installers for Windows and macOS, a Flatpak and a portable archive for Linux; all include Java
 - fix: wrong size of windows and position of menus in tiling window managers on Linux (e.g. Sway)
+- fix: names of registers in the CPU panel were cut off on HiDPI screens
 
 ### Terminal and automation
 
@@ -80,6 +81,7 @@ emuStudio does not include ROMs of [Space Invaders](application/src/main/files/m
   the address of its documentation
 - a badge marks plugins with missing or ambiguous connections
 - zoom the schema, also in the dialog for opening a virtual computer (Ctrl+mouse wheel)
+- the saved image of a schema shows whole names of plugins
 - the dialogs for opening and viewing a virtual computer show settings of its plugins
 - the dialog for opening a virtual computer shows its description and a button for its user documentation; they are
   optional keys `description` and `documentationUrl` at the top of the computer configuration
@@ -114,6 +116,10 @@ emuStudio does not include ROMs of [Space Invaders](application/src/main/files/m
 - as-8086: new compiler, assembler of Intel 8086, 8088 and 8087
 - as-8080, as-z80: fix forward references, `if` blocks and sizes of data items
 - as-z80: accept `(ix-n)`, and refuse relative jumps out of range
+- as-z80: refuse displacements outside -128 to 127, negative bit numbers, IX mixed with IY in one instruction, and
+  `out (c), n` other than 0
+- as-z80: fix displacements with more operators, e.g. `(ix-2-1)`, and strings as 16-bit operands
+- as-8080, as-z80: `else` in a skipped `if` block is an error, as in an assembled one
 - as-8080: syntax errors show what was expected
 - ramc-ram, raspc-rasp: errors, such as undefined labels, show their position in the source
 
@@ -154,6 +160,7 @@ emuStudio does not include ROMs of [Space Invaders](application/src/main/files/m
 - 88-floppy: the window has two tabs, for drives with their files and for the controller
 - 88-floppy: drives are write-protected by check boxes in the list; settings and files of the selected drive are beside it
 - 88-floppy: bit 5 of the status register is 0 when interrupts are enabled
+- 88-floppy: both status registers are `FFh` when no drive is selected; MITS Programming System II loads now
 - 88-floppy: the CP/M format of a drive is selected from a list of known formats
 - 88-floppy: CP/M disk formats are in `config/88-floppy/cpm-formats.yaml`; fix sector skew of the DeRamp formats
 - 88-floppy: format `cpm2-simh` is for 254-track disks; the format for 77-track disks is now `cpm2-simh-77`
@@ -161,14 +168,17 @@ emuStudio does not include ROMs of [Space Invaders](application/src/main/files/m
 - 88-sio: can decode the control register of 88-2SIO, which CP/M needs for interrupts
 - 88-sio: the window has two tabs, for the status and for options, and names the connected device
 - simh-pseudo: attach, detach and reset PTP and PTR devices; set the CPU frequency; fix clock addresses
+- simh-pseudo: clocks of CP/M 3 and ZSDOS use the local time, and invalid dates do not stop the emulation
+- simh-pseudo: selecting a memory bank which does not exist is ignored; banks above 127 can be selected
+- simh-pseudo: timer interrupts keep real time if the CPU frequency is unlimited
 
 ## ZX Spectrum devices
 
 - zxspectrum-display was removed, replaced by zxspectrum-bus and zxspectrum-ula
 - zxspectrum-bus: new device, connects the CPU, memory and devices; it emulates 14 models with memory and port
   contention, the snow effect, and early or late timing of the ULA
-- zxspectrum-ula: new device, picture, sound, keyboard and joysticks; a keyboard overlay shows labels of the keys,
-  and the keys can be clicked with the mouse, with sticky shifts
+- zxspectrum-ula: new device, picture, sound, keyboard and joysticks; a picture of the ZX Spectrum keyboard below the
+  display has working keys, with sticky shifts, and shows keys pressed on your keyboard
 - zxspectrum-beta128: new device, Beta 128 disk interface with TR-DOS; the command `bin/zxspectrum-beta128` works with
   files in `.trd` disk images
 - zxspectrum-plus3-disk: new device, disk drive of ZX Spectrum +3; `.dsk` disk images are read-only
@@ -183,7 +193,9 @@ emuStudio does not include ROMs of [Space Invaders](application/src/main/files/m
 - ibm-xt-board: new device, motherboard with the BIOS, keyboard and 8255A; it connects the CPU, memory and adapters.
   Its settings apply after a reset
 - pc-pic, pc-pit, pc-dma: new devices, interrupt controller 8259A, timer 8253 and DMA controller 8237A
-- pc-video: new device, CGA or MDA display adapter; "No artwork" shows a plain window without the IBM monitor
+- pc-video: new device, CGA or MDA display adapter; "No artwork" shows a plain window without the IBM monitor.
+  A picture of the IBM keyboard has working keys, and shows keys pressed on your keyboard. "CGA flicker" makes the
+  screen flicker when text scrolls, as on the original CGA
 - pc-floppy: new device, floppy disk controller with four drives
 - pc-disk: new device, fixed disk adapter with two drives; it needs its own ROM
 - pc-serial, pc-parallel: new devices, serial ports COM1 and COM2, and three printer ports

@@ -306,6 +306,10 @@ public final class SourceAssembler extends EvaluateExprVisitor {
             deferLayout();
         } else if (value.value != 0) {
             execute(statement.body());
+        } else if (!macros.containsKey("else")) {
+            // Without this check, the source looks as if ELSE worked.
+            statement.body().stream().filter(next -> next.startsWith("else")).forEach(next -> failures.add(
+                    new CompilerMessage(CompilerMessage.Type.ERROR, "ELSE is not supported", next.position)));
         }
     }
 

@@ -63,7 +63,7 @@ public class DeviceImplTest {
 
         DeviceImpl device = createDevice(null);
         device.initialize();
-        assertEquals((byte) 0xE7, (byte) status.getValue().read(0x18));
+        assertEquals((byte) 0xFF, (byte) status.getValue().read(0x18));
         device.destroy();
 
         verify(cpu);
@@ -164,7 +164,7 @@ public class DeviceImplTest {
         status.getValue().write(0x08, (byte) 1);
         assertEquals((byte) 0xA5, (byte) status.getValue().read(0x08));
         status.getValue().write(0x08, (byte) 0);
-        assertEquals((byte) 0xE7, (byte) status.getValue().read(0x08));
+        assertEquals((byte) 0xFF, (byte) status.getValue().read(0x08));
         assertTrue(loader.hasCaptured());
 
         device.destroy();

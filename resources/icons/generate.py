@@ -25,9 +25,9 @@ PICTURES = {
     "plugins/device/altair8800-frontpanel/src/main/resources/net/emustudio/plugins/device/altair8800/frontpanel/gui/switch-down@2x.png",
     "plugins/device/altair8800-frontpanel/src/main/resources/net/emustudio/plugins/device/altair8800/frontpanel/gui/switch-up.png",
     "plugins/device/altair8800-frontpanel/src/main/resources/net/emustudio/plugins/device/altair8800/frontpanel/gui/switch-up@2x.png",
-    "plugins/device/zxspectrum-ula/src/main/resources/net/emustudio/plugins/device/zxspectrum/ula/gui/keyboard.png",
-    "plugins/device/zxspectrum-ula/src/main/resources/net/emustudio/plugins/device/zxspectrum/ula/gui/keyboard-caps.png",
-    "plugins/device/zxspectrum-ula/src/main/resources/net/emustudio/plugins/device/zxspectrum/ula/gui/keyboard-symbol.png",
+    "plugins/device/zxspectrum-ula/src/main/resources/net/emustudio/plugins/device/zxspectrum/ula/gui/keyboard/keyboard.png",
+    "plugins/device/zxspectrum-ula/src/main/resources/net/emustudio/plugins/device/zxspectrum/ula/gui/keyboard/keyboard-hover.png",
+    "plugins/device/zxspectrum-ula/src/main/resources/net/emustudio/plugins/device/zxspectrum/ula/gui/keyboard/keyboard-pressed.png",
 }
 
 

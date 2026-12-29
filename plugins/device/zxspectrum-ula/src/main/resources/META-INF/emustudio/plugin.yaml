@@ -21,11 +21,6 @@ settings:
     type: integer
     choices: [0, 16, 32, 48]
     default: 32
-  - name: keyboard_transparency
-    label: Transparency of the keyboard picture (%)
-    description: 0 - 100, where 100 hides the picture
-    type: integer
-    default: 100
   - name: audio_file
     label: Audio file
     description: A .wav file written instead of playing the sound

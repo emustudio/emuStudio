@@ -256,6 +256,7 @@ public class DeviceImplTest {
         expect(artworkToggle.onChange(capture(noArtwork))).andReturn(artworkToggle).once();
         replay(artworkToggle);
         Choice<DeviceImpl.Font> choice = createNiceMock(Choice.class);
+        expect(choice.icon(isA(URL.class))).andReturn(choice).once();
         expect(choice.format(anyObject())).andReturn(choice).anyTimes();
         expect(choice.select(DeviceImpl.Font.MODERN)).andReturn(choice).once();
         expect(choice.onChange(anyObject())).andReturn(choice).anyTimes();

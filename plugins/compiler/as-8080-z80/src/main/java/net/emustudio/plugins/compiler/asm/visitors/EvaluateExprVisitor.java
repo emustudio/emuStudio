@@ -298,9 +298,10 @@ public class EvaluateExprVisitor extends NodeVisitor {
     public void visit(ExprString node) {
         int length = node.string.length();
         List<Node> values = new ArrayList<>();
-        if (sizeBytes == 2) {
-            if (length > sizeBytes) {
-                error(expressionIsBiggerThanExpected(node, sizeBytes, length));
+        Integer operandSize = sizeBytes == 0 ? node.getSizeBytes() : Integer.valueOf(sizeBytes);
+        if (operandSize != null && operandSize == 2) {
+            if (length > operandSize) {
+                error(expressionIsBiggerThanExpected(node, operandSize, length));
             }
             advance(node, sizeBytes);
             if (length == 0) {
@@ -342,7 +343,9 @@ public class EvaluateExprVisitor extends NodeVisitor {
             // env returns the same object for all references to a name, but each reference has its own size and position
             latestEval = new Evaluated(node.position, latestEval.value, latestEval.isAddress, latestEval.relocation);
             Integer maxVal = node.getMaxValue();
-            if (maxVal != null) {
+            if (node.getMinValue() != null) {
+                latestEval.setRange(node.getMinValue(), maxVal);
+            } else if (maxVal != null) {
                 latestEval.setMaxValue(maxVal);
             }
             node.replaceWith(latestEval);

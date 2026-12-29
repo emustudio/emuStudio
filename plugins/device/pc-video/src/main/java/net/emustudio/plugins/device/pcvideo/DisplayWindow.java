@@ -3,6 +3,8 @@
 package net.emustudio.plugins.device.pcvideo;
 
 import net.emustudio.emulib.ui.GUI;
+import net.emustudio.emulib.ui.KeyEvent;
+import net.emustudio.emulib.ui.KeyListener;
 import net.emustudio.emulib.ui.PixelScreen;
 import net.emustudio.emulib.ui.Toolbar;
 import net.emustudio.emulib.ui.Window;
@@ -16,12 +18,13 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Window with the screen, which passes keys to the keyboard. It shows either the original monitor with working knobs, or
- * only the screen with a toolbar.
+ * Window with the screen, which passes keys to the keyboard. It shows either the original monitor with working knobs and
+ * a toolbar below it, or only the screen with a toolbar above it.
  */
 final class DisplayWindow {
-    private static final String KEYBOARD_TOOLTIP = "Show the keyboard of the IBM PC/XT";
     private static final int REFRESH_MILLIS = 33;
+    private static final int FLICKER_REFRESH_MILLIS = 5; // shorter than a frame, for which it waits
+    private static final int PAUSED_REFRESH_MILLIS = 100;
     private static final int CENTER = 50;
     private static final int KNOB_RADIUS = 24;
     private static final int LAMP_X = 1306, LAMP_Y = 498, LAMP_RADIUS = 10;
@@ -46,23 +49,20 @@ final class DisplayWindow {
 
         Toolbar toolbar = artwork ? null : window.toolbar();
         this.screen = window.pixelScreen(video.width(), video.height()).grow();
-        if (artwork) {
-            addMonitor();
-        }
+        int monitorWidth = artwork ? addMonitor() : 0;
         if (keyboard == null) {
             keyboardView = null;
         } else {
             if (artwork) {
-                window.row().toggleButton("Keyboard").icon(resource("keyboard.svg")).tooltip(KEYBOARD_TOOLTIP)
-                        .onChange(this::showKeyboard);
-                keyboardView = new KeyboardPicture(window, keyboard);
+                addKeyboardToggle(window.toolbar());
+                keyboardView = new KeyboardPicture(window, keyboard, monitorWidth);
             } else {
-                toolbar.toggle("Keyboard").icon(resource("keyboard.svg")).tooltip(KEYBOARD_TOOLTIP)
-                        .onChange(this::showKeyboard);
+                addKeyboardToggle(toolbar);
                 keyboardView = new KeyboardButtons(window.row(), keyboard, screen::focus);
             }
-            screen.onKey(keyboard);
-            window.onKey(keyboard);
+            KeyListener keys = new Keys();
+            screen.onKey(keys);
+            window.onKey(keys);
         }
         if (!artwork) {
             toolbar.slider("Contrast", 0, 100).icon(resource("contrast.svg")).value(CENTER).tooltip("Contrast")
@@ -80,7 +80,8 @@ final class DisplayWindow {
                 thread.setDaemon(true);
                 return thread;
             });
-            refreshing.scheduleWithFixedDelay(this::refresh, 0, REFRESH_MILLIS, TimeUnit.MILLISECONDS);
+            refreshing.scheduleWithFixedDelay(this::refresh, 0,
+                    video.isFlickering() ? FLICKER_REFRESH_MILLIS : REFRESH_MILLIS, TimeUnit.MILLISECONDS);
         }
         window.show();
         screen.focus();
@@ -90,14 +91,24 @@ final class DisplayWindow {
         return DisplayWindow.class.getResource(name);
     }
 
-    private void addMonitor() {
+    private void addKeyboardToggle(Toolbar toolbar) {
+        toolbar.toggle("Keyboard").icon(resource("keyboard.svg")).tooltip("Show the keyboard of the IBM PC/XT")
+                .onChange(this::showKeyboard);
+    }
+
+    /**
+     * @return width of the monitor when the pixels have their original size
+     */
+    private int addMonitor() {
         if (video.isMonochrome()) {
             screen.background(resource("ibm-5151-monitor.png"), 202, 178, 864, 648);
             addLevels(1267, 639, 756);
+            return (int) Math.ceil(1462.0 * video.width() / 864);
         } else {
             screen.background(resource("ibm-5153-monitor.png"), 198, 148, 912, 684)
                     .knobSwitch("Power", 1310, 579, KNOB_RADIUS, this::power);
             addLevels(1310, 686, 796);
+            return (int) Math.ceil(1469.0 * video.width() / 912);
         }
     }
 
@@ -130,9 +141,17 @@ final class DisplayWindow {
     private void releaseKeys() {
         keyboard.releaseKeys();
         keyboardView.clearModifiers();
+        keyboardView.showHostKeys(keyboard.getHostKeys());
     }
 
     private void refresh() {
+        if (video.isFlickering()) {
+            try {
+                video.awaitFrame(PAUSED_REFRESH_MILLIS);
+            } catch (InterruptedException e) {
+                return; // the window was closed
+            }
+        }
         if (powered) {
             video.draw(pixels);
             adjustLevels();
@@ -154,6 +173,21 @@ final class DisplayWindow {
         for (int i = 0; i < pixels.length; i++) {
             int color = pixels[i];
             pixels[i] = levels[color >>> 16] << 16 | levels[(color >>> 8) & 0xFF] << 8 | levels[color & 0xFF];
+        }
+    }
+
+    private final class Keys implements KeyListener {
+        @Override
+        public boolean keyChanged(KeyEvent event) {
+            boolean used = keyboard.keyChanged(event);
+            keyboardView.showHostKeys(keyboard.getHostKeys());
+            return used;
+        }
+
+        @Override
+        public void focusLost() {
+            keyboard.focusLost();
+            keyboardView.showHostKeys(keyboard.getHostKeys());
         }
     }
 }

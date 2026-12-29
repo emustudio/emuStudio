@@ -17,6 +17,7 @@ public abstract class Node {
     protected final List<Node> children = new ArrayList<>();
     protected Node parent;
     private int address;
+    private Integer minValue;
     private Integer maxValue;
     private Integer sizeBytes;
 
@@ -161,6 +162,7 @@ public abstract class Node {
 
     public Node copy() {
         Node copied = mkCopy();
+        copied.minValue = minValue;
         copied.maxValue = maxValue;
         copied.sizeBytes = sizeBytes;
         for (Node child : children) {
@@ -173,6 +175,19 @@ public abstract class Node {
     public boolean equals(Object o) {
         if (this == o) return true;
         return !(o == null || getClass() != o.getClass());
+    }
+
+    /**
+     * Returns the lowest allowed value; null if only the number of bits of a negative value matters.
+     */
+    public Integer getMinValue() {
+        return minValue;
+    }
+
+    public Node setRange(int minValue, int maxValue) {
+        setMaxValue(maxValue);
+        this.minValue = minValue;
+        return this;
     }
 
     public Integer getMaxValue() {

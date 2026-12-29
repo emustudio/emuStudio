@@ -6,6 +6,11 @@ import net.emustudio.emulib.ui.Key;
 import net.emustudio.emulib.ui.KeyEvent;
 import org.junit.Test;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
+
 import static net.emustudio.plugins.device.zxspectrum.ula.Keyboard.CAPS_SHIFT;
 import static net.emustudio.plugins.device.zxspectrum.ula.Keyboard.SYMBOL_SHIFT;
 import static net.emustudio.plugins.device.zxspectrum.ula.Keyboard.key;
@@ -167,9 +172,8 @@ public class KeyboardTest {
     }
 
     @Test
-    public void testClickedKeyIsReleasedAfterFewFrames() {
-        press(Key.Code.S, 's');
-        keyboard.click(key('A'));
+    public void testShortClickLastsFewFrames() {
+        clickShortly(key('A'));
         passFrames(Keyboard.CLICK_FRAMES - 1);
         keyboard.focusLost();
         assertEquals(keys(0b00001), keyboard.read(ALL));
@@ -179,39 +183,81 @@ public class KeyboardTest {
     }
 
     @Test
+    public void testClickedKeyIsPressedAsLongAsTheMouseButton() {
+        keyboard.click(key('A'), true);
+        passFrames(100);
+        assertEquals(keys(0b00001), keyboard.read(ALL));
+
+        keyboard.click(key('A'), false);
+        assertEquals(0xFF, keyboard.read(ALL));
+    }
+
+    @Test
     public void testClickedShiftStaysUntilNextKeyIsReleased() {
+        AtomicInteger released = new AtomicInteger();
+        keyboard.setShiftsReleasedListener(released::incrementAndGet);
         for (int shift : new int[]{CAPS_SHIFT, SYMBOL_SHIFT}) {
-            keyboard.click(shift);
+            released.set(0);
+            keyboard.click(shift, true);
             passFrames(100);
             assertTrue(keyboard.isPressed(shift));
-            keyboard.click(key('A'));
+            clickShortly(key('A'));
             assertTrue(keyboard.isPressed(shift));
+            assertEquals(0, released.get());
             passFrames(Keyboard.CLICK_FRAMES);
             assertEquals(0xFF, keyboard.read(ALL));
+            assertEquals(1, released.get());
 
-            keyboard.click(shift);
+            keyboard.click(shift, true);
             press(Key.Code.SHIFT);
             release(Key.Code.SHIFT);
             press(Key.Code.A, 'a');
             assertTrue(keyboard.isPressed(shift));
             release(Key.Code.A);
             assertEquals(0xFF, keyboard.read(ALL));
+            assertEquals(2, released.get());
 
-            keyboard.click(shift);
-            keyboard.click(shift);
+            keyboard.click(shift, true);
+            keyboard.click(shift, false);
             assertEquals(0xFF, keyboard.read(ALL));
+            assertEquals("The user released it", 2, released.get());
         }
     }
 
     @Test
-    public void testBothClickedShiftsAreReleasedLikeOtherKeys() {
-        keyboard.click(CAPS_SHIFT);
-        keyboard.click(SYMBOL_SHIFT);
+    public void testBothClickedShiftsAreReleasedAfterFewFrames() {
+        AtomicInteger released = new AtomicInteger();
+        keyboard.setShiftsReleasedListener(released::incrementAndGet);
+        keyboard.click(CAPS_SHIFT, true);
+        keyboard.click(SYMBOL_SHIFT, true);
         assertTrue(keyboard.isPressed(CAPS_SHIFT));
         assertTrue(keyboard.isPressed(SYMBOL_SHIFT));
 
         passFrames(Keyboard.CLICK_FRAMES);
         assertEquals(0xFF, keyboard.read(ALL));
+        assertEquals(1, released.get());
+    }
+
+    @Test
+    public void testListenerGetsKeysHeldOnTheHost() {
+        List<Set<Integer>> changes = new ArrayList<>();
+        keyboard.setHostKeysListener(changes::add);
+        press(Key.Code.SHIFT);
+        press(Key.Code.SHIFT); // repeated
+        press(Key.Code.QUOTE, '"');
+        clickShortly(key('A'));
+        release(Key.Code.QUOTE);
+        press(Key.Code.LEFT);
+        keyboard.focusLost();
+        keyboard.focusLost();
+
+        assertEquals(List.of(Set.of(CAPS_SHIFT), Set.of(SYMBOL_SHIFT, key('P')), Set.of(CAPS_SHIFT),
+                Set.of(CAPS_SHIFT, key('5')), Set.of()), changes);
+    }
+
+    private void clickShortly(int key) {
+        keyboard.click(key, true);
+        keyboard.click(key, false);
     }
 
     private void passFrames(int count) {

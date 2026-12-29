@@ -49,22 +49,24 @@ public class StatusPanelTest {
     }
 
     @Test
-    public void testLabelsStayWholeAndAlignedWhenTheirTextGetsWider() throws Exception {
+    public void testLabelsFitInAfterFontChanges() throws Exception {
         debugging.register(Symbol.value("a", "Register", ValueType.number(8), () -> value));
         debugging.addStatusEntry("Registers", "A", "a");
-        debugging.addStatusEntry("Registers", "INTE", "a");
+        debugging.addStatusEntry("Registers", "(HL)", "a");
         debugging.finishInitialization();
 
         SwingUtilities.invokeAndWait(() -> {
             StatusPanel panel = new StatusPanel(true, debugging.getStatusEntries(), null);
-            List<JLabel> labels = find(panel, JLabel.class);
-            // As on a screen with another scale
-            labels.forEach(label -> label.setFont(label.getFont().deriveFont(label.getFont().getSize() * 2f)));
+            List<JLabel> labels = find(panel, JLabel.class).stream()
+                    .filter(label -> List.of("A", "(HL)").contains(label.getText()))
+                    .collect(Collectors.toList());
+            int width = labels.get(1).getPreferredSize().width;
 
-            JLabel widest = labels.get(1);
-            int textWidth = widest.getFontMetrics(widest.getFont()).stringWidth("INTE");
-            labels.forEach(label -> assertTrue(label.getPreferredSize().width >= textWidth));
-            assertEquals(labels.get(0).getPreferredSize().width, widest.getPreferredSize().width);
+            // Text can become wider also when the panel appears on a HiDPI screen
+            labels.get(1).setFont(labels.get(1).getFont().deriveFont(40f));
+
+            assertTrue(labels.get(1).getMinimumSize().width > width);
+            assertEquals(labels.get(1).getPreferredSize().width, labels.get(0).getPreferredSize().width);
         });
     }
 

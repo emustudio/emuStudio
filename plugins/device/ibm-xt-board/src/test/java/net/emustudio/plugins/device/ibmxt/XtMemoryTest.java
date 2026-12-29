@@ -23,6 +23,7 @@ public class XtMemoryTest {
     @SuppressWarnings("unchecked")
     private final MemoryContext<Byte> backing = mock(MemoryContext.class);
     private final Capture<MemoryListener> backingListener = newCapture();
+    private final VideoContext video = mock(VideoContext.class);
     private XtMemory memory;
 
     @Before
@@ -34,17 +35,16 @@ public class XtMemoryTest {
     }
 
     private XtMemory attach(int ramKiB, int videoStart, int videoSize, byte[] bios, byte[] optionRom) {
-        reset(backing);
+        reset(backing, video);
         backing.addMemoryListener(capture(backingListener));
         replay(backing);
-        VideoContext video = mock(VideoContext.class);
         expect(video.memoryAddress()).andReturn(videoStart);
         expect(video.memorySize()).andReturn(videoSize);
         replay(video);
         XtMemory memory = new XtMemory();
         memory.attach(backing, ramKiB, video, bios, optionRom);
         verify(video, backing);
-        reset(backing);
+        reset(backing, video);
         return memory;
     }
 
@@ -53,17 +53,19 @@ public class XtMemoryTest {
         expect(backing.read(0)).andReturn((byte) 0x11);
         expect(backing.read(RAM_END - 1)).andReturn((byte) 0x22);
         expect(backing.read(VIDEO_START)).andReturn((byte) 0x33);
-        expect(backing.read(VIDEO_END - 1)).andReturn((byte) 0x44);
-        replay(backing);
+        expect(backing.read(VIDEO_END - 1)).andReturn((byte) 0x84);
+        video.memoryAccessed(0x33);
+        video.memoryAccessed(0x84);
+        replay(backing, video);
 
         assertEquals(0x11, read(0));
         assertEquals(0x22, read(RAM_END - 1));
         assertEquals(0xff, read(RAM_END));
         assertEquals(0xff, read(VIDEO_START - 1));
         assertEquals(0x33, read(VIDEO_START));
-        assertEquals(0x44, read(VIDEO_END - 1));
+        assertEquals(0x84, read(VIDEO_END - 1));
         assertEquals(0xff, read(VIDEO_END));
-        verify(backing);
+        verify(backing, video);
     }
 
     @Test
@@ -72,12 +74,13 @@ public class XtMemoryTest {
         memory = attach(512, VIDEO_START, VIDEO_END - VIDEO_START, new byte[0], new byte[0]);
         backing.write(ramEnd - 1, (byte) 0x17);
         backing.write(VIDEO_START, (byte) 0x31);
-        replay(backing);
+        video.memoryAccessed(0x31);
+        replay(backing, video);
 
         memory.write(ramEnd - 1, new Byte[]{0x17, 0x18});
         memory.write(VIDEO_START, (byte) 0x31);
 
-        verify(backing);
+        verify(backing, video);
     }
 
     @Test

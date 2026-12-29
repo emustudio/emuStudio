@@ -240,14 +240,23 @@ final class EmulatorEngine {
     }
 
     private void beginDataTransfer() {
-        beginDataTransfer(0);
+        awaitBus();
+        sampleReady(0);
     }
 
-    private void beginDataTransfer(int waitStates) {
+    private void beginDataTransfer(int address, boolean io) {
+        awaitBus();
+        sampleReady(io ? bus.ioWaitStates() : bus.memoryWaitStates(address & ADDRESS_MASK));
+    }
+
+    private void awaitBus() {
         prefetch.finishTransfer();
         while (grantBusCycle()) {
             // External bus activity consumes clocks before this transfer can start.
         }
+    }
+
+    private void sampleReady(int waitStates) {
         advanceCycles(3 + waitStates);
         while (!bus.isReady()) advanceCycles(1);
     }
@@ -1583,10 +1592,9 @@ final class EmulatorEngine {
 
     private int readData(int lowAddress, int highAddress, boolean word, boolean io, boolean overlapT4) {
         boolean split = word && splitWord(lowAddress);
-        int waitStates = io ? bus.ioWaitStates() : 0;
-        beginDataTransfer(waitStates);
+        beginDataTransfer(lowAddress, io);
         int value = sampleByte(lowAddress, io);
-        if (split) beginSecondDataTransfer(waitStates);
+        if (split) beginSecondDataTransfer(highAddress, io);
         if (word) value |= sampleByte(highAddress, io) << 8;
         finishDataTransfer(split, overlapT4);
         return value;
@@ -1594,17 +1602,16 @@ final class EmulatorEngine {
 
     private void writeData(int lowAddress, int highAddress, boolean word, int value, boolean io, boolean overlapT4) {
         boolean split = word && splitWord(lowAddress);
-        int waitStates = io ? bus.ioWaitStates() : 0;
-        beginDataTransfer(waitStates);
+        beginDataTransfer(lowAddress, io);
         driveByte(lowAddress, value, io);
-        if (split) beginSecondDataTransfer(waitStates);
+        if (split) beginSecondDataTransfer(highAddress, io);
         if (word) driveByte(highAddress, value >>> 8, io);
         finishDataTransfer(split, overlapT4);
     }
 
-    private void beginSecondDataTransfer(int waitStates) {
+    private void beginSecondDataTransfer(int address, boolean io) {
         finishDataTransfer(false, false);
-        beginDataTransfer(waitStates);
+        beginDataTransfer(address, io);
     }
 
     private int sampleByte(int address, boolean io) {

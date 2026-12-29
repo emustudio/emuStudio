@@ -25,7 +25,7 @@ public class TapeSignalTest {
     @Rule
     public TemporaryFolder folder = new TemporaryFolder();
 
-    private final TapeSignal.Builder builder = new TapeSignal.Builder(0);
+    private final TapeSignal.Builder builder = new TapeSignal.Builder(false);
 
     @Test
     public void testDataBlock() throws Exception {
@@ -47,18 +47,22 @@ public class TapeSignalTest {
     }
 
     @Test
-    public void testPauseIsBetweenBlocksOfTap() throws Exception {
-        Path tap = TapeFiles.writeTap(path("one.tap"), 0xFF, 0x80);
-        long blockLength = TapeSignal.load(tap).getLength() - START - END;
-        byte[] block = Files.readAllBytes(tap);
-        Files.write(tap, block, StandardOpenOption.APPEND);
+    public void testPausesAreBetweenBlocksOfTap() throws Exception {
+        Path data = TapeFiles.writeTap(path("data.tap"), 0xFF, 0x80);
+        Path header = TapeFiles.writeTap(path("header.tap"), 0, 0x80);
+        long dataLength = TapeSignal.load(data).getLength() - START - END;
+        long headerLength = TapeSignal.load(header).getLength() - START - END;
+        Path tape = path("tape.tap");
+        Files.write(tape, Files.readAllBytes(data));
+        Files.write(tape, Files.readAllBytes(header), StandardOpenOption.APPEND);
+        Files.write(tape, Files.readAllBytes(data), StandardOpenOption.APPEND);
 
-        TapeSignal signal = TapeSignal.load(tap);
+        TapeSignal signal = TapeSignal.load(tape);
 
-        assertEquals(START + blockLength + 1000 * 3500 + blockLength + END, signal.getLength());
-        List<Long> pauses = signal.getEvents().stream()
-                .filter(event -> event.type.equals("PAUSE")).map(event -> event.tstate).collect(Collectors.toList());
-        assertEquals(List.of(0L, START + blockLength), pauses);
+        assertEquals(
+                START + dataLength + 5000 * 3500 + headerLength + 1000 * 3500 + dataLength + END, signal.getLength());
+        assertEquals(List.of("2000 ms", "5000 ms", "1000 ms"), signal.getEvents().stream()
+                .filter(event -> event.type.equals("PAUSE")).map(event -> event.details).collect(Collectors.toList()));
     }
 
     @Test

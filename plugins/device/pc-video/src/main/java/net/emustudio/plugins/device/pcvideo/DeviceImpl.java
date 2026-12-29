@@ -22,6 +22,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
     private static final Logger LOGGER = LoggerFactory.getLogger(DeviceImpl.class);
     static final String DISPLAY = "display";
     static final String NO_ARTWORK = "no_artwork";
+    static final String CGA_FLICKER = "cga_flicker";
     static final String OUTPUT_FILE = "output_file";
     private static final String CGA = "CGA";
     private static final String MDA = "MDA";
@@ -35,7 +36,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
     public DeviceImpl(long pluginId, ApplicationApi applicationApi, PluginSettings settings) {
         super(pluginId, applicationApi, settings);
         adapter = settings.getString(DISPLAY).orElse(CGA);
-        video = new PcVideo(adapter.equals(MDA));
+        video = new PcVideo(adapter.equals(MDA), settings.getBoolean(CGA_FLICKER).orElse(false));
         applicationApi.getContextPool().register(VideoContext.class, video);
     }
 

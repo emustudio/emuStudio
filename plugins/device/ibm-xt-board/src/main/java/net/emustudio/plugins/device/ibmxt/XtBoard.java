@@ -149,6 +149,11 @@ final class XtBoard implements Context8086.Bus {
     }
 
     @Override
+    public int memoryWaitStates(int address) {
+        return memory.isVideo(address) ? video.memoryWaitStates() : 0;
+    }
+
+    @Override
     public int readPort(int port) {
         if (port < 0x10) return dma.read(port);
         if (port >= 0x20 && port <= 0x21) return pic.read(port - 0x20);

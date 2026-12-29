@@ -148,7 +148,7 @@ public final class StatusPanel extends JPanel implements Scrollable {
             boolean empty = i >= entries.size();
             int column = i % columns;
             String text = empty ? "" : entries.get(i).getLabel();
-            JLabel label = bold(narrow ? new AlignedLabel(text, aligned) : new JLabel(text));
+            JLabel label = narrow ? new AlignedLabel(text, aligned) : createLabel(text);
             JTextField field = createField();
             if (empty) {
                 field.setBorder(null);
@@ -189,10 +189,7 @@ public final class StatusPanel extends JPanel implements Scrollable {
     }
 
     private static JLabel createLabel(String text) {
-        return bold(new JLabel(text));
-    }
-
-    private static JLabel bold(JLabel label) {
+        JLabel label = new JLabel(text);
         label.setFont(label.getFont().deriveFont(Font.BOLD));
         return label;
     }
@@ -352,35 +349,6 @@ public final class StatusPanel extends JPanel implements Scrollable {
     }
 
     /**
-     * Label as wide as the widest one of the aligned labels. The width is not computed in advance, because the text can be
-     * wider in a window than outside of it: it depends on the scale of the screen.
-     */
-    private static final class AlignedLabel extends JLabel {
-        private final List<AlignedLabel> aligned;
-
-        private AlignedLabel(String text, List<AlignedLabel> aligned) {
-            super(text);
-            this.aligned = aligned;
-            aligned.add(this);
-        }
-
-        @Override
-        public Dimension getPreferredSize() {
-            int width = aligned.stream().mapToInt(AlignedLabel::getTextWidth).max().orElse(0);
-            return new Dimension(width, super.getPreferredSize().height);
-        }
-
-        @Override
-        public Dimension getMinimumSize() {
-            return getPreferredSize();
-        }
-
-        private int getTextWidth() {
-            return super.getPreferredSize().width;
-        }
-    }
-
-    /**
      * Row which keeps its height when the panel is narrower than its preferred width
      */
     private static final class Row extends JPanel {
@@ -393,6 +361,39 @@ public final class StatusPanel extends JPanel implements Scrollable {
         @Override
         public Dimension getMinimumSize() {
             return new Dimension(0, getPreferredSize().height);
+        }
+    }
+
+    /**
+     * Label as wide as the widest one of its group. The width is not constant, because fonts have different metrics after
+     * the panel appears on a HiDPI screen.
+     */
+    private static final class AlignedLabel extends JLabel {
+        private final List<AlignedLabel> group;
+
+        private AlignedLabel(String text, List<AlignedLabel> group) {
+            super(text);
+            this.group = group;
+            setFont(getFont().deriveFont(Font.BOLD));
+            group.add(this);
+        }
+
+        @Override
+        public Dimension getPreferredSize() {
+            Dimension size = super.getPreferredSize();
+            if (group != null) {
+                group.forEach(label -> size.width = Math.max(size.width, label.getOwnWidth()));
+            }
+            return size;
+        }
+
+        @Override
+        public Dimension getMinimumSize() {
+            return getPreferredSize();
+        }
+
+        private int getOwnWidth() {
+            return super.getPreferredSize().width;
         }
     }
 
