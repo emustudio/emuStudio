@@ -579,6 +579,62 @@ public class SwingViewsTest {
     }
 
     @Test
+    public void testThinStrokesOfPluginFontAreClear() throws Exception {
+        URL font = new File("../plugins/device/adm3A-terminal/src/main/resources/net/emustudio/plugins/device/adm3a/adm-3a.ttf")
+                .toURI().toURL();
+        TextScreen screen = window.textScreen(3, 1).font(font)
+                .background(picture("black.png", 200, 100, Color.BLACK), 0, 0, 200, 100);
+        screen.cursorVisible(false);
+        screen.put(1, 0, 'Y', TextAttributes.DEFAULT.withForeground(0xFFFFFF));
+        JPanel panel = draw();
+
+        OnSwing.run(() -> {
+            JComponent component = keyTarget(panel);
+            component.setSize(200, 100);
+            BufferedImage drawn = new BufferedImage(200, 100, BufferedImage.TYPE_INT_RGB);
+            component.paint(drawn.getGraphics());
+
+            List<Integer> brightest = new ArrayList<>();
+            for (int y = 0; y < 100; y++) {
+                int row = 0;
+                for (int x = 0; x < 200; x++) {
+                    row = Math.max(row, drawn.getRGB(x, y) & 0xFF);
+                }
+                if (row > 0) {
+                    brightest.add(row);
+                }
+            }
+            // Edge rows are covered only partially
+            List<Integer> inside = brightest.subList(1, brightest.size() - 1);
+            assertTrue("height of the character", inside.size() >= 12);
+            assertTrue("brightness of rows " + brightest, inside.stream().allMatch(row -> row > 200));
+        });
+    }
+
+    @Test
+    public void testBlocksOfPluginFontAreConnected() throws Exception {
+        URL font = new File("../plugins/device/adm3A-terminal/src/main/resources/net/emustudio/plugins/device/adm3a/adm-3a.ttf")
+                .toURI().toURL();
+        TextScreen screen = window.textScreen(3, 3).font(font)
+                .background(picture("black.png", 200, 100, Color.BLACK), 0, 0, 200, 66);
+        screen.cursorVisible(false);
+        for (int row = 0; row < 3; row++) {
+            screen.put(1, row, '\u2588', TextAttributes.DEFAULT.withForeground(0xFFFFFF));
+        }
+        JPanel panel = draw();
+
+        OnSwing.run(() -> {
+            JComponent component = keyTarget(panel);
+            component.setSize(200, 100);
+            BufferedImage drawn = new BufferedImage(200, 100, BufferedImage.TYPE_INT_RGB);
+            component.paint(drawn.getGraphics());
+            for (int y = 1; y < 65; y++) {
+                assertEquals("row " + y, Color.WHITE.getRGB(), drawn.getRGB(100, y));
+            }
+        });
+    }
+
+    @Test
     public void testKnobsAndSwitchOfScreenAreTurnedByMouse() throws Exception {
         List<Integer> knob = new CopyOnWriteArrayList<>();
         List<Boolean> power = new CopyOnWriteArrayList<>();
