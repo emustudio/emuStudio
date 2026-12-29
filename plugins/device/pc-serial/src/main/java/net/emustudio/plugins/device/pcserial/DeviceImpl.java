@@ -6,6 +6,7 @@ import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.PluginSettings;
 import net.emustudio.emulib.application.plugins.ContextPool;
 import net.emustudio.emulib.plugin.AbstractPlugin;
+import net.emustudio.emulib.plugin.PluginDescriptor;
 import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.plugin.device.DeviceContext;
@@ -16,6 +17,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
+import java.net.URISyntaxException;
+import java.nio.file.FileSystemNotFoundException;
+import java.nio.file.Path;
+import java.security.CodeSource;
 import java.util.Optional;
 
 public class DeviceImpl extends AbstractPlugin implements Device {
@@ -32,6 +37,9 @@ public class DeviceImpl extends AbstractPlugin implements Device {
     private Uart8250 uart;
     private SerialFiles files; // null if mode is not FILES, or the files cannot be used
     private XtExpansionContext.Attachment attachment;
+    private Port port;
+    private String connectedDevice;
+    private StatusWindow window; // UI thread only
 
     public DeviceImpl(long pluginId, ApplicationApi applicationApi, PluginSettings settings) {
         super(pluginId, applicationApi, settings);
@@ -39,7 +47,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
 
     @Override
     public void initialize() throws PluginInitializationException {
-        Port port = choice(PORT, Port.class, Port.COM1);
+        port = choice(PORT, Port.class, Port.COM1);
         Mode mode = choice(MODE, Mode.class, Mode.TERMINAL);
         ContextPool contexts = applicationApi.getContextPool();
         XtExpansionContext expansion = contexts.getOrThrow(XtExpansionContext.class);
@@ -48,16 +56,22 @@ public class DeviceImpl extends AbstractPlugin implements Device {
 
         switch (mode) {
             case FILES:
+                connectedDevice = "Files";
                 files = openFiles(port);
                 uart = files == null
                         ? createTerminalUart(raiseInterrupt, null)
                         : new Uart8250(raiseInterrupt, files::write, files::read, files::isWorking);
                 break;
             case LOOPBACK:
+                connectedDevice = "Loopback";
                 uart = new Uart8250(raiseInterrupt, data -> uart.offerInput(data), () -> -1, () -> true);
                 break;
             default:
-                uart = createTerminalUart(raiseInterrupt, findTerminal(contexts, port));
+                DeviceContext<Byte> terminal = findTerminal(contexts, port);
+                if (terminal != null) {
+                    connectedDevice = findPluginTitle(terminal.getClass()).orElse("Unknown device");
+                }
+                uart = createTerminalUart(raiseInterrupt, terminal);
         }
         attachment = expansion.attach(port.base, UART_REGISTERS, uart);
     }
@@ -104,6 +118,25 @@ public class DeviceImpl extends AbstractPlugin implements Device {
         return device.get();
     }
 
+    /**
+     * Finds the title of the plugin which has a class. A context does not know its plugin, but both are in the same JAR.
+     *
+     * @param contextClass class of a context
+     * @return title of the plugin, or empty if the class is not in a plugin JAR
+     */
+    static Optional<String> findPluginTitle(Class<?> contextClass) {
+        CodeSource source = contextClass.getProtectionDomain().getCodeSource();
+        if (source == null || source.getLocation() == null) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(PluginDescriptor.fromJar(Path.of(source.getLocation().toURI())).getTitle());
+        } catch (URISyntaxException | IllegalArgumentException | FileSystemNotFoundException e) {
+            LOGGER.debug("Cannot find the plugin of {}", contextClass.getName(), e);
+            return Optional.empty();
+        }
+    }
+
     private static Uart8250 createTerminalUart(Runnable raiseInterrupt, DeviceContext<Byte> terminal) {
         if (terminal == null) {
             return new Uart8250(raiseInterrupt, data -> {
@@ -143,18 +176,22 @@ public class DeviceImpl extends AbstractPlugin implements Device {
 
     @Override
     public boolean isGuiSupported() {
-        return false;
+        return true;
     }
 
     @Override
     public void showGUI() {
+        if (window == null) {
+            window = new StatusWindow(getDescriptor().getTitle(), applicationApi.getGUI(), uart, port, connectedDevice);
+        }
+        window.show();
     }
 
     enum Port {
         COM1(0x3F8, 4), COM2(0x2F8, 3);
 
-        private final int base;
-        private final int irq;
+        final int base;
+        final int irq;
 
         Port(int base, int irq) {
             this.base = base;
