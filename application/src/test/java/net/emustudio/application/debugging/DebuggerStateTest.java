@@ -150,4 +150,16 @@ public class DebuggerStateTest {
         }
         assertEquals("watches = [\"b\"]", Files.readString(file).trim());
     }
+
+    @Test
+    public void testWaitingChangesAreNotSavedAfterSavingIsTurnedOff() throws Exception {
+        write("watches = [\"a\"]\n");
+        AnnotationStore annotations = new AnnotationStore();
+        try (DebuggerState state = DebuggerState.open(file, annotations, SIZE, true)) {
+            state.setWatches(List.of("b"));
+            state.setSaving(false);
+            annotations.setUserBreakpoint(1, true);
+        }
+        assertEquals("watches = [\"a\"]\n", Files.readString(file));
+    }
 }

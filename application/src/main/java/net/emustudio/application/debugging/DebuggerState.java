@@ -109,11 +109,12 @@ public final class DebuggerState implements AutoCloseable {
     /**
      * Turns saving on or off. When it is turned on, the current state replaces the saved one.
      *
-     * @param saving false to keep the file as it is
+     * @param saving false to keep the file as it is, even if the last changes are not saved yet
      */
     public synchronized void setSaving(boolean saving) {
         if (this.saving != saving) {
             this.saving = saving;
+            changed = false;
             saveLater();
         }
     }

@@ -393,6 +393,24 @@ public class PcVideoTest {
     }
 
     @Test
+    public void slowCursorOfCgaIsVisibleInOneOfFourPhases() {
+        byte[] vram = new byte[16_384];
+        vram[0] = ' ';
+        vram[1] = 0x0f;
+        PcVideo video = attachedVideo(false, CGA_MEMORY, vram);
+        video.setClockKhz(1_000);
+        video.write(0x3d8, 0x09);
+        writeCrtc(video, CGA_BASE, 10, 0x60);
+        writeCrtc(video, CGA_BASE, 11, 7);
+
+        advanceCgaFrames(video, 4); // to the middle of the first phase
+        for (int phase = 0; phase < 8; phase++) {
+            assertSolidColor(image(video), 0, 0, 8, 16, phase % 4 == 0 ? WHITE : BLACK);
+            advanceCgaFrames(video, 8);
+        }
+    }
+
+    @Test
     public void cgaTextUsesTheCharacterRomTopScanline() {
         byte[] vram = new byte[16_384];
         vram[0] = (byte) 0x83; // â, whose circumflex starts on scanline zero.

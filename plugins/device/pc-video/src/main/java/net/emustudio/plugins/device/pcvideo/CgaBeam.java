@@ -249,6 +249,8 @@ final class CgaBeam {
         }
     }
 
+    // The adapter blinks the cursor of the CRT controller by itself. The slow blinking of the controller only adds to it,
+    // so the slow cursor is visible for 8 frames and hidden for 24.
     private boolean isCursor() {
         return crtc.isCursorEnabled() && crtc.isCursorScanline(crtc.scanline()) && (frames & CURSOR_BLINK) == 0
                 && !(crtc.isCursorSlow() && (frames & 2 * CURSOR_BLINK) != 0)
