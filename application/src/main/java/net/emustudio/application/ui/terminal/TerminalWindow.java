@@ -21,6 +21,7 @@ import net.emustudio.emulib.ui.Style;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -33,12 +34,18 @@ import java.util.stream.Stream;
  * <p>
  * Keys go first to a focused screen with a key listener, then to the focused widget if it uses the key, then to the
  * listener of the window, then to shortcuts of buttons, and at last they move the focus or close the window by Escape.
- * F12 is reserved for switching windows and F11 for showing only the focused screen. A terminal does not tell when a key
- * is released, so the release is generated shortly after the last press. Presses and releases of Shift, Ctrl and Alt are
- * generated for a screen, too.
+ * F12 is reserved for switching windows and F11 for showing only the focused screen. Shift+Tab leaves a screen for other
+ * widgets of its window; on them, keys which move the focus and Escape are not given to the listener of the window. A
+ * terminal does not tell when a key is released, so the release is generated shortly after the last press. Presses and
+ * releases of Shift, Ctrl and Alt are generated for a screen, too.
  */
 final class TerminalWindow extends BasicWindow {
     static final long RELEASE_MILLIS = 100;
+    private static final String LEAVE_SCREEN_HINT = "Shift+Tab: buttons, ";
+    private static final Set<KeyType> FOCUS_KEYS = EnumSet.of(
+            KeyType.Tab, KeyType.ReverseTab, KeyType.ArrowLeft, KeyType.ArrowRight, KeyType.ArrowUp, KeyType.ArrowDown,
+            KeyType.Escape
+    );
 
     private final WindowWidget widget;
     private final TerminalScheduler scheduler;
@@ -127,6 +134,9 @@ final class TerminalWindow extends BasicWindow {
         }
         TerminalView<?> focused = focusedView();
         String text = (focused == null) ? "" : focused.hint();
+        if (takesKeys(focused) && hasMoreWidgets()) {
+            text = LEAVE_SCREEN_HINT + text;
+        }
         int newLine = text.indexOf('\n');
         if (newLine >= 0) {
             text = text.substring(0, newLine);
@@ -218,14 +228,20 @@ final class TerminalWindow extends BasicWindow {
             return true;
         }
         Optional<KeyEvent> event = TerminalKeys.toEvent(key, true);
-        if (focused instanceof ScreenView && ((ScreenView<?>) focused).hasKeyListener()) {
+        if (takesKeys(focused)) {
+            if (key.getKeyType() == KeyType.ReverseTab && hasMoreWidgets()) {
+                return super.handleInput(key);
+            }
             if (event.isPresent() && press(focused, event.get())) {
                 return true;
             }
         } else if (focused != null && focused.usesKey(key)) {
             return super.handleInput(key);
         }
-        if (event.isPresent() && widget.hasKeyListener() && press(widget, event.get())) {
+        boolean movesFocus = FOCUS_KEYS.contains(key.getKeyType())
+                && !takesKeys(focused)
+                && usableViews(ScreenView.class).anyMatch(TerminalWindow::takesKeys);
+        if (!movesFocus && event.isPresent() && widget.hasKeyListener() && press(widget, event.get())) {
             return true;
         }
         if (event.isPresent() && shortcut(event.get().getKey())) {
@@ -261,6 +277,14 @@ final class TerminalWindow extends BasicWindow {
         if (!screen.isDisposed() && screen.isShownVisible()) {
             setFocusedInteractable(screen.focused());
         }
+    }
+
+    private static boolean takesKeys(TerminalView<?> view) {
+        return view instanceof ScreenView && ((ScreenView<?>) view).hasKeyListener();
+    }
+
+    private boolean hasMoreWidgets() {
+        return fullScreen == null && root.nextFocus(null) != root.previousFocus(null);
     }
 
     /**

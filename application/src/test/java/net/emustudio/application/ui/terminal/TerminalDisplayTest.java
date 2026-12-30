@@ -396,6 +396,82 @@ public class TerminalDisplayTest {
         VirtualTerminal.await(() -> got.contains("window lost"));
     }
 
+    @Test
+    public void testShiftTabLeavesScreenWhichTakesAllKeys() throws Exception {
+        List<Key> typed = new CopyOnWriteArrayList<>();
+        AtomicInteger clears = new AtomicInteger();
+        Window window = screenWithButtons(typed, clears);
+
+        terminal.press(KeyType.Tab);
+        terminal.press(KeyType.ReverseTab);
+        assertEquals(List.of(Key.of(Key.Code.TAB)), typed);
+        terminal.awaitText("Second button");
+
+        terminal.press(KeyType.ArrowLeft);
+        terminal.awaitText("First button");
+        terminal.press(KeyType.Enter);
+        VirtualTerminal.await(() -> clears.get() == 1);
+
+        terminal.press(KeyType.ReverseTab);
+        terminal.press(KeyType.ArrowLeft);
+        assertEquals(List.of(Key.of(Key.Code.TAB), Key.of(Key.Code.LEFT)), typed);
+        assertTrue(window.isOpen());
+    }
+
+    @Test
+    public void testEscapeClosesWindowWithScreenOnlyFromItsButtons() throws Exception {
+        List<Key> typed = new CopyOnWriteArrayList<>();
+        Window window = screenWithButtons(typed, new AtomicInteger());
+
+        terminal.press(KeyType.Escape);
+        assertEquals(List.of(Key.of(Key.Code.ESCAPE)), typed);
+        assertTrue(window.isOpen());
+
+        terminal.press(KeyType.ReverseTab);
+        terminal.press(KeyType.Escape);
+        VirtualTerminal.await(() -> !window.isOpen());
+        assertEquals(1, typed.size());
+    }
+
+    @Test
+    public void testScreenWithoutOtherWidgetsGetsShiftTab() throws Exception {
+        List<Key> typed = new CopyOnWriteArrayList<>();
+        Window window = windows.window("Screen");
+        window.textScreen(10, 2).onKey(event -> event.isPressed() && typed.add(event.getKey()))
+                .put(0, 0, "READY", TextAttributes.DEFAULT);
+        window.show();
+        terminal.awaitText("READY");
+
+        terminal.press(KeyType.ReverseTab);
+
+        assertTrue(typed.contains(Key.of(Key.Code.TAB).withShift()));
+        assertFalse(terminal.text().contains("Shift+Tab"));
+    }
+
+    @Test
+    public void testFullScreenGetsShiftTab() throws Exception {
+        List<Key> typed = new CopyOnWriteArrayList<>();
+        screenWithButtons(typed, new AtomicInteger());
+
+        terminal.press(KeyType.F11);
+        terminal.press(KeyType.ReverseTab);
+
+        assertTrue(typed.contains(Key.of(Key.Code.TAB).withShift()));
+    }
+
+    private Window screenWithButtons(List<Key> typed, AtomicInteger clears) throws InterruptedException {
+        KeyListener keyboard = event -> event.isPressed() && typed.add(event.getKey());
+        Window window = windows.window("Screen").onKey(keyboard);
+        window.textScreen(40, 2).onKey(keyboard);
+        Toolbar toolbar = window.toolbar();
+        toolbar.button("Clear", clears::incrementAndGet).tooltip("First button");
+        toolbar.button("Other", () -> {
+        }).tooltip("Second button");
+        window.show();
+        terminal.awaitText("Shift+Tab");
+        return window;
+    }
+
     private static KeyListener recorder(String name, List<String> events) {
         return event -> {
             events.add(name + (event.isPressed() ? " +" : " -") + event.getKey());
