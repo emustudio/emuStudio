@@ -29,6 +29,7 @@ public class XtKeyboardTest {
     // At 10 kHz, six milliseconds is 60 cycles and two milliseconds is 20 cycles.
     private static final int RESET_CYCLES = 60;
     private static final int SELF_TEST_CYCLES = 20;
+    private static final int KEY_CYCLES = 20;
     private static final int SCRIPT_INTERVAL = 200;
 
     @Rule
@@ -77,7 +78,7 @@ public class XtKeyboardTest {
         assertEquals(List.of(1), interrupts);
 
         keyboard.control(CLOCK);
-        keyboard.advance(1);
+        keyboard.advance(KEY_CYCLES);
         assertEquals(0x9e, keyboard.read());
         assertEquals(List.of(1, 1), interrupts);
     }
@@ -90,11 +91,11 @@ public class XtKeyboardTest {
         keyboard.control(CLOCK);
 
         for (int code = 1; code <= 64; code++) {
-            keyboard.advance(1);
+            keyboard.advance(KEY_CYCLES);
             assertEquals("Queued scan code " + code, code, keyboard.read());
             clearLatch();
         }
-        keyboard.advance(1);
+        keyboard.advance(KEY_CYCLES);
 
         assertEquals(0, keyboard.read());
         assertEquals(64, interrupts.size());
@@ -124,7 +125,7 @@ public class XtKeyboardTest {
         assertEquals(List.of(1), interrupts);
 
         clearLatch();
-        keyboard.advance(1);
+        keyboard.advance(KEY_CYCLES);
         assertEquals(0x1e, keyboard.read());
         assertEquals(List.of(1, 1), interrupts);
     }
@@ -158,7 +159,7 @@ public class XtKeyboardTest {
         keyboard.advance(1);
         assertEquals(0x30, keyboard.read());
         clearLatch();
-        keyboard.advance(1);
+        keyboard.advance(KEY_CYCLES);
 
         assertEquals(0x9e, keyboard.read());
         assertEquals(List.of(1, 1), interrupts);
@@ -366,6 +367,23 @@ public class XtKeyboardTest {
     }
 
     @Test
+    public void nextScanCodeComesOnlyAfterTheTimeOfItsTransfer() {
+        press(SHIFT);
+        press(SEMICOLON);
+        keyboard.control(CLOCK);
+        keyboard.advance(1);
+        assertEquals(0x2a, keyboard.read());
+
+        keyboard.advance(1000); // the program may acknowledge the code late
+        clearLatch();
+        keyboard.advance(KEY_CYCLES - 1);
+        assertEquals("BIOS still handles Shift", 0, keyboard.read());
+
+        keyboard.advance(1);
+        assertEquals(0x27, keyboard.read());
+    }
+
+    @Test
     public void translatesTextUsingTheXtKeyboardLayout() throws IOException {
         Path script = Files.writeString(files.newFile().toPath(), "aB: \\x3B\\xBB\\\\");
 
@@ -452,7 +470,7 @@ public class XtKeyboardTest {
     private int nextScanCode() {
         keyboard.control(0xc0);
         keyboard.control(0x40);
-        keyboard.advance(1);
+        keyboard.advance(KEY_CYCLES);
         return keyboard.read();
     }
 }

@@ -207,6 +207,10 @@ final class XtKeyboard implements XtKeyboardContext {
             }
             clockLow = 0;
         }
+        if ((portB & CLEAR) != 0 && (value & CLEAR) == 0) {
+            // The keyboard sends the next code by bits. A BIOS can enable interrupts before it processes the last code.
+            untilKey = Math.max(untilKey, keyCycles);
+        }
         portB = value;
     }
 

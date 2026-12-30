@@ -95,6 +95,9 @@ need the graphical interface. The log goes to `logs/emuStudio.log` in the curren
 
 The bottom line shows the key of the focused control.
 
+A screen which takes keys, such as ADM-3A or ZX Spectrum, gets all other keys, including `Escape`. `Shift+Tab` leaves
+the screen for the buttons of its window; `Tab` and arrows move between them, and `Escape` closes the window.
+
 The Program tab has an editor of the source code, without colors of tokens. `Tab` writes a tab there; `Escape` or
 `Shift+Tab` leaves the editor.
 
