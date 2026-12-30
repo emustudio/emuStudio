@@ -23,7 +23,7 @@ halt
 i1: db 'Hello from int1',10,13,0
 i2: db 'Hello from int2',10,13,0
 
-include 'include/putstr.inc'
+include 'z80/altair/putstr.inc'
 
 org 0x100
 

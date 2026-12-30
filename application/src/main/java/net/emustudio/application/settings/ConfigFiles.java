@@ -39,6 +39,13 @@ public class ConfigFiles {
     }
 
     /**
+     * @return folder "stdlib" of the installation, which assemblers search for included files after other folders
+     */
+    public static Path getStandardLibraryPath() {
+        return getDefaultBasePath().resolve("stdlib");
+    }
+
+    /**
      * Sets where to find configurations and plugins.
      *
      * @param configBasePath  directory with emuStudio.toml and the directory "config"

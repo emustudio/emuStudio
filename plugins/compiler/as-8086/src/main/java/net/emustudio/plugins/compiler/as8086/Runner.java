@@ -7,6 +7,8 @@ import net.emustudio.emulib.plugin.compiler.CompilerListener;
 import net.emustudio.emulib.plugin.compiler.CompilerMessage;
 
 import java.nio.file.Path;
+import java.util.Optional;
+import java.util.stream.Collectors;
 
 /**
  * Command-line compiler.
@@ -61,7 +63,15 @@ public class Runner {
                 System.err.println(message);
             }
         });
-        return compiler.compile(source, output) ? 0 : 1;
+        // Only the standard library is searched after the folder of the file with the directive
+        return compiler.compile(source, output, standardLibrary().stream().collect(Collectors.toList())) ? 0 : 1;
+    }
+
+    /**
+     * @return folder "stdlib" of the emuStudio installation; empty if the launcher did not set the property emustudio.home
+     */
+    static Optional<Path> standardLibrary() {
+        return Optional.ofNullable(System.getProperty("emustudio.home")).map(home -> Path.of(home, "stdlib"));
     }
 
     private static Assembler8086 createCompiler() {

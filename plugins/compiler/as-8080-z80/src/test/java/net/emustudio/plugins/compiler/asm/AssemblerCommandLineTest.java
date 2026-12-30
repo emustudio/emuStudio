@@ -83,6 +83,33 @@ public class AssemblerCommandLineTest {
         assertEquals(List.of((byte) 3, (byte) 7, (byte) 11), List.copyOf(IntelHEX.parse(output).getCode().values()));
     }
 
+    @Test
+    public void standardLibraryIsSearchedLastEvenAfterIncOption() throws Exception {
+        Path home = folder.newFolder("home").toPath();
+        Path library = Files.createDirectories(home.resolve("stdlib/8080/altair"));
+        Path override = folder.newFolder("override").toPath();
+        Files.createDirectories(override.resolve("8080/altair"));
+        Files.writeString(library.resolve("one.inc"), "db 1");
+        Files.writeString(library.resolve("two.inc"), "db 2");
+        Files.writeString(override.resolve("8080/altair/two.inc"), "db 22");
+        Path input = folder.newFile("program.asm").toPath();
+        Path output = input.resolveSibling("program.hex");
+        Files.writeString(input, "include \"8080/altair/one.inc\"\ninclude \"8080/altair/two.inc\"\n");
+
+        String previous = System.setProperty("emustudio.home", home.toString());
+        try {
+            assertEquals(0, run("--inc", "-I", override.toString(), "-o", output.toString(), input.toString()));
+        } finally {
+            if (previous == null) {
+                System.clearProperty("emustudio.home");
+            } else {
+                System.setProperty("emustudio.home", previous);
+            }
+        }
+
+        assertEquals(List.of((byte) 1, (byte) 22), List.copyOf(IntelHEX.parse(output).getCode().values()));
+    }
+
     private static int run(String... args) {
         return AssemblerCommandLine.run("as-8080", new Assembler8080(0L, new CommandLineApplication(),
                 CommandLineApplication.NO_SETTINGS), args);

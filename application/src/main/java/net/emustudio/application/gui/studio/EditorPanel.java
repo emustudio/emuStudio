@@ -77,7 +77,7 @@ public class EditorPanel extends JPanel {
     final CompileAction compile;
 
     public EditorPanel(Dialogs dialogs, GUI gui, TabbedEditor editor, VirtualComputer computer,
-                       ProgramLoaders programLoaders) {
+                       ProgramLoaders programLoaders, ProjectActions projects) {
         super(new BorderLayout());
         this.editor = Objects.requireNonNull(editor);
         this.dialogs = Objects.requireNonNull(dialogs);
@@ -85,7 +85,9 @@ public class EditorPanel extends JPanel {
 
         this.compilerOutput = new CompilerOutputPanel(gui, this::showSource);
         editor.setIncludeOpener(this::openInclude);
-        this.compile = new CompileAction(computer, programLoaders, dialogs, editor, compilerOutput);
+        this.compile = new CompileAction(
+                computer, programLoaders, dialogs, editor, compilerOutput, projects, this::showSource
+        );
 
         JSplitPane splitSource = new SourceSplitPane(
                 editor.getView(), SwingContent.component(compilerOutput.getPanel()));
@@ -210,7 +212,13 @@ public class EditorPanel extends JPanel {
         addFindToggle(toolbar);
         addButton(toolbar, replace, "Find/replace text...", "replace.svg");
         toolbar.separator();
-        addButton(toolbar, compile, "Save & Compile source file", "compiler.svg");
+        Button compileButton = addButton(toolbar, compile, (String) compile.getValue(Action.SHORT_DESCRIPTION),
+                "compiler.svg");
+        compile.addPropertyChangeListener(e -> {
+            if (Action.SHORT_DESCRIPTION.equals(e.getPropertyName())) {
+                compileButton.text((String) e.getNewValue());
+            }
+        });
         if (!outputTypes.isEmpty()) {
             toolbar.choice("", outputTypes)
                     .format(type -> type.getExtensions().get(0))
@@ -280,11 +288,12 @@ public class EditorPanel extends JPanel {
     /**
      * Adds a button which is enabled together with the action, so that it can share the action with a menu item.
      */
-    private static void addButton(Toolbar toolbar, Action action, String text, String icon) {
+    private static Button addButton(Toolbar toolbar, Action action, String text, String icon) {
         Button button = toolbar.button(text, () -> action.actionPerformed(new ActionEvent(
                 action, ActionEvent.ACTION_PERFORMED, (String) action.getValue(Action.ACTION_COMMAND_KEY)
         ))).icon(GuiUtils.icon(icon)).enabled(action.isEnabled());
         action.addPropertyChangeListener(e -> button.enabled(action.isEnabled()));
+        return button;
     }
 
     /**

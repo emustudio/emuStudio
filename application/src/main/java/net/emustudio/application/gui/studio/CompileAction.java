@@ -12,6 +12,7 @@ import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.plugin.compiler.Compiler;
 import net.emustudio.emulib.plugin.compiler.CompilerListener;
 import net.emustudio.emulib.plugin.compiler.CompilerMessage;
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.emulib.ui.Dialogs;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -21,13 +22,18 @@ import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
 import java.io.File;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Consumer;
 
 /**
- * Saves changed files and compiles the edited one to a file next to it, with the selected output type of the compiler.
- * After a successful compilation, the output offers loading the program with each loader which can take it.
+ * Saves changed files and compiles the main file of the open project, or the edited file if no project is open. The
+ * output is a file next to the source, with the selected output type of the compiler.
+ * <p>
+ * After a successful compilation, the output offers loading the program with each loader which can take it. After a
+ * failed one, the editor shows the first error.
  */
 final class CompileAction extends AbstractAction {
     private final static Logger LOGGER = LoggerFactory.getLogger(CompileAction.class);
@@ -37,10 +43,15 @@ final class CompileAction extends AbstractAction {
     private final Dialogs dialogs;
     private final TabbedEditor editor;
     private final CompilerOutputPanel compilerOutput;
+    private final ProjectActions projects;
+    private final Consumer<SourceCodePosition> showSource;
     private FileType outputFileType; // null if the compiler has none
 
-    CompileAction(VirtualComputer computer, ProgramLoaders programLoaders, Dialogs dialogs,
-                  TabbedEditor editor, CompilerOutputPanel compilerOutput) {
+    /**
+     * @param showSource opens a file and moves the cursor to the position
+     */
+    CompileAction(VirtualComputer computer, ProgramLoaders programLoaders, Dialogs dialogs, TabbedEditor editor,
+                  CompilerOutputPanel compilerOutput, ProjectActions projects, Consumer<SourceCodePosition> showSource) {
         super("Compile", SwingIcons.load(GuiUtils.icon("compiler.svg")));
 
         this.computer = Objects.requireNonNull(computer);
@@ -48,14 +59,24 @@ final class CompileAction extends AbstractAction {
         this.dialogs = Objects.requireNonNull(dialogs);
         this.editor = Objects.requireNonNull(editor);
         this.compilerOutput = Objects.requireNonNull(compilerOutput);
+        this.projects = Objects.requireNonNull(projects);
+        this.showSource = Objects.requireNonNull(showSource);
         this.outputFileType = computer.getCompiler()
                 .flatMap(compiler -> compiler.getOutputFileTypes().stream().findFirst())
                 .orElse(null);
 
-        putValue(SHORT_DESCRIPTION, "Save changed files & compile the current one");
         putValue(MNEMONIC_KEY, KeyEvent.VK_C);
+        updateDescription();
+        projects.addChangeListener(this::updateDescription);
 
         setEnabled(computer.getCompiler().isPresent());
+    }
+
+    private void updateDescription() {
+        putValue(SHORT_DESCRIPTION, projects.getProject().map(project -> project.getMain()
+                .map(main -> "Save & Compile " + project.getFolder().relativize(main).toString().replace('\\', '/'))
+                .orElse("Save & Compile the main file (not set yet)")
+        ).orElse("Save & Compile source file"));
     }
 
     /**
@@ -70,6 +91,10 @@ final class CompileAction extends AbstractAction {
         Optional<Compiler> compiler = computer.getCompiler();
         if (compiler.isEmpty()) {
             dialogs.showError("Compiler is not set", "Compile");
+        } else if (projects.getProject().isPresent()) {
+            if (editor.saveChangedFiles()) {
+                projects.mainFile().ifPresent(main -> compile(compiler.get(), main));
+            }
         } else if (editor.saveAll()) {
             editor.getCurrentFile().map(File::toPath).ifPresent(file -> compile(compiler.get(), file));
         }
@@ -87,20 +112,16 @@ final class CompileAction extends AbstractAction {
                 source, compiler.getSourceFileTypes(), outputFileType.getExtensions().get(0)
         );
 
+        List<SourceCodePosition> firstError = new ArrayList<>(1);
         CompilerListener listener = new CompilerListener() {
-            private boolean positionSet;
-
             @Override
             public void onMessage(CompilerMessage message) {
                 int index = compilerOutput.add(message);
-                if (!positionSet && message.getType() == CompilerMessage.Type.ERROR) {
-                    message.getPosition()
-                            .filter(position -> isSameFile(position.getFile(), source))
-                            .ifPresent(position -> {
-                                editor.setPosition(position.getLine(), position.getColumn());
-                                compilerOutput.select(index);
-                                positionSet = true;
-                            });
+                if (firstError.isEmpty() && message.getType() == CompilerMessage.Type.ERROR) {
+                    message.getPosition().ifPresent(position -> {
+                        compilerOutput.select(index);
+                        firstError.add(position);
+                    });
                 }
             }
         };
@@ -108,7 +129,7 @@ final class CompileAction extends AbstractAction {
         boolean successful = false;
         compiler.addCompilerListener(listener);
         try {
-            successful = compiler.compile(source, output);
+            successful = compiler.compile(source, output, projects.searchFolders());
         } catch (RuntimeException e) {
             LOGGER.error("Compiler failed on file {}", source, e);
             compilerOutput.addError("The compiler failed: " + e);
@@ -120,6 +141,7 @@ final class CompileAction extends AbstractAction {
             compilerOutput.finish(output, programLoaders.getTargets());
         } else {
             compilerOutput.finish(null, List.of());
+            firstError.forEach(showSource);
         }
     }
 

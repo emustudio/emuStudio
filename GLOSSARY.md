@@ -55,3 +55,18 @@ Use **reset devices** for this operation. The Altair front panel labels its swit
 ## Device detachment
 
 Removal of a device's attachment to a CPU I/O port. Use **detach all devices** when removing every port attachment.
+
+## Project
+
+A folder with source files of one program and the file `project.emu`, which names the **main file**. Compile in a
+project always compiles the main file.
+
+## Search folders
+
+The ordered list of folders where a compiler looks for included files after the folder of the including file. In
+emuStudio, they are the project folder and the **standard library**.
+
+## Standard library
+
+Include files with routines shared by programs, in `stdlib/` of the emuStudio installation, e.g.
+`8080/altair/putstr.inc`.

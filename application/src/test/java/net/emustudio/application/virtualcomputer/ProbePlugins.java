@@ -109,7 +109,7 @@ final class ProbePlugins {
         }
 
         @Override
-        public boolean compile(Path source, Path output) {
+        public boolean compile(Path source, Path output, List<Path> searchFolders) {
             return false;
         }
 

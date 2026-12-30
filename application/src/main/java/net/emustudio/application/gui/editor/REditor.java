@@ -35,6 +35,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.*;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 import static java.awt.event.InputEvent.SHIFT_DOWN_MASK;
 
@@ -91,6 +92,8 @@ public class REditor implements Editor {
     private boolean isnew = true;
     private BreakpointGutter breakpoints;
     private Consumer<Path> includeOpener;
+    private Supplier<List<Path>> includeSearchFolders = List::of;
+    private Supplier<Optional<Path>> projectFolder = Optional::empty;
 
     public REditor(Dialogs dialogs) {
         this(dialogs, null);
@@ -207,6 +210,8 @@ public class REditor implements Editor {
         mirror.commands.selections().installFilter();
         mirror.configure(commands.state());
         mirror.setIncludeOpener(includeOpener);
+        mirror.setIncludeSearchFolders(includeSearchFolders);
+        mirror.setProjectFolder(projectFolder);
         mirror.setFontSize(getFontSize());
         return mirror;
     }
@@ -331,6 +336,20 @@ public class REditor implements Editor {
         this.includeOpener = opener;
     }
 
+    /**
+     * @param searchFolders folders where an included file is searched after the folder of the edited file
+     */
+    void setIncludeSearchFolders(Supplier<List<Path>> searchFolders) {
+        this.includeSearchFolders = Objects.requireNonNull(searchFolders);
+    }
+
+    /**
+     * @param projectFolder folder where Open and the first Save As start; empty if there is no project
+     */
+    void setProjectFolder(Supplier<Optional<Path>> projectFolder) {
+        this.projectFolder = Objects.requireNonNull(projectFolder);
+    }
+
     @Override
     public boolean isDirty() {
         return sourceEditor().textPane.isDirty();
@@ -370,7 +389,8 @@ public class REditor implements Editor {
         if (sharedWith != null) {
             return sharedWith.saveFileAs();
         }
-        Optional<Path> savedPath = dialogs.saveFile("Save file", currentLocation(), fileTypes);
+        Path location = getCurrentFile().isPresent() ? currentLocation() : projectFolder.get().orElseGet(this::currentLocation);
+        Optional<Path> savedPath = dialogs.saveFile("Save file", location, fileTypes);
         if (savedPath.isPresent()) {
             try {
                 textPane.saveAs(FileLocation.create(savedPath.get().toFile()));
@@ -404,7 +424,7 @@ public class REditor implements Editor {
         }
         types.addAll(fileTypes);
 
-        return dialogs.openFile("Open a file", currentLocation(), types);
+        return dialogs.openFile("Open a file", projectFolder.get().orElseGet(this::currentLocation), types);
     }
 
     private Path currentLocation() {
@@ -479,7 +499,8 @@ public class REditor implements Editor {
         }
         int tokenOffset = token.getOffset();
         Path editedFile = getCurrentFile().map(File::toPath).orElse(null);
-        return IncludePath.resolve(editedFile, token.getLexeme()).map(file -> new IncludeLink(file, tokenOffset));
+        return IncludePath.resolve(editedFile, token.getLexeme(), includeSearchFolders.get())
+                .map(file -> new IncludeLink(file, tokenOffset));
     }
 
     private static final class IncludeLink {

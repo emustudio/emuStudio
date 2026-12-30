@@ -44,4 +44,4 @@ exit:     pop af              ; Clear psw left on stack
 ANIM:     db   '|/-\|/-\'     ; 8 frames
 
 
-include	'include/putchar.inc'
+include	'z80/altair/putchar.inc'

@@ -6,6 +6,7 @@ import net.emustudio.application.compilation.ProgramLoaders;
 import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.gui.AbstractSwingTest;
 import net.emustudio.application.gui.editor.TabbedEditor;
+import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.ui.PluginWindows;
 import net.emustudio.application.ui.swing.SwingDisplay;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
@@ -17,6 +18,7 @@ import org.junit.Test;
 import javax.swing.*;
 import java.awt.*;
 import java.awt.image.BufferedImage;
+import java.util.List;
 
 import static org.junit.Assert.assertEquals;
 import static org.mockito.Mockito.mock;
@@ -29,10 +31,14 @@ public class EditorPanelTest extends AbstractSwingTest {
     @Before
     public void setUp() {
         Dialogs dialogs = mock(Dialogs.class);
-        panel = onEdt(() -> new EditorPanel(
-                dialogs, new PluginWindows(new SwingDisplay()), new TabbedEditor(dialogs, null),
-                mock(VirtualComputer.class), new ProgramLoaders(mock(EmulationController.class))
-        ));
+        panel = onEdt(() -> {
+            TabbedEditor editor = new TabbedEditor(dialogs, null);
+            return new EditorPanel(
+                    dialogs, new PluginWindows(new SwingDisplay()), editor, mock(VirtualComputer.class),
+                    new ProgramLoaders(mock(EmulationController.class)),
+                    new ProjectActions(dialogs, mock(AppSettings.class), editor, List.of())
+            );
+        });
         frame = showInFrame(panel);
         split = findComponent(panel, JSplitPane.class, pane -> pane.getOrientation() == JSplitPane.VERTICAL_SPLIT);
     }

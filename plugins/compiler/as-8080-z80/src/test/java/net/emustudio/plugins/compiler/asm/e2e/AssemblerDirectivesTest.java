@@ -144,6 +144,31 @@ public class AssemblerDirectivesTest extends AbstractCommonTest {
     }
 
     @Test
+    public void includedFilesAreSearchedBesideTheDirectiveThenInSearchFoldersInTheirOrder() throws IOException {
+        Path project = folder.newFolder("project").toPath();
+        Path library = folder.newFolder("stdlib").toPath();
+        Path input = Files.createDirectories(project.resolve("src")).resolve("main.asm");
+        Files.createDirectories(project.resolve("lib"));
+        Files.createDirectories(project.resolve("altair"));
+        Files.createDirectories(library.resolve("altair"));
+        Files.writeString(project.resolve("lib/io.inc"), lines("include \"constants.inc\""));
+        Files.writeString(project.resolve("lib/constants.inc"), lines("db 1"));
+        Files.writeString(library.resolve("constants.inc"), lines("db 99"));
+        Files.writeString(project.resolve("altair/put.inc"), lines("db 2"));
+        Files.writeString(library.resolve("altair/put.inc"), lines("db 98"));
+        Files.writeString(library.resolve("altair/other.inc"), lines("db 4"));
+        Files.write(library.resolve("data.bin"), new byte[]{3});
+        Path output = prepareAssembly(input, lines("include \"lib/io.inc\"", "include \"altair/put.inc\"",
+                "include \"altair/other.inc\"", "incbin \"data.bin\""));
+
+        assertTrue(errors.toString(), compiler.compile(input, output, List.of(project, library)));
+        assertEquals(List.of(1, 2, 4, 3), unsignedBytes(IntelHEX.parse(output).getCode()));
+        assertEquals(project.resolve("lib/constants.inc"), sourceAt(0).getFile());
+        assertEquals(library.resolve("altair/other.inc"), sourceAt(2).getFile());
+        assertFalse(compiler.compile(input, output, List.of()));
+    }
+
+    @Test
     public void binaryAliasesUseSlicingAndResolveRelativeToTheNestedSource() throws IOException {
         Path input = folder.newFile("main.asm").toPath();
         Path first = Files.createDirectory(input.resolveSibling("one")).resolve("part.inc");

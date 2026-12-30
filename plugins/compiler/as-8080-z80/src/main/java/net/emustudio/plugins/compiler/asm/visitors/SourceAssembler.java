@@ -3,6 +3,7 @@
 package net.emustudio.plugins.compiler.asm.visitors;
 
 import net.emustudio.emulib.plugin.compiler.CompileException;
+import net.emustudio.emulib.plugin.compiler.IncludeResolver;
 import net.emustudio.emulib.plugin.compiler.CompilerMessage;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.plugins.compiler.asm.AssemblyException;
@@ -71,9 +72,9 @@ public final class SourceAssembler extends EvaluateExprVisitor {
     private Integer loadAddress;
     private AssemblyOutput output;
 
-    public SourceAssembler(Dialect dialect, List<Path> includePaths, boolean prl) {
+    public SourceAssembler(Dialect dialect, IncludeResolver includes, boolean prl) {
         this.dialect = Objects.requireNonNull(dialect);
-        this.input = new AssemblyInput(includePaths);
+        this.input = new AssemblyInput(includes);
         this.prl = prl;
     }
 
