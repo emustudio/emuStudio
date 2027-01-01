@@ -19,6 +19,7 @@ import javax.swing.table.JTableHeader;
 import javax.swing.table.TableCellEditor;
 import javax.swing.table.TableCellRenderer;
 import javax.swing.table.TableColumn;
+import javax.swing.table.TableColumnModel;
 import javax.swing.text.JTextComponent;
 import java.awt.*;
 import java.awt.event.ActionEvent;
@@ -27,6 +28,7 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseWheelEvent;
 import java.awt.geom.AffineTransform;
+import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
@@ -45,6 +47,7 @@ final class TableView extends SwingView<TableWidget> {
     private static final String TOGGLE = "emustudio.toggle";
     private static final int VISIBLE_ROWS = 12;
     private static final int FLEXIBLE_WIDTH = 160;
+    private static final int MIN_WIDTH = 15;
     private static final int PADDING_WIDTH = 12;
     private static final int VISIBLE_GRID_ROWS = 19;
     private static final int GRID_PADDING_WIDTH = 28;
@@ -54,6 +57,7 @@ final class TableView extends SwingView<TableWidget> {
     private int rows;
     private List<Column> columns = List.of();
     private boolean grid;
+    private int[] usualWidths = {}; // by index in the view; 0 if the column shares free space
 
     private final Adapter adapter = new Adapter();
     private final JTable table = new JTable(adapter) {
@@ -61,6 +65,16 @@ final class TableView extends SwingView<TableWidget> {
         public void addNotify() {
             super.addNotify();
             sizeColumnsForScreen();
+        }
+
+        @Override
+        public void doLayout() {
+            TableColumn resized = header.getResizingColumn();
+            if (resized == null) {
+                layoutColumns(super::doLayout);
+            } else {
+                layoutResizedColumn(resized, super::doLayout);
+            }
         }
 
         @Override
@@ -318,6 +332,68 @@ final class TableView extends SwingView<TableWidget> {
         return width;
     }
 
+    /**
+     * Gives free space only to columns without a length. Others have their usual width or the one set by the user. If the
+     * table gets narrower, columns widened by the user shrink too, but not below the usual width.
+     */
+    private void layoutColumns(Runnable layout) {
+        TableColumnModel shown = table.getColumnModel();
+        for (int view = 0; view < usualWidths.length; view++) {
+            if (usualWidths[view] > 0) {
+                TableColumn column = shown.getColumn(view);
+                int width = column.getPreferredWidth();
+                column.setMinWidth(Math.min(width, usualWidths[view]));
+                column.setMaxWidth(width);
+            }
+        }
+        layout.run();
+        for (int view = 0; view < usualWidths.length; view++) {
+            if (usualWidths[view] > 0) {
+                TableColumn column = shown.getColumn(view);
+                column.setMinWidth(MIN_WIDTH);
+                column.setMaxWidth(Integer.MAX_VALUE);
+            }
+        }
+    }
+
+    /**
+     * Lays out columns while the user resizes one of them. Other columns with a length keep their widths, so space is
+     * taken from or given to columns without a length. Only widths changed by the user are saved as preferred.
+     */
+    private void layoutResizedColumn(TableColumn resized, Runnable layout) {
+        List<TableColumn> shown = Collections.list(table.getColumnModel().getColumns());
+        int[] preferred = shown.stream().mapToInt(TableColumn::getPreferredWidth).toArray();
+        int resizedView = shown.indexOf(resized);
+        boolean hasLength = usualWidths[resizedView] > 0;
+        if (hasLength) {
+            int free = table.getWidth();
+            for (int view = 0; view < usualWidths.length; view++) {
+                if (view != resizedView) {
+                    free -= (usualWidths[view] > 0) ? shown.get(view).getWidth() : MIN_WIDTH;
+                }
+            }
+            resized.setWidth(Math.min(resized.getWidth(), Math.max(free, usualWidths[resizedView])));
+            header.setResizingColumn(null); // otherwise Swing takes space only from columns on the right
+        }
+        for (int view = 0; view < usualWidths.length; view++) {
+            if (usualWidths[view] > 0) {
+                TableColumn column = shown.get(view);
+                int width = column.getWidth();
+                column.setMinWidth(width);
+                column.setMaxWidth(width);
+            }
+        }
+        layout.run();
+        header.setResizingColumn(resized);
+        for (int view = 0; view < usualWidths.length; view++) {
+            TableColumn column = shown.get(view);
+            column.setMinWidth(MIN_WIDTH);
+            column.setMaxWidth(Integer.MAX_VALUE);
+            boolean changedByUser = hasLength ? (view == resizedView) : (usualWidths[view] == 0);
+            column.setPreferredWidth(changedByUser ? column.getWidth() : preferred[view]);
+        }
+    }
+
     private void sizeColumns() {
         sizedFont = table.getFont();
         sizedScale = getScale();
@@ -326,6 +402,7 @@ final class TableView extends SwingView<TableWidget> {
         int charWidth = metrics.charWidth('0');
         int width = 0;
         boolean headers = false;
+        usualWidths = new int[table.getColumnCount()];
         for (int view = 0; view < table.getColumnCount(); view++) {
             TableColumn column = table.getColumnModel().getColumn(view);
             Column shown = columns.get(column.getModelIndex());
@@ -338,8 +415,7 @@ final class TableView extends SwingView<TableWidget> {
                 int columnWidth = Math.max(
                         shown.getLength() * charWidth + PADDING_WIDTH, getHeaderWidth(view, shown.getName())
                 );
-                column.setMinWidth(columnWidth);
-                column.setMaxWidth(columnWidth);
+                usualWidths[view] = columnWidth;
                 column.setPreferredWidth(columnWidth);
                 width += columnWidth;
             } else {

@@ -42,6 +42,8 @@ import org.slf4j.LoggerFactory;
 
 import javax.imageio.ImageIO;
 import javax.swing.*;
+import javax.swing.table.JTableHeader;
+import javax.swing.table.TableColumn;
 import java.awt.*;
 import java.awt.datatransfer.Clipboard;
 import java.awt.datatransfer.DataFlavor;
@@ -292,6 +294,97 @@ public class SwingViewsTest {
             table.setValueAt("x", 1, 0);
             assertEquals("x", table.getValueAt(1, 0));
         });
+    }
+
+    @Test
+    public void testColumnWithLengthIsResizedByUserAndOnlyOthersShareFreeSpace() throws Exception {
+        window.table(new CellsModel(1, List.of(Column.of("A").length(5), Column.of("B")), (row, column) -> Cell.of("x")));
+        JPanel panel = draw();
+
+        OnSwing.run(() -> {
+            JTable table = OnSwing.findOne(panel, JTable.class);
+            TableColumn column = table.getColumnModel().getColumn(0);
+            resize(table, 400);
+            int usual = column.getWidth();
+            resize(table, 600);
+            assertEquals(usual, column.getWidth());
+
+            dragEdge(table, column, 100);
+            assertEquals(usual + 100, column.getWidth());
+            resize(table, 800);
+            assertEquals("The width set by the user stays", usual + 100, column.getWidth());
+            assertEquals(800, table.getColumnModel().getTotalColumnWidth());
+            resize(table, usual + 50);
+            assertTrue("The other column stays visible", column.getWidth() < usual + 50);
+
+            resize(table, 800);
+            dragEdge(table, column, 20 - column.getWidth());
+            resize(table, 600);
+            assertEquals(20, column.getWidth());
+        });
+    }
+
+    @Test
+    public void testResizedColumnTakesSpaceOnlyFromColumnsWithoutLength() throws Exception {
+        List<Column> columns = List.of(
+                Column.of("A").length(5), Column.of("B"), Column.of("C").length(5), Column.of("D").length(5)
+        );
+        window.table(new CellsModel(1, columns, (row, column) -> Cell.of("x")));
+        JPanel panel = draw();
+
+        OnSwing.run(() -> {
+            JTable table = OnSwing.findOne(panel, JTable.class);
+            TableColumn a = table.getColumnModel().getColumn(0);
+            TableColumn b = table.getColumnModel().getColumn(1);
+            TableColumn c = table.getColumnModel().getColumn(2);
+            TableColumn d = table.getColumnModel().getColumn(3);
+            resize(table, 600);
+            int usual = c.getWidth();
+
+            dragEdge(table, a, 1000);
+            assertEquals("Only the free space can be taken", usual, c.getWidth());
+            assertEquals(usual, d.getWidth());
+            assertEquals(600, table.getColumnModel().getTotalColumnWidth());
+            assertTrue("The column without a length stays visible", b.getWidth() > 0);
+
+            dragEdge(table, a, usual - a.getWidth());
+            dragEdge(table, d, 50);
+            assertEquals("Space is taken also from a column on the left", usual + 50, d.getWidth());
+            assertEquals(usual, a.getWidth());
+            assertEquals(usual, c.getWidth());
+
+            resize(table, 3 * usual + 20);
+            assertTrue(d.getWidth() < usual + 50);
+            dragEdge(table, a, -10);
+            resize(table, 600);
+            assertEquals(usual - 10, a.getWidth());
+            assertEquals("The width narrowed by the window is not saved", usual + 50, d.getWidth());
+
+            dragEdge(table, b, -100);
+            assertEquals("Columns with a length do not take free space", usual, c.getWidth());
+            assertEquals(usual + 50, d.getWidth());
+        });
+    }
+
+    private static void resize(JTable table, int width) {
+        table.setSize(width, 100);
+        table.doLayout();
+    }
+
+    private static void dragEdge(JTable table, TableColumn column, int dx) {
+        JTableHeader header = table.getTableHeader();
+        header.setSize(table.getWidth(), 20);
+        int edge = header.getHeaderRect(table.getColumnModel().getColumnIndex(column.getIdentifier())).x + column.getWidth() - 1;
+        header.dispatchEvent(new MouseEvent(
+                header, MouseEvent.MOUSE_PRESSED, 0, InputEvent.BUTTON1_DOWN_MASK, edge, 5, 1, false, MouseEvent.BUTTON1
+        ));
+        header.dispatchEvent(new MouseEvent(
+                header, MouseEvent.MOUSE_DRAGGED, 0, InputEvent.BUTTON1_DOWN_MASK, edge + dx, 5, 0, false
+        ));
+        table.doLayout();
+        header.dispatchEvent(new MouseEvent(
+                header, MouseEvent.MOUSE_RELEASED, 0, 0, edge + dx, 5, 1, false, MouseEvent.BUTTON1
+        ));
     }
 
     @Test

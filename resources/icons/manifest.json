@@ -76,8 +76,8 @@
         "move-down.svg": "virtual-computer/move-plugin-down.svg",
         "move-up.svg": "virtual-computer/move-plugin-up.svg",
         "open-file.svg": "text/open-file.svg",
-        "save.svg": "text/save-file.svg",
-        "settings.svg": "virtual-computer/compiler.svg"
+        "read-only.svg": "memory/read-only.svg",
+        "save.svg": "text/save-file.svg"
     },
     "plugins/memory/ram-mem/src/main/resources/net/emustudio/plugins/memory/ram/gui/icons": {
         "erase-memory.svg": "memory/erase-memory.svg",
