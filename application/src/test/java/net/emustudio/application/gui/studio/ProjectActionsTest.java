@@ -208,6 +208,28 @@ public class ProjectActionsTest extends AbstractSwingTest {
     }
 
     @Test
+    public void compileUsesMainFromTheProjectFileEditedAfterOpening() throws Exception {
+        Path folder = temp.newFolder("game").toPath();
+        file(folder.resolve("old.asm"), "nop");
+        Path main = file(folder.resolve("new.asm"), "nop");
+        Path projectFile = file(folder.resolve(Project.FILE_NAME), "main = \"old.asm\"\n");
+        Project project = Project.open(projectFile);
+        runOnEdt(() -> assertTrue(projects.open(project)));
+
+        Files.writeString(projectFile, "main = \"new.asm\"\n");
+        compile();
+
+        assertEquals(List.of(main), compiled);
+        assertEquals("Save & Compile new.asm", panel.compile.getValue(Action.SHORT_DESCRIPTION));
+
+        Files.writeString(projectFile, "main = \n");
+        compile();
+
+        assertEquals(List.of(main), compiled);
+        verify(dialogs).showError(contains("not valid TOML"), anyString());
+    }
+
+    @Test
     public void failedCompilationOpensTheFileWithTheFirstError() throws Exception {
         Path main = file(temp.getRoot().toPath().resolve("main.asm"), "include \"io.inc\"\n");
         Path include = file(temp.getRoot().toPath().resolve("io.inc"), "nop\nbad\n");

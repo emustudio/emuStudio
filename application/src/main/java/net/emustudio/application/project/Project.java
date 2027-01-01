@@ -28,7 +28,7 @@ public final class Project {
     private final static String KEY_MAIN = "main";
 
     private final Path folder;
-    private final CommentedConfig config;
+    private CommentedConfig config;
 
     private Project(Path folder, CommentedConfig config) {
         this.folder = folder;
@@ -38,10 +38,13 @@ public final class Project {
     /**
      * @param file file {@value FILE_NAME} of the project
      * @return the project
-     * @throws IOException if the file cannot be read, or is not a valid project file
+     * @throws IOException if the file has another name, cannot be read, or is not a valid project file
      */
     public static Project open(Path file) throws IOException {
         Path absolute = file.toAbsolutePath().normalize();
+        if (!absolute.endsWith(FILE_NAME)) {
+            throw new IOException("The project file must be named " + FILE_NAME + ": " + absolute);
+        }
         Path folder = absolute.getParent();
         if (folder == null) {
             throw new IOException("The project file must be in a folder: " + absolute);
@@ -102,17 +105,30 @@ public final class Project {
     }
 
     /**
-     * Sets the main file and saves the project file.
+     * Reads the project file again, because the user can edit it while the project is open. If the file was deleted, the
+     * project stays as it was.
+     *
+     * @throws IOException if the file cannot be read, or is not a valid project file; then the project stays as it was
+     */
+    public void reload() throws IOException {
+        if (Files.exists(getFile())) {
+            config = open(getFile()).config;
+        }
+    }
+
+    /**
+     * Sets the main file and saves the project file. Changes made to the file since it was opened are kept.
      *
      * @param file file inside the project folder
      * @throws IllegalArgumentException if the file is not inside the project folder
-     * @throws IOException              if the project file cannot be written
+     * @throws IOException              if the project file cannot be written, or it is not valid anymore
      */
     public void setMain(Path file) throws IOException {
         Path absolute = file.toAbsolutePath().normalize();
         if (!isInside(absolute)) {
             throw new IllegalArgumentException("The main file must be inside the project folder " + folder);
         }
+        reload();
         String previous = config.set(KEY_MAIN, folder.relativize(absolute).toString().replace('\\', '/'));
         try {
             save();

@@ -132,14 +132,24 @@ final class ProjectActions {
     }
 
     /**
-     * Returns the main file of the open project. If it is not set or does not exist, asks the user for it and stores it.
+     * Returns the main file of the open project, as the project file names it now. If it is not set or does not exist,
+     * asks the user for it and stores it.
      *
-     * @return the existing main file; empty if no project is open, or the user did not choose a file inside the project
+     * @return the existing main file; empty if no project is open, the project file is not valid anymore, or the user
+     * did not choose a file inside the project
      */
     Optional<Path> mainFile() {
         if (project == null) {
             return Optional.empty();
         }
+        try {
+            project.reload();
+        } catch (IOException e) {
+            LOGGER.error("Could not read project file {}", project.getFile(), e);
+            dialogs.showError("Could not read the project file: " + e.getMessage(), "Compile");
+            return Optional.empty();
+        }
+        notifyChanged();
         Optional<Path> main = project.getMain().filter(Files::isRegularFile);
         if (main.isPresent()) {
             return main;

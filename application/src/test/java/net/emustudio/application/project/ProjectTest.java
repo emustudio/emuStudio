@@ -57,6 +57,44 @@ public class ProjectTest {
     }
 
     @Test
+    public void settingMainKeepsChangesMadeToTheFileAfterOpening() throws IOException {
+        Path folder = temp.newFolder().toPath();
+        Path file = Files.writeString(folder.resolve(Project.FILE_NAME), "name = \"old\"\n");
+        Project project = Project.open(file);
+        Files.writeString(file, "# new notes\nname = \"new\"\nfuture = 1\n");
+
+        project.setMain(folder.resolve("main.asm"));
+
+        String saved = Files.readString(file);
+        assertTrue(saved, saved.contains("# new notes"));
+        assertTrue(saved, saved.contains("future = 1"));
+        assertEquals("new", Project.open(file).getName());
+        assertEquals("new", project.getName());
+        assertEquals(Optional.of(folder.resolve("main.asm")), Project.open(file).getMain());
+    }
+
+    @Test
+    public void settingMainDoesNotOverwriteFileWhichBecameInvalid() throws IOException {
+        Path folder = temp.newFolder().toPath();
+        Path file = Files.writeString(folder.resolve(Project.FILE_NAME), "main = \"a.asm\"\n");
+        Project project = Project.open(file);
+        Files.writeString(file, "name = \n");
+
+        assertThrows(IOException.class, () -> project.setMain(folder.resolve("b.asm")));
+
+        assertEquals("name = \n", Files.readString(file));
+        assertEquals(Optional.of(folder.resolve("a.asm")), project.getMain());
+    }
+
+    @Test
+    public void fileWithAnotherNameIsRejected() throws IOException {
+        Path backup = Files.writeString(temp.newFolder().toPath().resolve("backup.emu"), "name = \"x\"\n");
+
+        IOException e = assertThrows(IOException.class, () -> Project.open(backup));
+        assertTrue(e.getMessage(), e.getMessage().contains(Project.FILE_NAME));
+    }
+
+    @Test
     public void mainMustBeInsideTheFolder() throws IOException {
         Path folder = temp.newFolder("p").toPath();
         Project project = Project.create(folder);
