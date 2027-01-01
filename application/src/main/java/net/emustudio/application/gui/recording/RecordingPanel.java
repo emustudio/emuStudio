@@ -132,7 +132,7 @@ public final class RecordingPanel {
         this.failure = statusRow.label("").style(Style.ERROR);
         this.message = panel.label("").wrap(LONGEST_MESSAGE_LINE).style(Style.MUTED);
 
-        this.content = panel.splitRow().ratio(0.6).grow();
+        this.content = panel.splitColumn().ratio(0.7).grow();
         this.steps = content.first().table(stepsModel).wholeRows().style(Style.MONOSPACE).grow()
                 .onSelect((row, column) -> showState());
         Toolbar paging = content.first().toolbar();
