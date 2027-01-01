@@ -151,6 +151,10 @@ In the GUI, `Recordings` record executed instructions, and `ExecutedJumps` remem
 
 StudioFrame, Schema editor:: The Swing front end.
 The Settings dialog of plugins is built from the settings declared in their descriptors.
+`ProjectActions` keeps the open `Project` (a folder with `project.emu`, which names the main file).
+`CompileAction` compiles the main file of the project, or the active file without one.
+It passes the search folders of included files to the compiler: the project folder and the standard library `stdlib/` of the installation.
+The editor uses the same folders for Ctrl+click on an include.
 
 MainScreen:: The main screen of the text user interface.
 It is built only from emuLib widgets.

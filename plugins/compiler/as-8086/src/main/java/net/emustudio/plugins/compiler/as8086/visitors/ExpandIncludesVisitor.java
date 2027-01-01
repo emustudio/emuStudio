@@ -4,6 +4,7 @@ package net.emustudio.plugins.compiler.as8086.visitors;
 
 import net.emustudio.emulib.plugin.compiler.CompileException;
 import net.emustudio.emulib.plugin.compiler.CompilerMessage;
+import net.emustudio.emulib.plugin.compiler.IncludeResolver;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.emulib.plugin.compiler.antlr.SyntaxErrorListener;
 import net.emustudio.plugins.compiler.as8086.As8086BaseVisitor;
@@ -38,6 +39,7 @@ import static net.emustudio.plugins.compiler.as8086.visitors.CreateExprVisitor.u
  */
 public final class ExpandIncludesVisitor extends As8086BaseVisitor<Void> {
     private final Consumer<CompilerMessage> messages;
+    private final IncludeResolver includes;
     private final Set<Path> activeFiles = new HashSet<>();
     private final List<SourceItem> items = new ArrayList<>();
     private CommonTokenStream tokens;
@@ -47,9 +49,11 @@ public final class ExpandIncludesVisitor extends As8086BaseVisitor<Void> {
      * Creates the visitor.
      *
      * @param messages receives syntax errors
+     * @param includes finds included files
      */
-    public ExpandIncludesVisitor(Consumer<CompilerMessage> messages) {
+    public ExpandIncludesVisitor(Consumer<CompilerMessage> messages, IncludeResolver includes) {
         this.messages = messages;
+        this.includes = includes;
     }
 
     private static String includeFilename(Token token) {
@@ -101,7 +105,9 @@ public final class ExpandIncludesVisitor extends As8086BaseVisitor<Void> {
         SourceCodePosition directive = position(include.start);
         String filename = includeFilename(include.filename);
         try {
-            Path file = resolveInclude(directive.getFile(), filename);
+            // If the file is not found, reading the one beside the directive reports the error
+            Path file = includes.find(directive.getFile(), filename)
+                    .orElseGet(() -> resolveInclude(directive.getFile(), filename));
             Path identity = file.toRealPath();
             if (!activeFiles.add(identity)) {
                 throw new CompileException("Include cycle involving " + filename, directive);

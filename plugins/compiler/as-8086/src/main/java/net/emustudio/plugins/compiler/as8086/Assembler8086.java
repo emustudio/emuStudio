@@ -54,7 +54,7 @@ public class Assembler8086 extends AbstractCompiler {
 
     @Override
     protected void compileInternal(Path source, Path output) throws IOException {
-        ExpandIncludesVisitor.SourceProgram sources = new ExpandIncludesVisitor(this::report).expand(source);
+        ExpandIncludesVisitor.SourceProgram sources = new ExpandIncludesVisitor(this::report, getIncludeResolver()).expand(source);
         if (hasErrors()) {
             return;
         }

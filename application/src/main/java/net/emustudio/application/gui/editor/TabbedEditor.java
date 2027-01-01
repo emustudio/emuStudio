@@ -27,6 +27,7 @@ import java.util.*;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 /**
  * Source editor with a tab for each open file. Two files, or two places of one file, can be shown side by side.
@@ -51,6 +52,8 @@ public class TabbedEditor implements Editor {
     private Consumer<REditor> breakpoints = editor -> {
     };
     private Consumer<Path> includeOpener = this::openFile;
+    private Supplier<List<Path>> includeSearchFolders = List::of;
+    private Path projectFolder;
     private Consumer<SourceCodePosition> sourcePositionChanged = position -> {
     };
 
@@ -89,6 +92,24 @@ public class TabbedEditor implements Editor {
         includeOpener = opener;
         editors.forEach(editor -> editor.setIncludeOpener(opener));
         if (splitMirror != null) splitMirror.setIncludeOpener(opener);
+    }
+
+    /**
+     * @param searchFolders folders where Ctrl+Click searches an included file after the folder of the edited file, as
+     *                      the compiler does
+     */
+    public void setIncludeSearchFolders(Supplier<List<Path>> searchFolders) {
+        includeSearchFolders = Objects.requireNonNull(searchFolders);
+        editors.forEach(editor -> editor.setIncludeSearchFolders(searchFolders));
+        if (splitMirror != null) splitMirror.setIncludeSearchFolders(searchFolders);
+    }
+
+    /**
+     * @param folder folder of the open project, where Open and the first Save As of a new file start; null if no
+     *               project is open
+     */
+    public void setProjectFolder(Path folder) {
+        projectFolder = folder;
     }
 
     /**
@@ -191,18 +212,51 @@ public class TabbedEditor implements Editor {
         if (!confirmSave(editor)) {
             return false;
         }
+        removeEditors(List.of(editor));
+        return true;
+    }
 
-        int index = editors.indexOf(editor);
-        editors.remove(index);
-        tabs.removeTabAt(index);
-        editor.dispose();
+    /**
+     * Closes tabs of files which the predicate accepts, after asking to save changed ones. Untitled tabs stay open.
+     *
+     * @param closed accepts absolute normalized paths of files to close
+     * @return false if the user cancelled saving; then no tab is closed
+     */
+    public boolean closeFiles(Predicate<Path> closed) {
+        unsplit();
+        List<REditor> closing = new ArrayList<>();
+        for (REditor editor : editors) {
+            if (editor.getCurrentFile().map(file -> file.toPath().toAbsolutePath().normalize()).filter(closed).isPresent()) {
+                closing.add(editor);
+            }
+        }
+        for (REditor editor : closing) {
+            if (editor.isDirty()) {
+                tabs.setSelectedIndex(editors.indexOf(editor));
+                if (!confirmSave(editor)) {
+                    return false;
+                }
+            }
+        }
+        if (!closing.isEmpty()) {
+            removeEditors(closing);
+        }
+        return true;
+    }
+
+    private void removeEditors(List<REditor> removed) {
+        for (REditor editor : removed) {
+            int index = editors.indexOf(editor);
+            editors.remove(index);
+            tabs.removeTabAt(index);
+            editor.dispose();
+        }
         if (editors.isEmpty()) {
             addEditor(createEditor());
         }
         notifyActiveEditorChanged();
         notifyZoomChanged();
         grabFocus();
-        return true;
     }
 
     public boolean confirmSaveAll() {
@@ -270,9 +324,15 @@ public class TabbedEditor implements Editor {
      * @return false if a file was not saved
      */
     public boolean saveAll() {
-        if (!saveFile()) {
-            return false;
-        }
+        return saveFile() && saveChangedFiles();
+    }
+
+    /**
+     * Saves all changed files which were saved before; untitled tabs are skipped.
+     *
+     * @return false if a file was not saved
+     */
+    public boolean saveChangedFiles() {
         for (REditor editor : editors) {
             if (editor.isDirty() && editor.getCurrentFile().isPresent() && !saved(editor, REditor::saveFile)) {
                 return false;
@@ -367,6 +427,8 @@ public class TabbedEditor implements Editor {
         observe(editor);
         breakpoints.accept(editor);
         editor.setIncludeOpener(includeOpener);
+        editor.setIncludeSearchFolders(includeSearchFolders);
+        editor.setProjectFolder(() -> Optional.ofNullable(projectFolder));
         editor.addZoomListener(() -> {
             if (editors.contains(editor) && editor == activeEditor()) {
                 notifyZoomChanged();

@@ -17,7 +17,7 @@ halt
 
 i1: db 'Hello from timer',10,13,0
 
-include 'include/putstr.inc'
+include 'z80/altair/putstr.inc'
 
 ; timer interrupt handler
 org 0xFC00

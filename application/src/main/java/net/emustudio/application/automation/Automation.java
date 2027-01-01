@@ -5,6 +5,7 @@ package net.emustudio.application.automation;
 import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.compilation.ProgramLoaders;
 import net.emustudio.application.gui.dialogs.AutoDialog;
+import net.emustudio.application.settings.ConfigFiles;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.application.RunMode;
 import net.emustudio.emulib.application.RunStateListener;
@@ -220,7 +221,7 @@ public class Automation implements Runnable {
 
         compiler.addCompilerListener(reporter);
         try {
-            if (!compiler.compile(inputFile, outputFile)) {
+            if (!compiler.compile(inputFile, outputFile, List.of(ConfigFiles.getStandardLibraryPath()))) {
                 throw new AutomationException("Compile failed. Automation cannot continue.");
             }
         } finally {

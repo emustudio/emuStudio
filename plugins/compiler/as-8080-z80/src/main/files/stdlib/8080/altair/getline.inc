@@ -1,13 +1,15 @@
-; read string from keyboard
-; chars loaded after ENTER
-; reg. pair DE - address for storing read text
+; getline: Reads a line from the terminal until ENTER, with backspace support. Stores the text followed by
+; 10, 13 and 0.
+; Input: DE = address for the text. Changes: A, C, DE
+; Terminal of the Altair 8800: 88-SIO board at ports 10h (status) and 11h (data).
+; Needs: nothing
 
 getline:
     mvi c, 0 ; char count
-next_char:
+getline_next_char:
     in 10h
     ani 1 ; test status byte if char is ready
-    jz next_char
+    jz getline_next_char
     in 11h ; read char
 
     ; interpret some special keys
@@ -16,11 +18,11 @@ next_char:
     cpi 10 ; LF
     jz getline_ret
     cpi 8  ; backspace
-    jnz save_char
+    jnz getline_save_char
 
     mov a, c ; test if we are in the beginning
     cpi 0
-    jz next_char ; if yes, nothing is done (ignored BS)
+    jz getline_next_char ; if yes, nothing is done (ignored BS)
     dcx d ; address--;
     dcr c ; charcount--;
     mvi a,8 ; send backspace to the screen
@@ -29,13 +31,13 @@ next_char:
     out 11h
     mvi a,8 ; backspace again
     out 11h
-    jmp next_char
-save_char:
+    jmp getline_next_char
+getline_save_char:
     out 11h
     stax d
     inx d
     inr c
-    jmp next_char
+    jmp getline_next_char
 getline_ret:
     mvi a, 10
     stax d

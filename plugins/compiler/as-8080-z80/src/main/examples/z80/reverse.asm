@@ -44,11 +44,11 @@ char2_end:
 
 halt
 
-include "include/getchar.inc"
-include "include/getline.inc"
-include "include/putstr.inc"
-include "include/putchar.inc"
-include "include/newline.inc"
+include "z80/altair/getchar.inc"
+include "z80/altair/getline.inc"
+include "z80/altair/putstr.inc"
+include "z80/altair/putchar.inc"
+include "z80/altair/newline.inc"
 
 text1: db "Reversed text ...",10,13,"Enter text: ",0
 text2: db 10,13,"Reversed: ",0

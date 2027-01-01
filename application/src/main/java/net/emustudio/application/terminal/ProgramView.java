@@ -4,6 +4,7 @@ package net.emustudio.application.terminal;
 
 import net.emustudio.application.DaemonThreads;
 import net.emustudio.application.compilation.ProgramLoaders;
+import net.emustudio.application.settings.ConfigFiles;
 import net.emustudio.application.ui.ExtendedDialogs;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.io.FileType;
@@ -229,7 +230,7 @@ final class ProgramView {
         boolean successful = false;
         compiler.addCompilerListener(listener);
         try {
-            successful = compiler.compile(file, compiled);
+            successful = compiler.compile(file, compiled, List.of(ConfigFiles.getStandardLibraryPath()));
         } catch (RuntimeException e) {
             LOGGER.error("Compiler failed on file {}", file, e);
             add(new Message(CompilerMessage.Type.ERROR, "The compiler failed: " + e));

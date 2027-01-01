@@ -59,7 +59,7 @@ public interface Editor {
     /**
      * Sets what opens an included file when the user clicks its path with Ctrl.
      *
-     * @param opener receives the included file, resolved against the directory of the edited file
+     * @param opener receives the included file, found as the compiler finds it
      */
     void setIncludeOpener(Consumer<Path> opener);
 
