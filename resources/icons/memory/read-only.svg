@@ -1,6 +1,7 @@
 <!-- SPDX-FileCopyrightText: 2006-2026 Peter Jakubčo -->
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-  <path d="M7.75 4.75L9.75 2.75L17.25 10.25L15.25 12.25Z" stroke="#6E6E6E"/>
-  <path d="M10.75 9.25L3.75 16.25" stroke="#389FD6" stroke-width="2.25"/>
+  <rect x="3.75" y="8.75" width="12.5" height="8.5" rx="1.5" stroke="#6E6E6E"/>
+  <path d="M6.5 8.5V6.25A3.5 3.5 0 0 1 13.5 6.25V8.5" stroke="#6E6E6E"/>
+  <path d="M10 12V14" stroke="#389FD6"/>
 </svg>

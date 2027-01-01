@@ -169,7 +169,7 @@ public class MemoryWindow {
                 .tooltip("Set all cells to 0, in all banks; ROM is kept");
         toolbar.separator();
         toolbar.button("ROM", this::showRom)
-                .icon(MemoryWindow.class.getResource("icons/settings.svg"))
+                .icon(MemoryWindow.class.getResource("icons/read-only.svg"))
                 .tooltip("Show and change read-only addresses");
 
         search = window.column().visible(false);
