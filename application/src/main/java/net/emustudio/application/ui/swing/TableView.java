@@ -69,12 +69,11 @@ final class TableView extends SwingView<TableWidget> {
 
         @Override
         public void doLayout() {
-            if (header.getResizingColumn() == null) {
+            TableColumn resized = header.getResizingColumn();
+            if (resized == null) {
                 layoutColumns(super::doLayout);
             } else {
-                super.doLayout();
-                // Swing scales preferred widths to their old sum, so the next layout would lose the width set by the user
-                Collections.list(getColumnModel().getColumns()).forEach(column -> column.setPreferredWidth(column.getWidth()));
+                layoutResizedColumn(resized, super::doLayout);
             }
         }
 
@@ -354,6 +353,44 @@ final class TableView extends SwingView<TableWidget> {
                 column.setMinWidth(MIN_WIDTH);
                 column.setMaxWidth(Integer.MAX_VALUE);
             }
+        }
+    }
+
+    /**
+     * Lays out columns while the user resizes one of them. Other columns with a length keep their widths, so space is
+     * taken from or given to columns without a length. Only widths changed by the user are saved as preferred.
+     */
+    private void layoutResizedColumn(TableColumn resized, Runnable layout) {
+        List<TableColumn> shown = Collections.list(table.getColumnModel().getColumns());
+        int[] preferred = shown.stream().mapToInt(TableColumn::getPreferredWidth).toArray();
+        int resizedView = shown.indexOf(resized);
+        boolean hasLength = usualWidths[resizedView] > 0;
+        if (hasLength) {
+            int free = table.getWidth();
+            for (int view = 0; view < usualWidths.length; view++) {
+                if (view != resizedView) {
+                    free -= (usualWidths[view] > 0) ? shown.get(view).getWidth() : MIN_WIDTH;
+                }
+            }
+            resized.setWidth(Math.min(resized.getWidth(), Math.max(free, usualWidths[resizedView])));
+            header.setResizingColumn(null); // otherwise Swing takes space only from columns on the right
+        }
+        for (int view = 0; view < usualWidths.length; view++) {
+            if (usualWidths[view] > 0) {
+                TableColumn column = shown.get(view);
+                int width = column.getWidth();
+                column.setMinWidth(width);
+                column.setMaxWidth(width);
+            }
+        }
+        layout.run();
+        header.setResizingColumn(resized);
+        for (int view = 0; view < usualWidths.length; view++) {
+            TableColumn column = shown.get(view);
+            column.setMinWidth(MIN_WIDTH);
+            column.setMaxWidth(Integer.MAX_VALUE);
+            boolean changedByUser = hasLength ? (view == resizedView) : (usualWidths[view] == 0);
+            column.setPreferredWidth(changedByUser ? column.getWidth() : preferred[view]);
         }
     }
 
