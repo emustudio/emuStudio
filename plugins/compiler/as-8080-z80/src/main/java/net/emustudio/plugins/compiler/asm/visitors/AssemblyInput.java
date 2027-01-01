@@ -3,6 +3,7 @@
 package net.emustudio.plugins.compiler.asm.visitors;
 
 import net.emustudio.emulib.plugin.compiler.CompileException;
+import net.emustudio.emulib.plugin.compiler.IncludeResolver;
 import net.emustudio.plugins.compiler.asm.ast.Node;
 import net.emustudio.plugins.compiler.asm.ast.data.DataIncbin;
 
@@ -14,14 +15,14 @@ import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
-import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 public final class AssemblyInput {
-    private final List<Path> includePaths;
+    private final IncludeResolver includes;
 
-    AssemblyInput(List<Path> includePaths) {
-        this.includePaths = List.copyOf(includePaths);
+    AssemblyInput(IncludeResolver includes) {
+        this.includes = includes;
     }
 
     public static Path resolveSourcePath(Path sourceFile, String filename) {
@@ -33,19 +34,15 @@ public final class AssemblyInput {
         return sourceFile.toAbsolutePath().resolveSibling(relative).normalize();
     }
 
+    /**
+     * @param angle true if the name is in angle brackets; then the search folders go before the folder of the source file
+     * @return the found file; if there is none, the file beside the source file, so that reading it reports the error
+     */
     Path resolve(Path sourcePath, String filename, boolean angle) {
-        Path requested = Path.of(filename);
-        Path containing = resolveSourcePath(sourcePath, filename);
-        if (requested.isAbsolute() || (!angle && Files.isRegularFile(containing))) {
-            return containing;
-        }
-        for (int index = includePaths.size() - 1; index >= 0; index--) {
-            Path candidate = includePaths.get(index).resolve(requested);
-            if (Files.isRegularFile(candidate)) {
-                return candidate;
-            }
-        }
-        return containing;
+        Optional<Path> found = angle
+                ? includes.findInSearchFolders(filename).or(() -> includes.find(sourcePath, filename))
+                : includes.find(sourcePath, filename);
+        return found.orElseGet(() -> resolveSourcePath(sourcePath, filename));
     }
 
     byte[] readBinary(Path sourcePath, DataIncbin node, int offset, Integer length, Set<Path> inputFiles) {

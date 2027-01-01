@@ -6,8 +6,10 @@ import com.electronwill.nightconfig.core.Config;
 import com.electronwill.nightconfig.core.file.FileConfig;
 import net.emustudio.emulib.application.RunMode;
 
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.Objects;
+import java.util.Optional;
 
 @SuppressWarnings("unused")
 public class AppSettings extends BasicSettingsImpl {
@@ -15,6 +17,8 @@ public class AppSettings extends BasicSettingsImpl {
     public final static String KEY_SCHEMA_GRID_GAP = "schemaGridGap";
     public final static String KEY_THEME = "theme";
     public final static String KEY_SAVE_DEBUGGER_STATE = "saveDebuggerState";
+    public final static String KEY_REOPEN_LAST_PROJECT = "reopenLastProject";
+    public final static String KEY_LAST_PROJECT = "lastProject";
 
     private final static int DEFAULT_GRID_GAP = 20;
 
@@ -73,6 +77,41 @@ public class AppSettings extends BasicSettingsImpl {
 
     public void setDebuggerStateSaved(boolean saved) {
         setBoolean(KEY_SAVE_DEBUGGER_STATE, saved);
+    }
+
+    /**
+     * @return true if the last open project is opened again at startup
+     */
+    public boolean isLastProjectReopened() {
+        return getBoolean(KEY_REOPEN_LAST_PROJECT, true);
+    }
+
+    public void setLastProjectReopened(boolean reopened) {
+        setBoolean(KEY_REOPEN_LAST_PROJECT, reopened);
+    }
+
+    /**
+     * @return project file of the last open project, for all computers; empty if it was closed
+     */
+    public Optional<Path> getLastProject() {
+        return getString(KEY_LAST_PROJECT).filter(path -> !path.isBlank()).flatMap(path -> {
+            try {
+                return Optional.of(Path.of(path));
+            } catch (InvalidPathException e) {
+                return Optional.empty();
+            }
+        });
+    }
+
+    /**
+     * @param projectFile project file of the open project; null if the project was closed
+     */
+    public void setLastProject(Path projectFile) {
+        if (projectFile == null) {
+            remove(KEY_LAST_PROJECT);
+        } else {
+            setString(KEY_LAST_PROJECT, projectFile.toAbsolutePath().normalize().toString());
+        }
     }
 
     public enum Theme {

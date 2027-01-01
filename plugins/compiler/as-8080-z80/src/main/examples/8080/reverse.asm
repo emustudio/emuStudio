@@ -45,11 +45,11 @@ char2_end:
 
 hlt
 
-include 'include/getchar.inc'
-include 'include/getline.inc'
-include 'include/putstr.inc'
-include 'include/putchar.inc'
-include 'include/newline.inc'
+include '8080/altair/getchar.inc'
+include '8080/altair/getline.inc'
+include '8080/altair/putstr.inc'
+include '8080/altair/putchar.inc'
+include '8080/altair/newline.inc'
 
 text1: db 'Reversed text ...',10,13,'Enter text: ',0
 text2: db 10,13,'Reversed: ',0

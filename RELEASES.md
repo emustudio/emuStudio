@@ -45,6 +45,8 @@ emuStudio does not include ROMs of [Space Invaders](application/src/main/files/m
 - loading a compiled program can be repeated and does not reset the virtual computer
 - loading a program to the memory pauses the running virtual computer
 - Compile saves all changed files, so that included files are up to date
+- projects: a folder with `project.emu` names the main file; Compile compiles it from any tab. See the Project menu;
+  the last project opens again at startup
 - peripheral devices of the same kind are named by their role, e.g. "Abstract tape (Input tape)"
 - a missing or invalid file in plugin settings, e.g. a ROM or a disk image, does not prevent the virtual computer from
   opening; emuStudio shows an error. Automation still fails
@@ -118,6 +120,8 @@ emuStudio does not include ROMs of [Space Invaders](application/src/main/files/m
 - as-8080, as-z80: `name = value`, `==`, `!=`, dots in names and before directives, and more statements on a line
   separated by `:`
 - as-8080, as-z80: option `-I` adds a directory with included files
+- as-8080, as-z80, as-8086: included files are searched also in the project folder and in the standard library
+  `stdlib/`, which has terminal routines for Altair 8800 (`include "8080/altair/putstr.inc"`)
 - as-8080, as-z80: division by zero is an error
 - as-8086: new compiler, assembler of Intel 8086, 8088 and 8087
 - as-8080, as-z80: fix forward references, `if` blocks and sizes of data items

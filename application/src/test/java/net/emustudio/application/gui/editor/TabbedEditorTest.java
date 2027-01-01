@@ -247,6 +247,37 @@ public class TabbedEditorTest extends AbstractSwingTest {
         runOnEdt(() -> editor.setIncludeOpener(editor::openFile));
         JTabbedPane tabs = (JTabbedPane) editor.getView();
         assertEquals(1, onEdt(tabs::getSelectedIndex).intValue());
+        ctrlClickStart(tabs);
+
+        assertEquals(3, onEdt(tabs::getTabCount).intValue());
+        assertEquals("library.asm", onEdt(() -> tabs.getTitleAt(2)));
+        assertEquals(include, editor.getCurrentFile().orElseThrow().toPath());
+    }
+
+    @Test
+    public void ctrlClickingIncludeOpensTheFileWhichTheCompilerFindsInSearchFolders() throws Exception {
+        Path project = temporaryFolder.newFolder("project").toPath();
+        Path library = temporaryFolder.newFolder("stdlib").toPath();
+        Files.createDirectories(project.resolve("src"));
+        Files.createDirectories(project.resolve("lib"));
+        Files.createDirectories(library.resolve("lib"));
+        Path include = Files.writeString(project.resolve("lib/io.inc"), "NOP");
+        Files.writeString(library.resolve("lib/io.inc"), "HLT");
+        Path main = Files.writeString(project.resolve("src/main.asm"), "lib/io.inc");
+        TabbedEditor editor = onEdt(() -> editor(mock(Dialogs.class),
+                CompilerStub.create(List.of(new Token(TokenType.INCLUDE_PATH, 0, "lib/io.inc"))), List.of(main)));
+        runOnEdt(() -> {
+            editor.setIncludeOpener(editor::openFile);
+            editor.setIncludeSearchFolders(() -> List.of(project, library));
+        });
+        JTabbedPane tabs = (JTabbedPane) editor.getView();
+
+        ctrlClickStart(tabs);
+
+        assertEquals(include, editor.getCurrentFile().orElseThrow().toPath());
+    }
+
+    private void ctrlClickStart(JTabbedPane tabs) throws Exception {
         showInFrame(tabs);
         TextEditorPane textPane = findComponent(
                 (Container) onEdt(tabs::getSelectedComponent), TextEditorPane.class, pane -> true
@@ -262,10 +293,6 @@ public class TabbedEditorTest extends AbstractSwingTest {
                         move ? 0 : 1, false, move ? MouseEvent.NOBUTTON : MouseEvent.BUTTON1));
             }
         });
-
-        assertEquals(3, onEdt(tabs::getTabCount).intValue());
-        assertEquals("library.asm", onEdt(() -> tabs.getTitleAt(2)));
-        assertEquals(include, editor.getCurrentFile().orElseThrow().toPath());
     }
 
     @Test

@@ -21,6 +21,7 @@ import net.emustudio.application.settings.WindowOptions;
 import net.emustudio.application.ui.swing.SwingIcons;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.plugin.PluginDescriptor;
+import net.emustudio.emulib.plugin.compiler.Compiler;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.ui.Dialogs;
@@ -52,6 +53,7 @@ public class StudioFrame extends JFrame {
     private final EditorPanel editorPanel;
     private final EmulatorPanel emulatorPanel;
     private final SourceNavigation sourceNavigation;
+    private final ProjectActions projects;
 
     private final JTabbedPane tabbedPane = new JTabbedPane();
 
@@ -73,7 +75,6 @@ public class StudioFrame extends JFrame {
         AnnotationOwners owners = new AnnotationOwners(computer);
         this.editor = new TabbedEditor(dialogs, computer.getCompiler().orElse(null));
         editor.configure(appSettings);
-        editor.setActiveEditorChanged(this::updateTitle);
         if (computer.getCPU().filter(CPU::isBreakpointSupported).isPresent()) {
             editor.showBreakpoints(annotations, owners);
         }
@@ -82,7 +83,10 @@ public class StudioFrame extends JFrame {
                 computer, dialogs, gui, emulationController, annotations, debugging, debuggerState, owners,
                 this::showSource
         );
-        this.editorPanel = new EditorPanel(dialogs, gui, editor, computer, programLoaders);
+        this.projects = new ProjectActions(dialogs, appSettings, editor,
+                computer.getCompiler().map(Compiler::getSourceFileTypes).orElseGet(List::of));
+        editor.setActiveEditorChanged(this::updateTitle);
+        this.editorPanel = new EditorPanel(dialogs, gui, editor, computer, programLoaders, projects);
         this.sourceNavigation = new SourceNavigation(editor, annotations, emulatorPanel::showLocation);
         emulatorPanel.setLocationListener(sourceNavigation::locationSelected);
 
@@ -90,6 +94,8 @@ public class StudioFrame extends JFrame {
 
         pack();
         setLocationRelativeTo(null);
+        projects.reopenLastProject();
+        projects.addChangeListener(this::updateTitle);
         fileName.ifPresent(editor::openFile);
         updateTitle();
         editor.grabFocus();
@@ -130,7 +136,7 @@ public class StudioFrame extends JFrame {
         ));
         menuBar.add(createEditMenu());
         menuBar.add(createViewMenu());
-        menuBar.add(createMenu("Project", editorPanel.compile));
+        menuBar.add(createProjectMenu());
         menuBar.add(createEmulationMenu());
         menuBar.add(createMenu("Help",
                 new GuiAction("About...", "favicon.png", this::showAbout)
@@ -152,6 +158,19 @@ public class StudioFrame extends JFrame {
         );
         editor.extendEditingMenu(menu);
         tabbedPane.addChangeListener(e -> menu.setEnabled(tabbedPane.getSelectedComponent() == editorPanel));
+        return menu;
+    }
+
+    private JMenu createProjectMenu() {
+        JMenu menu = createMenu("Project",
+                projects.newProject, projects.openProject, projects.closeProject, null,
+                projects.setMain, editorPanel.compile, null
+        );
+        JCheckBoxMenuItem reopen = new JCheckBoxMenuItem(
+                "Reopen last project at startup", appSettings.isLastProjectReopened()
+        );
+        reopen.addActionListener(e -> appSettings.setLastProjectReopened(reopen.isSelected()));
+        menu.add(reopen);
         return menu;
     }
 
@@ -258,8 +277,11 @@ public class StudioFrame extends JFrame {
     }
 
     private void updateTitle() {
+        String title = projects.getProject()
+                .map(project -> computerTitle + " \u2014 " + project.getName())
+                .orElse(computerTitle);
         setTitle(editor.getCurrentFile()
-                .map(file -> computerTitle + " \u2014 " + file.getName() + (editor.isDirty() ? "*" : ""))
-                .orElse(computerTitle));
+                .map(file -> title + " \u2014 " + file.getName() + (editor.isDirty() ? "*" : ""))
+                .orElse(title));
     }
 }

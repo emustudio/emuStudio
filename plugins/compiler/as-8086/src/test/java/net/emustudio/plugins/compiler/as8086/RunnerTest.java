@@ -37,6 +37,26 @@ public class RunnerTest {
     }
 
     @Test
+    public void testStandardLibraryIsSearched() throws IOException {
+        Path home = folder.newFolder("home").toPath();
+        Files.createDirectories(home.resolve("stdlib/8086"));
+        Files.writeString(home.resolve("stdlib/8086/one.inc"), "db 1\n");
+        Path source = Files.writeString(folder.getRoot().toPath().resolve("lib.asm"), "include 8086/one.inc\n");
+
+        String previous = System.setProperty("emustudio.home", home.toString());
+        try {
+            assertEquals(0, Runner.run(source.toString()));
+        } finally {
+            if (previous == null) {
+                System.clearProperty("emustudio.home");
+            } else {
+                System.setProperty("emustudio.home", previous);
+            }
+        }
+        assertEquals(Map.of(0, (byte) 1), IntelHEX.parse(source.resolveSibling("lib.hex")).getCode());
+    }
+
+    @Test
     public void testCompileErrorFails() throws IOException {
         Path source = Files.writeString(folder.getRoot().toPath().resolve("wrong.asm"), "jmp nowhere\n");
 

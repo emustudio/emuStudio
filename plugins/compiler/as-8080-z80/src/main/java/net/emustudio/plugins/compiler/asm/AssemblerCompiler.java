@@ -42,7 +42,6 @@ public abstract class AssemblerCompiler extends AbstractCompiler {
 
     private final DefaultCompilerContext<ByteCode> context = new DefaultCompilerContext<>();
     private final Dialect dialect;
-    private List<Path> includePaths = List.of(Path.of("."));
 
     protected AssemblerCompiler(long pluginId, ApplicationApi applicationApi, PluginSettings settings, Dialect dialect) {
         super(pluginId, applicationApi, settings);
@@ -50,15 +49,11 @@ public abstract class AssemblerCompiler extends AbstractCompiler {
         applicationApi.getContextPool().register(CompilerContext.class, context);
     }
 
-    public final void setIncludePaths(List<Path> includePaths) {
-        this.includePaths = List.copyOf(includePaths);
-    }
-
     @Override
     protected final void compileInternal(Path source, Path output) throws IOException {
         AssemblyResult result;
         try {
-            result = new SourceAssembler(dialect, includePaths, OutputFormat.forPath(output) == OutputFormat.PRL)
+            result = new SourceAssembler(dialect, getIncludeResolver(), OutputFormat.forPath(output) == OutputFormat.PRL)
                     .assemble(source);
         } catch (AssemblyException e) {
             e.errors.forEach(this::report);

@@ -113,6 +113,30 @@ public class Assembler8086Test {
     }
 
     @Test
+    public void searchesIncludedFilesBesideTheDirectiveThenInSearchFolders() throws IOException {
+        Path project = temp.newFolder("project").toPath();
+        Path library = temp.newFolder("stdlib").toPath();
+        Files.createDirectories(project.resolve("src"));
+        Files.createDirectories(project.resolve("lib"));
+        Files.createDirectories(library.resolve("lib"));
+        Files.writeString(project.resolve("lib/io.inc"), "include constants.inc\n");
+        Path constants = Files.writeString(project.resolve("lib/constants.inc"), "db 1\n");
+        Files.writeString(library.resolve("constants.inc"), "db 99\n");
+        Files.writeString(library.resolve("lib/io.inc"), "db 98\n");
+        Path other = Files.writeString(library.resolve("lib/other.inc"), "db 2\n");
+        Path input = Files.writeString(project.resolve("src/main.asm"),
+                "org 100h\ninclude lib/io.inc\ninclude lib/other.inc\nhlt\n");
+
+        TestCompilation compilation = compile(input, List.of(project, library));
+
+        assertTrue(compilation.errors.toString(), compilation.success);
+        assertBytes(compilation.code(), 0x100, 1, 2, 0xf4);
+        assertSourceAt(compilation, 0x100, new SourceCodePosition(constants, 1, 0));
+        assertSourceAt(compilation, 0x101, new SourceCodePosition(other, 1, 0));
+        assertFalse(compile(input).success);
+    }
+
+    @Test
     public void mapsAnExpandedMacroToItsCallInAnIncludedFile() throws IOException {
         Path directory = temp.newFolder().toPath();
         Path caller = Files.writeString(directory.resolve("Caller.inc"), "; use the main source macro\nemit_byte 12h\n");
@@ -525,6 +549,10 @@ public class Assembler8086Test {
     }
 
     private TestCompilation compile(Path input) {
+        return compile(input, List.of());
+    }
+
+    private TestCompilation compile(Path input, List<Path> searchFolders) {
         Capture<CompilerContext<ByteCode>> registered = newCapture();
         ContextPool contexts = createMock(ContextPool.class);
         contexts.register(eq(CompilerContext.class), capture(registered));
@@ -557,7 +585,7 @@ public class Assembler8086Test {
         });
 
         Path output = input.resolveSibling("program.hex");
-        boolean success = compiler.compile(input, output);
+        boolean success = compiler.compile(input, output, searchFolders);
         return new TestCompilation(success, registered.getValue().getCompiledProgram(), output, errors, warnings, added);
     }
 
